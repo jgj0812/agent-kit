@@ -67,6 +67,7 @@ while (( $# > 1 )); do case "$1" in
 echo "codex exec ${args[*]}" >> "$FAKE_LOG"
 printf '%s' "$prompt" > "$FAKE_DIR/codex.prompt"
 case "${FAKE_CODEX:-ok}" in
+  stdin) [[ -t 0 ]] || { echo "Reading additional input from stdin..." >&2; cat > /dev/null; };;   # 진짜 codex exec: 터미널이 아니면 입력 끝까지 읽음
   fail) echo "fake codex: 로그인이 만료됨" >&2; exit 1;;
   sleep) exec sleep 30;;
   touch) echo x > "$dir/touched-by-codex.txt";;
@@ -495,6 +496,8 @@ g_delegate() {
   dl implementer FAKE_AGY=deny; expect_rc 4 "agy 가 거부된 동작을 남기면 4"
   conf CODEX_TIMEOUT 2s
   dl test-writer FAKE_CODEX=sleep; expect_rc 7 "시간 초과 7"
+  conf CODEX_TIMEOUT 4s
+  dl test-writer FAKE_CODEX=stdin < <(sleep 10); expect_rc 0 "표준 입력이 열린 채(터미널 아님)로 불러도 codex 가 입력을 기다리며 멈추지 않음"
   conf CODEX_TIMEOUT 20m
   dl test-writer FAKE_CODEX=empty; expect_rc 1 "결과가 비면 1"
   run bash "$KIT/bin/delegate.sh" implementer "$T/없는폴더" "$PROMPT" "$T/x.out.md"; expect_rc 2 "작업 폴더 없음 2"
@@ -710,6 +713,12 @@ g_approval() {
   agy_approve '/approve 001-x 좋아요' "$ATR"
   commit_spec "agy 승인"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 /approve 가 있으면 허용"
   [[ ! -f "$TOK" ]] && ok "agy 토큰도 커밋 뒤 소비" || bad "agy 토큰이 남음"
+  # agy 대화 창은 키트 에이전트의 스킬을 / 명령으로 알아보지 못한다 (Unknown command) → 사용자는 $approve 로 입력
+  agy_line USER_EXPLICIT USER_INPUT "$(iso_now)" '$approve 001-x' >> "$ATR"
+  agy_approve '$approve 001-x' "$ATR"
+  [[ -f "$TOK" ]] && ok "agy 훅이 \$approve 로도 토큰 생성" || bad "agy \$approve 로 토큰 없음"
+  printf -- '- **AC-2**: Given … When … Then …\n' >> "$PROJ/specs/001-x/spec.md"
+  commit_spec "agy 승인 2"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 \$approve 가 있으면 허용"
 
   section "Antigravity 지휘자 설정 (conductor-setup.js agy)"
   rm -rf "$HOME/.agents" "$HOME/.gemini"; mkdir -p "$HOME/.gemini/config" "$HOME/.gemini/antigravity-cli"

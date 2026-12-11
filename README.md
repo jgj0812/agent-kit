@@ -72,7 +72,7 @@ macOS/Linux/Git Bash: `bash install.sh`
 
 - 다시 설치하면 규칙·스킬이 최신으로 갱신되고, `agents.conf`·`agents.codex.conf`·`agents.agy.conf`·`LOCAL.md` 는 그대로 남습니다.
 - 설치 중 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다 → [Codex 를 지휘자로 쓰기](docs/engines.md#codex-를-지휘자로-쓰기). agy 가 있으면 Antigravity 지휘자도 묻습니다 → [Antigravity(agy) 를 지휘자로 쓰기](docs/engines.md#antigravityagy-를-지휘자로-쓰기)
-- 설치(또는 Codex·agy 재설치) 뒤에는 **`ak claude`** 로 연 Claude Code 에서 **`/doctor`** 로 한 번 점검하세요.
+- 설치(또는 Codex·agy 재설치) 뒤에는 **`ak claude`** 로 연 Claude Code 에서 **`/doctor`** 로 한 번 점검하세요 (Codex·agy 에서는 `$doctor`).
 - 규칙을 고치고 싶으면 이 폴더의 `kit/WORKFLOW.md` 를 고친 뒤 다시 설치하세요. 내 교훈만 더하려면 `~/.agent-kit/LOCAL.md` 에 쓰면 됩니다.
 
 ### 키트 버전과 기존 프로젝트 올리기 (`/upgrade-project`)

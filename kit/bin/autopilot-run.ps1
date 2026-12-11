@@ -69,8 +69,8 @@ try {
       & node $launch codex --run $codex @codexArgs $prompt *> $out
       Log "Codex 종료 (코드 $LASTEXITCODE)"
     } elseif ($Conductor -eq 'agy') {
-      $prompt = "/autopilot $argsTxt`n`n(사용자는 자리에 없다.)"
-      Log "Antigravity 실행 ($($i+1)회째): /autopilot $argsTxt"
+      $prompt = "`$autopilot $argsTxt`n`n(사용자는 자리에 없다.)"
+      Log "Antigravity 실행 ($($i+1)회째): `$autopilot $argsTxt"
       & node $launch agy --run $agy @agyArgs -p $prompt *> $out
       Log "Antigravity 종료 (코드 $LASTEXITCODE)"
     } else {

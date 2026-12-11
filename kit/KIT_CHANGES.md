@@ -2,6 +2,12 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.27.1 (2026-12-11)
+- Antigravity 지휘자: 스킬을 **`$`** 로 부르도록 고침 (`$doctor`, `$spec 003 검색`, `$approve 003`, `$push`·`$merge`). agy 대화 창은 키트 에이전트의 스킬을 `/` 명령으로 알아보지 못해 `/doctor` 가 `Unknown command` 로 끝났음. 승인 훅·커밋 훅은 원래 `$approve` 도 받음
+  - `CONDUCTOR-agy.md`: `$<스킬>` 입력이면 `~/.agent-kit/skills/<스킬>/SKILL.md` 를 따르고, 안내할 때도 `$` 로 말함
+  - 예약 자리 비움(agy)도 `$autopilot` 으로 시작
+- 위임이 Herdr 칸 없이(`ak bg delegate`, agy·Codex 지휘자의 도구 셸 등 터미널이 아닌 곳) 돌 때 codex 가 `Reading additional input from stdin...` 에서 제한시간까지 멈추던 것 고침: codex·agy·copilot·custom 실행의 표준 입력을 닫음 (`delegate.sh`)
+
 ## 1.27.0 (2026-12-11)
 - **GitHub 연동 2단계: `/push`·`/merge` (solo 모드)** — 사용자가 직접 입력할 때만. team 모드는 다음 버전
   - `/push`: 로컬 main 에 쌓인 작업을 정리(`ak github plan`) → github 역할이 PR 초안 → 사용자가 올리기/고치기/취소 → `push/<날짜>` 브랜치로 올려 PR 만들기 → CI 결과 기다림 (실패면 로그를 받아 분석). 원격 main 에 새 커밋이 있으면 먼저 merge 로 합치고 전체 테스트, 충돌·실패면 멈춤. 열린 PR 이 있으면 같은 PR 에 더함

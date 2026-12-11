@@ -612,6 +612,8 @@ if [[ ( "$ENGINE" != "claude" || $CLAUDE_CLI == 1 ) && "$ENGINE" != watch && "${
 fi
 
 # --- 엔진별 실행 -------------------------------------------------------------
+# 칸(Herdr) 없이 실행할 때는 표준 입력을 닫는다(< /dev/null). 지휘자 도구 셸(ak agy·ak codex·ak bg)처럼 터미널이 아닌 곳에서
+# 부르면 codex exec 가 "Reading additional input from stdin..." 으로 입력 끝을 기다리며 제한시간까지 멈춘다.
 RC=0
 case "$ENGINE" in
   codex)
@@ -651,7 +653,7 @@ case "$ENGINE" in
       # shellcheck disable=SC2086
       timeout "$TIMEOUT" "$CODEX" exec --json --sandbox "$SANDBOX" -C "$WORKDIR" -o "$OUT_FILE" \
         ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} ${CODEX_EXTRA_ARGS:-} ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} \
-        "$FULL_PROMPT" 2> "$ERR_FILE" | format_codex_events
+        "$FULL_PROMPT" < /dev/null 2> "$ERR_FILE" | format_codex_events
       RC=${PIPESTATUS[0]}
     fi
     ;;
@@ -686,12 +688,12 @@ case "$ENGINE" in
     if [[ $RC == 99 ]]; then rm -f "$OUT_FILE.pane"
       if [[ $STREAM == 1 ]]; then
         # shellcheck disable=SC2086
-        ( cd "$WORKDIR" && "$AGY" "${AGY_ARGS[@]}" ${AGY_EXTRA_ARGS:-} ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --output-format stream-json -p "$FULL_PROMPT" ) 2>> "$ERR_FILE" \
+        ( cd "$WORKDIR" && "$AGY" "${AGY_ARGS[@]}" ${AGY_EXTRA_ARGS:-} ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --output-format stream-json -p "$FULL_PROMPT" < /dev/null ) 2>> "$ERR_FILE" \
           | node "$KIT_DIR/bin/agy-stream.js" --log "$LOG_FILE" --out "$OUT_FILE" --err "$ERR_FILE" --raw "$JSONL_FILE" > /dev/null
         RC=$(( PIPESTATUS[0] ? PIPESTATUS[0] : PIPESTATUS[1] ))
       else
         # shellcheck disable=SC2086
-        ( cd "$WORKDIR" && "$AGY" "${AGY_ARGS[@]}" ${AGY_EXTRA_ARGS:-} ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} -p "$FULL_PROMPT" ) > "$OUT_FILE" 2> "$ERR_FILE"
+        ( cd "$WORKDIR" && "$AGY" "${AGY_ARGS[@]}" ${AGY_EXTRA_ARGS:-} ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} -p "$FULL_PROMPT" < /dev/null ) > "$OUT_FILE" 2> "$ERR_FILE"
         RC=$?
       fi
     fi
@@ -733,12 +735,12 @@ case "$ENGINE" in
     if [[ $RC == 99 ]]; then rm -f "$OUT_FILE.pane"
       if [[ $STREAM == 1 ]]; then
         # shellcheck disable=SC2086
-        timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --output-format json -p "$FULL_PROMPT" 2>> "$ERR_FILE" \
+        timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --output-format json -p "$FULL_PROMPT" < /dev/null 2>> "$ERR_FILE" \
           | node "$KIT_DIR/bin/copilot-stream.js" --log "$LOG_FILE" --out "$OUT_FILE" --err "$ERR_FILE" --raw "$JSONL_FILE" > /dev/null
         RC=$(( PIPESTATUS[0] ? PIPESTATUS[0] : PIPESTATUS[1] ))
       else
         # shellcheck disable=SC2086
-        timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} -s -p "$FULL_PROMPT" > "$OUT_FILE" 2> "$ERR_FILE"
+        timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} -s -p "$FULL_PROMPT" < /dev/null > "$OUT_FILE" 2> "$ERR_FILE"
         RC=$?
       fi
     fi
@@ -803,7 +805,7 @@ case "$ENGINE" in
     CMD="${CMD//\{PROMPT_FILE\}/$FULL_PROMPT_FILE}"
     CMD="${CMD//\{OUT_FILE\}/$OUT_FILE}"
     log "custom 명령 시작"
-    bash -c "$CMD" 2> "$ERR_FILE"
+    bash -c "$CMD" < /dev/null 2> "$ERR_FILE"
     RC=$?
     ;;
 

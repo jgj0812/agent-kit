@@ -7,6 +7,12 @@
 - `ak agy` 세션에서 Shift+Tab 으로 auto 모드로 바꾸면 **터미널 샌드박스** 안에서 명령이 돈다. 거기서는 `ak`(Git Bash)가 "액세스가 거부되었습니다"로, `git commit` 이 `.git/index.lock: Permission denied` 로 실패한다 → accept-edits 모드로 되돌린다.
 - **`BypassSandbox`·`--dangerously-skip-permissions` 로 샌드박스나 권한 확인을 우회하지 않는다.**
 
+## 스킬 부르기 — `/` 가 아니라 `$`
+- agy 대화 창은 키트 에이전트의 스킬을 `/` 명령으로 알아보지 못한다 (`/doctor` → `Unknown command`). 그래서 사용자는 **`$doctor`, `$spec 003 검색`, `$approve 003`** 처럼 `$` 로 부른다.
+- 사용자 입력의 첫 줄이 `$<스킬> [인자]` 이면 `~/.agent-kit/skills/<스킬>/SKILL.md` 를 읽고 그대로 따른다. 인자는 `$ARGUMENTS` 다. 목록에 안 보이는 스킬(`approve`·`push`·`merge`·`new-project`·`adopt`·`finish` 처럼 사용자만 부르는 것)도 같다. 단, 그런 스킬은 **사용자가 직접 입력했을 때만** 따른다 — 네가 알아서 부르지 않는다.
+- 사용자가 `/스킬` 을 글로 적어 물으면(예: "`/doctor` 가 안 돼") `$doctor` 로 입력하라고 알려 준다.
+- 사용자에게 다음 할 일을 안내할 때도 스킬에 `/spec`, `/approve 003` 처럼 적혀 있으면 **`$spec`, `$approve 003`** 으로 바꿔 말한다.
+
 ## 명령 실행
 - 키트 도구는 **`ak`** 로 부른다. agy 의 셸(Windows 는 PowerShell)에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
   - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`
@@ -24,7 +30,7 @@
   ```
   124 면 진행 상황 한 줄(출력의 "최근 진행")을 사용자에게 알리고 다시 `ak wait`. 여러 기능을 동시에 맡길 때는 `ak bg` 를 여러 번 한 뒤 차례로 `ak wait`.
 - 종료코드 처리는 `DELEGATE.md` 4절 그대로다. 단, **종료코드 3 은 나오지 않는다** — 역할이 `claude` 엔진이면 `delegate` 가 `claude -p` 를, `agy` 엔진이면 별도의 `agy -p` 를 실행한다.
-- **agy 자체의 서브에이전트·`/swarm`·`run_workflow` 로 키트 역할을 맡기지 않는다.** 역할 배정(`/team`)·실행 기록(`/runs`)·Herdr 칸·사용량 확인이 모두 `ak delegate` 를 거친다.
+- **agy 자체의 서브에이전트·`/swarm`·`run_workflow` 로 키트 역할을 맡기지 않는다.** 역할 배정(`$team`)·실행 기록(`$runs`)·Herdr 칸·사용량 확인이 모두 `ak delegate` 를 거친다.
 
 ## Claude 전용 표현 바꿔 읽기
 | 스킬에 적힌 것 | Antigravity 에서 |
@@ -32,15 +38,15 @@
 | **AskUserQuestion** 으로 묻는다 | **`ask_question`** 도구로 묻는다 (선택지 창이 뜨고 답을 기다린다). 질문마다 선택지 2~4개, 추천을 맨 앞에 "(Recommended)". 열린 질문(이름·설명 등 자유 입력)은 글로 묻고 그 턴을 끝내 답을 기다린다 |
 | `<역할>` 서브에이전트에게 맡긴다 / Agent 도구 | `ak bg delegate <역할> ...` (엔진이 claude·agy 여도 같다) |
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
-| "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
-| 사용자가 `/approve <id>` 를 입력 | 같다 — 사용자가 **`/approve <id>`** 를 직접 입력한다. 키트의 agy 훅(PreInvocation)이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 권한 규칙이 막고, 커밋 훅이 agy 세션 기록과 대조해 가짜 토큰을 거부한다 |
+| "`/<스킬>` 스킬로 넘어간다", Skill 도구, 사용자 입력 `$<스킬>` | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
+| 사용자가 `/approve <id>` 를 입력 | 사용자가 **`$approve <id>`** 를 직접 입력한다 (`/approve` 는 대화 창이 막는다). 키트의 agy 훅(PreInvocation)이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 권한 규칙이 막고, 커밋 훅이 agy 세션 기록과 대조해 가짜 토큰을 거부한다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `~/.gemini/antigravity-cli/settings.json` 의 `permissions` (키트가 설치: 허용 `ak`·git, 확인 push 등, 금지 강제 push·`--no-verify`·승인 토큰·GitHub 쓰기 `gh` 명령). 금지된 명령은 우회하지 않는다 |
 | Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | agy `/model`, `/usage`. 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
 | TaskCreate·할 일 목록 위젯 | 쓰지 않는다. 단계가 바뀔 때 한 줄로 알린다 |
-| 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start` 에 **`--conductor agy`** 를 붙이고, 점검은 `ak autopilot preflight --conductor agy`. 예약(`schedule`)은 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agent-kit\bin\autopilot-task.ps1" -Project "<프로젝트>" -At <HH:MM> -Duration <기간> -Daily -Conductor agy` (예약 실행은 `agy -p` accept-edits 모드로 돈다 — 허용 목록에 없는 명령은 거부된다). 대화 중 시작(`/autopilot 6h`)은 이 agy 세션이 끝날 때까지만 진행되므로, 오래 맡길 때는 예약 실행(`schedule <몇 분 뒤> <기간> once`)을 권한다 |
+| 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start` 에 **`--conductor agy`** 를 붙이고, 점검은 `ak autopilot preflight --conductor agy`. 예약(`schedule`)은 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agent-kit\bin\autopilot-task.ps1" -Project "<프로젝트>" -At <HH:MM> -Duration <기간> -Daily -Conductor agy` (예약 실행은 `agy -p` accept-edits 모드로 돈다 — 허용 목록에 없는 명령은 거부된다). 대화 중 시작(`$autopilot 6h`)은 이 agy 세션이 끝날 때까지만 진행되므로, 오래 맡길 때는 예약 실행(`schedule <몇 분 뒤> <기간> once`)을 권한다 |
 
 ## 지키는 것 (Claude 와 같음)
-- 승인은 사용자가 직접 입력한 `/approve` 로만, push·PR·머지는 `/push`·`/merge` 로만 (같은 훅이 토큰을 만든다). 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
+- 승인은 사용자가 직접 입력한 `$approve` 로만, push·PR·머지는 `$push`·`$merge` 로만 (같은 훅이 토큰을 만든다). 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
 - 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 agy 라도 `agy` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
-- 프로젝트 키트 버전이 1.23.0 보다 낡았으면(`/status`·`/doctor` 가 알림) 승인 전에 `/upgrade-project` 를 권한다 — 예전 커밋 훅은 agy 승인 토큰을 세션 기록과 대조하지 않는다.
+- 프로젝트 키트 버전이 1.23.0 보다 낡았으면(`$status`·`$doctor` 가 알림) 승인 전에 `$upgrade-project` 를 권한다 — 예전 커밋 훅은 agy 승인 토큰을 세션 기록과 대조하지 않는다.

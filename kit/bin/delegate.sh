@@ -44,6 +44,11 @@ CONF="$KIT_DIR/agents.conf"
 
 KEY="$(echo "$ROLE" | tr 'a-z-' 'A-Z_')"            # test-writer -> TEST_WRITER
 [[ "$KEY" == SIMPLIFIER && -z "${SIMPLIFIER:-}" ]] && SIMPLIFIER="${IMPLEMENTER:-claude}"   # 정리는 기본으로 구현자와 같은 엔진
+# GitHub 역할은 기본으로 Copilot (설치돼 있고 꺼져 있지 않으면), 아니면 claude
+if [[ "$KEY" == GITHUB && -z "${GITHUB:-}" ]]; then
+  GITHUB=claude; [[ " ${DISABLED_ENGINES:-} " != *" copilot "* ]] && { [[ -n "${COPILOT_BIN:-}" ]] || command -v copilot >/dev/null 2>&1 || command -v copilot.cmd >/dev/null 2>&1 || command -v copilot.exe >/dev/null 2>&1 \
+    || ls "${APPDATA:-/nonexistent}/npm/copilot"* >/dev/null 2>&1 || ls "${LOCALAPPDATA:-/nonexistent}/GitHubCopilotCLI/copilot"* >/dev/null 2>&1; } && GITHUB=copilot
+fi
 ENGINE="${AK_ENGINE:-${!KEY:-claude}}"      # AK_ENGINE: 점검(/doctor)처럼 역할 배정과 상관없이 특정 엔진을 시험할 때
 # 역할별 모델: AK_MODEL(이번 한 번만, 예: /implement 003 --model neon xhigh) > <엔진>_MODEL_<역할> (agents.conf, /team 으로 설정)
 MODEL_VAR="$(echo "$ENGINE" | tr 'a-z' 'A-Z')_MODEL_${KEY}"
@@ -281,7 +286,7 @@ fi
 # --- reviewer 무결성 검사용 스냅샷 -----------------------------------------
 snapshot() { git -C "$WORKDIR" status --porcelain 2>/dev/null; git -C "$WORKDIR" rev-parse HEAD 2>/dev/null; }
 # 이름이 reviewer 로 끝나는 역할은 읽기 전용이다
-IS_REVIEWER=0; [[ "$ROLE" == *reviewer || "$ROLE" == spec-reader ]] && IS_REVIEWER=1   # 읽기 전용 역할
+IS_REVIEWER=0; [[ "$ROLE" == *reviewer || "$ROLE" == spec-reader || "$ROLE" == github ]] && IS_REVIEWER=1   # 읽기 전용 역할 (github: 지휘자가 모은 자료를 읽고 초안·분석을 보고로)
 [[ $IS_REVIEWER == 1 ]] && BEFORE="$(snapshot)"
 
 # --- Herdr 패널 모드 ------------------------------------------------------------
@@ -389,7 +394,7 @@ herdr_pane_ids() {  # 세션의 모든 패널 id
 # 예전 설정 HC_PLACEMENT 는 쓰지 않는다 (HERDR_PLACEMENT 로 바뀜)
 PLACEMENT="${HERDR_PLACEMENT:-smart}"
 PANE_DIR="$(dirname "$OUT_FILE")"                 # .agents/runs
-role_label() { case "$ROLE" in simplifier) echo 정리;; test-writer) echo 테스트;; implementer) echo 구현;; reviewer) echo 리뷰;; doc-writer) echo 문서;; design-reviewer) echo 설계검토;; spec-reader) echo 되읽기;; doctor) echo 점검;; *) echo "$ROLE";; esac; }
+role_label() { case "$ROLE" in simplifier) echo 정리;; test-writer) echo 테스트;; implementer) echo 구현;; reviewer) echo 리뷰;; doc-writer) echo 문서;; design-reviewer) echo 설계검토;; spec-reader) echo 되읽기;; github) echo GitHub;; doctor) echo 점검;; *) echo "$ROLE";; esac; }
 RUN_TITLE="$(basename "$OUT_FILE" .out.md)"; RUN_TITLE="${RUN_TITLE%-$ROLE} · $(role_label) · $ENGINE"   # 002-list · 구현 · agy
 [[ "$ENGINE" == watch ]] && RUN_TITLE="${AK_WATCH_LABEL:-$(role_label)} · claude 서브에이전트"
 # 지금 떠 있는 키트 칸 (runner 가 살아 있거나, 끝났지만 결과를 보여 주는 중) — .pane 표시 파일로 센다

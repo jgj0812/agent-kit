@@ -20,7 +20,7 @@ cp -rn ~/.agent-kit/templates/project/. .
 ```
 - 기존 `AGENTS.md` 가 있었다면 템플릿 내용과 **병합**한다 (기존 내용 유지 + "프로젝트 정보" 섹션 추가).
 - 기존 `CLAUDE.md` 가 있었다면 맨 아래에 `@AGENTS.md` 줄만 추가한다.
-- 이미 다른 `core.hooksPath` 나 pre-commit 도구(husky, pre-commit 등)를 쓰고 있으면, 덮어쓰지 말고 기존 훅에서 `.githooks/pre-commit` 과 `.githooks/post-commit` 을 호출하도록 연결 방법을 제안한다.
+- 이미 다른 `core.hooksPath` 나 pre-commit 도구(husky, pre-commit 등)를 쓰고 있으면, 덮어쓰지 말고 기존 훅에서 `.githooks/pre-commit`·`.githooks/post-commit`·`.githooks/pre-push` 를 호출하도록 연결 방법을 제안한다.
 - 기존 `.claude/settings.json` 이 있으면 템플릿의 `hooks.UserPromptExpansion`(승인 훅)도 병합한다. 승인 잠금은 이 훅이 있어야 동작한다.
 
 ## 3. 기록

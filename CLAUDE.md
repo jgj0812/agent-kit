@@ -35,7 +35,7 @@
 - **Codex 에 넘어가는 환경변수**: 이름에 `KEY`·`SECRET`·`TOKEN` 이 든 변수는 Codex 가 지운다. 키트가 그런 이름의 변수에 기대면 Codex 지휘 때 깨진다.
 - **키트 규칙·스킬은 `ak <엔진>` 세션에만 싣는다** (`conductor-launch.js`). 전역 규칙 파일(`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`)이나 엔진이 늘 읽는 스킬 폴더(`~/.claude/skills`, `~/.agents/skills`)에 키트 것을 넣지 않는다. 승인 훅·안전 규칙(금지 명령)은 예외로 전역에 둔다.
 - **Herdr `HERDR_PANE_ID`** 는 바뀔 수 있다 (`delegate.sh` 의 `herdr_fix_pane`). Herdr 관련 코드는 이 함수를 거친다.
-- **승인 잠금은 사용자가 직접 입력한 `/approve`·`$approve` 로만.** 에이전트가 승인 토큰을 만들 수 있게 하는 변경, `--no-verify`, 테스트 수정 허용, 자동 머지·push 는 넣지 않는다. gitleaks 는 항상 `--redact`.
+- **승인 잠금은 사용자가 직접 입력한 `/approve`·`$approve` 로만.** 에이전트가 승인 토큰을 만들 수 있게 하는 변경, `--no-verify`, 테스트 수정 허용은 넣지 않는다. push·PR·머지도 사용자가 직접 입력한 `/push`·`/merge`(토큰) 뒤에만 — 묻지 않고 올리거나 머지하는 변경은 넣지 않는다. gitleaks 는 항상 `--redact`.
 - 사용자에게 보이는 메시지·문서는 **한국어**, 쉬운 말로.
 
 ## 참고: 외부 도구 형식을 확인할 때

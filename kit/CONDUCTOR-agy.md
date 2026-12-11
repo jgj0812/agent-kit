@@ -34,13 +34,13 @@
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
 | "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
 | 사용자가 `/approve <id>` 를 입력 | 같다 — 사용자가 **`/approve <id>`** 를 직접 입력한다. 키트의 agy 훅(PreInvocation)이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 권한 규칙이 막고, 커밋 훅이 agy 세션 기록과 대조해 가짜 토큰을 거부한다 |
-| `.claude/settings.json` 의 허용·금지 목록 | `~/.gemini/antigravity-cli/settings.json` 의 `permissions` (키트가 설치: 허용 `ak`·git, 확인 push 등, 금지 강제 push·`--no-verify`·승인 토큰). 금지된 명령은 우회하지 않는다 |
+| `.claude/settings.json` 의 허용·금지 목록 | `~/.gemini/antigravity-cli/settings.json` 의 `permissions` (키트가 설치: 허용 `ak`·git, 확인 push 등, 금지 강제 push·`--no-verify`·승인 토큰·GitHub 쓰기 `gh` 명령). 금지된 명령은 우회하지 않는다 |
 | Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | agy `/model`, `/usage`. 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
 | TaskCreate·할 일 목록 위젯 | 쓰지 않는다. 단계가 바뀔 때 한 줄로 알린다 |
 | 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start` 에 **`--conductor agy`** 를 붙이고, 점검은 `ak autopilot preflight --conductor agy`. 예약(`schedule`)은 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agent-kit\bin\autopilot-task.ps1" -Project "<프로젝트>" -At <HH:MM> -Duration <기간> -Daily -Conductor agy` (예약 실행은 `agy -p` accept-edits 모드로 돈다 — 허용 목록에 없는 명령은 거부된다). 대화 중 시작(`/autopilot 6h`)은 이 agy 세션이 끝날 때까지만 진행되므로, 오래 맡길 때는 예약 실행(`schedule <몇 분 뒤> <기간> once`)을 권한다 |
 
 ## 지키는 것 (Claude 와 같음)
-- 승인은 사용자가 직접 입력한 `/approve` 로만. 테스트 수정·`--no-verify`·자동 머지·push 를 하지 않는다.
+- 승인은 사용자가 직접 입력한 `/approve` 로만, push·PR·머지는 `/push`·`/merge` 로만 (같은 훅이 토큰을 만든다). 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
 - 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 agy 라도 `agy` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
 - 프로젝트 키트 버전이 1.23.0 보다 낡았으면(`/status`·`/doctor` 가 알림) 승인 전에 `/upgrade-project` 를 권한다 — 예전 커밋 훅은 agy 승인 토큰을 세션 기록과 대조하지 않는다.

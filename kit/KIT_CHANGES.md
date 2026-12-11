@@ -2,6 +2,19 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.27.0 (2026-12-11)
+- **GitHub 연동 2단계: `/push`·`/merge` (solo 모드)** — 사용자가 직접 입력할 때만. team 모드는 다음 버전
+  - `/push`: 로컬 main 에 쌓인 작업을 정리(`ak github plan`) → github 역할이 PR 초안 → 사용자가 올리기/고치기/취소 → `push/<날짜>` 브랜치로 올려 PR 만들기 → CI 결과 기다림 (실패면 로그를 받아 분석). 원격 main 에 새 커밋이 있으면 먼저 merge 로 합치고 전체 테스트, 충돌·실패면 멈춤. 열린 PR 이 있으면 같은 PR 에 더함
+  - `/merge [merge|squash|rebase]`: CI 통과(또는 없음)·충돌 없음일 때만 머지하고 로컬 main 을 맞춤
+  - 토큰: `/push`·`/merge`(Codex `$push`·`$merge`)를 입력하면 승인 훅이 `.agents/approvals/push|merge/main` 을 만듦 (30분, 한 번 쓰면 지움. Codex·agy 는 세션 기록과 대조)
+  - `github.sh` 에 `plan`·`push`·`ci`·`merge`·`gather`·`token` 추가
+- **github 역할** (`/team github <엔진>`, 비우면 Copilot 이 있으면 copilot, 없으면 claude): PR 초안, CI 실패 분석, PR 리뷰·이슈 정리. 읽기 전용이고 GitHub 에 직접 닿지 않음 — 지휘자가 `ak github gather` 로 받아 둔 `.agents/runs/github/` 자료만 읽음. `/github pr <번호>`·`/github issue <번호>`·`/github ci`
+- GitHub 에 쓰는 `gh` 명령(`gh pr create|merge|…`, `gh issue create|comment|…`, `gh api`, `gh repo`, `gh release`, `gh workflow` 등)을 에이전트에게 금지: Codex 규칙·agy 권한(`conductor-setup.js` — 설치하면 반영)
+- [프로젝트] `.githooks/pre-push` 추가: 에이전트 셸(ak·Claude Code·Codex·Antigravity)의 `git push` 는 push 토큰이 있어야 하고, `push/` 브랜치에만, 강제 push·원격 브랜치 삭제는 거부. 사람이 터미널에서 하는 push 는 그대로
+- [프로젝트] `.claude/settings.json`: 승인 훅이 `/push`·`/merge` 에도 불리게 조건 변경, GitHub 쓰기 `gh` 명령 금지 목록 추가
+- [프로젝트] `.agents/hooks/record-approval.sh`: `/push`·`/merge` 토큰도 만듦
+- [프로젝트] `.agents/project.conf` 에 `PUSH_BRANCH_PREFIX="push/"` 추가
+
 ## 1.26.0 (2026-12-11)
 - **GitHub 연동 (1단계: 모드·동기화·설계 확인)** — push·PR·머지는 다음 버전
   - `/github` 스킬과 `github.sh`(`ak github status|mode|sync|design-check`): 모드 off(기본, 지금과 같음)·solo·team

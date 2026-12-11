@@ -35,7 +35,7 @@ U="bash $HOME/.agent-kit/bin/upgrade-project.sh"
 - `AGENTS.md`·`specs/PRODUCT.md` 에 새로 생긴 절이 있으면, 템플릿의 그 절(`~/.agent-kit/templates/project/` 의 같은 파일)과 이 프로젝트에 맞게 채운 안을 보여 주고 추가할지 묻는다. `{{...}}` 자리는 실제 값으로 채우거나, 모르면 사용자에게 묻는다. `PRODUCT.md` 의 `## 의도` 처럼 인터뷰가 필요한 절은 채우지 말고 빈 절만 넣은 뒤, 원하면 `/interview` 로 채울 수 있다고 알린다.
 
 ## 4. 마무리
-- 검증: `bash -n .githooks/pre-commit .githooks/post-commit .agents/hooks/record-approval.sh`, `node -e "JSON.parse(require('fs').readFileSync('.claude/settings.json','utf8'))"`, `git config core.hooksPath` 가 `.githooks` 인지.
+- 검증: `bash -n .githooks/pre-commit .githooks/post-commit .githooks/pre-push .agents/hooks/record-approval.sh`, `node -e "JSON.parse(require('fs').readFileSync('.claude/settings.json','utf8'))"`, `git config core.hooksPath` 가 `.githooks` 인지.
 - 바뀐 파일을 보여 주고 `chore: agent-kit <버전> 으로 업그레이드` 로 커밋한다 (`.agents/kit-base/`, `kit-manifest`, `kit-version` 포함).
 - 알린다:
   - 진행 중인 기능 worktree(`impl/*`, `tests/*`)는 각자 브랜치의 옛 훅을 쓴다. 그 브랜치가 main 을 병합할 때(설계 변경 동기화, `/finish` 전) 새 훅을 받는다. 급하면 해당 worktree 에서 `git merge main` 을 제안한다.

@@ -51,6 +51,13 @@ prefix_rule(pattern = ["git", "clean"], decision = "forbidden", justification = 
 prefix_rule(pattern = ["git", "commit", ["--no-verify", "-n"]], decision = "forbidden",
   justification = "커밋 훅(승인 잠금·품질 바닥)을 건너뛰지 않는다", match = ["git commit --no-verify -m x"])
 prefix_rule(pattern = ["git", "-c"], decision = "prompt", justification = "git 설정을 바꿔 실행 (훅 우회 가능)")
+# GitHub 에 쓰는 gh 명령: push·PR·머지는 사용자가 입력한 $push·$merge 뒤 ak github 이 한다 (읽기는 ak github gather)
+prefix_rule(pattern = ["gh", "api"], decision = "forbidden", justification = "GitHub 쓰기는 ak github 으로만")
+prefix_rule(pattern = ["gh", "pr", ["create", "merge", "close", "reopen", "edit", "comment", "review", "ready"]], decision = "forbidden",
+  justification = "PR 만들기·머지는 사용자가 입력한 $push·$merge 뒤 ak github 이", match = ["gh pr merge 3 --squash"])
+prefix_rule(pattern = ["gh", "issue", ["create", "close", "reopen", "edit", "comment", "delete", "transfer"]], decision = "forbidden", justification = "GitHub 쓰기는 사용자가 직접")
+prefix_rule(pattern = ["gh", ["release", "repo", "workflow", "secret", "variable", "label", "gist"]], decision = "forbidden", justification = "GitHub 쓰기는 사용자가 직접")
+prefix_rule(pattern = ["gh", "run", ["rerun", "cancel", "delete"]], decision = "forbidden", justification = "GitHub 쓰기는 사용자가 직접")
 
 # 사용자 확인
 prefix_rule(pattern = ["git", "push"], decision = "prompt", justification = "push 는 사용자 확인 후")
@@ -282,6 +289,12 @@ const AGY_PERMS = {
     'command(regex:git commit .*\\s--no-verify(\\s.*)?)',
     'command(regex:.*\\.agents[/\\\\]approvals.*)',                                            // 승인 토큰은 사용자 입력(/approve)으로만
     'write_file(.agents/approvals)',
+    // GitHub 에 쓰는 gh 명령 (push·PR·머지는 사용자가 입력한 /push·/merge 뒤 ak github 이, 읽기는 ak github gather)
+    'command(regex:gh api(\\s.*)?)',
+    'command(regex:gh pr (create|merge|close|reopen|edit|comment|review|ready)(\\s.*)?)',
+    'command(regex:gh issue (create|close|reopen|edit|comment|delete|transfer)(\\s.*)?)',
+    'command(regex:gh (release|repo|workflow|secret|variable|label|gist)(\\s.*)?)',
+    'command(regex:gh run (rerun|cancel|delete)(\\s.*)?)',
   ],
 };
 const AGY_KIT_RULE = `command(regex:git (status|diff|log|show|add|commit|rev-parse|ls-files|branch --show-current)( ${ARG})?)`;   // agy-perms.js KIT_RULES 와 같음

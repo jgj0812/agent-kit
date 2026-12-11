@@ -16,7 +16,7 @@ const [role, workdir] = process.argv.slice(2);
 const services = process.argv.includes('--services');
 if (!role || !workdir) { console.error('사용법: copilot-args.js <role> <workdir> [--services]'); process.exit(2); }
 
-const readOnly = /reviewer$/.test(role) || role === 'spec-reader';
+const readOnly = /reviewer$/.test(role) || role === 'spec-reader' || role === 'github';
 const runsCommands = ['test-writer', 'implementer', 'simplifier', 'reviewer'].includes(role);
 
 const allow = new Set(), deny = new Set();

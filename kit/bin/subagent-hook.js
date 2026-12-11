@@ -8,7 +8,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
 const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
-const KIT_ROLES = ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier'];
+const KIT_ROLES = ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier', 'github'];
 
 function conf() {
   const c = {};
@@ -28,7 +28,7 @@ function subTranscript(tp, id) {   // ~/.claude/projects/<p>/<session>.jsonl →
   if (!tp || !id) return '';
   return path.join(tp.replace(/\.jsonl$/, ''), 'subagents', `agent-${id}.jsonl`);
 }
-const LABEL = { 'test-writer': '테스트', implementer: '구현', reviewer: '리뷰', 'doc-writer': '문서', 'design-reviewer': '설계검토', 'spec-reader': '되읽기', simplifier: '정리' };
+const LABEL = { 'test-writer': '테스트', implementer: '구현', reviewer: '리뷰', 'doc-writer': '문서', 'design-reviewer': '설계검토', 'spec-reader': '되읽기', simplifier: '정리', github: 'GitHub' };
 
 function main(input) {
   let h; try { h = JSON.parse(input || '{}'); } catch (e) { return; }

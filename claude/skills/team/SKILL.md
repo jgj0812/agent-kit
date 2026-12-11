@@ -26,6 +26,7 @@ T="bash $HOME/.agent-kit/bin/team.sh"
 | `/team model doc-writer carbon low` / "문서는 carbon low 로" | `$T model doc-writer "carbon low"` |
 | `/team model implementer default` | 역할별 모델 지정을 지우고 엔진 기본값으로 |
 | `/team implementer copilot` / "구현은 copilot 한테" | `$T set implementer copilot` (GitHub Copilot CLI — 일하는 엔진으로만, 지휘자는 안 됨) |
+| `/team github claude` / "GitHub 일은 claude 로" | `$T set github claude` (github 역할: PR 초안·CI 분석·PR/이슈 정리, 읽기 전용. 비워 두면 Copilot 이 있으면 copilot) |
 | `/team preset` | `$T preset list` 를 보여 주고 고르게 한다 |
 | `/team preset save-claude` | `$T preset apply save-claude` |
 | `/team save 내배정` | `$T preset save 내배정 "<사용자 설명>"` |

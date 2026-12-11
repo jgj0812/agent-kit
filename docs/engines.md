@@ -61,6 +61,7 @@ DOC_WRITER=agy
 DESIGN_REVIEWER=codex
 SPEC_READER=claude
 SIMPLIFIER=""
+GITHUB=""        # 비우면 Copilot 이 있으면 copilot, 없으면 claude
 # 예: 바꾸고 싶은 것만 더한다
 AGY_MODEL_DOC_WRITER="gemini-4-carbon-low"   # /team 이 적음
 AGY_TIMEOUT="45m"

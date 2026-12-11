@@ -17,7 +17,7 @@ strip() { sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b\][^\x07\x1b]*(\x07|\x1b\\)
 title_of() { local b="$1" t; t="$(sed -n 's/^title=//p' "$b.pane" 2>/dev/null)"; [[ -n "$t" ]] && { echo "$t"; return; }
   local h; h="$(head -1 "$b.log" 2>/dev/null)"; local role eng; role="$(sed -n 's/.*role=\([^ ]*\).*/\1/p' <<<"$h")"; eng="$(sed -n 's/.*engine=\([^ ]*\).*/\1/p' <<<"$h")"
   local n lb; n="$(basename "$b" .out.md)"
-  case "$role" in test-writer) lb=테스트;; implementer) lb=구현;; reviewer) lb=리뷰;; doc-writer) lb=문서;; design-reviewer) lb=설계검토;; spec-reader) lb=되읽기;; doctor) lb=점검;; *) lb="${role:-?}";; esac
+  case "$role" in test-writer) lb=테스트;; implementer) lb=구현;; reviewer) lb=리뷰;; doc-writer) lb=문서;; design-reviewer) lb=설계검토;; spec-reader) lb=되읽기;; github) lb=GitHub;; doctor) lb=점검;; *) lb="${role:-?}";; esac
   echo "${n%-$role} · $lb · ${eng:-?}"; }
 state_of() { local b="$1"
   if grep -q '\] 종료 (코드' "$b.log" 2>/dev/null; then grep '\] 종료 (코드' "$b.log" | tail -1 | sed 's/^\[[^]]*\] //'

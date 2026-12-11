@@ -1,0 +1,61 @@
+---
+name: push
+description: 사용자가 로컬 main 에 쌓인 작업을 GitHub 에 올리고 PR 을 만들 때 직접 입력하는 명령. 에이전트는 호출할 수 없다.
+argument-hint: "(인자 없음)"
+disable-model-invocation: true
+---
+
+# /push
+
+사용자가 직접 입력했다: $ARGUMENTS
+
+입력되는 순간 프로젝트 훅이 **push 토큰**(`.agents/approvals/push/main`, 30분)을 만들었다. 에이전트 셸의 `git push` 는 pre-push 훅이 이 토큰을 확인하고, 한 번 쓰면 지운다. 토큰을 만들거나 고치지 않는다.
+절차의 자세한 내용: `~/.agent-kit/GITHUB.md` 6절.
+```bash
+G="bash $HOME/.agent-kit/bin/github.sh"
+```
+
+## 0. 확인
+- `$G status` 로 모드를 본다. `off` 면 "GitHub 연동이 꺼져 있어요. `/github` 로 켤 수 있어요." 하고 멈춘다. `team` 이면 "팀 모드의 /push 는 다음 버전에서 됩니다. 지금은 직접 `git push` 하고 GitHub 에서 PR 을 만들어 주세요." 하고 멈춘다.
+- 메인 체크아웃(main 브랜치)이고 커밋 안 된 변경이 없어야 한다. 진행 중인 기능(worktree)은 올라가지 않는다 — 로컬 main 에 머지된 것만 올라간다고 알린다.
+
+## 1. 올라갈 것 정리
+`$G plan` → `AK_PLAN=`:
+- `nothing` → "올릴 것이 없어요." 끝.
+- `ready`·`diverged` → 계속. `diverged` 면 "원격에 새 커밋이 있어 올리기 전에 합치고 전체 테스트를 돌립니다"라고 알린다.
+
+## 2. PR 초안
+- 열린 키트 PR 이 있으면(`plan` 출력에 "이어서 올립니다") 초안 없이 3단계로 — 같은 PR 에 커밋이 더해진다.
+- 없으면 github 역할에 초안을 맡긴다. 엔진: `bash ~/.agent-kit/bin/team.sh get github`.
+  - `claude` → `github` 서브에이전트에 `작업: pr-draft` 와 읽을 파일(`.agents/runs/github/plan.md`) 경로만 넘긴다.
+  - 그 외 → 프롬프트 파일 `.agents/runs/github/pr-draft.prompt.md` 에 `ROLE: github`, `작업: pr-draft`, 읽을 파일을 적고 `bash ~/.agent-kit/bin/delegate.sh github <메인 체크아웃> .agents/runs/github/pr-draft.prompt.md .agents/runs/github/pr-draft.out.md`. 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절.
+- 결과의 제목·본문을 사용자에게 **그대로** 보여 주고 AskUserQuestion 으로 묻는다: **올리기** / **고치기** (무엇을 고칠지 받아 고친 뒤 다시 묻는다) / **취소**.
+- 확인된 본문을 `.agents/runs/github/pr-body.md` 에 쓴다.
+
+## 3. 올리기
+토큰은 30분 동안만 유효하다. 2단계가 길어졌으면 `$G token push` 로 확인하고, 없으면 "`/push` 를 다시 입력해 주세요"라고 하고 멈춘다 (초안은 남아 있으니 다시 쓰지 않는다).
+```bash
+$G push --title '<제목>' --body .agents/runs/github/pr-body.md
+```
+종료코드:
+| 코드 | 뜻 | 할 일 |
+|---|---|---|
+| 0 | 올라감 (`AK_PR=<번호>`, `AK_PR_URL=`) | 4단계 |
+| 5 | main 이 아니거나 커밋 안 된 변경 | 보여 주고 멈춤 |
+| 6 | 원격과 합치다 충돌 (합치기는 취소됨) | 충돌 파일을 보여 주고, 사용자 동의를 받아 메인 체크아웃에서 `git merge origin/main` 후 해결·커밋 → 사용자에게 `/push` 재입력 요청 |
+| 7 | 합친 뒤 테스트 실패 (합친 커밋은 로컬에 남음) | 실패를 보여 주고 `/bugfix` 를 제안 |
+| 8 | push·PR 실패 | 오류를 그대로 보여 줌 (권한·네트워크) |
+| 9 | 토큰 없음·만료 | `/push` 재입력 요청 |
+| 4 | gh 없음·로그인 안 됨 | 안내를 그대로 보여 줌 (로그인은 사용자가 직접) |
+
+## 4. CI
+- `$G ci --wait 20` → `AK_CI=`:
+  - `pass`·`none` → "PR #N 이 준비됐어요. 머지하려면 `/merge` 를 입력해 주세요." + URL
+  - `pending` → "CI 가 아직 진행 중이에요. 나중에 `/merge` 를 입력하면 그때 확인합니다."
+  - `fail` → github 역할에 `작업: ci` 와 `.agents/runs/github/ci.md` 를 넘겨 분석을 받고 보여 준다. 코드 문제면 `/bugfix` 를 제안한다 — 고친 뒤 다시 `/push` 하면 같은 PR 에 더해진다.
+- 끝으로 저널: `bash ~/.agent-kit/bin/journal.sh - push "PR #<번호> <URL>"`.
+
+## 하지 않는 것
+- `gh pr create`·`gh pr merge`·`gh api` 를 직접 부르지 않는다 (막혀 있다). 올리기는 `github.sh push` 만.
+- main 에 직접 push 하거나 강제 push 하지 않는다 (pre-push 훅이 거부).
+- 자리 비움 중에는 쓰지 않는다 — 사용자가 직접 입력할 때만.

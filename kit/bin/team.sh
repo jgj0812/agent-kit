@@ -23,7 +23,7 @@ set -uo pipefail
 KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
 CONF="$KIT_DIR/agents.conf"
 PRESETS="$KIT_DIR/presets"
-ROLES=(test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier)
+ROLES=(test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier github)
 ENGINES=(claude codex agy copilot custom)
 CLAUDE_MODELS=(inherit opus sonnet haiku)
 
@@ -31,15 +31,18 @@ CLAUDE_MODELS=(inherit opus sonnet haiku)
 # 지휘자별 배정: Codex·Antigravity 가 지휘할 때 agents.codex.conf·agents.agy.conf 가 있으면 역할·모델·추론 강도는 그 파일 값을 쓴다 (나머지 설정은 agents.conf)
 source "$KIT_DIR/bin/conductor.sh"
 OVERLAY="$(ak_overlay_file)"
-is_role_key() { [[ "$1" =~ ^(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|[A-Z]+_MODEL_[A-Z_]+|(CODEX|COPILOT)_EFFORT_[A-Z_]+)$ ]]; }
-load() { unset TEST_WRITER IMPLEMENTER REVIEWER DOC_WRITER DESIGN_REVIEWER SPEC_READER SIMPLIFIER DISABLED_ENGINES; [[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF"); [[ -n "$OVERLAY" ]] && source <(tr -d '\r' < "$OVERLAY"); [[ -z "${SIMPLIFIER:-}" ]] && SIMPLIFIER="${IMPLEMENTER:-claude}"; }
+is_role_key() { [[ "$1" =~ ^(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|GITHUB|[A-Z]+_MODEL_[A-Z_]+|(CODEX|COPILOT)_EFFORT_[A-Z_]+)$ ]]; }
+load() { unset TEST_WRITER IMPLEMENTER REVIEWER DOC_WRITER DESIGN_REVIEWER SPEC_READER SIMPLIFIER GITHUB DISABLED_ENGINES; [[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF"); [[ -n "$OVERLAY" ]] && source <(tr -d '\r' < "$OVERLAY"); [[ -z "${SIMPLIFIER:-}" ]] && SIMPLIFIER="${IMPLEMENTER:-claude}"; }
 load
 
 key_of()   { echo "$1" | tr 'a-z-' 'A-Z_'; }                       # test-writer -> TEST_WRITER
-engine_of(){ local k; k="$(key_of "$1")"; echo "${!k:-claude}"; }
+engine_of(){ local k; k="$(key_of "$1")"
+  # github 역할을 비워 두면: Copilot 이 설치돼 있고 꺼져 있지 않으면 copilot, 아니면 claude
+  if [[ $k == GITHUB && -z "${GITHUB:-}" ]]; then if installed copilot && ! is_disabled copilot; then echo copilot; else echo claude; fi; return; fi
+  echo "${!k:-claude}"; }
 model_var(){ echo "$(echo "$1" | tr 'a-z' 'A-Z')_MODEL_$(key_of "$2")"; } # agy implementer -> AGY_MODEL_IMPLEMENTER
 model_of() { local v; v="$(model_var "$1" "$2")"; echo "${!v:-}"; }
-label_of() { case "$1" in test-writer) echo 테스트;; implementer) echo 구현;; reviewer) echo 리뷰;; doc-writer) echo 문서;; design-reviewer) echo 설계검토;; spec-reader) echo 되읽기;; simplifier) echo 정리;; esac; }
+label_of() { case "$1" in test-writer) echo 테스트;; implementer) echo 구현;; reviewer) echo 리뷰;; doc-writer) echo 문서;; design-reviewer) echo 설계검토;; spec-reader) echo 되읽기;; simplifier) echo 정리;; github) echo GitHub;; esac; }
 in_list()  { local x="$1"; shift; for y in "$@"; do [[ "$x" == "$y" ]] && return 0; done; return 1; }
 default_model() {   # 역할별 모델이 없을 때 실제로 쓰이는 값 (표시용)
   case "$1" in
@@ -282,7 +285,7 @@ cmd_disable() {
       for r in "${ROLES[@]}"; do echo "$(key_of "$r")=$(engine_of "$r")"; done; } > "$SAVED"
   fi
   set_conf DISABLED_ENGINES "$(echo ${DISABLED_ENGINES:-} $e)"; load
-  for r in test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier; do
+  for r in "${ROLES[@]}"; do
     [[ "$(engine_of "$r")" == "$e" ]] || continue
     new="$(pick_for "$r" "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)")" || { echo "✖ $(label_of "$r") 을(를) 맡을 엔진이 없습니다" >&2; continue; }
     set_conf "$(key_of "$r")" "$new"; load; moved=1

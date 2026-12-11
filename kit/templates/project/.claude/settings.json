@@ -40,13 +40,39 @@
       "Read(./.env)",
       "Read(./.env.*)",
       "Edit(/.agents/approvals/**)",
-      "Bash(*.agents/approvals*)"
+      "Bash(*.agents/approvals*)",
+      "Bash(gh api *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr close *)",
+      "Bash(gh pr reopen *)",
+      "Bash(gh pr edit *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh pr review *)",
+      "Bash(gh pr ready *)",
+      "Bash(gh issue create *)",
+      "Bash(gh issue close *)",
+      "Bash(gh issue reopen *)",
+      "Bash(gh issue edit *)",
+      "Bash(gh issue comment *)",
+      "Bash(gh issue delete *)",
+      "Bash(gh issue transfer *)",
+      "Bash(gh release *)",
+      "Bash(gh repo *)",
+      "Bash(gh workflow *)",
+      "Bash(gh run rerun *)",
+      "Bash(gh run cancel *)",
+      "Bash(gh run delete *)",
+      "Bash(gh secret *)",
+      "Bash(gh variable *)",
+      "Bash(gh label *)",
+      "Bash(gh gist *)"
     ]
   },
   "hooks": {
     "UserPromptExpansion": [
       {
-        "matcher": "^(agent-kit:)?approve$",
+        "matcher": "^(agent-kit:)?(approve|push|merge)$",
         "hooks": [
           {
             "type": "command",

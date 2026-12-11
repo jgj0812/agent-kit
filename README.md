@@ -32,6 +32,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 | 키트 점검 (설치·엔진·권한·실제 실행) | `/doctor` |
 | 기존 프로젝트를 새 키트로 올리기 | `/upgrade-project` |
 | GitHub 연동 켜기·끄기, 원격 동기화 | `/github` / `/github mode solo` |
+| GitHub 에 올리기(PR)·머지 (solo) | `/push` → `/merge` (사용자가 직접 입력할 때만) |
 | 회고 (보통 자동) | `/retro <id>` / `/retro all` |
 
 **자세한 문서**
@@ -62,7 +63,7 @@ macOS/Linux/Git Bash: `bash install.sh`
 | 설치 위치 | 내용 |
 |---|---|
 | `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 28개(`skills/`, Claude Code 용 플러그인 `claude-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
-| `%USERPROFILE%\.claude\agents\` | 서브에이전트: test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier |
+| `%USERPROFILE%\.claude\agents\` | 서브에이전트: test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier, github |
 | 사용자 PATH | `%USERPROFILE%\.agent-kit\bin` (`ak` 명령) |
 
 - **키트 규칙·스킬은 전역에 넣지 않습니다.** `ak claude` 가 시작할 때 그 세션에만 싣습니다 (`--plugin-dir`, `--append-system-prompt-file`). 그래서 다른 일로 그냥 `claude` 를 열면 키트 없이 원래 Claude Code 입니다. 서브에이전트만 전역에 있고, 불릴 때만 쓰입니다.
@@ -121,7 +122,7 @@ ak            # 엔진 선택지 (↑↓·Enter). 바로 열기: ak claude
 - **보호 훅**: `impl/*`, `quick/*` 브랜치에서 테스트 파일(`TEST_GLOBS`)이나 설계 문서·스펙(`DESIGN_GLOBS`)이 바뀐 커밋은 거부됩니다. 설계 변경 B등급처럼 테스트를 바꿔야 할 때는 `/approve <id>` 토큰이 있을 때만 허용됩니다. main 을 병합하는 커밋(설계 변경 동기화)은 통과합니다.
 - **품질 바닥**: 검사 끄기 주석, 빈 구현, 테스트 건너뛰기, 설정 완화, 비밀값을 diff 에서 기계적으로 찾아 리뷰 전에 되돌립니다.
 - **엔진 격리**: Codex 는 테스트 작성 시 `--sandbox workspace-write`(작업 폴더 안에서만 쓰기), 리뷰어로 쓸 땐 `read-only`. 어떤 엔진이든 리뷰 전후로 작업 폴더 상태를 비교해 수정 여부를 검사하고, 문서 작성자는 `docs/manual/`·`CHANGELOG.md` 밖을 고치면 거부됩니다.
-- **Claude Code 권한 템플릿**(`.claude/settings.json`): 로컬 git 작업과 키트 스크립트만 자동 허용하고, `push` 는 매번 확인, `push --force`·`reset --hard`·`clean`·`--no-verify` 커밋은 차단합니다. 빌드·테스트 명령은 스택을 정한 뒤 **그 명령만** 좁게 추가합니다. worktree 폴더는 `.claude/settings.local.json` 의 `additionalDirectories` 로 엽니다 (컴퓨터별 경로라 git 에 올리지 않음).
+- **Claude Code 권한 템플릿**(`.claude/settings.json`): 로컬 git 작업과 키트 스크립트만 자동 허용하고, `push` 는 매번 확인, GitHub 에 쓰는 `gh` 명령(`gh pr create`·`gh pr merge`·`gh api` 등)과 `push --force`·`reset --hard`·`clean`·`--no-verify` 커밋은 차단합니다. 빌드·테스트 명령은 스택을 정한 뒤 **그 명령만** 좁게 추가합니다. worktree 폴더는 `.claude/settings.local.json` 의 `additionalDirectories` 로 엽니다 (컴퓨터별 경로라 git 에 올리지 않음).
 - **머지**: `--no-commit` 으로 먼저 합쳐 보고 main 기준 전체 테스트가 통과할 때만 확정합니다.
 - `.gitattributes` 로 훅·셸 스크립트의 LF 줄바꿈을 고정해 Windows 에서도 훅이 깨지지 않게 합니다.
 
@@ -153,7 +154,7 @@ agent-kit/
 │  ├─ presets/                     배정 프리셋
 │  ├─ bin/                         delegate.sh(위임), team.sh(배정), doctor.sh(점검), state.sh(상태 진단), progress.sh·runs.sh(진행 보기),
 │  │                               usage.sh·statusline.sh(사용량), autopilot.sh(자리 비움), upgrade-project.sh, journal.sh, shots.sh, mcp.sh …
-│  ├─ roles/                       역할 지침 (test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier, doctor)
+│  ├─ roles/                       역할 지침 (test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier, github, doctor)
 │  ├─ reference/                   설정 목록, 스택 선택 가이드, 와이어프레임 규칙, agent-skills 체크리스트
 │  └─ templates/project/           새 프로젝트에 깔리는 파일
 │     ├─ AGENTS.md, CLAUDE.md(@AGENTS.md), CONSTRAINTS.md, .gitattributes

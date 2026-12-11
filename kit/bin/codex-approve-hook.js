@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Codex UserPromptSubmit 훅 — 사용자가 직접 "$approve <id>" (또는 "/approve <id>") 를 입력했을 때만 승인 토큰을 만든다.
-// Claude Code 의 record-approval.sh 와 같은 역할. 토큰: <메인 체크아웃>/.agents/approvals/<id>
+// "$push"·"$merge [방식]" 도 같은 방식 (대상은 늘 main — 뒤의 낱말은 옵션으로 args 에만 남긴다). Claude Code 의 record-approval.sh 와 같은 역할.
+// 토큰: <메인 체크아웃>/.agents/approvals/<id>, push·merge 는 .agents/approvals/<push|merge>/<대상>
 // 토큰에 이 Codex 세션 기록 경로를 남기고, 커밋 훅(pre-commit)이 그 기록에 실제 사용자 입력이 있는지 대조한다
 // (에이전트가 토큰 파일을 직접 만들어도 세션 기록에 사용자 입력이 없으면 거부됨).
 // 출력·실패로 Codex 동작을 막지 않는다 (항상 종료코드 0).
@@ -14,11 +15,13 @@ setTimeout(() => process.exit(0), 5000).unref();
 function main() {
   const h = JSON.parse(buf || '{}');
   const prompt = String(h.prompt || '');
-  const m = prompt.match(/^\s*[/$]approve(?:\s+(\S+))?(.*)$/m);
-  if (!m || !m[1]) return;
+  const m = prompt.match(/^\s*[/$](approve|push|merge)(?:\s+(\S+))?(.*)$/m);
+  if (!m) return;
+  const cmd = m[1];
+  if (cmd === 'approve' && !m[2]) return;
   // 첫 줄에서만 인정 (붙여 넣은 긴 글 중간의 "$approve" 는 무시)
   if (prompt.trimStart().split('\n')[0].trim() !== m[0].trim()) return;
-  const id = m[1];
+  const id = cmd === 'approve' ? m[2] : 'main';
   if (!/^[A-Za-z0-9._-]+$/.test(id)) return;
   const cwd = h.cwd || process.cwd();
   let root;
@@ -27,12 +30,12 @@ function main() {
     root = path.dirname(common);
   } catch (e) { return; }
   if (!fs.existsSync(path.join(root, '.agents'))) return;
-  const dir = path.join(root, '.agents', 'approvals');
+  const dir = path.join(root, '.agents', 'approvals', ...(cmd === 'approve' ? [] : [cmd]));
   fs.mkdirSync(dir, { recursive: true });
   const at = new Date(); const pad = (n) => String(n).padStart(2, '0');
   const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
   fs.writeFileSync(path.join(dir, id), [
-    'approved-by=user', 'engine=codex', `at=${stamp}`, `args=${(id + (m[2] || '')).trim()}`,
+    'approved-by=user', 'engine=codex', `cmd=${cmd}`, `at=${stamp}`, `args=${((m[2] || '') + (m[3] || '')).trim()}`,
     `session=${h.session_id || ''}`, `turn=${h.turn_id || ''}`, `transcript=${h.transcript_path || ''}`, '',
   ].join('\n'));
 }

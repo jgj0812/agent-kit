@@ -18,7 +18,8 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   hooks     커밋 훅의 보호 브랜치: impl/·quick/ 에서 테스트·설계 변경 거부, 승인 토큰이 있으면 테스트 변경 허용
 #   upgrade   /upgrade-project: 기준점, 갱신·병합·충돌·합침 완료, settings.json·project.conf 병합, 안전 확인
 #   herdr     Herdr 칸 실행: 칸 나누기·실행·결과 수신, 바뀐 패널 id 맞춤, 못 맞추면 백그라운드
-#   github    GitHub 연동 (github.sh): 모드, 작업 전 동기화(fast-forward·갈라짐·offline), 키트 밖 변경 골라내기, ak codex 네트워크
+#   github    GitHub 연동 (github.sh): 모드, 작업 전 동기화(fast-forward·갈라짐·offline), 키트 밖 변경 골라내기, ak codex 네트워크,
+#             /push·/merge 토큰(세션 기록 대조·30분·한 번), pre-push 훅(에이전트만·push/ 브랜치·강제·삭제 거부), push·merge 흐름(가짜 gh), github 역할, gh 쓰기 금지
 #
 # 실제 설정은 건드리지 않는다: 키트는 임시 복사본(AGENT_KIT_HOME), HOME·USERPROFILE·APPDATA·git 전역 설정도 임시 폴더,
 # codex·agy·copilot·claude·herdr 는 PATH 앞에 둔 가짜 스크립트다 (동작은 FAKE_* 환경변수로 정함).
@@ -26,7 +27,7 @@ set -u
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
-for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
+for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
 ALL_GROUPS=(rules roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
@@ -451,6 +452,11 @@ g_delegate() {
   dl reviewer; expect_rc 0 "리뷰 → codex 읽기 전용"
   has "리뷰는 read-only 샌드박스" "--sandbox read-only" "$FAKE_LOG"
   has "리뷰 추론 강도 medium" 'model_reasoning_effort="medium"' "$FAKE_LOG"
+  dl github CLAUDECODE=1; expect_rc 3 "GitHub 역할 기본(Copilot 없음) → claude — Claude 지휘자면 서브에이전트(종료코드 3)"
+  bash "$KIT/bin/team.sh" set github codex --yes >/dev/null 2>&1
+  dl github; expect_rc 0 "GitHub 역할 → codex (/team github codex)"
+  has "GitHub 역할은 read-only 샌드박스" "--sandbox read-only" "$FAKE_LOG"
+  has "GitHub 역할 지침이 프롬프트에 붙음" "ROLE: github" "$FAKE_DIR/codex.prompt"
 
   dl implementer; expect_rc 0 "구현 → agy 실행"
   is "agy 결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-AGY-RESULT
@@ -1073,7 +1079,7 @@ g_upgrade() {
   run "${UP[@]}"; has "계획: 승인 훅 조건 갱신" "hook UserPromptExpansion 조건: approve → [^ ]*agent-kit:[^ ]*approve" -
   has "계획: AGENTS.md 키트 줄 갱신" "\[병합\] AGENTS.md — 키트가 쓴 줄 갱신" -
   run "${UP[@]}" --apply; expect_rc 0 "--apply"
-  node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const g=s.hooks.UserPromptExpansion;process.exit(g.length===1&&g[0].matcher==="^(agent-kit:)?approve$"&&g[0].hooks.length===1?0:1)' "$(winp "$PROJ/.claude/settings.json")" \
+  node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const g=s.hooks.UserPromptExpansion;process.exit(g.length===1&&g[0].matcher==="^(agent-kit:)?(approve|push|merge)$"&&g[0].hooks.length===1?0:1)' "$(winp "$PROJ/.claude/settings.json")" \
     && ok "기존 훅의 조건만 바뀜 (훅이 겹치지 않음)" || bad "승인 훅 조건 갱신" "$(cat "$PROJ/.claude/settings.json" | head -60 | tail -15)"
   hasnt "AGENTS.md 예전 줄 사라짐" "^전역 작업 규칙\(스펙" "$PROJ/AGENTS.md"
   has "AGENTS.md 새 줄" "ak claude.*ak codex.*ak agy" "$PROJ/AGENTS.md"
@@ -1217,6 +1223,156 @@ g_github() {
   node "$KIT/bin/conductor-setup.js" codex >/dev/null 2>&1
   run bash "$KIT/bin/ak" codex --print
   has "GitHub 연동이 켜진 프로젝트는 Codex 지휘 세션에 네트워크" "network_access=true" -
+
+  section "GitHub 연동 — /push·/merge 토큰"
+  # 가짜 gh: PR 상태는 $FAKE_DIR/gh-pr-*, 머지는 원격(bare)에서 실제로 git 으로 한다. CI 결과: FAKE_GH_CHECKS=pass|fail|pending|none
+  local GHB="$T/fakegh"; mkdir -p "$GHB"
+  cat > "$GHB/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "gh $*" >> "$FAKE_LOG"
+st="$FAKE_DIR/gh-pr"
+case "$1 $2" in
+  "auth status") [[ "${FAKE_GH:-ok}" == nologin ]] && exit 1; exit 0;;
+  "pr create") br=""; while (( $# )); do [[ "$1" == --head ]] && br="$2"; shift; done
+    echo OPEN > "$st-state"; echo "$br" > "$st-branch"; echo "https://github.com/me/proj/pull/7";;
+  "pr view") case "$*" in *mergeable*) echo "${FAKE_GH_MERGEABLE:-MERGEABLE}";; *state*) cat "$st-state" 2>/dev/null || echo OPEN;; *) echo '{"number":7}';; esac;;
+  "pr checks") case "${FAKE_GH_CHECKS:-pass}" in pass) echo "test	pass	1m"; exit 0;; pending) echo "test	pending"; exit 8;;
+                 none) echo "no checks reported on the 'x' branch" >&2; exit 1;; *) echo "test	fail	1m"; exit 1;; esac;;
+  "pr merge") br="$(cat "$st-branch")"; w="$FAKE_DIR/gh-merge-$RANDOM"
+    git clone -q "$FAKE_GH_ORIGIN" "$w" && git -C "$w" fetch -q origin "$br" \
+      && case "$*" in *--squash*) git -C "$w" merge -q --squash FETCH_HEAD >/dev/null && git -C "$w" commit -qm "squash PR #7";;
+                      *) git -C "$w" merge -q --no-ff -m "Merge pull request #7" FETCH_HEAD;; esac \
+      && git -C "$w" push -q origin main || exit 1
+    echo MERGED > "$st-state";;
+  "run list"|"run view") ;;
+  *) echo '{}';;
+esac
+EOF
+  chmod +x "$GHB/gh"
+  local OLDPATH="$PATH"; export PATH="$GHB:$PATH" FAKE_GH_ORIGIN="$O"
+  cd "$PROJ" || return
+  git -C "$PROJ" remote set-url origin "https://github.com/me/proj.git"
+  git -C "$PROJ" config "url.$O.insteadOf" "https://github.com/me/proj.git"
+  git -C "$PROJ" fetch -q origin; git -C "$PROJ" reset -q --hard origin/main
+  local PT="$PROJ/.agents/approvals/push/main" MT="$PROJ/.agents/approvals/merge/main"
+  claude_approve slash_command push ""
+  [[ -f "$PT" ]] && ok "/push 입력으로 push 토큰 생성 (대상 main)" || bad "/push 토큰이 안 생김"
+  has "토큰에 cmd=push" "^cmd=push" "$PT"
+  claude_approve slash_command agent-kit:merge "squash"
+  [[ -f "$MT" ]] && ok "/merge squash 도 merge/main 토큰 (낱말은 옵션)" || bad "/merge squash 토큰이 merge/main 이 아님"
+  [[ ! -e "$PROJ/.agents/approvals/merge/squash" ]] && ok "옵션 낱말로 다른 토큰 파일을 만들지 않음" || bad "merge/squash 파일이 생김"
+  rm -f "$PT" "$MT"
+  local CXT="$T/codex-push.jsonl"
+  codex_line user '$push' "$(iso_now)" > "$CXT"; codex_approve '$push' "$CXT"
+  has "Codex \$push 토큰 (engine=codex, cmd=push)" "^cmd=push" "$PT"
+  run bash "$KIT/bin/github.sh" token push; expect_rc 0 "세션 기록에 사용자가 입력한 \$push 가 있으면 토큰 인정"
+  codex_line user '$approve main' "$(iso_now)" > "$CXT"
+  run bash "$KIT/bin/github.sh" token push; expect_rc 1 "세션 기록에 \$push 가 없으면 (다른 명령만 있으면) 토큰 거부"
+  codex_line assistant '$push' "$(iso_now)" > "$CXT"
+  run bash "$KIT/bin/github.sh" token push; expect_rc 1 "에이전트가 쓴 \$push 는 인정 안 함"
+  rm -f "$PT"
+  run bash "$KIT/bin/github.sh" token merge; expect_rc 1 "토큰이 없으면 1"
+  claude_approve slash_command merge ""; touch -d '-40 minutes' "$MT"
+  run bash "$KIT/bin/github.sh" token merge; expect_rc 1 "30분 지난 토큰은 무효"
+  rm -f "$MT"
+
+  section "GitHub 연동 — pre-push 훅"
+  echo a > "$PROJ/src/pp.js"; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "feat: pp" >/dev/null 2>&1
+  run git -C "$PROJ" push origin main:refs/heads/push/hand; expect_rc 0 "사람의 터미널 push 는 훅이 막지 않음"
+  git -C "$PROJ" push -q origin :refs/heads/push/hand 2>/dev/null
+  run env CLAUDECODE=1 git -C "$PROJ" push origin main:refs/heads/push/t1; expect_fail "에이전트 셸에서 토큰 없이 push 거부"
+  has "거부 안내에 /push" "/push 를 입력" -
+  claude_approve slash_command push ""
+  run env CLAUDECODE=1 git -C "$PROJ" push origin main; expect_fail "토큰이 있어도 main 직접 push 거부"
+  has "push/ 브랜치만 안내" "push/' 브랜치에만" -
+  run env AK_CONDUCTOR=codex git -C "$PROJ" push origin main:refs/heads/push/t1; expect_rc 0 "토큰이 있으면 push/ 브랜치로 push"
+  [[ ! -f "$PT" ]] && ok "push 토큰은 한 번 쓰면 지워짐" || bad "push 토큰이 남음"
+  claude_approve slash_command push ""
+  run env CLAUDECODE=1 git -C "$PROJ" push origin :refs/heads/push/t1; expect_fail "원격 브랜치 삭제 거부"
+  git -C "$PROJ" branch -q other origin/main~0 2>/dev/null; git -C "$PROJ" switch -q other 2>/dev/null
+  git -C "$PROJ" reset -q --hard HEAD~1; echo b > "$PROJ/src/other.js"; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm other >/dev/null 2>&1
+  run env CLAUDECODE=1 git -C "$PROJ" push --force origin other:refs/heads/push/t1; expect_fail "강제 push(원격 기록 덮어쓰기) 거부"
+  has "강제 push 안내" "강제 push" -
+  git -C "$PROJ" switch -q main; git -C "$PROJ" branch -q -D other
+  git -C "$PROJ" push -q origin :refs/heads/push/t1 2>/dev/null; rm -f "$PT"
+
+  section "GitHub 연동 — /push 흐름 (solo)"
+  local BODY="$PROJ/.agents/runs/github/pr-body.md"; mkdir -p "$(dirname "$BODY")"; printf '## 무엇이 바뀌나\n- 시험\n' > "$BODY"
+  run bash "$KIT/bin/github.sh" plan; expect_rc 0 "plan"
+  has "올릴 것이 있음" "^AK_PLAN=ready" -
+  has "plan.md 에 커밋 목록" "feat: pp" "$PROJ/.agents/runs/github/plan.md"
+  run bash "$KIT/bin/github.sh" push --title "시험" --body "$BODY"; expect_rc 9 "토큰 없이 ak github push 거부 (9)"
+  sed -i 's/^GITHUB_FLOW=.*/GITHUB_FLOW="team"/' "$PROJ/.agents/project.conf"
+  run bash "$KIT/bin/github.sh" push; expect_rc 3 "team 모드는 다음 버전 안내 (3)"
+  has "team 안내" "다음 버전" -
+  sed -i 's/^GITHUB_FLOW=.*/GITHUB_FLOW="solo"/' "$PROJ/.agents/project.conf"
+  claude_approve slash_command push ""
+  echo dirty >> "$PROJ/src/a.js"
+  run bash "$KIT/bin/github.sh" push --title "시험" --body "$BODY"; expect_rc 5 "커밋 안 된 변경이 있으면 멈춤 (5)"
+  git -C "$PROJ" checkout -q -- src/a.js
+  # 동료가 원격 main 에 커밋 → push 전에 merge 로 합침
+  mate pull -q; mate_commit "동료: 네 번째" "src/four.js=4"; mate push -q origin main
+  : > "$FAKE_LOG"
+  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push --title "시험" --body "$BODY"; expect_rc 0 "push: 합치고 올려 PR 만들기"
+  has "원격 새 커밋을 합침" "합쳤습니다" -
+  has "PR 번호" "^AK_PR=7" -
+  has "push/ 브랜치로 PR" "gh pr create --base main --head push/" "$FAKE_LOG"
+  [[ ! -f "$PT" ]] && ok "push 뒤 토큰 지워짐" || bad "push 뒤 토큰이 남음"
+  git -C "$PROJ" merge-base --is-ancestor origin/main main && ok "합친 로컬 main 에 원격 커밋 포함" || bad "로컬 main 에 원격 커밋이 없음"
+  run bash "$KIT/bin/github.sh" status; has "status 에 열린 키트 PR" "열린 키트 PR: #7" -
+  echo c > "$PROJ/src/more.js"; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "feat: more" >/dev/null 2>&1
+  claude_approve slash_command push ""; : > "$FAKE_LOG"
+  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push; expect_rc 0 "열린 PR 이 있으면 같은 브랜치에 더함"
+  hasnt "새 PR 을 만들지 않음" "pr create" "$FAKE_LOG"
+  has "이어서 올림 안내" "이어서 올렸습니다" -
+  mate pull -q; mate_commit "동료: 충돌" "src/a.js=mate"; mate push -q origin main
+  echo mine > "$PROJ/src/a.js"; git -C "$PROJ" commit -qam "내 수정" >/dev/null 2>&1
+  claude_approve slash_command push ""; local head; head="$(git -C "$PROJ" rev-parse main)"
+  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push; expect_rc 6 "원격과 충돌하면 멈춤 (6)"
+  is "충돌이면 합치기를 취소하고 main 그대로" "$(git -C "$PROJ" rev-parse main)" "$head"
+  [[ -z "$(git -C "$PROJ" status --porcelain --untracked-files=no)" ]] && ok "충돌 뒤 작업 트리 깨끗" || bad "충돌 뒤 작업 트리가 더러움"
+  git -C "$PROJ" reset -q --hard HEAD~1; rm -f "$PT"
+  # 원격을 받아 둔 상태로 맞춤 (다음 시험용)
+  git -C "$PROJ" merge -q --no-edit origin/main >/dev/null 2>&1
+
+  section "GitHub 연동 — /merge 흐름 (solo)"
+  claude_approve slash_command push ""; run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push; expect_rc 0 "머지 전 마지막 push"
+  run bash "$KIT/bin/github.sh" merge; expect_rc 9 "토큰 없이 merge 거부 (9)"
+  claude_approve slash_command merge ""
+  run env FAKE_GH_CHECKS=fail bash "$KIT/bin/github.sh" merge; expect_rc 10 "CI 실패면 머지 안 함 (10)"
+  [[ -f "$MT" ]] && ok "머지를 안 했으면 토큰은 남음" || bad "머지 안 했는데 토큰이 지워짐"
+  run env FAKE_GH_CHECKS=pending bash "$KIT/bin/github.sh" merge; expect_rc 10 "CI 진행 중이면 머지 안 함"
+  run env FAKE_GH_MERGEABLE=CONFLICTING bash "$KIT/bin/github.sh" merge; expect_rc 10 "충돌하는 PR 은 머지 안 함"
+  run env FAKE_GH_CHECKS=fail bash "$KIT/bin/github.sh" ci; has "CI 실패 분석 자료" "^AK_CI=fail" -
+  has "ci.md 에 검사 목록" "test	fail" "$PROJ/.agents/runs/github/ci.md"
+  run bash "$KIT/bin/github.sh" merge; expect_rc 0 "CI 통과 + 토큰이면 머지"
+  has "머지 완료" "^AK_MERGE=done" -
+  [[ ! -f "$MT" ]] && ok "merge 토큰은 한 번 쓰면 지워짐" || bad "merge 토큰이 남음"
+  is "머지 뒤 로컬 main = 원격 main (fast-forward)" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
+  run bash "$KIT/bin/github.sh" status; hasnt "머지 뒤 열린 PR 기록 없음" "열린 키트 PR" -
+  # squash 머지: 커밋은 달라도 내용이 같으면 로컬 main 을 원격에 맞춤
+  echo s > "$PROJ/src/sq.js"; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "feat: sq" >/dev/null 2>&1
+  claude_approve slash_command push ""; run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push --title "sq" --body "$BODY"; expect_rc 0 "squash 시험용 push"
+  claude_approve slash_command merge "squash"
+  run bash "$KIT/bin/github.sh" merge --method squash; expect_rc 0 "squash 머지"
+  is "squash 뒤에도 로컬 main = 원격 main" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
+  run bash "$KIT/bin/github.sh" plan; has "squash 뒤 올릴 것 없음" "^AK_PLAN=nothing" -
+
+  section "GitHub 연동 — github 역할·gh 쓰기 금지"
+  run bash "$KIT/bin/github.sh" gather issue 3; expect_rc 0 "gather issue"
+  [[ -f "$PROJ/.agents/runs/github/issue-3.md" ]] && ok "자료 파일 생성" || bad "issue-3.md 없음"
+  run bash "$KIT/bin/team.sh" get github; is "github 역할 기본: Copilot 이 없으면 claude" "$(cut -f1 "$LAST_OUT" | tr -d '\r\n')" "claude"
+  printf '#!/usr/bin/env bash\necho copilot-fake\n' > "$GHB/copilot"; chmod +x "$GHB/copilot"
+  run bash "$KIT/bin/team.sh" get github; is "Copilot 이 있으면 copilot" "$(cut -f1 "$LAST_OUT" | tr -d '\r\n')" "copilot"
+  rm -f "$GHB/copilot"
+  run node "$KIT/bin/copilot-args.js" github "$PROJ"; hasnt "Copilot github 역할은 쓰기 권한 없음 (읽기 전용)" "^--allow-tool=write$|^write$" -
+  [[ -f "$SRC/claude/agents/github.md" && -f "$KIT/roles/github.md" ]] && ok "github 서브에이전트·역할 지침 있음" || bad "github 역할 파일 없음"
+  local S="$PROJ/.claude/settings.json"
+  for c in "gh pr merge" "gh pr create" "gh api" "gh issue comment" "gh repo"; do has "Claude 금지: $c" "\"Bash\\($c \\*\\)\"" "$S"; done
+  has "승인 훅이 push·merge 에도" 'approve\|push\|merge' "$S"
+  has "Codex 규칙: gh pr 쓰기 금지" '"gh", "pr", \["create", "merge"' "$CODEX_HOME/rules/agent-kit.rules"
+  has "agy 권한: gh 쓰기 금지" 'gh pr \(create\|merge' "$KIT/bin/conductor-setup.js"
+  export PATH="$OLDPATH"; unset FAKE_GH_ORIGIN
   unset CODEX_HOME; cd "$SRC" || return
 }
 

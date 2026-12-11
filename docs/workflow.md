@@ -125,7 +125,11 @@ Codex 지휘자의 승인은 [engines.md](engines.md#codex-를-지휘자로-쓰�
 - **켜기**: `/github` 에서 고르거나 `/github mode solo`(혼자) · `/github mode team`(팀). 설정은 `.agents/project.conf` 의 `GITHUB_FLOW` 이고 커밋되므로 팀원도 같은 모드를 씁니다. 원격(origin)이 있어야 합니다.
 - **작업 전 동기화**: `/spec`·`/bugfix`·`/quick`·`/design-change`·`/resume` 과 자리 비움 시작 때 원격을 가져와(`git fetch`) 로컬 main 을 따라갑니다. **fast-forward 일 때만** 바꾸고, 로컬과 원격이 갈라졌으면 합치지 않고 알리기만 합니다. 진행 중인 기능 브랜치는 건드리지 않습니다. 원격에 못 닿으면 경고만 하고 계속합니다.
 - **설계 확인**: 원격에 키트를 거치지 않은 코드 변경(스펙·설계 문서 변경 없이 코드만 바꾼 커밋)이 들어왔으면, 설계 검토 담당(`DESIGN_REVIEWER`)이 설계 문서와 어긋나는지 봅니다. 어긋나면 `/design-change` 로 맞출지, 넘어갈지, 나중에 할지 묻습니다. 내 커밋(같은 git 이메일)은 빼고 봅니다.
-- **지금 하지 않는 것**: push·PR·머지. 다음 버전의 `/push`·`/merge` 에서, 사용자가 직접 입력할 때만 합니다. 지금은 올리기를 직접 `git push` 로 하세요.
+- **올리기 `/push` (solo)**: 사용자가 `/push` 를 직접 입력하면 로컬 main 에 쌓인 작업을 정리하고, github 역할이 PR 초안을 씁니다. 초안을 보고 **올리기 / 고치기 / 취소** 를 고르면 `push/<날짜>` 브랜치로 올려 PR 을 만들고 CI 결과를 기다립니다. 원격 main 에 새 커밋이 있으면 먼저 합치고(merge) 전체 테스트를 돌립니다 — 충돌이나 실패면 올리지 않고 멈춥니다. 열린 PR 이 있으면 같은 PR 에 더합니다.
+- **머지 `/merge` (solo)**: 사용자가 `/merge` 를 직접 입력하면 CI 가 통과한(또는 CI 가 없는) PR 을 머지하고 로컬 main 을 맞춥니다. 기본은 머지 커밋, `/merge squash`·`/merge rebase` 도 됩니다.
+- **안전장치**: `/push`·`/merge` 를 입력하면 30분짜리 토큰이 생기고 한 번 쓰면 사라집니다. 에이전트의 `git push` 는 pre-push 훅이 토큰을 확인하고, `push/` 브랜치에만, 강제 push·브랜치 삭제는 거부합니다. `gh pr create`·`gh pr merge`·`gh api` 같은 GitHub 쓰기 명령은 에이전트에게 막혀 있습니다. 사람이 터미널에서 직접 하는 push 는 막지 않습니다.
+- **GitHub 내용 읽어 정리**: `/github pr 12`, `/github issue 34`, `/github ci` — 키트가 내용을 받아 오고 github 역할이 정리합니다 (답글은 직접 올림). github 역할은 기본으로 Copilot(설치돼 있으면), 없으면 Claude 가 맡고 `/team github <엔진>` 으로 바꿉니다.
+- **team 모드**: 이번 버전은 동기화·설계 확인만 합니다. 팀 모드의 `/push`·`/merge`(기능별 PR, 리뷰어 머지)는 다음 버전 — 그때까지 올리기는 직접 `git push` 로 하세요.
 - 키트를 안 쓰는 팀원에게는 영향이 없습니다 (그 사람의 git 은 이 설정을 읽지 않음).
 
 ## 회고 — 쓸수록 단단해지는 하네스 (`/retro`)

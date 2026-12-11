@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
-# GitHub 연동 (1.26: 모드·동기화·설계 확인 — push·머지는 아직 없음). 설정: 프로젝트 .agents/project.conf 의 GITHUB_FLOW 등
-#   github.sh status                 모드·원격·로컬 main 과 원격의 차이 (네트워크 안 씀)
+# GitHub 연동. 설정: 프로젝트 .agents/project.conf 의 GITHUB_FLOW 등. 절차: ~/.agent-kit/GITHUB.md
+#   github.sh status                 모드·원격·로컬 main 과 원격의 차이·열린 키트 PR (네트워크 안 씀)
 #   github.sh mode [off|solo|team]   모드 보기 / 바꾸기 (project.conf 를 고침 — 커밋은 부른 쪽이)
 #   github.sh sync                   작업 전 동기화: fetch → 로컬 main fast-forward → 설계 확인 1단계
 #   github.sh design-check [--ack]   설계 확인 1단계만 (fetch 없이) / --ack: 확인 기준점을 지금 원격 main 으로 옮김
+#   github.sh plan                   /push 로 올라갈 것 정리 (fetch 함) → .agents/runs/github/plan.md   AK_PLAN=nothing|ready|diverged
+#   github.sh push --title <제목> --body <파일>   올리기 (사용자가 입력한 /push 토큰 필요 — pre-push 훅이 확인)  AK_PR=<번호>
+#   github.sh ci [--wait <분>]       열린 키트 PR 의 CI 결과 (실패면 로그를 .agents/runs/github/ci.md 로)   AK_CI=pass|fail|pending|none
+#   github.sh merge [--method merge|squash|rebase]   머지 (사용자가 입력한 /merge 토큰, CI 통과 필요)   AK_MERGE=done
+#   github.sh gather repo|pr [번호]|issue <번호>   GitHub 내용을 읽어 .agents/runs/github/ 에 (github 역할이 읽는 자료, 읽기만)
+#   github.sh token push|merge       사용자 토큰이 있는지만 확인 (0 있음 / 1 없음)
+#   push·merge 는 지금 solo 모드만 (team 은 다음 버전)
 # sync·design-check 는 사람용 줄 뒤에 기계용 줄을 낸다:
 #   AK_SYNC=off|uptodate|ff|ahead|diverged|dirty|elsewhere|offline|no-remote|no-remote-branch
 #   AK_DESIGN=off|baseline|none|check|reset   (check 이면 AK_DESIGN_FILE=<키트 밖 변경 목록>)
-# 종료코드: 0 (위 상태들은 모두 0 — 작업을 막지 않는다), 2 사용법, 3 키트 프로젝트가 아님·설정 불가
+# 종료코드: sync·design-check 는 0 (작업을 막지 않는다). 2 사용법, 3 키트 프로젝트가 아님·설정 불가·모드가 맞지 않음,
+#   4 gh 없음·로그인 안 됨, 5 메인 체크아웃이 main 이 아니거나 커밋 안 된 변경, 6 원격과 합치다 충돌, 7 테스트 실패,
+#   8 push·PR 만들기 실패, 9 토큰 없음·만료, 10 CI 미통과·머지 불가
 set -u
 BIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "git 저장소가 아닙니다: $(pwd)" >&2; exit 3; }
@@ -23,7 +32,10 @@ STATE="$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/agent
 CKF="$STATE/design-checked"
 g() { git -C "$MAIN" "$@"; }
 journal() { bash "$BIN/journal.sh" - github "$1" >/dev/null 2>&1 || true; }
-remote_url() { g remote get-url origin 2>/dev/null; }
+RUNS="$MAIN/.agents/runs/github"
+PRF="$STATE/pr"              # 열린 키트 PR: number=… branch=… url=…
+PUSH_BRANCH_PREFIX="${PUSH_BRANCH_PREFIX:-push/}"
+remote_url() { g config --get remote.origin.url 2>/dev/null; }   # 설정에 적힌 주소 그대로 (insteadOf 로 바꾸기 전)
 is_github() { [[ "$(remote_url)" =~ github\.com[:/] ]]; }
 
 # 키트를 거쳤는지: specs/·docs/design/ 를 같이 바꿨거나, 키트가 main 에 남기는 커밋 모양(merge(<id>): …, Agent-Kit: 꼬리말)
@@ -116,7 +128,8 @@ cmd_status() {
   fi
   local ck; ck="$(tr -d '\r\n' 2>/dev/null < "$CKF")"
   if [[ -n "$ck" ]]; then echo "설계 확인 기준점: $(g rev-parse --short "$ck" 2>/dev/null || echo "$ck")"; else echo "설계 확인 기준점: 없음 (다음 동기화 때 기록)"; fi
-  if command -v gh >/dev/null 2>&1; then echo "gh: 있음 (push·PR 은 다음 버전)"; else echo "gh: 없음 (push·PR 은 다음 버전에서 필요)"; fi
+  if command -v gh >/dev/null 2>&1 || [[ -x "/c/Program Files/GitHub CLI/gh.exe" ]]; then echo "gh: 있음"; else echo "gh: 없음 (/push·/merge 에 필요 — winget install --id GitHub.cli)"; fi
+  if [[ -n "$(pr_get number)" ]]; then echo "열린 키트 PR: #$(pr_get number) ($(pr_get branch)) $(pr_get url)"; fi
 }
 
 cmd_mode() {
@@ -139,8 +152,226 @@ cmd_mode() {
   journal "GitHub 연동 모드 $GITHUB_FLOW → $to"
 }
 
+# ---- push·merge (solo) -------------------------------------------------------------------
+GH=""
+need_gh() {
+  GH="$(command -v gh 2>/dev/null)"
+  [[ -z "$GH" && -x "/c/Program Files/GitHub CLI/gh.exe" ]] && GH="/c/Program Files/GitHub CLI/gh.exe"
+  [[ -n "$GH" ]] || { echo "gh(GitHub CLI)가 없습니다. 설치: winget install --id GitHub.cli, 그다음 사용자가 직접 gh auth login" >&2; exit 4; }
+  (cd "$MAIN" && "$GH" auth status >/dev/null 2>&1) || { echo "gh 가 GitHub 에 로그인돼 있지 않습니다. 사용자가 직접 gh auth login 을 하세요." >&2; exit 4; }
+}
+ghc() { (cd "$MAIN" && "$GH" "$@"); }
+need_solo() {
+  case "$GITHUB_FLOW" in
+    solo) ;;
+    team) echo "팀 모드의 push·PR·머지는 다음 버전에서 됩니다. 지금은 사용자가 직접 git push 하고 GitHub 에서 PR 을 만드세요." >&2; exit 3;;
+    *) echo "GitHub 연동이 꺼져 있습니다 (/github 로 켜기)." >&2; exit 3;;
+  esac
+  is_github || { echo "origin 이 GitHub 가 아닙니다 ($(remote_url)). push·PR 은 GitHub 에서만 됩니다." >&2; exit 3; }
+}
+pr_get() { tr -d '\r' 2>/dev/null < "$PRF" | sed -n "s/^$1=//p" | head -1; }
+token_ok() {   # $1 push|merge → 30분 안의 사용자 토큰 (Codex·agy 토큰은 세션 기록과 대조)
+  local t="$MAIN/.agents/approvals/$1/main" why
+  [[ -f "$t" && -n "$(find "$t" -mmin -30 2>/dev/null)" ]] || return 1
+  if grep -qE '^engine=(codex|agy)' "$t"; then why="$(node "$BIN/approval-verify.js" "$t" main "$1" 2>&1)" || { TOKEN_WHY="$why"; return 1; }; fi
+  return 0
+}
+need_clean_main() {
+  [[ "$(g symbolic-ref -q --short HEAD)" == "$MB" ]] || { echo "메인 체크아웃이 $MB 브랜치가 아닙니다 ($(g symbolic-ref -q --short HEAD || echo '분리된 HEAD'))." >&2; exit 5; }
+  [[ -z "$(g status --porcelain --untracked-files=no)" ]] || { echo "메인 체크아웃에 커밋 안 된 변경이 있습니다:" >&2; g status --short --untracked-files=no >&2; exit 5; }
+}
+fetch_or_die() { GIT_TERMINAL_PROMPT=0 timeout 60 git -C "$MAIN" fetch --quiet origin || { echo "원격에 닿지 못했습니다." >&2; exit 8; }; }
+test_cmd() {   # 프로젝트 AGENTS.md 명령표의 전체 테스트 명령
+  node -e 'const {projectCommands}=require(process.argv[1]);const c=projectCommands(process.argv[2]).cmds;
+    const t=c.find(x=>/전체 테스트/.test(x.purpose))||c.find(x=>/테스트|test/i.test(x.purpose)&&!/단일|one|single/i.test(x.purpose));
+    if(t)console.log(t.cmd)' "$BIN/project-commands.js" "$MAIN" 2>/dev/null
+}
+FENCE='```'
+
+cmd_plan() {
+  need_solo
+  fetch_or_die
+  mkdir -p "$RUNS"
+  g rev-parse -q --verify "$REM" >/dev/null || { echo "원격에 $MB 가 없습니다. 처음 한 번은 사용자가 직접 git push -u origin $MB 하세요." >&2; exit 3; }
+  local a b; a="$(g rev-list --count "$REM..$MB")"; b="$(g rev-list --count "$MB..$REM")"
+  if (( a == 0 )); then echo "올릴 것이 없습니다 (로컬 $MB 에 원격에 없는 커밋이 없음)."; echo "AK_PLAN=nothing"; return; fi
+  local f="$RUNS/plan.md" ids n=0 extra=""
+  ids="$(g log --format=%s "$REM..$MB" | sed -n 's/^merge(\([^)]*\)):.*/\1/p' | sort -u)"
+  [[ -n "$ids" ]] && n="$(grep -c . <<<"$ids")"
+  (( b > 0 )) && extra=", 원격에만 있는 커밋 ${b}개 (올리기 전에 합침)"
+  {
+    echo "# /push 로 올라갈 것 ($(date '+%Y-%m-%d %H:%M'))"
+    echo "로컬 $MB 에만 있는 커밋 ${a}개${extra}"
+    echo; echo "## 기능·버그 수정"
+    if [[ -n "$ids" ]]; then
+      local id t v
+      while read -r id; do
+        t="$(tr -d '\r' 2>/dev/null < "$MAIN/specs/$id/spec.md" | sed -n 's/^# *//p' | head -1)"
+        v="$(tr -d '\r' 2>/dev/null < "$MAIN/specs/$id/review.md" | grep -m1 -oE '(판정|Verdict)[^A-Z]*[A-Z_]+')"
+        echo "- $id: ${t:-(제목 없음)}${v:+ — 리뷰 $v}  (스펙: specs/$id/spec.md)"
+      done <<<"$ids"
+    else echo "- (merge(<id>) 커밋 없음)"; fi
+    echo; echo "## 커밋"; g log --format='- %h %s' "$REM..$MB"
+    echo; echo "## CHANGELOG [Unreleased]"
+    tr -d '\r' 2>/dev/null < "$MAIN/CHANGELOG.md" | awk '/^## \[Unreleased\]/{f=1;next} /^## /{if(f)exit} f' | head -60
+  } > "$f"
+  echo "올릴 것: 커밋 ${a}개, 기능 ${n}개${extra:+ — 원격에 새 커밋 ${b}개가 있어 올리기 전에 합칩니다}"
+  [[ -n "$(pr_get number)" ]] && echo "열린 키트 PR #$(pr_get number) ($(pr_get branch)) 에 이어서 올립니다."
+  if (( b > 0 )); then echo "AK_PLAN=diverged"; else echo "AK_PLAN=ready"; fi
+  echo "AK_PLAN_FILE=$f"
+}
+
+cmd_push() {
+  local title="" body=""
+  while (( $# )); do case "$1" in --title) title="$2"; shift 2;; --body) body="$2"; shift 2;; *) echo "모르는 인자: $1" >&2; exit 2;; esac; done
+  need_solo; need_gh
+  token_ok push || { echo "push 하려면 사용자가 직접 /push 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY}). Codex 에서는 \$push" >&2; exit 9; }
+  need_clean_main; fetch_or_die
+  local b tc; b="$(g rev-list --count "$MB..$REM")"
+  if (( b > 0 )); then
+    if ! g merge --no-edit --quiet "$REM" >/dev/null 2>&1; then
+      echo "원격의 새 커밋과 합치다 충돌이 났습니다. 합치기를 취소했습니다. 충돌 파일:" >&2
+      g diff --name-only --diff-filter=U >&2; g merge --abort 2>/dev/null; exit 6
+    fi
+    echo "원격의 새 커밋 ${b}개를 로컬 $MB 에 합쳤습니다 (merge)."
+    tc="$(test_cmd)"
+    if [[ -n "$tc" ]]; then
+      echo "합친 상태로 전체 테스트: $tc"
+      if ! (cd "$MAIN" && bash -c "$tc") > "$STATE.test.log" 2>&1; then
+        echo "합친 뒤 테스트가 실패했습니다 (push 하지 않음). 로그 끝:" >&2; tail -20 "$STATE.test.log" >&2; exit 7
+      fi
+    else echo "⚠ AGENTS.md 에 전체 테스트 명령이 없어 합친 뒤 테스트를 건너뜁니다."; fi
+  fi
+  if (( $(g rev-list --count "$REM..$MB") == 0 )); then echo "올릴 것이 없습니다."; echo "AK_PR=none"; return; fi
+  local num br state="" i=2 url
+  num="$(pr_get number)"; br="$(pr_get branch)"
+  [[ -n "$num" ]] && state="$(ghc pr view "$num" --json state --jq .state 2>/dev/null)"
+  if [[ "$state" != OPEN ]]; then
+    num=""; br="$PUSH_BRANCH_PREFIX$(date +%Y-%m-%d)"
+    while g rev-parse -q --verify "refs/heads/$br" >/dev/null || g rev-parse -q --verify "refs/remotes/origin/$br" >/dev/null; do
+      br="$PUSH_BRANCH_PREFIX$(date +%Y-%m-%d)-$i"; i=$((i+1))
+    done
+  fi
+  g branch -f "$br" "$MB" >/dev/null
+  if ! g push -u origin "$br" 2>"$STATE.push.err"; then echo "push 실패:" >&2; cat "$STATE.push.err" >&2; exit 8; fi
+  rm -f "$MAIN/.agents/approvals/push/main"   # 한 번 = 한 번 사용 (에이전트 셸이면 pre-push 훅이 이미 지움)
+  if [[ -z "$num" ]]; then
+    [[ -n "$title" && -f "$body" ]] || { echo "PR 제목(--title)과 본문 파일(--body)이 필요합니다. 브랜치 $br 는 올라갔습니다." >&2; exit 2; }
+    url="$(ghc pr create --base "$MB" --head "$br" --title "$title" --body-file "$body" 2>"$STATE.pr.err")" \
+      || { echo "PR 만들기 실패 (브랜치 $br 는 올라감):" >&2; cat "$STATE.pr.err" >&2; exit 8; }
+    url="$(grep -oE 'https?://[^ ]+' <<<"$url" | tail -1)"
+    num="${url##*/}"
+    printf 'number=%s\nbranch=%s\nurl=%s\n' "$num" "$br" "$url" > "$PRF"
+    echo "PR #$num 을 만들었습니다: $url"; journal "push: $br → PR #$num"
+  else
+    echo "열린 PR #$num ($br) 에 이어서 올렸습니다."; journal "push: $br → PR #$num 갱신"
+  fi
+  echo "AK_PR=$num"; echo "AK_PR_URL=$(pr_get url)"
+}
+
+cmd_ci() {
+  local wait=0 num end rc f br id
+  [[ "${1:-}" == --wait ]] && wait="${2:-20}"
+  need_gh
+  num="$(pr_get number)"; [[ -n "$num" ]] || { echo "열린 키트 PR 이 없습니다."; echo "AK_CI=none"; return; }
+  end=$(( $(date +%s) + wait * 60 ))
+  while :; do
+    ghc pr checks "$num" > "$STATE.checks" 2>&1; rc=$?
+    (( rc == 8 && $(date +%s) < end )) || break
+    sleep 30
+  done
+  if (( rc == 0 )); then echo "PR #$num 의 CI 가 모두 통과했습니다."; echo "AK_CI=pass"
+  elif (( rc == 8 )); then echo "PR #$num 의 CI 가 아직 진행 중입니다."; echo "AK_CI=pending"
+  elif grep -qi "no checks" "$STATE.checks"; then echo "PR #$num 에 CI 가 없습니다."; echo "AK_CI=none"
+  else
+    mkdir -p "$RUNS"; f="$RUNS/ci.md"; br="$(pr_get branch)"
+    {
+      echo "# PR #$num CI 실패 ($(date '+%Y-%m-%d %H:%M'))"
+      echo; echo "## 검사 목록"; echo "$FENCE"; cat "$STATE.checks"; echo "$FENCE"
+      echo; echo "## 실패한 실행의 로그 (끝부분)"
+      for id in $(ghc run list --branch "$br" --limit 5 --json databaseId,conclusion --jq '.[] | select(.conclusion=="failure") | .databaseId' 2>/dev/null); do
+        echo; echo "### 실행 $id"; echo "$FENCE"; ghc run view "$id" --log-failed 2>&1 | tail -150; echo "$FENCE"
+      done
+    } > "$f"
+    echo "PR #$num 의 CI 가 실패했습니다 → $f"; journal "CI 실패: PR #$num"
+    echo "AK_CI=fail"; echo "AK_CI_FILE=$f"
+  fi
+}
+
+cmd_merge() {
+  local method=merge num br st rc mg pushed
+  [[ "${1:-}" == --method ]] && method="${2:-merge}"
+  [[ "$method" =~ ^(merge|squash|rebase)$ ]] || { echo "머지 방식은 merge·squash·rebase 중 하나: $method" >&2; exit 2; }
+  need_solo; need_gh
+  num="$(pr_get number)"; br="$(pr_get branch)"
+  [[ -n "$num" ]] || { echo "열린 키트 PR 이 없습니다 (/push 먼저)." >&2; exit 10; }
+  token_ok merge || { echo "머지하려면 사용자가 직접 /merge 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY}). Codex 에서는 \$merge" >&2; exit 9; }
+  st="$(ghc pr view "$num" --json state --jq .state 2>/dev/null)"
+  if [[ "$st" != OPEN ]]; then
+    echo "PR #$num 이 열려 있지 않습니다 (${st:-확인 실패})." >&2; [[ "$st" == MERGED || "$st" == CLOSED ]] && rm -f "$PRF"; exit 10
+  fi
+  ghc pr checks "$num" > "$STATE.checks" 2>&1; rc=$?
+  if (( rc != 0 )) && ! grep -qi "no checks" "$STATE.checks"; then
+    if (( rc == 8 )); then echo "PR #$num 의 CI 가 아직 진행 중입니다. 머지하지 않습니다." >&2; else echo "PR #$num 의 CI 가 실패했습니다. 머지하지 않습니다." >&2; fi
+    exit 10
+  fi
+  mg="$(ghc pr view "$num" --json mergeable --jq .mergeable 2>/dev/null)"
+  [[ "$mg" == CONFLICTING ]] && { echo "PR #$num 이 $MB 와 충돌합니다. 머지하지 않습니다 (/push 로 합쳐 다시 올리기)." >&2; exit 10; }
+  rm -f "$MAIN/.agents/approvals/merge/main"   # 한 번 = 한 번 사용
+  ghc pr merge "$num" "--$method" > "$STATE.merge.log" 2>&1 || { echo "머지 실패:" >&2; cat "$STATE.merge.log" >&2; exit 10; }
+  echo "PR #$num 을 머지했습니다 ($method)."; journal "merge: PR #$num ($method)"
+  rm -f "$PRF"
+  fetch_or_die
+  pushed="$(g rev-parse -q --verify "refs/heads/$br")"
+  if g merge-base --is-ancestor "$MB" "$REM"; then
+    if [[ "$(g symbolic-ref -q --short HEAD)" == "$MB" ]]; then g merge --ff-only --quiet "$REM" >/dev/null 2>&1; else g update-ref "refs/heads/$MB" "$(g rev-parse "$REM")"; fi
+    echo "로컬 $MB 를 원격에 맞췄습니다 (fast-forward)."
+  elif [[ -n "$pushed" && "$(g rev-parse "$MB")" == "$pushed" ]] && g diff --quiet "$MB" "$REM"; then
+    # squash·rebase 머지: 내용은 같고 커밋만 다름 → 잃는 것 없이 원격으로 맞춤
+    if [[ "$(g symbolic-ref -q --short HEAD)" == "$MB" ]]; then g reset -q --keep "$REM"; else g update-ref "refs/heads/$MB" "$(g rev-parse "$REM")"; fi
+    echo "로컬 $MB 를 원격에 맞췄습니다 ($method 머지라 커밋이 새로 만들어짐 — 내용은 같음)."
+  else
+    echo "⚠ 머지 뒤 로컬 $MB 에 원격에 없는 변경이 있어 그대로 두었습니다. 다음 /push 때 합쳐집니다."
+  fi
+  [[ -n "$br" ]] && g branch -D "$br" >/dev/null 2>&1
+  echo "AK_MERGE=done"
+}
+
+cmd_gather() {
+  local what="${1:-}" n="${2:-}" f
+  need_gh; mkdir -p "$RUNS"
+  case "$what" in
+    repo)
+      f="$RUNS/repo.md"
+      {
+        echo "# 저장소 설정 ($(date '+%Y-%m-%d %H:%M'))"; echo "${FENCE}json"
+        ghc repo view --json nameWithOwner,defaultBranchRef,visibility,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,deleteBranchOnMerge 2>&1; echo "$FENCE"
+        echo; echo "## $MB 브랜치 보호"; echo "${FENCE}json"
+        ghc api "repos/{owner}/{repo}/branches/$MB/protection" 2>&1 | head -80; echo "$FENCE"
+      } > "$f";;
+    pr)
+      [[ -n "$n" ]] || n="$(pr_get number)"; [[ -n "$n" ]] || { echo "PR 번호가 필요합니다." >&2; exit 2; }
+      f="$RUNS/pr-$n.md"
+      { echo "# PR #$n ($(date '+%Y-%m-%d %H:%M'))"; echo "${FENCE}json"
+        ghc pr view "$n" --json number,title,state,author,body,reviews,comments,reviewDecision,mergeable,statusCheckRollup 2>&1; echo "$FENCE"; } > "$f";;
+    issue)
+      [[ -n "$n" ]] || { echo "이슈 번호가 필요합니다." >&2; exit 2; }
+      f="$RUNS/issue-$n.md"
+      { echo "# 이슈 #$n ($(date '+%Y-%m-%d %H:%M'))"; echo "${FENCE}json"
+        ghc issue view "$n" --json number,title,state,author,body,labels,comments 2>&1; echo "$FENCE"; } > "$f";;
+    *) echo "gather repo|pr [번호]|issue <번호>" >&2; exit 2;;
+  esac
+  echo "자료: $f"; echo "AK_GATHER_FILE=$f"
+}
+
 case "${1:-}" in
   status) cmd_status;;
+  plan) cmd_plan;;
+  push) shift; cmd_push "$@";;
+  ci) shift; cmd_ci "$@";;
+  merge) shift; cmd_merge "$@";;
+  gather) shift; cmd_gather "$@";;
+  token) [[ "${2:-}" =~ ^(push|merge)$ ]] || exit 2; if token_ok "$2"; then echo "토큰 있음"; else echo "토큰 없음${TOKEN_WHY:+: $TOKEN_WHY}"; exit 1; fi;;
   mode) shift; cmd_mode "$@";;
   sync) cmd_sync;;
   design-check)
@@ -149,6 +380,6 @@ case "${1:-}" in
       mkdir -p "$STATE"; echo "$t" > "$CKF"; echo "설계 확인 기준점을 $(g rev-parse --short "$t") 로 옮겼습니다."; journal "설계 확인 기준점 → $(g rev-parse --short "$t")"
     elif [[ "$GITHUB_FLOW" == off ]]; then echo "AK_DESIGN=off"
     else design_check; fi;;
-  *) sed -n '4,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+  *) sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac
 exit 0

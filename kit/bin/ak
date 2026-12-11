@@ -87,13 +87,15 @@ case "$tool" in
     exec "$CL" "${A[@]}" "$@";;
   codex)
     # Codex 를 지휘자로 시작: 이 프로젝트의 worktree 폴더(../<저장소>.worktrees)를 쓰기 가능하게 열고,
-    # 의존 서비스(SERVICES_UP)를 쓰는 프로젝트면 지휘자의 테스트 실행에 네트워크(localhost)를 켠다.
+    # 의존 서비스(SERVICES_UP)를 쓰거나 GitHub 연동(GITHUB_FLOW)을 켠 프로젝트면 네트워크를 켠다 (테스트 localhost, git fetch).
     #   ak codex [--print] [codex 인자...]   --print: 실행하지 않고 PowerShell 에 붙여 넣을 명령만 출력
     conductor_prep codex
     CX="$(bash "$BIN/delegate.sh" --which codex 2>/dev/null)" || CX="$(command -v codex)" || { echo "ak codex: codex 를 찾지 못함" >&2; exit 2; }
     A=("${L[@]}" ${WT[@]+"${WT[@]}"})
     svc="$( [[ -n "$main" && -f "$main/.agents/project.conf" ]] && tr -d '\r' < "$main/.agents/project.conf" | sed -n 's/^SERVICES_UP="\(.*\)"/\1/p' )"
-    [[ -n "$svc" ]] && A+=(-c 'sandbox_workspace_write.network_access=true')
+    # GitHub 연동(GITHUB_FLOW=solo·team)이면 작업 전 동기화(git fetch)에도 네트워크가 필요하다
+    ghf="$( [[ -n "$main" && -f "$main/.agents/project.conf" ]] && tr -d '\r' < "$main/.agents/project.conf" | sed -n 's/^GITHUB_FLOW="\{0,1\}\([a-z]*\)"\{0,1\}.*/\1/p' | head -1 )"
+    [[ -n "$svc" || "$ghf" == solo || "$ghf" == team ]] && A+=(-c 'sandbox_workspace_write.network_access=true')
     if [[ "${1:-}" == --print ]]; then shift
       ps_print '$env:AK_CONDUCTOR="codex"; $env:AK_CODEX_ADDDIR="1";' "$CX" "${A[@]}" "$@"; exit 0
     fi

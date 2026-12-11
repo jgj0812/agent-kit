@@ -20,6 +20,7 @@ argument-hint: "[바꿀 내용]"
 판단 결과를 한 줄로 말하고 시작한다. 애매하면 사용자에게 묻는다.
 
 ## 2. 작업 (메인 체크아웃)
+먼저 **원격 동기화**: `ak github sync` — 연동이 꺼져 있으면(`AK_SYNC=off`) 아무것도 하지 않는다. 결과 처리는 `~/.agent-kit/GITHUB.md`.
 ```bash
 git switch main && git switch -c quick/<짧은-이름>
 ```
@@ -36,5 +37,5 @@ git switch main && git switch -c quick/<짧은-이름>
 ## 4. 머지
 변경 요약(파일, diff 요약, 테스트 결과, 리뷰 결과)을 보여주고 머지 여부를 묻는다. 동의하면:
 ```bash
-git switch main && git merge --no-ff quick/<짧은-이름> -m "chore: <요약>" && git branch -d quick/<짧은-이름>
+git switch main && git merge --no-ff quick/<짧은-이름> -m "chore: <요약>" -m "Agent-Kit: quick" && git branch -d quick/<짧은-이름>
 ```

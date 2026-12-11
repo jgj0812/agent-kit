@@ -25,7 +25,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 2. **기능별 표**: 기능 | 결과(완료/멈춤/실패/건너뜀) | 리뷰 판정·라운드 | 다음 행동
 3. **사람이 답할 것**: 보고서의 "사람이 답할 것" 을 질문별로. 선택지가 있으면 AskUserQuestion 으로 바로 답을 받을 수 있게 한다.
 4. **사용량**: 시작·종료 사용량 비교, 한도 때문에 기다리거나 건너뛴 적이 있으면 함께.
-5. **확인할 것**: 시작 전 점검 경고, 실행기 로그의 오류(`.agents/autopilot/runner-*.log` 끝부분), 리뷰의 제안 사항 중 중요한 것.
+5. **확인할 것**: 원격 동기화 결과(`.agents/journal.md` 에서 자리 비움 시작 이후의 `github` 줄 — 갈라짐, 설계 확인 결과. 설계와 다르다는 판정이 있으면 `~/.agent-kit/GITHUB.md` 3절의 선택지를 묻는다), 시작 전 점검 경고, 실행기 로그의 오류(`.agents/autopilot/runner-*.log` 끝부분), 리뷰의 제안 사항 중 중요한 것.
 세부 근거가 필요하면 `specs/<id>/review.md`, `.agents/runs/` 기록, `bash ~/.agent-kit/bin/state.sh` 를 본다.
 
 ## 3. 다음 행동 제안 (사용자가 고른 것만 한다)

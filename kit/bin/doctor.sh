@@ -188,6 +188,14 @@ else
     (( st > 0 )) && warn "worktree 찌꺼기" "끝난 기능이나 git 에 등록되지 않은 worktree 폴더 ${st}개" "bash ~/.agent-kit/bin/wt-clean.sh --stale --yes"
   fi
   [[ -d "$PROJ/.agents" ]] && { [[ "$(git -C "$PROJ" config core.hooksPath)" == ".githooks" ]] && ok "git 훅" "켜짐" || bad "git 훅" "core.hooksPath 가 .githooks 가 아님 (승인 잠금이 동작 안 함)" "git config core.hooksPath .githooks"; }
+  if [[ -f "$PROJ/.agents/project.conf" ]]; then
+    gf="$(tr -d '\r' < "$PROJ/.agents/project.conf" | sed -n 's/^GITHUB_FLOW="\{0,1\}\([a-z]*\)"\{0,1\}.*/\1/p' | head -1)"
+    gu="$(git -C "$PROJ" remote get-url origin 2>/dev/null)"
+    if [[ -z "$gf" || "$gf" == off ]]; then
+      if [[ "$gu" =~ github\.com[:/] ]]; then ok "GitHub 연동" "꺼짐 (origin 이 GitHub — 켜려면 /github)"; else ok "GitHub 연동" "꺼짐"; fi
+    elif [[ -z "$gu" ]]; then warn "GitHub 연동" "$gf 인데 원격(origin)이 없음 — 동기화를 건너뜀" "git remote add origin <주소> 또는 /github mode off"
+    else ok "GitHub 연동" "$gf (origin: $gu)"; fi
+  fi
 fi
 
 # ---------------------------------------------------------------------------

@@ -42,6 +42,8 @@ bash ~/.agent-kit/bin/upgrade-project.sh --init    # 키트 버전·기준점 �
 ```
 변경 사항을 사용자에게 보여주고 동의를 받은 뒤 `chore: adopt agent kit` 로 커밋한다.
 
+**GitHub 연동**: 원격(origin)이 있으면 혼자(`solo`)·팀(`team`)·그대로(`off`, 기본)를 **AskUserQuestion** 으로 묻고 `/github mode <값>` 절차로 바꾼다. 팀이면 키트를 안 쓰는 팀원이 있어도 그 사람에게는 영향이 없다고 알린다.
+
 ## 4-1. 설계 문서 역추출
 기존 코드를 읽고 `design` 스킬을 `init` 모드로 실행해 **현재 상태 그대로**의 `architecture.md` 와 (UI 가 있으면) 화면 목록·흐름도를 만든다.
 화면별 상세 설계서와 와이어프레임은 처음엔 만들지 않고, 그 화면을 바꾸는 기능의 `/spec` 때 만든다.

@@ -13,6 +13,7 @@ argument-hint: "[기능 id 또는 기능 설명]"
 ## 0. 사전 확인
 - 프로젝트 루트(메인 체크아웃, main 브랜치)에서 작업한다. worktree 안이면 메인 체크아웃 경로로 이동한다.
 - `specs/` 나 `AGENTS.md` 가 없으면: 빈 폴더면 `/new-project`, 기존 코드가 있으면 `/adopt` 를 먼저 하라고 안내하고 멈춘다.
+- **원격 동기화**: `ak github sync` — 연동이 꺼져 있으면(`AK_SYNC=off`) 아무것도 하지 않는다. 결과 처리(설계 확인 포함)는 `~/.agent-kit/GITHUB.md`.
 
 ## 1. 대상 정하기
 - 인자가 기존 id(`specs/<id>/` 존재)면 그 스펙을 갱신한다. 단, `approved` 이후 단계(테스트·구현 진행 중)인 스펙을 바꾸는 것이면 이 스킬 대신 `design-change` 스킬을 쓴다.

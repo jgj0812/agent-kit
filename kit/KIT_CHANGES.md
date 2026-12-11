@@ -2,6 +2,16 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.26.0 (2026-12-11)
+- **GitHub 연동 (1단계: 모드·동기화·설계 확인)** — push·PR·머지는 다음 버전
+  - `/github` 스킬과 `github.sh`(`ak github status|mode|sync|design-check`): 모드 off(기본, 지금과 같음)·solo·team
+  - 작업 전 동기화: `/spec`·`/bugfix`·`/quick`·`/design-change`·`/resume`·`/autopilot` 시작 때 `git fetch` → 로컬 main fast-forward 만. 갈라짐·겹침은 합치지 않고 알림, 원격에 못 닿으면 경고 후 진행 (`GITHUB.md`)
+  - 설계 확인: 원격에 들어온 커밋 중 스펙·설계 문서 없이 코드만 바꾼 것(내 커밋 제외)을 골라, DESIGN_REVIEWER 가 설계 문서와 대조 (역할 지침에 `대상: external`). 어긋나면 `/design-change`·넘어가기·나중에 중 선택
+  - `/quick` 의 머지 커밋에 `Agent-Kit: quick` 꼬리말 (키트 커밋으로 알아보게)
+  - `ak codex`: GitHub 연동이 켜진 프로젝트면 네트워크를 켬 (`git fetch`)
+  - `/new-project`·`/adopt`·`/upgrade-project` 가 원격이 있으면 모드를 물음, `/doctor` 가 모드·원격 점검, 자리 비움 중 결과는 `/endpilot` 이 보여 줌
+- [프로젝트] `.agents/project.conf` 에 `GITHUB_FLOW="off"` 추가 (`/upgrade-project` 가 더함 — 값이 off 라 동작은 그대로)
+
 ## 1.25.1 (2026-12-11)
 - 서브에이전트 기록 훅(`subagent-hook.js`)을 프로젝트 `.claude/settings.json` 에서 `ak claude` 의 키트 플러그인(`~/.agent-kit/claude-plugin/hooks/hooks.json`)으로 옮김. 키트가 없는 PC(키트를 안 쓰는 팀원, 다른 PC)에서 그 프로젝트를 Claude Code 로 열면 서브에이전트를 쓸 때마다 훅 오류가 났음
   - 그냥 `claude` 로 연 세션에서는 서브에이전트 기록·Herdr 진행 칸이 없음 (키트는 `ak` 세션에서만 — 1.24 원칙과 같음)

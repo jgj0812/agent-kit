@@ -1,0 +1,40 @@
+---
+name: github
+description: 이 프로젝트의 GitHub 연동 모드(off·solo·team)를 보여 주고 바꾸며, 원격 동기화와 설계 확인을 직접 실행한다. 사용자가 "GitHub 연동 켜 줘", "팀 모드로", "원격 받아 와", "동료가 바꾼 거 설계랑 맞는지 봐 줘", "/github" 처럼 말할 때 사용한다. push·PR·머지는 아직 하지 않는다.
+---
+
+# /github — GitHub 연동 모드와 동기화
+
+인자: $ARGUMENTS
+
+전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 동기화·설계 확인 절차는 `~/.agent-kit/GITHUB.md`.
+```bash
+G="bash $HOME/.agent-kit/bin/github.sh"
+```
+메인 체크아웃에서 실행한다 (worktree 안이면 스크립트가 메인 체크아웃을 찾는다).
+
+## 인자 없이 (`/github`)
+1. `$G status` 를 보여 준다 (모드, 원격, 로컬 main ↔ 원격 차이, 설계 확인 기준점, gh).
+2. 모드별로 무엇이 되는지 한 줄씩:
+   - `off`: 지금처럼 로컬만. 원격을 보지 않는다.
+   - `solo`·`team`: 작업 시작 전에 원격을 가져와 로컬 main 을 따라가고(fast-forward 만), 키트를 거치지 않은 코드 변경이 들어왔으면 설계 문서와 맞는지 확인한다.
+   - 이번 버전에서는 solo 와 team 이 같게 동작한다. 차이(team 은 기능별 PR, 머지는 리뷰어)는 다음 버전의 `/push`·`/merge` 부터.
+3. 바꿀지 **AskUserQuestion** 으로 묻는다 (지금 모드 제외한 선택지 + "그대로").
+
+## `/github mode <off|solo|team>` — 모드 바꾸기
+1. 메인 체크아웃이 main 이고 `.agents/project.conf` 에 커밋 안 된 변경이 없는지 확인한다.
+2. `$G mode <값>` — 종료코드 3(원격 없음)이면 이유를 전하고, GitHub 저장소를 만들어 origin 으로 연결하는 방법을 안내한다 (`gh repo create <이름> --private --source . --push` 는 **사용자가 직접** 실행하도록 — 원격 생성·push 는 키트가 하지 않는다).
+3. 스크립트가 낸 안내(ℹ·⚠)를 그대로 전한다. 특히 **solo → team**: 로컬에 안 올린 커밋이 있으면 먼저 올려 두기를 권한다 (지금은 사용자가 직접 `git push`).
+4. 사용자 확인 후 커밋: `git add .agents/project.conf && git commit -m "chore: GitHub 연동 모드 <값>"` — 팀원도 같은 모드를 쓰게 된다고 알린다.
+5. off 가 아닌 값으로 바꿨으면 바로 `$G sync` 를 한 번 실행해 결과를 `~/.agent-kit/GITHUB.md` 2절대로 전한다 (첫 실행은 설계 확인 기준점만 기록).
+
+## `/github sync` — 지금 동기화
+`$G sync` 를 실행하고 `~/.agent-kit/GITHUB.md` 2~3절대로 처리한다.
+
+## `/github check` — 설계 확인만 (fetch 없이)
+`$G design-check` → `AK_DESIGN=check` 면 `GITHUB.md` 3절.
+
+## 알릴 것
+- 동기화는 로컬 main 을 fast-forward 할 때만 바꾸고, rebase·merge·push 는 하지 않는다.
+- 설계 확인 기준점은 이 PC 에만 기록된다 (`.git/agent-kit/`). 다른 PC 에서는 처음 동기화 때 새로 기록한다.
+- 키트를 안 쓰는 팀원에게는 이 설정이 아무 영향이 없다 (그 사람의 git·에디터는 `project.conf` 를 읽지 않음).

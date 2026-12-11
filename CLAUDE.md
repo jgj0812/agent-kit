@@ -9,7 +9,7 @@
 ## 구조
 | 경로 | 설치 위치 | 내용 |
 |---|---|---|
-| `kit/` | `~/.agent-kit/` | 스크립트(`bin/`), 역할 지침(`roles/`), 프리셋, 프로젝트 템플릿(`templates/project/`), `WORKFLOW.md`(ak 로 연 지휘자 세션마다 실림 — 짧게 유지), `DELEGATE.md`(위임 세부), `CONDUCTOR-codex.md`, `VERSION`, `KIT_CHANGES.md` |
+| `kit/` | `~/.agent-kit/` | 스크립트(`bin/`), 역할 지침(`roles/`), 프리셋, 프로젝트 템플릿(`templates/project/`), `WORKFLOW.md`(ak 로 연 지휘자 세션마다 실림 — 짧게 유지), `DELEGATE.md`(위임 세부), `GITHUB.md`(작업 전 동기화·설계 확인), `CONDUCTOR-codex.md`, `VERSION`, `KIT_CHANGES.md` |
 | `claude/skills/` | `~/.agent-kit/skills/` → `ak claude` 용 플러그인(`~/.agent-kit/claude-plugin`), Codex 용 `~/.codex/skills/`, agy 키트 에이전트가 읽음 | 스킬 (ak 로 연 세션에만 실림) |
 | `claude/agents/` | `~/.claude/agents/` | Claude 서브에이전트 |
 | `install.ps1`, `install.sh` | — | 설치. `agents.conf`·`agents.codex.conf`·`LOCAL.md` 는 사용자 것이라 보존 |

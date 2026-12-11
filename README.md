@@ -31,13 +31,14 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 | 닫힌 Herdr 칸 내용 다시 보기 | `/runs [기능id] [역할]` |
 | 키트 점검 (설치·엔진·권한·실제 실행) | `/doctor` |
 | 기존 프로젝트를 새 키트로 올리기 | `/upgrade-project` |
+| GitHub 연동 켜기·끄기, 원격 동기화 | `/github` / `/github mode solo` |
 | 회고 (보통 자동) | `/retro <id>` / `/retro all` |
 
 **자세한 문서**
 
 | 문서 | 내용 |
 |---|---|
-| [docs/workflow.md](docs/workflow.md) | 승인 잠금, 의도 확인·되읽기 검사, 설계 문서, 설계 변경, 품질 기준, 문서화·스크린샷, 버그, 사소한 변경, 회고 |
+| [docs/workflow.md](docs/workflow.md) | 승인 잠금, 의도 확인·되읽기 검사, 설계 문서, 설계 변경, 품질 기준, 문서화·스크린샷, 버그, 사소한 변경, GitHub 연동, 회고 |
 | [docs/engines.md](docs/engines.md) | `/team` 과 프리셋, 못 쓰는 엔진, 설정 파일, 사용량, Codex·Antigravity 지휘자, agy 주의, 의존 서비스(DB), MCP |
 | [docs/autopilot.md](docs/autopilot.md) | 자리 비움 실행과 예약, 중단했다가 이어 하기 |
 | [docs/watching.md](docs/watching.md) | 진행 화면 보기: 로그, Herdr 칸과 배치, `/runs`, 서브에이전트 |

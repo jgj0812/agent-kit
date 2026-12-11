@@ -18,6 +18,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   hooks     커밋 훅의 보호 브랜치: impl/·quick/ 에서 테스트·설계 변경 거부, 승인 토큰이 있으면 테스트 변경 허용
 #   upgrade   /upgrade-project: 기준점, 갱신·병합·충돌·합침 완료, settings.json·project.conf 병합, 안전 확인
 #   herdr     Herdr 칸 실행: 칸 나누기·실행·결과 수신, 바뀐 패널 id 맞춤, 못 맞추면 백그라운드
+#   github    GitHub 연동 (github.sh): 모드, 작업 전 동기화(fast-forward·갈라짐·offline), 키트 밖 변경 골라내기, ak codex 네트워크
 #
 # 실제 설정은 건드리지 않는다: 키트는 임시 복사본(AGENT_KIT_HOME), HOME·USERPROFILE·APPDATA·git 전역 설정도 임시 폴더,
 # codex·agy·copilot·claude·herdr 는 PATH 앞에 둔 가짜 스크립트다 (동작은 FAKE_* 환경변수로 정함).
@@ -25,8 +26,8 @@ set -u
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
-for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules roles delegate fallback approval session hooks upgrade herdr)
+for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
+ALL_GROUPS=(rules roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -1142,6 +1143,81 @@ g_herdr() {
   hasnt "칸을 열지 않음" "pane split" "$FAKE_LOG"
   dl implementer HERDR_ENV=1 HERDR_PANE_ID=w1:p1 AK_NO_HERDR=1; expect_rc 0 "AK_NO_HERDR=1 이면 칸 없이"
   hasnt "AK_NO_HERDR 일 때 herdr 호출 없음" "pane run" "$FAKE_LOG"
+}
+
+# ==========================================================================================
+g_github() {
+  section "GitHub 연동 — 모드"
+  fresh_kit; new_project
+  cd "$PROJ" || return
+  local GH=(bash "$KIT/bin/github.sh") O="$T/origin-$RANDOM.git" M="$T/mate-$RANDOM" EXT="$PROJ/.agents/runs/external-changes.md"
+  mate() { git -C "$M" "$@" >/dev/null 2>&1; }
+  mate_commit() {   # $1 메시지, 나머지: 경로=내용
+    local msg="$1"; shift; local kv
+    for kv in "$@"; do mkdir -p "$(dirname "$M/${kv%%=*}")"; echo "${kv#*=}" > "$M/${kv%%=*}"; done
+    mate add -A; mate commit -qm "$msg"
+  }
+  run "${GH[@]}" sync; expect_rc 0 "꺼져 있으면(off) sync 종료코드 0"
+  has "off 이면 아무것도 안 함" "^AK_SYNC=off" -
+  run "${GH[@]}" mode solo; expect_rc 3 "원격이 없으면 solo 로 못 바꿈"
+  git init -q --bare "$O"; git -C "$PROJ" remote add origin "$O"; git -C "$PROJ" push -q origin main 2>/dev/null
+  run "${GH[@]}" mode bogus; expect_rc 2 "모르는 모드는 거부"
+  run "${GH[@]}" mode solo; expect_rc 0 "solo 로 바꿈"
+  has "project.conf 에 저장" '^GITHUB_FLOW="solo"' "$PROJ/.agents/project.conf"
+  has "GitHub 가 아닌 원격 경고" "GitHub 가 아닙니다" -
+  git -C "$PROJ" commit -qam "chore: GitHub 연동 모드 solo" >/dev/null 2>&1; git -C "$PROJ" push -q origin main 2>/dev/null
+  run "${GH[@]}" mode; is "모드 보기" "$(tr -d '\r\n' < "$LAST_OUT")" "solo"
+
+  section "GitHub 연동 — 작업 전 동기화"
+  run "${GH[@]}" sync; expect_rc 0 "첫 동기화"
+  has "최신" "^AK_SYNC=uptodate" -; has "첫 동기화는 설계 확인 기준점만 기록" "^AK_DESIGN=baseline" -
+  git clone -q "$O" "$M" 2>/dev/null; mate config user.email mate@example.invalid; mate config user.name mate
+  mate_commit "동료: 결제 모듈 추가" "src/pay.js=pay"
+  mate_commit "feat: 스펙과 함께 (키트)" "specs/002-y/spec.md=s" "src/y.js=y"
+  mate_commit "merge(003-z): 검색 (키트)" "src/z.js=z"
+  printf 'w\n' > "$M/src/w.js"; mate add -A; mate commit -qm "chore: 문구 (키트)" -m "Agent-Kit: quick"
+  mate_commit "docs: 매뉴얼만" "docs/manual/a.md=m" "README.md=r"
+  mate push -q origin main
+  run "${GH[@]}" sync; expect_rc 0 "원격 새 커밋 동기화"
+  has "fast-forward 로 반영" "^AK_SYNC=ff" -
+  is "로컬 main = 원격 main" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
+  has "키트 밖 코드 변경 → 설계 확인 필요" "^AK_DESIGN=check" -
+  has "목록에 동료 커밋" "동료: 결제 모듈 추가" "$EXT"
+  hasnt "키트 커밋(스펙 동반·merge(id)·Agent-Kit 꼬리말)·문서만 바뀐 커밋은 빠짐" "\\(키트\\)|매뉴얼만" "$EXT"
+  run "${GH[@]}" sync; has "확인 전에는 다시 나옴" "^AK_DESIGN=check" -
+  run "${GH[@]}" design-check --ack; expect_rc 0 "설계 확인 --ack"
+  run "${GH[@]}" sync; has "--ack 뒤에는 없음" "^AK_DESIGN=none" -
+
+  echo l > "$PROJ/src/local.js"; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "내 로컬 작업" >/dev/null 2>&1
+  run "${GH[@]}" sync; has "로컬에만 커밋 → ahead" "^AK_SYNC=ahead" -
+  mate pull -q; mate_commit "동료: 두 번째" "src/two.js=2"; mate push -q origin main
+  local before; before="$(git -C "$PROJ" rev-parse main)"
+  run "${GH[@]}" sync; expect_rc 0 "갈라져도 종료코드 0 (작업을 막지 않음)"
+  has "갈라짐 알림" "^AK_SYNC=diverged" -
+  is "갈라지면 로컬 main 을 건드리지 않음" "$(git -C "$PROJ" rev-parse main)" "$before"
+  has "갈라져도 원격의 키트 밖 변경은 확인" "동료: 두 번째" "$EXT"
+  hasnt "내 로컬 커밋은 키트 밖 변경으로 안 셈" "내 로컬 작업" "$EXT"
+  run "${GH[@]}" design-check --ack
+  git -C "$PROJ" reset -q --hard origin/main; echo p > "$PROJ/src/mine.js"; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "내가 올린 것" >/dev/null 2>&1
+  git -C "$PROJ" push -q origin main 2>/dev/null; mate pull -q
+  run "${GH[@]}" sync; has "내가 push 한 커밋(같은 이메일)은 설계 확인에서 빠짐" "^AK_DESIGN=none" -
+
+  git -C "$PROJ" reset -q --hard origin/main; git -C "$PROJ" switch -q -c side
+  mate_commit "동료: 세 번째" "src/three.js=3"; mate push -q origin main
+  run "${GH[@]}" sync; has "main 이 체크아웃돼 있지 않으면 브랜치만 앞으로" "^AK_SYNC=ff" -
+  is "main = 원격 main" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
+  git -C "$PROJ" switch -q main
+  git -C "$PROJ" remote set-url origin "$T/없는-원격.git"
+  run "${GH[@]}" sync; expect_rc 0 "원격에 못 닿아도 종료코드 0"
+  has "못 닿으면 offline" "^AK_SYNC=offline" -
+  has "저널에 기록" "github \| 동기화 실패" "$PROJ/.agents/journal.md"
+
+  section "GitHub 연동 — ak codex 네트워크"
+  cp -R "$SRC/claude/skills" "$KIT/skills" 2>/dev/null; export CODEX_HOME="$T/codexhome-gh"; mkdir -p "$CODEX_HOME"
+  node "$KIT/bin/conductor-setup.js" codex >/dev/null 2>&1
+  run bash "$KIT/bin/ak" codex --print
+  has "GitHub 연동이 켜진 프로젝트는 Codex 지휘 세션에 네트워크" "network_access=true" -
+  unset CODEX_HOME; cd "$SRC" || return
 }
 
 # ==========================================================================================

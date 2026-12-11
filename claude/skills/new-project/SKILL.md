@@ -101,6 +101,7 @@ chmod +x .githooks/* .agents/hooks/*.sh
 bash ~/.agent-kit/bin/upgrade-project.sh --init    # 키트 버전·기준점(.agents/kit-version, kit-manifest) 기록
 git add -A && git commit -m "chore: initial scaffold with agent kit"
 ```
+- **GitHub 연동**: 기본은 `GITHUB_FLOW="off"`(로컬만). 원격(origin)이 이미 있으면 혼자(`solo`)·팀(`team`)·그대로(`off`)를 **AskUserQuestion** 으로 묻고 `/github mode <값>` 절차로 바꾼다. 원격이 없으면 "나중에 GitHub 에 올리면 `/github` 으로 켤 수 있다" 고 한 줄만 알린다 (원격 저장소를 키트가 만들지 않는다).
 
 ## 8. 검증
 - 전체 테스트 명령 실행 → 통과 확인.

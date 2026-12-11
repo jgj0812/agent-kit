@@ -1,6 +1,6 @@
 ---
 name: github
-description: 이 프로젝트의 GitHub 연동 모드(off·solo·team)를 보여 주고 바꾸며, 원격 동기화와 설계 확인을 직접 실행한다. 사용자가 "GitHub 연동 켜 줘", "팀 모드로", "원격 받아 와", "동료가 바꾼 거 설계랑 맞는지 봐 줘", "/github" 처럼 말할 때 사용한다. 올리기·머지는 사용자가 직접 입력하는 /push·/merge 로만 한다 (이 스킬은 하지 않음). "PR 리뷰 정리해 줘", "이슈 #12 읽어 줘" 처럼 GitHub 내용을 읽어 정리할 때도 쓴다.
+description: 이 프로젝트의 GitHub 연동 모드(off·solo·team)를 보여 주고 바꾸며, 원격 동기화와 설계 확인을 직접 실행한다. CI 가 없으면 만들지(또는 CI 없이 쓸지) 정한다 ("CI 만들어 줘", "CI 없이 할래"). 사용자가 "GitHub 연동 켜 줘", "팀 모드로", "원격 받아 와", "동료가 바꾼 거 설계랑 맞는지 봐 줘", "/github" 처럼 말할 때 사용한다. 올리기·머지는 사용자가 직접 입력하는 /push·/merge 로만 한다 (이 스킬은 하지 않음). "PR 리뷰 정리해 줘", "이슈 #12 읽어 줘" 처럼 GitHub 내용을 읽어 정리할 때도 쓴다.
 ---
 
 # /github — GitHub 연동 모드와 동기화
@@ -14,7 +14,7 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 메인 체크아웃에서 실행한다 (worktree 안이면 스크립트가 메인 체크아웃을 찾는다).
 
 ## 인자 없이 (`/github`)
-1. `$G status` 를 보여 준다 (모드, 원격, 로컬 main ↔ 원격 차이, 설계 확인 기준점, gh, 열린 키트 PR).
+1. `$G status` 를 보여 준다 (모드, 원격, 로컬 main ↔ 원격 차이, 설계 확인 기준점, gh, CI, 열린 키트 PR).
 2. 모드별로 무엇이 되는지 한 줄씩:
    - `off`: 지금처럼 로컬만. 원격을 보지 않는다.
    - `solo`·`team`: 작업 시작 전에 원격을 가져와 로컬 main 을 따라가고(fast-forward 만), 키트를 거치지 않은 코드 변경이 들어왔으면 설계 문서와 맞는지 확인한다.
@@ -28,6 +28,10 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 3. 스크립트가 낸 안내(ℹ·⚠)를 그대로 전한다. 특히 **solo → team**: 로컬에 안 올린 커밋이 있으면 먼저 `/push` 로 올려 두기를 권한다.
 4. 사용자 확인 후 커밋: `git add .agents/project.conf && git commit -m "chore: GitHub 연동 모드 <값>"` — 팀원도 같은 모드를 쓰게 된다고 알린다.
 5. off 가 아닌 값으로 바꿨으면 바로 `$G sync` 를 한 번 실행해 결과를 `~/.agent-kit/GITHUB.md` 2절대로 전한다 (첫 실행은 설계 확인 기준점만 기록).
+6. off 가 아닌 값으로 바꿨으면 `$G ci-setup` → `AK_CI_SETUP=ask` 면 `GITHUB.md` 8절대로 CI 를 만들지 묻는다.
+
+## `/github ci-setup` — CI 만들기 / CI 없이 쓰기
+`$G ci-setup` 결과를 보여 주고 `GITHUB.md` 8절대로 처리한다. `present` 여도 사용자가 원하면 "CI 없이"로 바꿀 수 있다 — 다만 `.github/workflows` 에 파일이 있으면 그 CI 는 GitHub 에서 계속 돌고 `/push` 도 결과를 확인한다고 알린다 (끄려면 파일을 지우는 것은 사용자가 정함).
 
 ## `/github sync` — 지금 동기화
 `$G sync` 를 실행하고 `~/.agent-kit/GITHUB.md` 2~3절대로 처리한다.

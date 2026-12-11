@@ -18,6 +18,7 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 ## 0. 확인
 - `$G status` 로 모드를 본다. `off` 면 "GitHub 연동이 꺼져 있어요. `/github` 로 켤 수 있어요." 하고 멈춘다. `team` 이면 "팀 모드의 /push 는 다음 버전에서 됩니다. 지금은 직접 `git push` 하고 GitHub 에서 PR 을 만들어 주세요." 하고 멈춘다.
 - 메인 체크아웃(main 브랜치)이고 커밋 안 된 변경이 없어야 한다. 진행 중인 기능(worktree)은 올라가지 않는다 — 로컬 main 에 머지된 것만 올라간다고 알린다.
+- `$G ci-setup` → `AK_CI_SETUP=ask`(CI 가 없고 아직 안 정함)면 `~/.agent-kit/GITHUB.md` 8절대로 CI 를 만들지 묻는다. **만들기**면 CI 파일을 커밋한 뒤 이어 간다 (이번 PR 에 같이 올라가 바로 돈다). **CI 없이**·**나중에**면 그대로 이어 간다. `present`·`off` 면 묻지 않는다.
 
 ## 1. 올라갈 것 정리
 `$G plan` → `AK_PLAN=`:
@@ -49,8 +50,9 @@ $G push --title '<제목>' --body .agents/runs/github/pr-body.md
 | 4 | gh 없음·로그인 안 됨 | 안내를 그대로 보여 줌 (로그인은 사용자가 직접) |
 
 ## 4. CI
+- CI 없이 쓰기로 했으면(`AK_CI_SETUP=off`) 이 단계를 건너뛰고 "PR #N 이 준비됐어요. 머지하려면 `/merge` 를 입력해 주세요." + URL 만 알린다 (`$G ci` 도 `AK_CI=skipped` 를 바로 낸다).
 - `$G ci --wait 20` → `AK_CI=`:
-  - `pass`·`none` → "PR #N 이 준비됐어요. 머지하려면 `/merge` 를 입력해 주세요." + URL
+  - `pass`·`none`·`skipped` → "PR #N 이 준비됐어요. 머지하려면 `/merge` 를 입력해 주세요." + URL
   - `pending` → "CI 가 아직 진행 중이에요. 나중에 `/merge` 를 입력하면 그때 확인합니다."
   - `fail` → github 역할에 `작업: ci` 와 `.agents/runs/github/ci.md` 를 넘겨 분석을 받고 보여 준다. 코드 문제면 `/bugfix` 를 제안한다 — 고친 뒤 다시 `/push` 하면 같은 PR 에 더해진다.
 - 끝으로 저널: `bash ~/.agent-kit/bin/journal.sh - push "PR #<번호> <URL>"`.

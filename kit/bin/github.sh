@@ -8,7 +8,9 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   github.sh design-check [--ack]   설계 확인 1단계만 (fetch 없이) / --ack: 확인 기준점을 지금 원격 main 으로 옮김
 #   github.sh plan                   /push 로 올라갈 것 정리 (fetch 함) → .agents/runs/github/plan.md   AK_PLAN=nothing|ready|diverged
 #   github.sh push --title <제목> --body <파일>   올리기 (사용자가 입력한 /push 토큰 필요 — pre-push 훅이 확인)  AK_PR=<번호>
-#   github.sh ci [--wait <분>]       열린 키트 PR 의 CI 결과 (실패면 로그를 .agents/runs/github/ci.md 로)   AK_CI=pass|fail|pending|none
+#   github.sh ci [--wait <분>]       열린 키트 PR 의 CI 결과 (실패면 로그를 .agents/runs/github/ci.md 로)   AK_CI=pass|fail|pending|none|skipped
+#   github.sh ci-setup [on|off]      CI 가 있는지·쓸지 보기 / 정하기 (project.conf 의 GITHUB_CI — 커밋은 부른 쪽이)   AK_CI_SETUP=present|off|ask
+#                                    present: .github/workflows 에 CI 있음 / off: CI 없이 쓰기로 함 (CI 확인 생략) / ask: 없고 아직 안 정함
 #   github.sh merge [--method merge|squash|rebase]   머지 (사용자가 입력한 /merge 토큰, CI 통과 필요)   AK_MERGE=done
 #   github.sh gather repo|pr [번호]|issue <번호>   GitHub 내용을 읽어 .agents/runs/github/ 에 (github 역할이 읽는 자료, 읽기만)
 #   github.sh token push|merge       사용자 토큰이 있는지만 확인 (0 있음 / 1 없음)
@@ -25,7 +27,7 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "git 저장소가 
 MAIN="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")"
 CONF="$MAIN/.agents/project.conf"
 [[ -f "$CONF" ]] || { echo "키트 프로젝트가 아닙니다 (.agents/project.conf 없음): $MAIN" >&2; exit 3; }
-GITHUB_FLOW="off"; MAIN_BRANCH="main"
+GITHUB_FLOW="off"; MAIN_BRANCH="main"; GITHUB_CI=""
 source <(tr -d '\r' < "$CONF")
 MB="${MAIN_BRANCH:-main}"; REM="origin/$MB"
 STATE="$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/agent-kit"   # 사람·PC 마다 다른 기록 (커밋 안 됨)
@@ -37,6 +39,17 @@ PRF="$STATE/pr"              # 열린 키트 PR: number=… branch=… url=…
 PUSH_BRANCH_PREFIX="${PUSH_BRANCH_PREFIX:-push/}"
 remote_url() { g config --get remote.origin.url 2>/dev/null; }   # 설정에 적힌 주소 그대로 (insteadOf 로 바꾸기 전)
 is_github() { [[ "$(remote_url)" =~ github\.com[:/] ]]; }
+ci_count() { find "$MAIN/.github/workflows" -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | grep -c . || true; }
+ci_state() {   # present | off | ask
+  if (( $(ci_count) > 0 )); then echo present
+  elif [[ "$GITHUB_CI" == off ]]; then echo off
+  else echo ask; fi
+}
+set_conf() {   # $1 이름, $2 값, $3 줄이 없을 때 앞에 붙일 설명
+  local tmp="$CONF.tmp"
+  if grep -q "^$1=" "$CONF"; then sed "s/^$1=.*/$1=\"$2\"/" "$CONF" > "$tmp" && mv "$tmp" "$CONF"
+  else printf '\n%s\n%s="%s"\n' "$3" "$1" "$2" >> "$CONF"; fi
+}
 
 # 키트를 거쳤는지: specs/·docs/design/ 를 같이 바꿨거나, 키트가 main 에 남기는 커밋 모양(merge(<id>): …, Agent-Kit: 꼬리말)
 kit_commit() {   # $1 커밋, $2 바뀐 파일 목록
@@ -129,6 +142,11 @@ cmd_status() {
   local ck; ck="$(tr -d '\r\n' 2>/dev/null < "$CKF")"
   if [[ -n "$ck" ]]; then echo "설계 확인 기준점: $(g rev-parse --short "$ck" 2>/dev/null || echo "$ck")"; else echo "설계 확인 기준점: 없음 (다음 동기화 때 기록)"; fi
   if command -v gh >/dev/null 2>&1 || [[ -x "/c/Program Files/GitHub CLI/gh.exe" ]]; then echo "gh: 있음"; else echo "gh: 없음 (/push·/merge 에 필요 — winget install --id GitHub.cli)"; fi
+  case "$(ci_state)" in
+    present) echo "CI: 있음 (.github/workflows 에 $(ci_count)개)";;
+    off) echo "CI: 없이 쓰기로 함 — /push 의 CI 확인을 건너뜀 (바꾸기: /github ci-setup)";;
+    *) echo "CI: 없음 — 만들지 아직 정하지 않음 (/github ci-setup)";;
+  esac
   if [[ -n "$(pr_get number)" ]]; then echo "열린 키트 PR: #$(pr_get number) ($(pr_get branch)) $(pr_get url)"; fi
 }
 
@@ -145,9 +163,7 @@ cmd_mode() {
     local a; a="$(g rev-list --count "$REM..$MB" 2>/dev/null || echo 0)"
     (( a > 0 )) && echo "ℹ 로컬 $MB 에 아직 올리지 않은 커밋이 ${a}개 있습니다. 팀 모드에서는 이것들을 먼저 올려 두는 것이 좋습니다 (지금은 직접 git push, 다음 버전부터 /push)."
   fi
-  local tmp="$CONF.tmp"
-  if grep -q '^GITHUB_FLOW=' "$CONF"; then sed "s/^GITHUB_FLOW=.*/GITHUB_FLOW=\"$to\"/" "$CONF" > "$tmp" && mv "$tmp" "$CONF"
-  else printf '\n# GitHub 연동: off(지금처럼 로컬만) | solo(혼자) | team(팀)\nGITHUB_FLOW="%s"\n' "$to" >> "$CONF"; fi
+  set_conf GITHUB_FLOW "$to" "# GitHub 연동: off(지금처럼 로컬만) | solo(혼자) | team(팀)"
   echo "GitHub 연동 모드: $GITHUB_FLOW → $to (.agents/project.conf — 커밋해야 팀원에게도 적용됩니다)"
   journal "GitHub 연동 모드 $GITHUB_FLOW → $to"
 }
@@ -269,9 +285,30 @@ cmd_push() {
   echo "AK_PR=$num"; echo "AK_PR_URL=$(pr_get url)"
 }
 
+cmd_ci_setup() {
+  local to="${1:-}" st
+  if [[ -n "$to" ]]; then
+    [[ "$to" =~ ^(on|off)$ ]] || { echo "ci-setup 은 on·off 중 하나입니다: $to" >&2; exit 2; }
+    set_conf GITHUB_CI "$to" '# GitHub CI: ""(아직 안 정함) | on(CI 를 씀) | off(CI 없이 — /push 의 CI 확인을 건너뜀). 바꾸기: /github ci-setup'
+    GITHUB_CI="$to"
+    echo "GitHub CI 설정: $to (.agents/project.conf — 커밋해야 팀원에게도 적용됩니다)"; journal "GitHub CI 설정 → $to"
+  fi
+  st="$(ci_state)"
+  case "$st" in
+    present) echo "CI 있음: .github/workflows 에 $(ci_count)개";;
+    off) echo "CI 없이 쓰기로 했습니다 — /push 는 CI 결과를 기다리지 않습니다.";;
+    *) if [[ "$GITHUB_CI" == on ]]; then echo "CI 를 쓰기로 했지만 .github/workflows 에 아직 파일이 없습니다."
+       else echo "CI 가 없습니다 (.github/workflows 에 파일 없음). 만들지, CI 없이 쓸지 정해야 합니다."; fi;;
+  esac
+  echo "AK_CI_SETUP=$st"
+}
+
 cmd_ci() {
   local wait=0 num end rc f br id
   [[ "${1:-}" == --wait ]] && wait="${2:-20}"
+  if [[ "$(ci_state)" == off ]]; then
+    echo "CI 없이 쓰기로 해서 CI 확인을 건너뜁니다 (바꾸기: /github ci-setup)."; echo "AK_CI=skipped"; return
+  fi
   need_gh
   num="$(pr_get number)"; [[ -n "$num" ]] || { echo "열린 키트 PR 이 없습니다."; echo "AK_CI=none"; return; }
   end=$(( $(date +%s) + wait * 60 ))
@@ -369,6 +406,7 @@ case "${1:-}" in
   plan) cmd_plan;;
   push) shift; cmd_push "$@";;
   ci) shift; cmd_ci "$@";;
+  ci-setup) shift; cmd_ci_setup "$@";;
   merge) shift; cmd_merge "$@";;
   gather) shift; cmd_gather "$@";;
   token) [[ "${2:-}" =~ ^(push|merge)$ ]] || exit 2; if token_ok "$2"; then echo "토큰 있음"; else echo "토큰 없음${TOKEN_WHY:+: $TOKEN_WHY}"; exit 1; fi;;
@@ -380,6 +418,6 @@ case "${1:-}" in
       mkdir -p "$STATE"; echo "$t" > "$CKF"; echo "설계 확인 기준점을 $(g rev-parse --short "$t") 로 옮겼습니다."; journal "설계 확인 기준점 → $(g rev-parse --short "$t")"
     elif [[ "$GITHUB_FLOW" == off ]]; then echo "AK_DESIGN=off"
     else design_check; fi;;
-  *) sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+  *) sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac
 exit 0

@@ -2,6 +2,12 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.28.0 (2026-12-12)
+- **GitHub CI 가 없으면 만들지 묻기**: `/github` 로 연동을 켤 때와 `/push` 를 시작할 때 `.github/workflows` 가 비어 있고 아직 안 정했으면 묻는다 — **CI 만들기**(AGENTS.md 명령표로 `.github/workflows/ci.yml` 초안 → 확인 후 커밋) / **CI 없이 쓰기**(`/push` 의 CI 대기 단계를 건너뛰고 다시 묻지 않음) / **나중에**. 다시 정하기: `/github ci-setup` (`GITHUB.md` 8절)
+  - `github.sh ci-setup [on|off]` (`AK_CI_SETUP=present|off|ask`), `github.sh ci` 는 CI 없이 쓰기면 `AK_CI=skipped` 를 바로 냄, `status` 에 CI 줄
+  - `/merge` 는 그대로: GitHub 에 검사가 있으면 결과를 보고, 없으면 바로 머지
+- [프로젝트] `.agents/project.conf` 에 `GITHUB_CI=""` 추가 (`""` 아직 안 정함 / `on` / `off`). 없어도 `""` 로 보고, 정하면 키트가 줄을 더함
+
 ## 1.27.1 (2026-12-11)
 - Antigravity 지휘자: 스킬을 **`$`** 로 부르도록 고침 (`$doctor`, `$spec 003 검색`, `$approve 003`, `$push`·`$merge`). agy 대화 창은 키트 에이전트의 스킬을 `/` 명령으로 알아보지 못해 `/doctor` 가 `Unknown command` 로 끝났음. 승인 훅·커밋 훅은 원래 `$approve` 도 받음
   - `CONDUCTOR-agy.md`: `$<스킬>` 입력이면 `~/.agent-kit/skills/<스킬>/SKILL.md` 를 따르고, 안내할 때도 `$` 로 말함

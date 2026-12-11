@@ -31,7 +31,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 | 닫힌 Herdr 칸 내용 다시 보기 | `/runs [기능id] [역할]` |
 | 키트 점검 (설치·엔진·권한·실제 실행) | `/doctor` |
 | 기존 프로젝트를 새 키트로 올리기 | `/upgrade-project` |
-| GitHub 연동 켜기·끄기, 원격 동기화 | `/github` / `/github mode solo` |
+| GitHub 연동 켜기·끄기, 원격 동기화, CI 만들기·CI 없이 쓰기 | `/github` / `/github mode solo` / `/github ci-setup` |
 | GitHub 에 올리기(PR)·머지 (solo) | `/push` → `/merge` (사용자가 직접 입력할 때만) |
 | 회고 (보통 자동) | `/retro <id>` / `/retro all` |
 

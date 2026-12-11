@@ -1367,6 +1367,19 @@ EOF
   is "squash 뒤에도 로컬 main = 원격 main" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
   run bash "$KIT/bin/github.sh" plan; has "squash 뒤 올릴 것 없음" "^AK_PLAN=nothing" -
 
+  section "GitHub 연동 — CI 없을 때 묻기·생략"
+  run bash "$KIT/bin/github.sh" ci-setup; has "CI 파일 없고 안 정함 → ask" "^AK_CI_SETUP=ask" -
+  run bash "$KIT/bin/github.sh" status; has "status 에 CI 없음 줄" "^CI: 없음" -
+  run bash "$KIT/bin/github.sh" ci-setup maybe; expect_rc 2 "ci-setup 잘못된 값 거부 (2)"
+  run bash "$KIT/bin/github.sh" ci-setup off; has "CI 없이 쓰기 → off" "^AK_CI_SETUP=off" -
+  has "project.conf 에 GITHUB_CI=off" '^GITHUB_CI="off"' "$PROJ/.agents/project.conf"
+  run env FAKE_GH_CHECKS=pending bash "$KIT/bin/github.sh" ci --wait 20; has "off 면 CI 확인을 바로 건너뜀" "^AK_CI=skipped" -
+  run bash "$KIT/bin/github.sh" ci-setup on; has "on 이어도 파일이 없으면 ask" "^AK_CI_SETUP=ask" -
+  is "GITHUB_CI 줄은 하나만" "$(grep -c '^GITHUB_CI=' "$PROJ/.agents/project.conf")" "1"
+  mkdir -p "$PROJ/.github/workflows"; echo "on: push" > "$PROJ/.github/workflows/ci.yml"
+  run bash "$KIT/bin/github.sh" ci-setup off; has "CI 파일이 있으면 설정과 상관없이 present" "^AK_CI_SETUP=present" -
+  rm -rf "$PROJ/.github"; git -C "$PROJ" checkout -q -- .agents/project.conf 2>/dev/null || true
+
   section "GitHub 연동 — github 역할·gh 쓰기 금지"
   run bash "$KIT/bin/github.sh" gather issue 3; expect_rc 0 "gather issue"
   [[ -f "$PROJ/.agents/runs/github/issue-3.md" ]] && ok "자료 파일 생성" || bad "issue-3.md 없음"

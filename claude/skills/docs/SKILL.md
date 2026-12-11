@@ -32,7 +32,7 @@ ROLE: doc-writer
 ```bash
 bash ~/.agent-kit/bin/delegate.sh doc-writer "$WT" "$REPO/.agents/runs/$ID-doc-writer.prompt.md" "$REPO/.agents/runs/$ID-doc-writer.out.md"
 ```
-종료코드 처리는 `WORKFLOW.md` 3절을 따른다 (3 → `doc-writer` 서브에이전트, 6 → 허용 범위 밖 파일 수정).
+종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절을 따른다 (3 → `doc-writer` 서브에이전트, 6 → 허용 범위 밖 파일 수정).
 
 ### 2. 지휘자 검증
 - `git -C "$WT" status --porcelain` 로 바뀐 파일이 `docs/manual/`, `CHANGELOG.md` 뿐인지 다시 확인.

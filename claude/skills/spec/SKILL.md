@@ -45,7 +45,7 @@ argument-hint: "[기능 id 또는 기능 설명]"
 1. 모드: `## 의도` 의 확인 방식이 "인터뷰" 면 `readback`, "생략" 이면 `cold`.
 2. 엔진: `bash ~/.agent-kit/bin/team.sh get spec-reader`.
    - `claude` → `spec-reader` 서브에이전트에 **id·모드·읽을 파일 경로만** 넘긴다. 인터뷰 내용, 요약, 내 해석은 절대 넘기지 않는다 (넘기면 검사가 무의미해진다).
-   - 그 외 → 프롬프트 파일에 `ROLE: spec-reader`, id, 모드, 읽을 파일 경로만 적어 `delegate.sh spec-reader <메인 체크아웃> <프롬프트> .agents/runs/<id>-spec-reader.out.md`. 아직 커밋 전이므로 작업 트리의 파일을 읽게 된다.
+   - 그 외 → 프롬프트 파일에 `ROLE: spec-reader`, id, 모드, 읽을 파일 경로만 적어 `delegate.sh spec-reader <메인 체크아웃> <프롬프트> .agents/runs/<id>-spec-reader.out.md`. 아직 커밋 전이므로 작업 트리의 파일을 읽게 된다. 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절.
 3. 결과 처리:
    - `readback`: 결과의 한 줄 요약·완료의 모습·장면·경계 사례를 **그대로** 사용자에게 보여 주고 묻는다: "파일만 읽은 쪽은 이렇게 이해했습니다. 맞나요? 다른 부분이 있으면 알려 주세요." (AskUserQuestion: 맞다 / 일부 다르다 / 많이 다르다)
    - `cold`: "막히는 점"과 "파일에 없음" 경계 사례만 본다. 대화에서 이미 정한 것이면 스펙에 적어 넣고, 정하지 않은 것이면 사용자에게 묻는다. 없으면 바로 통과.

@@ -32,7 +32,7 @@ description: agent-kit 종합 점검. 기본 도구, 키트 설치, 엔진 실�
 | 역할 배정 규칙 위반, 없는 모델 | `/team` 으로 안내 (어떻게 바꾸면 되는지 한 가지 제안) |
 | 실행 파일 못 찾음 | 설치 명령 또는 `agents.conf` 의 `*_BIN` 경로 지정을 안내 (`(Get-Command <이름>).Source` 로 경로 확인) |
 | 상태줄·전역 지침 누락 | `install.ps1` 재실행 안내 |
-| 실제 실행에서 한글 깨짐 | Windows "Beta: 세계 언어 지원을 위해 Unicode UTF-8 사용" 설정을 안내 (README 참고) |
+| 실제 실행에서 한글 깨짐 | Windows "Beta: 세계 언어 지원을 위해 Unicode UTF-8 사용" 설정을 안내 (키트 저장소 docs/troubleshooting.md) |
 
 고친 뒤에는 해당 부분만 다시 확인한다 (권한이면 `doctor.sh` 를 다시 돌려 8번 항목 확인).
 

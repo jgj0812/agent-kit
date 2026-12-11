@@ -36,7 +36,7 @@ ROLE: implementer
 사용할 포트(필요시): <port>
 ```
 - IMPLEMENTER 엔진이 `claude` 이면: 각 기능을 `implementer` 서브에이전트에게 맡기는데, **한 묶음의 기능들을 한 번에(동시에) 호출**해서 병렬로 돌린다.
-- 그 외 엔진이면: `delegate.sh implementer ...` 를 기능마다 백그라운드로 실행하고 모두 끝날 때까지 기다린다. 종료코드 처리는 `~/.agent-kit/WORKFLOW.md` 3절을 따른다.
+- 그 외 엔진이면: `delegate.sh implementer ...` 를 기능마다 백그라운드로 실행하고 모두 끝날 때까지 기다린다. 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절을 따른다.
 
 ## 3. 지휘자 검증 (기능마다 직접)
 ```bash

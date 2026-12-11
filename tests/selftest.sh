@@ -1,0 +1,764 @@
+#!/usr/bin/env bash
+# Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
+case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
+# agent-kit 자체 시험 (키트 소스 저장소용, 설치되지 않음)
+#
+#   bash tests/selftest.sh                 전체
+#   bash tests/selftest.sh roles upgrade   고른 묶음만
+#   bash tests/selftest.sh --keep          끝난 뒤 임시 폴더를 지우지 않음 (실패 조사용)
+#
+# 묶음
+#   rules     꼭 지킬 규칙: 문법 검사, PATH 보충 줄, .cmd CRLF, .ps1 BOM, install.ps1 ASCII, 문서 연결·설정 목록
+#   roles     역할 배정 (team.sh): 규칙 거부·확인, 모델 줄임말, 프리셋, 끄기·켜기, 대체 후보, Codex 지휘자 배정
+#   delegate  위임 (delegate.sh): 엔진별 실행, 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
+#   fallback  엔진 대체: 꺼진 엔진, 실패 시 자동 대체·후보 안내, 작업 폴더 변경 시 중단, 테스트 작성자 ≠ 구현자 유지
+#   approval  승인 잠금: /approve 토큰(Claude Code 훅), $approve 토큰(Codex 훅 + 세션 기록 대조), 만료·재사용·의도 검사
+#   hooks     커밋 훅의 보호 브랜치: impl/·quick/ 에서 테스트·설계 변경 거부, 승인 토큰이 있으면 테스트 변경 허용
+#   upgrade   /upgrade-project: 기준점, 갱신·병합·충돌·합침 완료, settings.json·project.conf 병합, 안전 확인
+#   herdr     Herdr 칸 실행: 칸 나누기·실행·결과 수신, 바뀐 패널 id 맞춤, 못 맞추면 백그라운드
+#
+# 실제 설정은 건드리지 않는다: 키트는 임시 복사본(AGENT_KIT_HOME), HOME·APPDATA·git 전역 설정도 임시 폴더,
+# codex·agy·claude·herdr 는 PATH 앞에 둔 가짜 스크립트다 (동작은 FAKE_* 환경변수로 정함).
+set -u
+
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+KEEP=0; GROUPS_WANTED=()
+for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
+ALL_GROUPS=(rules roles delegate fallback approval hooks upgrade herdr)
+[[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
+for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
+command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
+command -v git  >/dev/null 2>&1 || { echo "git 이 필요합니다" >&2; exit 2; }
+
+T="$(mktemp -d "${TMPDIR:-/tmp}/ak-selftest.XXXXXX")"
+cleanup() { if (( KEEP )); then echo "임시 폴더 남김: $T"; else rm -rf "$T"; fi; }
+trap cleanup EXIT
+
+# ---- 격리된 환경 ------------------------------------------------------------------------
+REAL_PATH="$PATH"
+FAKEBIN="$T/fakebin"; FAKE_DIR="$T/fake"; mkdir -p "$FAKEBIN" "$FAKE_DIR" "$T/home" "$T/appdata" "$T/localappdata"
+export FAKE_DIR FAKE_LOG="$FAKE_DIR/calls.log" FAKE_HERDR_DIR="$FAKE_DIR/herdr"
+export HOME="$T/home" APPDATA="$T/appdata" LOCALAPPDATA="$T/localappdata"
+export PATH="$FAKEBIN:$REAL_PATH"
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$T/gitconfig"
+printf '[user]\n\tname = selftest\n\temail = selftest@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tsafecrlf = false\n[advice]\n\tdetachedHead = false\n' > "$GIT_CONFIG_GLOBAL"
+# 지휘자·Herdr·이전 실행에서 물려받은 값 지우기 (이 시험을 Claude Code 안에서 돌려도 CLAUDECODE=1 이 새지 않게)
+unset CLAUDECODE CODEX_THREAD_ID CODEX_HOME HERDR_ENV HERDR_PANE_ID HC_TERMINAL_ID HC_BIN AK_CONDUCTOR AK_ENGINE AK_MODEL \
+      AK_FB_CHILD AK_CLAUDE_CLI AK_NO_HERDR CLAUDE_PROJECT_DIR FNM_DIR NVM_SYMLINK AGENT_KIT_HOME HERDR_BIN_PATH 2>/dev/null
+
+# ---- 가짜 엔진 ----------------------------------------------------------------------------
+# 공통: 호출을 $FAKE_LOG 에 한 줄로(프롬프트 제외) 남기고, 받은 프롬프트는 $FAKE_DIR/<엔진>.prompt 에 저장
+# 동작(FAKE_CODEX·FAKE_AGY·FAKE_CLAUDE): ok | fail | empty | sleep | touch | failtouch | touchdocs | deny
+cat > "$FAKEBIN/codex" <<'EOF'
+#!/usr/bin/env bash
+[[ "${1:-}" == exec ]] || { echo "codex-fake 0.0.0"; exit 0; }
+shift; out=""; dir="$PWD"; json=0; args=(); prompt="${@: -1}"
+while (( $# > 1 )); do case "$1" in
+  -o) out="$2"; args+=("$1" "$2"); shift 2;; -C) dir="$2"; args+=("$1" "$2"); shift 2;;
+  --json) json=1; args+=("$1"); shift;; *) args+=("$1"); shift;; esac; done
+echo "codex exec ${args[*]}" >> "$FAKE_LOG"
+printf '%s' "$prompt" > "$FAKE_DIR/codex.prompt"
+case "${FAKE_CODEX:-ok}" in
+  fail) echo "fake codex: 로그인이 만료됨" >&2; exit 1;;
+  sleep) exec sleep 30;;
+  touch) echo x > "$dir/touched-by-codex.txt";;
+  failtouch) echo x > "$dir/touched-by-codex.txt"; echo "fake codex: 중간에 실패" >&2; exit 1;;
+  empty) exit 0;;
+esac
+(( json )) && { echo '{"type":"thread.started","thread_id":"t1"}'; echo '{"type":"item.completed","item":{"type":"agent_message","text":"끝"}}'; echo '{"type":"turn.completed"}'; }
+printf 'FAKE-CODEX-RESULT\n' > "$out"
+EOF
+cat > "$FAKEBIN/agy" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == models ]]; then
+  printf '%s\n' 'gemini-4-neon-high     Gemini 4 Neon (High)' 'gemini-4-neon-low      Gemini 4 Neon (Low)' \
+                'gemini-4-carbon-low    Gemini 4 Carbon (Low)' 'claude-sonnet-5-5-medium   Claude Sonnet 5.5 (Medium)'
+  exit 0
+fi
+prompt=""; stream=0; args=()
+while (( $# )); do case "$1" in
+  -p) prompt="$2"; shift 2;; --output-format) [[ "$2" == stream-json ]] && stream=1; args+=("$1" "$2"); shift 2;;
+  *) args+=("$1"); shift;; esac; done
+echo "agy ${args[*]} (cwd=$(basename "$PWD"))" >> "$FAKE_LOG"
+printf '%s' "$prompt" > "$FAKE_DIR/agy.prompt"
+case "${FAKE_AGY:-ok}" in
+  fail) echo "fake agy: 서버 오류" >&2; exit 1;;
+  sleep) exec sleep 30;;
+  touch) echo x > "touched-by-agy.txt";;
+  touchdocs) mkdir -p docs/manual; echo x > docs/manual/new.md;;
+  failtouch) echo x > "touched-by-agy.txt"; echo "fake agy: 중간에 실패" >&2; exit 1;;
+  deny) echo "tool run_command: permission denied by policy" >&2;;
+  empty) exit 0;;
+esac
+if (( stream )); then
+  echo '{"event":"init","init":{"cwd":"x"}}'
+  echo '{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":"스트림","state":"DONE"}}'
+  echo '{"event":"result","result":{"status":"SUCCESS","response":"FAKE-AGY-RESULT"}}'
+else echo "FAKE-AGY-RESULT"; fi
+EOF
+cat > "$FAKEBIN/claude" <<'EOF'
+#!/usr/bin/env bash
+[[ "${1:-}" == -p ]] || { echo "claude-fake 0.0.0"; exit 0; }
+echo "claude $* (CLAUDECODE=${CLAUDECODE:-})" >> "$FAKE_LOG"
+cat > "$FAKE_DIR/claude.prompt"
+case "${FAKE_CLAUDE:-ok}" in
+  fail) echo "fake claude: 실패" >&2; exit 1;;
+  touch) echo x > "touched-by-claude.txt";;
+esac
+echo '{"type":"system","subtype":"init","model":"fake-model"}'
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"작업 중"}]}}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"FAKE-CLAUDE-RESULT","duration_ms":10}'
+EOF
+# 가짜 herdr: 패널 목록은 $FAKE_HERDR_DIR/panes (한 줄에 하나). pane run 은 명령을 백그라운드로 실행
+cat > "$FAKEBIN/herdr" <<'EOF'
+#!/usr/bin/env bash
+D="$FAKE_HERDR_DIR"; P="$D/panes"; mkdir -p "$D"; touch "$P"
+echo "herdr $*" >> "$FAKE_LOG"
+newpane() { local ws="$1" n; n=$(( $(grep -c . "$P") + 1 )); echo "$ws:p$n" >> "$P"; echo "$ws:p$n"; }
+case "${1:-} ${2:-}" in
+  "pane get") grep -qxF "${3:-}" "$P" || { echo "pane not found: ${3:-}" >&2; exit 1; }
+              printf '{"pane_id":"%s","workspace_id":"%s"}\n' "$3" "${3%%:*}";;
+  "api snapshot") printf '{"panes":['; awk 'NF{printf "%s{\"pane_id\":\"%s\"}", (n++?",":""), $0}' "$P"; printf ']}\n';;
+  "pane split") grep -qxF "${3:-}" "$P" || exit 1; printf '{"pane":{"pane_id":"%s"}}\n' "$(newpane "${3%%:*}")";;
+  "tab create") ws="w1"; for ((i=3;i<=$#;i++)); do [[ "${!i}" == --workspace ]] && { j=$((i+1)); ws="${!j}"; }; done
+                printf '{"tab":{"root_pane":{"pane_id":"%s"}}}\n' "$(newpane "$ws")";;
+  "pane run") grep -qxF "${3:-}" "$P" || exit 1
+              nohup bash -c "$4" </dev/null >>"$D/pane-run.log" 2>&1 &
+              disown 2>/dev/null; exit 0;;
+  "pane report-agent") exit 0;;
+  *) exit 0;;
+esac
+EOF
+chmod +x "$FAKEBIN"/*
+
+# ---- 결과 기록 ----------------------------------------------------------------------------
+PASS=0; FAIL=0; FAILED=(); GROUP=""
+LAST_OUT="$T/last.out"; LAST_ERR="$T/last.err"; RC=0
+ok()  { PASS=$((PASS+1)); printf '  \033[32m✔\033[0m %s\n' "$1"; }
+bad() { FAIL=$((FAIL+1)); FAILED+=("[$GROUP] $1"); printf '  \033[31m✖ %s\033[0m\n' "$1"
+        [[ -n "${2:-}" ]] && printf '%s\n' "$2" | tail -15 | sed 's/^/      │ /'; return 0; }
+lastlog() { { cat "$LAST_OUT" "$LAST_ERR" 2>/dev/null; } | tail -15; }
+# run <명령...> : 출력은 $LAST_OUT·$LAST_ERR, 종료코드는 $RC
+run() { "$@" >"$LAST_OUT" 2>"$LAST_ERR"; RC=$?; }
+# expect_rc <기대 코드> <이름>   (바로 앞 run 결과)
+expect_rc() { if [[ "$RC" == "$1" ]]; then ok "$2"; else bad "$2 — 종료코드 $RC (기대 $1)" "$(lastlog)"; fi; }
+expect_fail() { if [[ "$RC" != 0 ]]; then ok "$1"; else bad "$1 — 성공해 버림 (거부돼야 함)" "$(lastlog)"; fi; }
+# has <이름> <정규식> <파일|-(직전 출력)>  /  hasnt 는 반대
+_src() { if [[ "$1" == - ]]; then cat "$LAST_OUT" "$LAST_ERR" 2>/dev/null; else cat "$1" 2>/dev/null; fi; }
+has()   { if _src "$3" | grep -qE -- "$2"; then ok "$1"; else bad "$1 — '$2' 없음" "$( [[ "$3" == - ]] && lastlog || tail -15 "$3" 2>/dev/null)"; fi; }
+hasnt() { if _src "$3" | grep -qE -- "$2"; then bad "$1 — '$2' 가 있음" "$(_src "$3" | grep -E -- "$2" | head -5)"; else ok "$1"; fi; }
+is() { if [[ "$2" == "$3" ]]; then ok "$1"; else bad "$1 — '$2' (기대 '$3')"; fi; }
+section() { printf '\n\033[1;36m■ %s\033[0m\n' "$1"; }
+
+# ---- 준비 도구 ----------------------------------------------------------------------------
+# 새 키트 복사본 (묶음·시나리오마다 따로) → AGENT_KIT_HOME. 사용량 확인·Herdr 는 끄고, agy 는 결과만 받는 방식으로
+fresh_kit() {
+  local k; k="$(mktemp -d "$T/kit.XXXX")"; cp -R "$SRC/kit/." "$k/"; rm -rf "$k/state" "$k/cache"
+  cat >> "$k/agents.conf" <<'EOF'
+
+# --- selftest ---
+USAGE_CHECK="off"
+AGY_STREAM="off"
+USE_HERDR="off"
+HERDR_PANE_SHELL="posix"
+HERDR_KEEP_OPEN_OK=0
+EOF
+  export AGENT_KIT_HOME="$k"; KIT="$k"; TEAM=(bash "$k/bin/team.sh")
+}
+conf() { printf '%s="%s"\n' "$1" "$2" >> "$KIT/agents.conf"; }   # 뒤에 쓴 값이 이긴다 (source)
+
+# 키트 프로젝트: 템플릿 복사 + git 훅 연결 + 스펙 001-x(draft) 커밋
+new_project() {
+  local p; p="$(mktemp -d "$T/proj.XXXX")"
+  cp -R "$KIT/templates/project/." "$p/"
+  git -C "$p" init -q
+  git -C "$p" config core.hooksPath .githooks
+  mkdir -p "$p/specs/001-x" "$p/tests" "$p/src"
+  write_spec "$p" draft
+  echo "test('a', () => {})" > "$p/tests/a.test.js"; echo "x" > "$p/src/a.js"
+  git -C "$p" add -A && git -C "$p" commit -qm init || { echo "프로젝트 초기 커밋 실패" >&2; return 1; }
+  PROJ="$p"
+}
+# write_spec <프로젝트> <status> [intent: ok|empty|none] [type]
+write_spec() {
+  local p="$1" st="$2" intent="${3:-ok}" ty="${4:-feature}" f="$1/specs/001-x/spec.md"
+  { printf -- '---\nid: 001-x\ntitle: 시험 기능\ntype: %s\nstatus: %s          # 주석\n---\n\n# 시험 기능\n\n' "$ty" "$st"
+    case "$intent" in
+      ok)    printf '## 의도\n- 처음 요청: 시험\n- 성공 기준: 목록이 보인다\n- 되읽기 검사: 통과 (2026-12-11)\n\n';;
+      empty) printf '## 의도\n- 처음 요청: 시험\n- 성공 기준:\n- 되읽기 검사: <!-- 아직 -->\n\n';;
+    esac
+    printf '## 수용 기준\n- **AC-1**: Given … When … Then …\n'; } > "$f"
+}
+commit_spec() { git -C "$PROJ" add specs && run git -C "$PROJ" commit -qm "$1"; }
+# Claude Code 의 UserPromptExpansion 훅 흉내: $1 expansion_type, $2 command_name, $3 command_args
+claude_approve() {
+  printf '{"session_id":"s","hook_event_name":"UserPromptExpansion","expansion_type":"%s","command_name":"%s","command_args":"%s","prompt":"/%s %s"}' \
+    "$1" "$2" "$3" "$2" "$3" | (cd "$PROJ" && CLAUDE_PROJECT_DIR="$PROJ" bash .agents/hooks/record-approval.sh)
+}
+winp() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
+iso_now() { date -u -d "${1:-now}" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%S.000Z; }
+# Codex 세션 기록 한 줄: $1 role, $2 text, $3 시각
+codex_line() { printf '{"timestamp":"%s","type":"response_item","payload":{"type":"message","role":"%s","content":[{"type":"input_text","text":"%s"}]}}\n' "$3" "$1" "$2"; }
+# Codex UserPromptSubmit 훅 흉내: $1 prompt(JSON 이스케이프된 문자열), $2 세션 기록 파일
+codex_approve() {
+  printf '{"session_id":"cs1","turn_id":"t1","cwd":"%s","prompt":"%s","transcript_path":"%s"}' "$(winp "$PROJ")" "$1" "$(winp "$2")" \
+    | node "$KIT/bin/codex-approve-hook.js"
+}
+
+# 위임: dl <역할> [환경변수=값 ...]  → $RC, $OUTF (결과 파일)
+PROMPT="$T/prompt.md"; printf 'ROLE: implementer\n시험 작업입니다.\n' > "$PROMPT"
+dl() {
+  local role="$1"; shift
+  OUTF="$PROJ/.agents/runs/001-x-$role.out.md"; mkdir -p "$PROJ/.agents/runs"; rm -f "$OUTF" "$OUTF".*
+  : > "$FAKE_LOG"
+  run env "$@" bash "$KIT/bin/delegate.sh" "$role" "$PROJ" "$PROMPT" "$OUTF"
+}
+engine_used() { head -1 "$OUTF.engine" 2>/dev/null | tr -d '\r'; }
+
+# ==========================================================================================
+g_rules() {
+  section "꼭 지킬 규칙 (CLAUDE.md)"
+  local f bad_list=""
+  for f in "$SRC"/kit/bin/*.sh "$SRC/kit/bin/ak" "$SRC"/kit/templates/project/.githooks/* "$SRC"/kit/templates/project/.agents/hooks/*.sh "$SRC/install.sh" "$0"; do
+    bash -n "$f" 2>>"$T/syntax.err" || bad_list+="$f "
+  done
+  [[ -z "$bad_list" ]] && ok "bash 문법 검사" || bad "bash 문법 검사: $bad_list" "$(cat "$T/syntax.err")"
+  bad_list=""
+  for f in "$SRC"/kit/bin/*.js; do node --check "$f" 2>>"$T/syntax.err" || bad_list+="$(basename "$f") "; done
+  [[ -z "$bad_list" ]] && ok "node 문법 검사" || bad "node 문법 검사: $bad_list" "$(cat "$T/syntax.err")"
+  bad_list=""
+  for f in "$SRC"/kit/bin/*.sh "$SRC"/kit/templates/project/.githooks/* "$SRC"/kit/templates/project/.agents/hooks/*.sh; do
+    head -1 "$f" | grep -q '^#!' || continue   # source 전용(conductor.sh 등)은 제외
+    sed -n '2,3p' "$f" | grep -qF 'case ":$PATH:" in *:/usr/bin:*)' || bad_list+="${f#$SRC/} "
+  done
+  [[ -z "$bad_list" ]] && ok "모든 bin/*.sh·훅의 2~3번째 줄에 PATH 보충 줄" || bad "PATH 보충 줄 없음: $bad_list"
+  bad_list=""
+  for f in $(find "$SRC" -name '*.cmd' -not -path '*/.git/*'); do
+    [[ "$(grep -c $'\r$' "$f")" == "$(wc -l < "$f")" ]] || bad_list+="${f#$SRC/} "
+  done
+  [[ -z "$bad_list" ]] && ok ".cmd 파일은 CRLF" || bad ".cmd 가 CRLF 아님: $bad_list"
+  bad_list=""
+  for f in $(find "$SRC" -name '*.ps1' -not -path '*/.git/*'); do
+    local bom=0 nonascii=0
+    [[ "$(head -c3 "$f" | od -An -tx1 | tr -d ' \n')" == efbbbf ]] && bom=1
+    LC_ALL=C grep -q '[^[:print:][:space:]]' <(tail -c +$((bom ? 4 : 1)) "$f") && nonascii=1
+    if [[ "$(basename "$f")" == install.ps1 ]]; then (( nonascii == 0 && bom == 0 )) || bad_list+="install.ps1(ASCII 만) "
+    elif (( nonascii && !bom )); then bad_list+="${f#$SRC/}(한글인데 BOM 없음) "
+    elif (( !nonascii && bom )); then bad_list+="${f#$SRC/}(ASCII 인데 BOM) "; fi
+  done
+  [[ -z "$bad_list" ]] && ok ".ps1 인코딩 (한글 = UTF-8 BOM, install.ps1 = ASCII)" || bad ".ps1 인코딩: $bad_list"
+  local v; v="$(tr -d '\r\n' < "$SRC/kit/VERSION")"
+  grep -q "^## $v " "$SRC/kit/KIT_CHANGES.md" && ok "KIT_CHANGES.md 맨 위 항목이 VERSION($v)" || bad "KIT_CHANGES.md 에 VERSION $v 항목 없음"
+  is "KIT_CHANGES.md 첫 항목 = VERSION" "$(grep -m1 -oE '^## [0-9.]+' "$SRC/kit/KIT_CHANGES.md" | cut -c4-)" "$v"
+
+  # 문서 연결: 나눠 놓은 문서끼리 가리키는 곳이 실제로 있는지
+  bad_list=""
+  local d link
+  for d in "$SRC/README.md" "$SRC"/docs/*.md; do
+    while IFS= read -r link; do
+      link="${link%%#*}"; [[ -z "$link" || "$link" == http* ]] && continue
+      [[ -e "$(dirname "$d")/$link" ]] || bad_list+="${d#$SRC/}→$link "
+    done < <(grep -oE '\]\([^)]+\)' "$d" | sed -E 's/^\]\(|\)$//g')
+  done
+  [[ -z "$bad_list" ]] && ok "README·docs 의 상대 링크가 모두 있는 파일" || bad "깨진 링크: $bad_list"
+  grep -q '^## 4\. 종료코드' "$SRC/kit/DELEGATE.md" && ok "DELEGATE.md 4절 = 종료코드 (스킬들이 가리킴)" || bad "DELEGATE.md 에 '## 4. 종료코드' 없음"
+  bad_list="$(grep -rlE 'WORKFLOW\.md` ?[0-9]절' "$SRC/claude" "$SRC/kit" --include=*.md | grep -v KIT_CHANGES)"
+  [[ -z "$bad_list" ]] && ok "WORKFLOW.md 절 번호를 가리키는 스킬 없음 (위임 세부는 DELEGATE.md)" || bad "WORKFLOW 절 번호 참조: $bad_list"
+  bad_list=""
+  for v in $(cat "$SRC/kit/agents.conf" "$SRC"/kit/presets/*.conf | grep -oE '^[A-Z_]+=' | tr -d = | sort -u); do
+    local pat="$v"; [[ "$pat" == *_*_* && "$pat" =~ ^(CLAUDE|CODEX|AGY|CUSTOM|FALLBACK)_ ]] && pat="$(sed -E 's/_(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER)$/_<역할>/' <<<"$pat")"
+    pat="$(sed -E 's/^(CLAUDE|CODEX|AGY)_MODEL_<역할>$/<엔진>_MODEL_<역할>/' <<<"$pat")"
+    grep -qF "\`$pat\`" "$SRC/kit/reference/agents-conf.md" || bad_list+="$v "
+  done
+  [[ -z "$bad_list" ]] && ok "agents.conf·프리셋의 설정이 모두 reference/agents-conf.md 에 있음" || bad "설정 목록에 없음: $bad_list"
+}
+
+# ==========================================================================================
+g_roles() {
+  section "역할 배정 (team.sh)"
+  fresh_kit
+  run "${TEAM[@]}" get implementer; is "기본 배정: 구현 = agy" "$(cut -f1 "$LAST_OUT")" agy
+  run "${TEAM[@]}" get simplifier;  is "정리(SIMPLIFIER 비움) = 구현자 엔진" "$(cut -f1 "$LAST_OUT")" agy
+  run "${TEAM[@]}" show; expect_rc 0 "show 가 종료코드 0 (기본 배정)"
+  run "${TEAM[@]}" show --json; node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$LAST_OUT" 2>/dev/null && ok "show --json 이 올바른 JSON" || bad "show --json 이 JSON 아님" "$(cat "$LAST_OUT")"
+
+  run "${TEAM[@]}" set test-writer agy; expect_rc 3 "테스트 작성자 = 구현자(agy) 거부 (3)"
+  run "${TEAM[@]}" get test-writer; is "거부된 변경은 저장 안 됨" "$(cut -f1 "$LAST_OUT")" codex
+  run "${TEAM[@]}" set test-writer agy --yes; expect_rc 3 "--yes 로도 테스트 작성자 = 구현자 거부"
+  run "${TEAM[@]}" set reviewer agy; expect_rc 4 "리뷰어 = 구현자 는 확인 필요 (4)"
+  run "${TEAM[@]}" get reviewer; is "확인 없이는 저장 안 됨" "$(cut -f1 "$LAST_OUT")" codex
+  run "${TEAM[@]}" set reviewer agy --yes; expect_rc 0 "--yes 면 리뷰어 = 구현자 저장"
+  run "${TEAM[@]}" set reviewer codex; expect_rc 0 "리뷰어 되돌리기"
+  run "${TEAM[@]}" set implementer codex; expect_rc 4 "테스트 작성자 = 구현자 = codex 는 확인 필요 (4, 거부 아님)"
+  run "${TEAM[@]}" set implementer claude sonnet; expect_rc 0 "구현 = claude sonnet"
+  run "${TEAM[@]}" get implementer; is "get 이 엔진<TAB>모델" "$(cat "$LAST_OUT")" "$(printf 'claude\tsonnet')"
+  grep -q '^CLAUDE_MODEL_IMPLEMENTER="sonnet"' "$KIT/agents.conf" && ok "모델이 agents.conf 에 저장" || bad "CLAUDE_MODEL_IMPLEMENTER 저장 안 됨"
+  run "${TEAM[@]}" set reviewer claude sonnet --yes; run "${TEAM[@]}" check
+  has "리뷰·구현 둘 다 Claude, 모델 같음 경고" "모델도 같습니다" -
+  run "${TEAM[@]}" model reviewer opus
+  has "모델을 바꿀 때는 바꾼 뒤 모델로 검사 (경고가 권하는 명령이 '모델도 같음' 으로 거부되지 않음)" "모델은 다름" -
+  run "${TEAM[@]}" model reviewer opus --yes; run "${TEAM[@]}" check
+  has "모델이 다르면 '교차 검증 없음' 안내로 바뀜" "모델은 다름" -
+  run "${TEAM[@]}" set reviewer codex; run "${TEAM[@]}" set implementer agy
+
+  # agy 모델 줄임말 (가짜 agy models 목록)
+  run "${TEAM[@]}" resolve implementer 'neon high'; is "줄임말 'neon high' → 모델 id" "$(cat "$LAST_OUT")" gemini-4-neon-high
+  run "${TEAM[@]}" resolve implementer 'Gemini 4 Carbon (Low)'; is "표시 이름 → 모델 id" "$(cat "$LAST_OUT")" gemini-4-carbon-low
+  run "${TEAM[@]}" model implementer neon; expect_rc 4 "여럿에 맞는 줄임말은 거부하고 후보를 보여 줌"
+  has "후보 목록 표시" "gemini-4-neon-low" -
+  run "${TEAM[@]}" model implementer 'neon low'; expect_rc 0 "줄임말로 모델 지정"
+  run "${TEAM[@]}" get implementer; is "풀린 id 로 저장" "$(cut -f2 "$LAST_OUT")" gemini-4-neon-low
+  run "${TEAM[@]}" model implementer default; run "${TEAM[@]}" get implementer; is "model default = 엔진 기본값" "$(cut -f2 "$LAST_OUT")" ""
+
+  # 프리셋: 모두 적용 가능해야 하고(규칙 위반 3 이면 프리셋이 틀린 것), 적용 결과가 그 프리셋과 같아야 한다
+  local p name
+  for p in "$KIT"/presets/*.conf; do
+    name="$(basename "$p" .conf)"
+    run "${TEAM[@]}" preset apply "$name" --yes
+    if [[ $RC != 0 ]]; then bad "프리셋 '$name' 적용 (종료코드 $RC)" "$(lastlog)"; continue; fi
+    local want got mism=""
+    for r in test-writer implementer reviewer; do
+      want="$(tr -d '\r' < "$p" | sed -n "s/^$(echo "$r" | tr 'a-z-' 'A-Z_')=\"\{0,1\}\([a-z]*\).*/\1/p")"
+      got="$("${TEAM[@]}" get "$r" | cut -f1)"; [[ -z "$want" || "$want" == "$got" ]] || mism+="$r:$got≠$want "
+    done
+    [[ -z "$mism" ]] && ok "프리셋 '$name' 적용" || bad "프리셋 '$name' 적용 결과가 다름: $mism"
+  done
+  run "${TEAM[@]}" preset apply claude-solo; expect_rc 4 "확인이 필요한 프리셋은 --yes 없이 적용 안 함"
+  run "${TEAM[@]}" preset apply balanced --yes
+  run "${TEAM[@]}" preset save my-team; expect_rc 0 "지금 배정을 프리셋으로 저장"
+  grep -q '^IMPLEMENTER=agy' "$KIT/presets/my-team.conf" && ok "저장된 프리셋 내용" || bad "저장된 프리셋에 IMPLEMENTER=agy 없음"
+  run "${TEAM[@]}" preset save '../x'; expect_rc 2 "프리셋 이름 검사 (경로 문자 거부)"
+
+  section "엔진 끄기·켜기 (team.sh disable/enable)"
+  run "${TEAM[@]}" preset apply balanced --yes
+  run "${TEAM[@]}" disable codex; expect_rc 0 "codex 끄기"
+  local r e tw im
+  for r in test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier; do
+    e="$("${TEAM[@]}" get "$r" | cut -f1)"; [[ "$e" != codex ]] || bad "끈 뒤에도 $r = codex"
+  done; ok "꺼진 엔진이 맡은 역할이 모두 옮겨짐"
+  tw="$("${TEAM[@]}" get test-writer | cut -f1)"; im="$("${TEAM[@]}" get implementer | cut -f1)"
+  [[ "$tw" != "$im" || "$tw" == claude ]] && ok "옮긴 뒤에도 테스트 작성자($tw) ≠ 구현자($im) 규칙" || bad "옮긴 결과가 규칙 위반: tw=$tw im=$im"
+  run "${TEAM[@]}" disabled; is "꺼진 엔진 목록" "$(cat "$LAST_OUT")" codex
+  [[ -f "$KIT/team.saved.conf" ]] && ok "끄기 전 배정 보관" || bad "team.saved.conf 없음"
+  run "${TEAM[@]}" disable agy; expect_rc 0 "agy 도 끄기"
+  run "${TEAM[@]}" disable claude; expect_rc 2 "마지막 남은 엔진은 끌 수 없음"
+  run "${TEAM[@]}" enable agy; expect_rc 0 "agy 켜기 (codex 는 아직 꺼짐)"
+  run "${TEAM[@]}" get test-writer; [[ "$(cut -f1 "$LAST_OUT")" != codex ]] && ok "아직 꺼진 codex 의 역할은 다시 옮겨짐" || bad "꺼진 codex 에 역할이 돌아감"
+  run "${TEAM[@]}" enable codex; expect_rc 0 "codex 켜기"
+  run "${TEAM[@]}" get test-writer; is "끄기 전 배정으로 복원 (테스트 = codex)" "$(cut -f1 "$LAST_OUT")" codex
+  run "${TEAM[@]}" get implementer; is "끄기 전 배정으로 복원 (구현 = agy)" "$(cut -f1 "$LAST_OUT")" agy
+  [[ ! -f "$KIT/team.saved.conf" ]] && ok "모두 켜면 보관 파일 정리" || bad "team.saved.conf 가 남음"
+
+  section "대체 후보 (team.sh fallback)"
+  run "${TEAM[@]}" fallback implementer --exclude agy --tw codex --im agy --rv codex
+  is "구현 agy 실패 → codex 가 아닌 claude (테스트 작성자가 codex)" "$(cat "$LAST_OUT")" claude
+  run "${TEAM[@]}" fallback test-writer --exclude codex --tw codex --im agy --rv codex
+  is "테스트 codex 실패 → agy 가 아닌 claude (구현자가 agy)" "$(cat "$LAST_OUT")" claude
+  run "${TEAM[@]}" fallback implementer --exclude agy --tw claude --im agy --rv codex --strict
+  expect_rc 1 "엄격 모드: 경고 없는 후보가 없으면 실패 (사람이 정함)"
+  run "${TEAM[@]}" fallback implementer --exclude agy --tw claude --im agy --rv codex
+  is "엄격하지 않으면 확인 필요 후보라도 제시" "$(cat "$LAST_OUT")" codex
+
+  section "Codex 지휘자 배정 (agents.codex.conf)"
+  run "${TEAM[@]}" conductor codex codex-solo; expect_rc 0 "Codex 지휘용 배정 만들기"
+  run env AK_CONDUCTOR=codex "${TEAM[@]}" get implementer; is "Codex 지휘 중: 구현 = codex (overlay)" "$(cut -f1 "$LAST_OUT")" codex
+  run env CODEX_THREAD_ID=abc "${TEAM[@]}" get implementer; is "Codex 셸(CODEX_THREAD_ID)도 Codex 지휘로 판별" "$(cut -f1 "$LAST_OUT")" codex
+  run "${TEAM[@]}" get implementer; is "Claude 지휘 중: agents.conf 그대로 (agy)" "$(cut -f1 "$LAST_OUT")" agy
+  run env AK_CONDUCTOR=codex "${TEAM[@]}" set implementer claude; expect_rc 0 "Codex 지휘 중 변경"
+  grep -q '^IMPLEMENTER="claude"' "$KIT/agents.codex.conf" && ok "Codex 지휘 중 변경은 agents.codex.conf 에 저장" || bad "agents.codex.conf 에 저장 안 됨" "$(cat "$KIT/agents.codex.conf")"
+  run "${TEAM[@]}" get implementer; is "agents.conf 배정은 그대로 (agy)" "$(cut -f1 "$LAST_OUT")" agy
+  run env AK_CONDUCTOR=codex "${TEAM[@]}" conductor codex codex-conductor
+  run env AK_CONDUCTOR=codex "${TEAM[@]}" show
+  has "Codex 지휘 땐 claude 기본 모델을 'Claude Code 기본' 으로 표시" "Claude Code 기본" -
+  "${TEAM[@]}" set spec-reader claude >/dev/null 2>&1
+  run env CLAUDECODE=1 "${TEAM[@]}" show; has "Claude 지휘 땐 '지휘자와 같음'" "지휘자와 같음" -
+  run "${TEAM[@]}" conductor codex off; [[ ! -f "$KIT/agents.codex.conf" ]] && ok "Codex 지휘용 배정 끄기" || bad "agents.codex.conf 가 남음"
+}
+
+# ==========================================================================================
+g_delegate() {
+  section "위임 (delegate.sh) — 엔진별 실행"
+  fresh_kit; new_project
+  printf '%s\n' '- (L-T01) 시험용 전역 규칙 한 줄' >> "$KIT/LOCAL.md"
+
+  dl test-writer; expect_rc 0 "테스트 작성 → codex 실행"
+  is "결과 파일" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-CODEX-RESULT
+  is "실제로 맡은 엔진 기록(.engine)" "$(engine_used)" codex
+  has "codex 는 workspace-write 샌드박스" "--sandbox workspace-write" "$FAKE_LOG"
+  has "codex 승인 정책 never" 'approval_policy="never"' "$FAKE_LOG"
+  has "역할 지침이 프롬프트에 붙음" "아래는 이 역할의 지침이다" "$FAKE_DIR/codex.prompt"
+  has "LOCAL.md 전역 규칙이 프롬프트에 붙음" "L-T01" "$FAKE_DIR/codex.prompt"
+  has "진행 기록(.log)에 시작·종료" "종료 \(코드 0" "$OUTF.log"
+
+  dl reviewer; expect_rc 0 "리뷰 → codex 읽기 전용"
+  has "리뷰는 read-only 샌드박스" "--sandbox read-only" "$FAKE_LOG"
+  has "리뷰 추론 강도 medium" 'model_reasoning_effort="medium"' "$FAKE_LOG"
+
+  dl implementer; expect_rc 0 "구현 → agy 실행"
+  is "agy 결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-AGY-RESULT
+  has "agy 는 작업 폴더에서 실행" "cwd=$(basename "$PROJ")" "$FAKE_LOG"
+  has "구현 제한시간 기본 60m (agents.conf 에 없어도)" "--print-timeout 60m" "$FAKE_LOG"
+  conf AGY_TIMEOUT 45m
+  dl implementer; has "AGY_TIMEOUT 을 적으면 구현에도 적용" "--print-timeout 45m" "$FAKE_LOG"
+  conf AGY_TIMEOUT_IMPLEMENTER 90m
+  dl implementer; has "역할별 AGY_TIMEOUT_IMPLEMENTER 가 우선" "--print-timeout 90m" "$FAKE_LOG"
+  conf AGY_MODEL_IMPLEMENTER gemini-4-neon-low
+  dl implementer; has "역할별 모델 전달" "--model gemini-4-neon-low" "$FAKE_LOG"
+  dl implementer AK_MODEL=gemini-4-neon-high; has "AK_MODEL(이번 한 번만)이 우선" "--model gemini-4-neon-high" "$FAKE_LOG"
+  conf AGY_STREAM auto
+  dl implementer; expect_rc 0 "agy stream-json 진행 표시"
+  is "stream 결과" "$(cat "$OUTF" 2>/dev/null)" FAKE-AGY-RESULT
+  conf AGY_STREAM off
+
+  section "위임 — claude 엔진"
+  conf SPEC_READER claude
+  dl spec-reader CLAUDECODE=1; expect_rc 3 "Claude Code 가 지휘 중이면 claude 역할은 서브에이전트로 (3)"
+  [[ ! -s "$FAKE_LOG" ]] && ok "이때 claude -p 를 실행하지 않음" || bad "claude 를 실행함" "$(cat "$FAKE_LOG")"
+  dl spec-reader; expect_rc 0 "다른 지휘자가 부르면 claude -p 를 외부 엔진으로"
+  is "claude -p 결과" "$(cat "$OUTF" 2>/dev/null)" FAKE-CLAUDE-RESULT
+  has "읽기 전용 역할은 편집 도구 금지" "disallowedTools Edit,Write,NotebookEdit" "$FAKE_LOG"
+  has "claude -p 에 CLAUDECODE 가 새지 않음" "CLAUDECODE=\)" "$FAKE_LOG"
+  dl spec-reader CLAUDECODE=1 AK_CLAUDE_CLI=1; expect_rc 0 "AK_CLAUDE_CLI=1 이면 Claude 지휘 중에도 claude -p"
+
+  section "위임 — 종료코드"
+  dl reviewer FAKE_CODEX=touch; expect_rc 5 "리뷰어가 작업 폴더를 고치면 5"
+  rm -f "$PROJ/touched-by-codex.txt"
+  conf DOC_WRITER agy
+  dl doc-writer FAKE_AGY=touch; expect_rc 6 "문서 작성자가 docs/manual·CHANGELOG 밖을 고치면 6"
+  rm -f "$PROJ/touched-by-agy.txt"
+  dl doc-writer FAKE_AGY=touchdocs; expect_rc 0 "docs/manual 안 수정은 허용"
+  rm -rf "$PROJ/docs/manual/new.md"
+  dl implementer FAKE_AGY=deny; expect_rc 4 "agy 가 거부된 동작을 남기면 4"
+  conf CODEX_TIMEOUT 2s
+  dl test-writer FAKE_CODEX=sleep; expect_rc 7 "시간 초과 7"
+  conf CODEX_TIMEOUT 20m
+  dl test-writer FAKE_CODEX=empty; expect_rc 1 "결과가 비면 1"
+  run bash "$KIT/bin/delegate.sh" implementer "$T/없는폴더" "$PROMPT" "$T/x.out.md"; expect_rc 2 "작업 폴더 없음 2"
+  run bash "$KIT/bin/delegate.sh" implementer; expect_rc 2 "인자 부족 2"
+  ls "$PROJ/.agents/runs/slots/" 2>/dev/null | grep -q . && bad "동시 실행 자리(slots)가 정리되지 않음" "$(ls "$PROJ/.agents/runs/slots/")" || ok "끝난 실행의 동시 실행 자리 정리"
+
+  section "위임 — Codex 지휘자 배정"
+  bash "$KIT/bin/team.sh" conductor codex codex-conductor >/dev/null 2>&1
+  dl test-writer AK_CONDUCTOR=codex; expect_rc 0 "Codex 지휘: 테스트 = claude → claude -p"
+  is "Codex 지휘 배정이 쓰임" "$(engine_used)" claude
+  dl test-writer; is "Claude 지휘(기본): 원래 배정 codex" "$(engine_used)" codex
+  bash "$KIT/bin/team.sh" conductor codex off >/dev/null 2>&1
+}
+
+# ==========================================================================================
+g_fallback() {
+  section "엔진 대체 — 꺼진 엔진"
+  fresh_kit; new_project
+  conf DISABLED_ENGINES codex
+  dl test-writer CLAUDECODE=1; expect_rc 3 "꺼진 codex 대신 claude → 서브에이전트로 (3)"
+  is ".engine = claude" "$(engine_used)" claude
+  has "대체 안내" "꺼져 있음" -
+  hasnt "꺼진 codex 는 실행하지 않음" "codex exec" "$FAKE_LOG"
+  dl test-writer AK_ENGINE=codex; expect_rc 0 "AK_ENGINE 으로 직접 고르면 꺼짐을 무시 (점검용)"
+  conf DISABLED_ENGINES ""
+
+  section "엔진 대체 — 실행 실패"
+  conf AUTO_FALLBACK autopilot
+  dl test-writer FAKE_CODEX=fail; expect_rc 1 "대화 중(자리 비움 아님)에는 자동으로 넘기지 않음 (1)"
+  has "대신 맡을 엔진을 안내" "대신 맡을 수 있는 엔진: claude" -
+  is ".engine 은 실패한 codex" "$(engine_used)" codex
+
+  mkdir -p "$PROJ/.agents/autopilot"; : > "$PROJ/.agents/autopilot/current.env"
+  dl test-writer FAKE_CODEX=fail; expect_rc 0 "자리 비움 중에는 자동 대체"
+  is "테스트 codex 실패 → claude (agy 는 구현자라 제외)" "$(engine_used)" claude
+  has "대체 기록이 진행 로그에" "대신 맡음" "$OUTF.log"
+  has "진행 로그 첫 줄은 그대로 헤더 (progress.sh·runs.sh 가 읽음)" "^# role=test-writer engine=claude" <(head -1 "$OUTF.log")
+  rm -rf "$PROJ/.agents/autopilot"
+
+  conf AUTO_FALLBACK always
+  dl test-writer FAKE_CODEX=fail CLAUDECODE=1; expect_rc 3 "AUTO_FALLBACK=always + Claude 지휘 → claude 서브에이전트로 (3)"
+  dl test-writer FAKE_CODEX=failtouch; expect_rc 1 "실패한 실행이 작업 폴더를 바꿨으면 넘기지 않음"
+  has "변경 확인 안내" "변경이 남아 있어" -
+  rm -f "$PROJ/touched-by-codex.txt"
+  dl test-writer FAKE_CODEX=fail AK_ENGINE=codex; expect_rc 1 "AK_ENGINE 직접 지정 실행은 대체하지 않음"
+
+  section "엔진 대체 — 테스트 작성자 ≠ 구현자 (실제로 쓴 엔진 기준)"
+  local TWE="$PROJ/.agents/runs/001-x-test-writer.out.md.engine"
+  echo codex > "$TWE"
+  dl implementer FAKE_AGY=fail; expect_rc 0 "구현 agy 실패 → 대체"
+  is "테스트를 codex 가 썼으니 구현은 claude" "$(engine_used)" claude
+  hasnt "codex 로 구현하지 않음" "codex exec" "$FAKE_LOG"
+  echo claude > "$TWE"
+  dl implementer FAKE_AGY=fail; expect_rc 1 "테스트를 claude 가 썼으면 claude 로도, 리뷰어와 같은 codex 로도 자동으로 넘기지 않음"
+  has "사람이 정해야 함 안내" "사람이 정해야 함" -
+  rm -f "$TWE"
+}
+
+# ==========================================================================================
+g_approval() {
+  section "승인 잠금 — Claude Code /approve"
+  fresh_kit; new_project
+  local TOK="$PROJ/.agents/approvals/001-x"
+
+  write_spec "$PROJ" approved; commit_spec "승인 시도"
+  expect_fail "토큰 없이 approved 커밋 거부"
+  has "거부 안내에 /approve 방법" "/approve 001-x" -
+  has "훅 거부가 저널에 기록" "훅 거부" "$PROJ/.agents/journal.md"
+
+  claude_approve skill approve 001-x
+  [[ ! -f "$TOK" ]] && ok "스킬 도구 호출(slash_command 아님)로는 토큰이 안 생김" || { bad "스킬 호출로 토큰이 생김"; rm -f "$TOK"; }
+  claude_approve slash_command approvex 001-x
+  [[ ! -f "$TOK" ]] && ok "다른 명령 이름으로는 토큰이 안 생김" || { bad "다른 명령으로 토큰 생김"; rm -f "$TOK"; }
+  claude_approve slash_command approve '../../evil'
+  [[ -z "$(ls -A "$PROJ/.agents/approvals" 2>/dev/null)" && ! -e "$PROJ/evil" ]] && ok "id 에 경로 문자가 있으면 무시" || bad "이상한 id 로 토큰 생성" "$(ls -R "$PROJ/.agents/approvals" 2>/dev/null)"
+
+  claude_approve slash_command approve 001-x
+  [[ -f "$TOK" ]] && ok "사용자가 입력한 /approve 001-x 로 토큰 생성" || bad "토큰이 안 생김"
+  git -C "$PROJ" status --porcelain | grep -q approvals && bad "토큰이 git 에 보임 (.gitignore)" || ok "토큰은 git 에 올라가지 않음"
+  commit_spec "승인"; expect_rc 0 "토큰이 있으면 approved 커밋 허용"
+  [[ ! -f "$TOK" ]] && ok "커밋 뒤 토큰 소비 (한 번 승인 = 한 번 사용)" || bad "토큰이 남음"
+
+  write_spec "$PROJ" tests-approved; commit_spec "테스트 승인 시도"
+  expect_fail "토큰 재사용 불가: tests-approved 는 새 승인이 필요"
+  claude_approve slash_command approve 001-x
+  touch -d '2 days ago' "$TOK"
+  commit_spec "만료 토큰"; expect_fail "24시간 지난 토큰 거부"
+  claude_approve slash_command approve 001-x
+  commit_spec "테스트 승인"; expect_rc 0 "새 토큰으로 tests-approved 허용"
+
+  write_spec "$PROJ" implementing; commit_spec "다른 상태"; expect_rc 0 "approved·tests-approved 가 아닌 상태 변경은 토큰 불필요"
+  run git -C "$PROJ" commit -q --allow-empty -m "빈 커밋"; expect_rc 0 "스펙과 상관없는 커밋은 통과"
+
+  section "승인 잠금 — 의도 검사"
+  fresh_kit; new_project; TOK="$PROJ/.agents/approvals/001-x"
+  write_spec "$PROJ" draft empty; commit_spec "의도 비움"
+  claude_approve slash_command approve 001-x
+  write_spec "$PROJ" approved empty; commit_spec "의도 없이 승인"
+  expect_fail "토큰이 있어도 성공 기준·되읽기 검사 없으면 거부"
+  has "성공 기준 안내" "성공 기준이 비어" -
+  has "되읽기 검사 안내" "되읽기 검사가 통과로" -
+  [[ -f "$TOK" ]] && ok "거부된 커밋은 토큰을 소비하지 않음" || bad "거부됐는데 토큰이 사라짐"
+  write_spec "$PROJ" approved empty bug; commit_spec "버그 승인"; expect_rc 0 "버그(type: bug)는 의도 검사 제외"
+  write_spec "$PROJ" draft none; commit_spec "예전 스펙"; claude_approve slash_command approve 001-x
+  write_spec "$PROJ" approved none; commit_spec "예전 스펙 승인"; expect_rc 0 "'## 의도' 가 없는 예전 스펙은 의도 검사 제외"
+  write_spec "$PROJ" draft empty; commit_spec "다시 draft"
+  echo 'INTENT_CHECK="off"' >> "$PROJ/.agents/project.conf"; git -C "$PROJ" commit -qam conf
+  claude_approve slash_command approve 001-x
+  write_spec "$PROJ" approved empty; commit_spec "검사 끔"; expect_rc 0 "INTENT_CHECK=off 면 의도 검사 생략"
+
+  section "승인 잠금 — Codex \$approve (세션 기록 대조)"
+  fresh_kit; new_project; TOK="$PROJ/.agents/approvals/001-x"
+  local TR="$T/codex-session.jsonl"
+  codex_line user 'ㅇㅋ' "$(iso_now)" > "$TR"
+  codex_approve '설명\n$approve 001-x' "$TR"
+  [[ ! -f "$TOK" ]] && ok "첫 줄이 아닌 \$approve 는 무시" || { bad "붙여 넣은 글 중간의 \$approve 로 토큰 생성"; rm -f "$TOK"; }
+  codex_approve '$approve 001-x' "$TR"
+  [[ -f "$TOK" ]] && grep -q '^engine=codex' "$TOK" && ok "Codex 훅이 engine=codex 토큰 생성" || bad "Codex 토큰 없음"
+  write_spec "$PROJ" approved; commit_spec "codex 승인"
+  expect_fail "세션 기록에 사용자 입력이 없으면 거부 (에이전트가 토큰을 위조한 경우)"
+  has "대조 실패 이유" "approve 001-x\" 가 없음" -
+  codex_line assistant '$approve 001-x' "$(iso_now)" >> "$TR"
+  commit_spec "codex 승인"; expect_fail "어시스턴트가 쓴 \$approve 는 사용자 입력으로 치지 않음"
+  codex_line user '$approve 001-x' "$(iso_now '-10 minutes')" >> "$TR"
+  commit_spec "codex 승인"; expect_fail "사용자 입력 시각과 토큰 시각이 2분 넘게 차이 나면 거부"
+  has "시각 불일치 안내" "시각이 사용자 입력 시각과 맞지 않음" -
+  codex_line user '$approve 001-x' "$(iso_now)" >> "$TR"
+  codex_approve '$approve 001-x' "$TR"
+  commit_spec "codex 승인"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 \$approve 가 있으면 허용"
+  [[ ! -f "$TOK" ]] && ok "Codex 토큰도 커밋 뒤 소비" || bad "Codex 토큰이 남음"
+  printf 'approved-by=user\nengine=codex\nat=x\ntranscript=\n' > "$TOK"
+  write_spec "$PROJ" tests-approved; commit_spec "경로 없는 codex 토큰"; expect_fail "세션 기록 경로가 없는 Codex 토큰 거부"
+  rm -f "$TOK"
+
+  section "승인 잠금 — 프로젝트 설정 보호"
+  local S="$KIT/templates/project/.claude/settings.json"
+  node -e '
+    const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); const p=s.permissions, need=[
+      ["deny","Edit(/.agents/approvals/**)"],["deny","Bash(git commit --no-verify *)"],["deny","Bash(git commit -n *)"],
+      ["ask","Edit(/.githooks/**)"],["ask","Edit(/.agents/hooks/**)"],["ask","Bash(git push *)"]];
+    const miss=need.filter(([l,r])=>!(p[l]||[]).includes(r)).map(x=>x.join(":"));
+    const h=(s.hooks.UserPromptExpansion||[]).some(g=>g.hooks.some(x=>/record-approval\.sh/.test(x.command)));
+    if(!h) miss.push("UserPromptExpansion record-approval 훅");
+    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$S" > "$LAST_OUT" 2>&1
+  [[ $? == 0 ]] && ok "settings.json: 토큰 편집·--no-verify 금지, 훅 편집·push 는 확인, 승인 훅 등록" || bad "settings.json 보호 규칙 빠짐" "$(cat "$LAST_OUT")"
+}
+
+# ==========================================================================================
+g_hooks() {
+  section "커밋 훅 — 보호 브랜치"
+  fresh_kit; new_project
+  git -C "$PROJ" switch -qc impl/001-x
+  echo "// 바꿈" >> "$PROJ/tests/a.test.js"; git -C "$PROJ" add -A
+  run git -C "$PROJ" commit -qm "테스트 수정"; expect_fail "impl/ 에서 테스트 파일 수정 거부"
+  has "거부 안내" "테스트 파일을 바꿀 수 없습니다" -
+  git -C "$PROJ" reset -q --hard
+  echo "새 테스트" > "$PROJ/src/b.spec.ts"; git -C "$PROJ" add -A
+  run git -C "$PROJ" commit -qm "새 테스트 파일"; expect_fail "impl/ 에서 새 테스트 파일(*.spec.*) 추가도 거부"
+  git -C "$PROJ" reset -q --hard; rm -f "$PROJ/src/b.spec.ts"
+  echo "변경" >> "$PROJ/specs/001-x/spec.md"; git -C "$PROJ" add -A
+  run git -C "$PROJ" commit -qm "스펙 수정"; expect_fail "impl/ 에서 스펙 수정 거부"
+  has "설계 변경 절차 안내" "DESIGN_CHANGE_NEEDED" -
+  git -C "$PROJ" reset -q --hard
+  mkdir -p "$PROJ/docs/design"; echo "변경" >> "$PROJ/docs/design/architecture.md"; git -C "$PROJ" add -A
+  run git -C "$PROJ" commit -qm "설계 수정"; expect_fail "impl/ 에서 설계 문서 수정 거부"
+  git -C "$PROJ" reset -q --hard
+  echo "# 리뷰" > "$PROJ/specs/001-x/review.md"; echo "# 변경" > "$PROJ/specs/001-x/changes.md"; git -C "$PROJ" add -A
+  run git -C "$PROJ" commit -qm "리뷰 기록"; expect_rc 0 "review.md·changes.md 는 허용"
+  echo "y" >> "$PROJ/src/a.js"; git -C "$PROJ" add -A
+  run git -C "$PROJ" commit -qm "구현"; expect_rc 0 "구현 코드 커밋 허용"
+  claude_approve slash_command approve 001-x
+  echo "// 승인된 테스트 변경" >> "$PROJ/tests/a.test.js"; git -C "$PROJ" add -A
+  run git -C "$PROJ" commit -qm "B등급 테스트 갱신"; expect_rc 0 "impl/<id> 에서 그 id 의 승인 토큰이 있으면 테스트 변경 허용"
+  [[ -f "$PROJ/.agents/approvals/001-x" ]] && ok "이때 토큰은 남김 (main 의 상태 변경 커밋에서 소비)" || bad "테스트 변경 커밋이 토큰을 소비함"
+  rm -f "$PROJ/.agents/approvals/001-x"
+  claude_approve slash_command approve 999-other
+  echo "// 다른 기능 토큰" >> "$PROJ/tests/a.test.js"; git -C "$PROJ" add -A
+  run git -C "$PROJ" commit -qm "다른 토큰"; expect_fail "다른 기능의 토큰으로는 테스트 변경 불가"
+  git -C "$PROJ" reset -q --hard; rm -f "$PROJ/.agents/approvals/999-other"
+
+  git -C "$PROJ" switch -q main
+  run git -C "$PROJ" merge -q --no-ff -m "merge" impl/001-x; expect_rc 0 "main 에서는 보호 없음 (머지)"
+  git -C "$PROJ" switch -qc quick/typo
+  echo "// q" >> "$PROJ/tests/a.test.js"; git -C "$PROJ" add -A
+  run git -C "$PROJ" commit -qm "quick 테스트 수정"; expect_fail "quick/ 에서도 테스트 수정 거부"
+  git -C "$PROJ" reset -q --hard; git -C "$PROJ" switch -q main
+  has "저널 기능 id" "\| 001-x \| 훅 거부" "$PROJ/.agents/journal.md"
+}
+
+# ==========================================================================================
+g_upgrade() {
+  local UP
+  section "업그레이드 — 기준점과 키트 파일 갱신"
+  fresh_kit; new_project; UP=(node "$KIT/bin/upgrade-project.js" --project "$PROJ")
+  run "${UP[@]}"; expect_rc 10 "기준점 없는 프로젝트는 계획에 할 일이 있음 (10)"
+  run "${UP[@]}" --init; expect_rc 0 "--init 기준점 기록"
+  is "kit-version = 설치 버전" "$(tr -d '\r\n' < "$PROJ/.agents/kit-version")" "$(tr -d '\r\n' < "$KIT/VERSION")"
+  run "${UP[@]}"; expect_rc 0 "기준점 직후 계획은 할 일 없음 (0)"
+  git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "기준점" >/dev/null
+
+  # 키트가 새 버전을 냄: 훅에 줄 추가, project.conf 새 키, settings.json 새 규칙, 새 템플릿 파일
+  echo "9.9.9" > "$KIT/VERSION"
+  { sed -n '1,4p' "$SRC/kit/KIT_CHANGES.md"; printf '## 9.9.9 (2026-12-31)\n- [프로젝트] 시험용 변경\n\n'; sed -n '5,$p' "$SRC/kit/KIT_CHANGES.md"; } > "$KIT/KIT_CHANGES.md"
+  echo "# selftest: 새 훅 줄" >> "$KIT/templates/project/.githooks/post-commit"
+  printf '\n# 시험용 새 설정\nNEW_SELFTEST_KEY="기본값"\n' >> "$KIT/templates/project/.agents/project.conf"
+  node -e 'const f=process.argv[1],fs=require("fs");const s=JSON.parse(fs.readFileSync(f,"utf8"));s.permissions.deny.push("Bash(selftest-danger *)");fs.writeFileSync(f,JSON.stringify(s,null,2)+"\n")' "$KIT/templates/project/.claude/settings.json"
+  echo "# 새 템플릿" > "$KIT/templates/project/specs/_template/new.md"
+  # 사용자 쪽: project.conf 값 바꿈, settings.json 에 자기 규칙 추가하고 템플릿 규칙 하나를 ask 로 옮김
+  sed -i 's/^MAIN_BRANCH="main"/MAIN_BRANCH="main"  # 사용자 주석/' "$PROJ/.agents/project.conf"
+  sed -i 's/^SERVICES_WAIT=90/SERVICES_WAIT=30/' "$PROJ/.agents/project.conf"
+  node -e 'const f=process.argv[1],fs=require("fs");const s=JSON.parse(fs.readFileSync(f,"utf8"));s.permissions.allow.push("Bash(npm test *)");
+    s.permissions.allow=s.permissions.allow.filter(r=>r!=="Bash(git merge *)");s.permissions.ask.push("Bash(git merge *)");fs.writeFileSync(f,JSON.stringify(s,null,2)+"\n")' "$PROJ/.claude/settings.json"
+  git -C "$PROJ" commit -qam "사용자 설정" >/dev/null
+
+  run "${UP[@]}"; expect_rc 10 "새 키트 버전이면 계획에 할 일 (10)"
+  has "변경 이력 구간 표시" "9.9.9" -
+  has "사용자 안 고친 훅은 갱신" "\[갱신\] .githooks/post-commit" -
+  has "새 템플릿 파일 추가" "\[추가\] specs/_template/new.md" -
+  has "project.conf 는 없는 키만 추가" "\[병합\] .agents/project.conf — 없는 설정 추가: NEW_SELFTEST_KEY" -
+  has "settings.json 은 규칙 추가" "\[병합\] .claude/settings.json" -
+  has "사용자가 옮긴 규칙은 그대로 두고 알림" "git merge \*\)' 은 템플릿에선 allow, 프로젝트에선 ask" -
+  run "${UP[@]}" --json; node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$LAST_OUT" && ok "--json 출력이 올바른 JSON" || bad "--json 이 JSON 아님"
+  local before_conf; before_conf="$(cat "$PROJ/.agents/project.conf")"
+  run "${UP[@]}"; [[ "$(cat "$PROJ/.agents/project.conf")" == "$before_conf" ]] && ok "계획만 볼 때는 아무것도 안 바꿈" || bad "계획 단계에서 파일이 바뀜"
+
+  run "${UP[@]}" --apply; expect_rc 0 "--apply"
+  has "훅 갱신 반영" "selftest: 새 훅 줄" "$PROJ/.githooks/post-commit"
+  has "새 설정 키 추가" '^NEW_SELFTEST_KEY="기본값"' "$PROJ/.agents/project.conf"
+  has "사용자 값 보존 (SERVICES_WAIT=30)" '^SERVICES_WAIT=30' "$PROJ/.agents/project.conf"
+  has "사용자 주석 보존" "사용자 주석" "$PROJ/.agents/project.conf"
+  has "새 deny 규칙 추가" "selftest-danger" "$PROJ/.claude/settings.json"
+  has "사용자 규칙 보존" "npm test" "$PROJ/.claude/settings.json"
+  node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(s.permissions.allow.includes("Bash(git merge *)")?1:0)' "$PROJ/.claude/settings.json" \
+    && ok "사용자가 ask 로 옮긴 규칙을 allow 에 다시 넣지 않음" || bad "옮긴 규칙이 allow 에 다시 들어감"
+  is "kit-version 갱신" "$(tr -d '\r\n' < "$PROJ/.agents/kit-version")" 9.9.9
+  [[ -f "$PROJ/specs/_template/new.md" ]] && ok "새 템플릿 파일 생김" || bad "새 템플릿 파일 없음"
+  run git -C "$PROJ" add -A; run git -C "$PROJ" commit -qm "업그레이드"; expect_rc 0 "업그레이드 결과 커밋 (훅이 막지 않음)"
+  run "${UP[@]}"; expect_rc 0 "적용 뒤 계획은 할 일 없음"
+
+  section "업그레이드 — 사용자가 고친 키트 파일"
+  # 사용자: pre-commit 의 위쪽을 고침 / 키트: 아래쪽을 고침 → 자동 병합
+  sed -i '0,/^set -u$/s//set -u\n# 사용자: 우리 팀 규칙/' "$PROJ/.githooks/pre-commit"
+  git -C "$PROJ" commit -qam "사용자 훅 수정" >/dev/null
+  echo "9.9.10" > "$KIT/VERSION"
+  sed -i 's/^exit 0$/# 키트: 끝부분 변경\nexit 0/' "$KIT/templates/project/.githooks/pre-commit"
+  run "${UP[@]}"; has "겹치지 않는 수정은 자동 병합 계획" "\[병합\] .githooks/pre-commit — 사용자 수정과 키트 수정을 자동으로 합침" -
+  run "${UP[@]}" --apply; expect_rc 0 "자동 병합 적용"
+  has "사용자 수정 유지" "사용자: 우리 팀 규칙" "$PROJ/.githooks/pre-commit"
+  has "키트 수정 반영" "키트: 끝부분 변경" "$PROJ/.githooks/pre-commit"
+  bash -n "$PROJ/.githooks/pre-commit" && ok "병합된 훅 문법 정상" || bad "병합된 훅 문법 오류"
+  git -C "$PROJ" commit -qam "병합" >/dev/null
+
+  # 같은 줄을 둘 다 고침 → 충돌
+  sed -i 's/^# 키트: 끝부분 변경$/# 사용자: 끝부분을 내 식으로/' "$PROJ/.githooks/pre-commit"
+  git -C "$PROJ" commit -qam "사용자 같은 줄 수정" >/dev/null
+  echo "9.9.11" > "$KIT/VERSION"
+  sed -i 's/^# 키트: 끝부분 변경$/# 키트: 끝부분 두 번째 변경/' "$KIT/templates/project/.githooks/pre-commit"
+  run "${UP[@]}"; has "같은 곳을 고치면 충돌" "\[충돌\] .githooks/pre-commit" -
+  run "${UP[@]}" --apply; expect_rc 10 "충돌이 남으면 10"
+  [[ -f "$PROJ/.agents/upgrade/.githooks/pre-commit.new" ]] && ok "새 버전을 .agents/upgrade/ 에 둠" || bad ".new 파일 없음"
+  [[ -f "$PROJ/.agents/upgrade/.githooks/pre-commit.merged" ]] && ok "충돌 표시가 든 병합본(.merged)도 둠" || bad ".merged 파일 없음"
+  has "사용자 파일은 그대로" "사용자: 끝부분을 내 식으로" "$PROJ/.githooks/pre-commit"
+  is "충돌이 남으면 kit-version 그대로" "$(tr -d '\r\n' < "$PROJ/.agents/kit-version")" 9.9.10
+  git -C "$PROJ" status --porcelain | grep -q 'agents/upgrade' && bad "충돌 대기 파일이 git 에 보임" || ok "충돌 대기 파일은 git 에 안 보임"
+  run "${UP[@]}" --resolved .githooks/pre-commit; expect_rc 0 "--resolved 로 합침 완료 표시"
+  is "남은 충돌이 없으면 kit-version 기록" "$(tr -d '\r\n' < "$PROJ/.agents/kit-version")" 9.9.11
+  [[ ! -d "$PROJ/.agents/upgrade" ]] && ok "대기 폴더 정리" || bad ".agents/upgrade 가 남음"
+  run "${UP[@]}" --resolved no/such/file; expect_rc 2 "템플릿에 없는 경로는 거부"
+
+  section "업그레이드 — 안전 확인"
+  echo "9.9.12" > "$KIT/VERSION"; echo "# 또 바뀜" >> "$KIT/templates/project/.githooks/post-commit"
+  echo "# 커밋 안 함" >> "$PROJ/.githooks/post-commit"
+  run "${UP[@]}" --apply; expect_rc 2 "관리 대상 파일에 커밋 안 된 변경이 있으면 거부"
+  git -C "$PROJ" checkout -q -- .githooks/post-commit
+  git -C "$PROJ" switch -qc impl/001-x
+  run "${UP[@]}" --apply; expect_rc 2 "메인 브랜치가 아니면 거부"
+  git -C "$PROJ" switch -q main
+  run node "$KIT/bin/upgrade-project.js" --project "$T"; expect_rc 2 "git 저장소가 아니면 거부"
+  local plain; plain="$(mktemp -d "$T/plain.XXXX")"; git -C "$plain" init -q
+  run node "$KIT/bin/upgrade-project.js" --project "$plain"; expect_rc 2 "키트 프로젝트(.agents)가 아니면 거부"
+  run bash "$KIT/bin/upgrade-project.sh" --project "$PROJ"; expect_rc 10 "upgrade-project.sh 래퍼가 같은 결과"
+
+  section "업그레이드 — 기준점 없는 예전 프로젝트"
+  fresh_kit; new_project; UP=(node "$KIT/bin/upgrade-project.js" --project "$PROJ")
+  echo "# 예전에 손댄 줄" >> "$PROJ/.githooks/post-commit"; git -C "$PROJ" commit -qam "예전 수정" >/dev/null
+  echo "# 키트 위쪽 변경" > "$T/head.txt"; { head -1 "$KIT/templates/project/.githooks/post-commit"; cat "$T/head.txt"; tail -n +2 "$KIT/templates/project/.githooks/post-commit"; } > "$T/pc" && cp "$T/pc" "$KIT/templates/project/.githooks/post-commit"
+  run "${UP[@]}"; has "기준점 없이 서로 다르면 충돌로 (덮어쓰지 않음)" "\[충돌\] .githooks/post-commit — 기준점 없음" -
+}
+
+# ==========================================================================================
+g_herdr() {
+  section "Herdr 칸 실행"
+  fresh_kit; new_project
+  conf USE_HERDR auto
+  mkdir -p "$FAKE_HERDR_DIR"; echo "w1:p1" > "$FAKE_HERDR_DIR/panes"
+  dl implementer HERDR_ENV=1 HERDR_PANE_ID=w1:p1; expect_rc 0 "Herdr 칸에서 agy 실행 → 결과 수신"
+  is "결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-AGY-RESULT
+  has "지휘자 칸 옆으로 나눔" "herdr pane split w1:p1 --direction right" "$FAKE_LOG"
+  has "새 칸에서 실행" "herdr pane run w1:p2" "$FAKE_LOG"
+  has "어디서 보는지 안내" "실행 중 — 지휘자 옆 칸" -
+  has "칸 화면 기록(.screen)" "FAKE-AGY-RESULT" "$OUTF.screen"
+  [[ ! -f "$OUTF.pane" ]] && ok "끝난 칸 표시 파일 정리" || bad ".pane 파일이 남음"
+  dl test-writer HERDR_ENV=1 HERDR_PANE_ID=w1:p1; expect_rc 0 "Herdr 칸에서 codex 실행"
+  is "codex 결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-CODEX-RESULT
+  dl implementer HERDR_ENV=1 HERDR_PANE_ID=w1:p1 FAKE_AGY=fail; expect_rc 1 "칸 안의 실패 종료코드가 전달됨"
+
+  section "Herdr — 바뀐 패널 id (herdr_fix_pane)"
+  echo "w1:p1" > "$FAKE_HERDR_DIR/panes"
+  dl implementer HERDR_ENV=1 HERDR_PANE_ID=w9:p1; expect_rc 0 "사라진 패널 id 로도 실행"
+  has "같은 칸 번호의 패널로 맞춤" "w9:p1 → w1:p1" -
+  has "맞춘 패널 옆으로 나눔" "herdr pane split w1:p1" "$FAKE_LOG"
+  printf 'w1:p1\nw2:p1\n' > "$FAKE_HERDR_DIR/panes"
+  dl implementer HERDR_ENV=1 HERDR_PANE_ID=w9:p1; expect_rc 0 "맞출 패널을 못 정하면 백그라운드로 실행"
+  has "백그라운드 안내" "백그라운드로 실행" -
+  hasnt "칸을 열지 않음" "pane split" "$FAKE_LOG"
+  dl implementer HERDR_ENV=1 HERDR_PANE_ID=w1:p1 AK_NO_HERDR=1; expect_rc 0 "AK_NO_HERDR=1 이면 칸 없이"
+  hasnt "AK_NO_HERDR 일 때 herdr 호출 없음" "pane run" "$FAKE_LOG"
+}
+
+# ==========================================================================================
+for g in "${GROUPS_WANTED[@]}"; do GROUP="$g"; "g_$g"; done
+
+printf '\n'
+if (( FAIL )); then
+  printf '\033[31m실패 %d개\033[0m / 통과 %d개\n' "$FAIL" "$PASS"; printf '  - %s\n' "${FAILED[@]}"
+  (( KEEP )) || echo "(조사하려면 --keep 으로 다시 실행하면 임시 폴더가 남습니다)"
+  [[ -d "$SRC/kit/state" || -d "$SRC/kit/cache" ]] && echo "⚠ 키트 폴더(kit/) 안에 state/·cache/ 가 생겼습니다 — 지우세요"
+  exit 1
+fi
+[[ -d "$SRC/kit/state" || -d "$SRC/kit/cache" ]] && { echo "✖ 키트 폴더(kit/) 안에 state/·cache/ 가 생겼습니다 (시험이 원본을 건드림)"; exit 1; }
+printf '\033[32m모두 통과: %d개\033[0m\n' "$PASS"

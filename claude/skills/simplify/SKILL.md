@@ -26,7 +26,7 @@ ROLE: simplifier
 ```bash
 bash ~/.agent-kit/bin/delegate.sh simplifier "$WT" "$REPO/.agents/runs/$ID-simplifier.prompt.md" "$REPO/.agents/runs/$ID-simplifier.out.md"
 ```
-엔진이 `claude` 면(종료코드 3) `simplifier` 서브에이전트에게 같은 내용으로 맡긴다.
+엔진이 `claude` 면(종료코드 3) `simplifier` 서브에이전트에게 같은 내용으로 맡긴다. 그 밖의 종료코드는 `~/.agent-kit/DELEGATE.md` 4절.
 
 ## 2. 지휘자 검증 — 하나라도 실패하면 정리 전체를 되돌린다
 1. `bash ~/.agent-kit/bin/services.sh up` 후 worktree 에서 전체 테스트·lint 통과

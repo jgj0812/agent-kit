@@ -44,7 +44,7 @@ ok "설치 버전" "$KV ($KIT_DIR)"
 if out="$(bash "$BIN/team.sh" check 2>&1)"; then ok "역할 배정 규칙" "위반 없음"
 else rc=$?; [[ $rc == 3 ]] && bad "역할 배정 규칙" "$(echo "$out" | first)" "/team 으로 배정 수정" || warn "역할 배정 규칙" "$(echo "$out" | first)" "/team 으로 확인"; fi
 if [[ -f "$HOME/.claude/settings.json" ]] && grep -q 'statusline.sh' "$HOME/.claude/settings.json"; then ok "상태줄" "등록됨"
-else warn "상태줄" "agent-kit 상태줄이 등록돼 있지 않음" "install.ps1 다시 실행 (이미 다른 상태줄을 쓰면 README 참고)"; fi
+else warn "상태줄" "agent-kit 상태줄이 등록돼 있지 않음" "이미 다른 상태줄을 쓰면 ~/.claude/settings.json 의 statusLine 을 지운 뒤 install.ps1 다시 실행"; fi
 for f in WORKFLOW.md LOCAL.md; do grep -qF "@~/.agent-kit/$f" "$HOME/.claude/CLAUDE.md" 2>/dev/null || warn "Claude 전역 지침" "~/.claude/CLAUDE.md 에 @~/.agent-kit/$f 가 없음" "install.ps1 다시 실행"; done
 
 # ---------------------------------------------------------------------------

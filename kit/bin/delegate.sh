@@ -98,6 +98,7 @@ if [[ -z "$WHICH" && -z "${AK_FB_CHILD:-}" && "${AK_ENGINE:-}" != watch ]]; then
     always) FB_AUTO=1;;
     autopilot) [[ -n "$FB_MAIN" && -f "$FB_MAIN/.agents/autopilot/current.env" ]] && FB_AUTO=1;;
   esac
+  : > "$LOG_FILE"   # 지난 실행의 대체 안내가 이번 실행에 섞이지 않게 (실제 실행이 헤더를 쓰고 이 실행의 안내를 다시 붙인다)
   FB_PRE="${OUT_FILE%-$ROLE.out.md}"
   fb_used() {   # 역할 → 이 기능에서 실제로 쓴 엔진 (기록이 없으면 지금 배정)
     if [[ "$FB_PRE" != "$OUT_FILE" && -f "$FB_PRE-$1.out.md.engine" ]]; then head -1 "$FB_PRE-$1.out.md.engine" | tr -d '\r'
@@ -211,6 +212,8 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 
 # --- 진행 기록 시작 -----------------------------------------------------------
+# 엔진 대체로 다시 불린 실행이면, 바깥 실행이 남긴 대체 안내(ℹ)를 헤더 뒤에 다시 붙인다 (로그를 비우면 사라지던 문제)
+FB_NOTES=""; [[ -n "${AK_FB_CHILD:-}" ]] && FB_NOTES="$(grep -F '] ℹ ' "$LOG_FILE" 2>/dev/null)"
 : > "$LOG_FILE"; : > "$ERR_FILE"; rm -f "$JSONL_FILE" "$OUT_FILE.runner.pid"
 echo $$ > "$OUT_FILE.pid"
 # 끝나는 방식을 반드시 기록한다. /resume 이 이 기록과 pid 로 "정상 종료 / 실패 / 중단"을 구분한다
@@ -227,6 +230,7 @@ trap on_exit EXIT
 trap 'exit 130' INT TERM HUP
 fail() { echo "$1" >&2; log "✖ $1"; exit "${2:-1}"; }
 printf '# role=%s engine=%s start_epoch=%s workdir=%s\n' "$ROLE" "$ENGINE" "$START_EPOCH" "$WORKDIR" >> "$LOG_FILE"
+[[ -n "$FB_NOTES" ]] && printf '%s\n' "$FB_NOTES" >> "$LOG_FILE"
 [[ -n "${SERVICES_FAIL_MSG:-}" ]] && fail "의존 서비스 준비 실패 — $(tail -3 <<<"$SERVICES_FAIL_MSG" | tr '\n' ' ')" 9
 (( SERVICES_ON )) && log "의존 서비스 준비됨 (접속 정보를 프롬프트에 붙임)"
 
@@ -639,8 +643,9 @@ case "$ENGINE" in
 
   agy)
     AGY="$(resolve_bin agy "${AGY_BIN:-}")" || fail "agy 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command agy).Source 로 경로를 확인해 ~/.agent-kit/agents.conf 의 AGY_BIN 에 넣어 주세요."
-    # 역할별 제한시간: AGY_TIMEOUT_<ROLE> (예: AGY_TIMEOUT_IMPLEMENTER="60m"), 없으면 AGY_TIMEOUT
-    TO_VAR="AGY_TIMEOUT_${KEY}"; AGY_TIMEOUT="${!TO_VAR:-${AGY_TIMEOUT:-30m}}"
+    # 역할별 제한시간: AGY_TIMEOUT_<ROLE>, 없으면 AGY_TIMEOUT (구현은 테스트를 여러 번 돌리므로 기본 60m)
+    TO_VAR="AGY_TIMEOUT_${KEY}"; TO_DEF=30m; [[ $KEY == IMPLEMENTER ]] && TO_DEF=60m
+    AGY_TIMEOUT="${!TO_VAR:-${AGY_TIMEOUT:-$TO_DEF}}"
     MODE_ARGS=()
     [[ $IS_REVIEWER == 1 && -n "${AGY_REVIEWER_MODE:-}" ]] && MODE_ARGS=(--mode "$AGY_REVIEWER_MODE")
     AGY_ARGS=(--print-timeout "${AGY_TIMEOUT:-30m}" ${MODE_ARGS[@]+"${MODE_ARGS[@]}"})

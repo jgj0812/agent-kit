@@ -2,6 +2,17 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.22.0 (2026-12-11)
+- 문서 정리: `WORKFLOW.md`(매 대화에 실리는 전역 규칙)를 규칙 위주로 줄이고, 위임 세부(엔진별 호출·진행 보고·종료코드)는 `~/.agent-kit/DELEGATE.md` 로 옮김 — 맡길 때만 읽음. 절 번호를 순서대로 (의도 확인 4절, 품질 기준 7절, 자리 비움 8절). 스킬의 "WORKFLOW.md 3절" 참조는 "DELEGATE.md 4절"로
+- `agents.conf`: 새로 설치하면 역할 배정만 들어 있음. 나머지 설정은 모두 기본값으로 동작하고, 전체 목록과 기본값은 `~/.agent-kit/reference/agents-conf.md`. 이미 쓰던 `agents.conf` 는 그대로 남음 (예전 `HC_PLACEMENT`·`HC_KEEP_OPEN_SECONDS` 줄은 쓰지 않으니 지워도 됨)
+- agy 구현 제한시간: `agents.conf` 에 적지 않아도 기본 60분 (`AGY_TIMEOUT` 을 적으면 그 값이 모든 역할에)
+- README 를 개요·설치·명령표로 줄이고 자세한 설명은 `docs/`(workflow·engines·autopilot·watching·troubleshooting)로. 낡은 내용 고침: 리뷰 기본 엔진, Herdr App 칸 열어 두는 시간(5분), 제거 방법, 설치되는 스킬·서브에이전트 목록
+
+## 1.21.3 (2026-12-11)
+- 엔진 대체: 대신 맡은 실행이 진행 로그(`.agents/runs/*.log`)를 새로 쓰면서 "→ claude 이(가) 대신 맡음", "꺼져 있음 → … 이(가) 맡음" 안내가 지워지던 문제 → 헤더 다음 줄에 남김 (`/runs`·`progress.sh` 에서 왜 다른 엔진이 맡았는지 보임)
+- `team.sh model`·`set <역할> <엔진> <모델>`: 바꾸기 전 모델로 규칙을 검사해, 리뷰 모델을 다르게 바꿔도 "모델도 같습니다" 경고가 나오던 문제 → 바꾼 뒤 모델로 검사
+- 개발: 키트 자체 시험 `tests/selftest.sh` (가짜 codex·agy·claude·herdr 로 역할 배정·위임·대체·승인 잠금·커밋 훅·업그레이드·Herdr 확인)
+
 ## 1.21.2 (2026-12-11)
 - `team.sh show`: Codex 가 지휘할 때 claude 역할의 기본 모델을 "지휘자와 같음" 대신 "Claude Code 기본" 으로 표시 (`claude -p` 는 Claude Code 에 설정된 기본 모델을 씀)
 

@@ -192,6 +192,8 @@ apply_change() {   # $1 role $2 engine $3 model(빈 값 = 그대로/기본) $4 y
   local r="$1" e="$2" m="$3" yes="$4" mexp="${5:-0}" rc=0 warn=0
   local tw im rv; tw="$(engine_of test-writer)"; im="$(engine_of implementer)"; rv="$(engine_of reviewer)"
   case "$r" in test-writer) tw="$e";; implementer) im="$e";; reviewer) rv="$e";; esac
+  # 모델도 바꾸면 바꾼 뒤의 모델로 검사한다 (예전엔 지금 모델로 검사해, 경고가 권하는 'team.sh model reviewer opus' 가 거부됐음)
+  if [[ $mexp == 1 ]]; then local mv; mv="$(model_var "$e" "$r")"; local "$mv"; printf -v "$mv" '%s' "$([[ $m == default ]] || echo "$m")"; fi
   check_rules "$tw" "$im" "$rv"; rc=$?
   [[ $rc == 3 ]] && exit 3
   [[ $rc == 4 ]] && warn=1

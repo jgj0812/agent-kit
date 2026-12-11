@@ -25,7 +25,7 @@
   ak wait <작업 번호> 600                                        → 끝났으면 그 종료코드, 아직이면 124
   ```
   124 면 진행 상황 한 줄(출력의 "최근 진행")을 사용자에게 알리고 다시 `ak wait`. 여러 기능을 동시에 맡길 때는 `ak bg` 를 여러 번 한 뒤 차례로 `ak wait`.
-- 종료코드 처리는 WORKFLOW.md 3절 그대로다. 단, **종료코드 3 은 나오지 않는다** — 역할이 `claude` 엔진이면 `delegate` 가 `claude -p` 를 외부 엔진으로 실행한다 (Claude Code 서브에이전트는 Claude 가 지휘할 때만).
+- 종료코드 처리는 `DELEGATE.md` 4절 그대로다. 단, **종료코드 3 은 나오지 않는다** — 역할이 `claude` 엔진이면 `delegate` 가 `claude -p` 를 외부 엔진으로 실행한다 (Claude Code 서브에이전트는 Claude 가 지휘할 때만).
 
 ## Claude 전용 표현 바꿔 읽기
 | 스킬에 적힌 것 | Codex 에서 |

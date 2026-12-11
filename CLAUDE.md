@@ -9,7 +9,7 @@
 ## 구조
 | 경로 | 설치 위치 | 내용 |
 |---|---|---|
-| `kit/` | `~/.agent-kit/` | 스크립트(`bin/`), 역할 지침(`roles/`), 프리셋, 프로젝트 템플릿(`templates/project/`), `WORKFLOW.md`, `CONDUCTOR-codex.md`, `VERSION`, `KIT_CHANGES.md` |
+| `kit/` | `~/.agent-kit/` | 스크립트(`bin/`), 역할 지침(`roles/`), 프리셋, 프로젝트 템플릿(`templates/project/`), `WORKFLOW.md`(매 대화에 실림 — 짧게 유지), `DELEGATE.md`(위임 세부), `CONDUCTOR-codex.md`, `VERSION`, `KIT_CHANGES.md` |
 | `claude/skills/` | `~/.claude/skills/` (+ `~/.agent-kit/skills/` → Codex 용 `~/.agents/skills/`) | 스킬 |
 | `claude/agents/` | `~/.claude/agents/` | Claude 서브에이전트 |
 | `install.ps1`, `install.sh` | — | 설치. `agents.conf`·`agents.codex.conf`·`LOCAL.md` 는 사용자 것이라 보존 |
@@ -19,9 +19,9 @@
 ## 바꿀 때마다
 1. `kit/VERSION` 을 올린다 (기능 추가 = 둘째 자리, 고침 = 셋째 자리).
 2. `kit/KIT_CHANGES.md` 맨 위에 항목을 쓴다. **프로젝트 파일**(`kit/templates/project/` 아래)을 바꿨으면 `[프로젝트]` 를 붙여 무엇이 바뀌는지 적는다 — `/upgrade-project` 가 사용자에게 보여 준다.
-3. 사용자에게 보이는 동작이 바뀌면 `README.md` 와 해당 스킬·`WORKFLOW.md`·`CONDUCTOR-codex.md` 를 같이 고친다.
+3. 사용자에게 보이는 동작이 바뀌면 `README.md`·`docs/`(설정은 `kit/reference/agents-conf.md`) 와 해당 스킬·`WORKFLOW.md`·`CONDUCTOR-codex.md` 를 같이 고친다.
 4. 문법 검사: `for f in kit/bin/*.sh kit/bin/ak; do bash -n "$f"; done; for f in kit/bin/*.js; do node --check "$f"; done`
-5. 시험은 가짜 엔진으로: `PATH` 앞에 가짜 `codex`·`agy`·`claude`·`herdr` 스크립트를 둔 임시 폴더를 넣고, `AGENT_KIT_HOME=<임시 복사본>`, `HOME=<임시 폴더>` 로 실제 설정을 건드리지 않고 돌린다. 키트 폴더(`kit/`) 안에 `state/`·`cache/` 가 생기면 지운다.
+5. 자체 시험: `bash tests/selftest.sh` (묶음만: `bash tests/selftest.sh roles upgrade`, 실패 조사: `--keep`). 가짜 `codex`·`agy`·`claude`·`herdr` 를 `PATH` 앞에 두고 `AGENT_KIT_HOME=<임시 복사본>`, `HOME=<임시 폴더>` 로 실제 설정을 건드리지 않고 역할 배정·위임·엔진 대체·승인 잠금·커밋 훅·업그레이드·Herdr 칸과 위 "꼭 지킬 규칙" 일부를 확인한다. 동작을 바꾸면 그 동작을 확인하는 항목도 `tests/selftest.sh` 에 더한다. 키트 폴더(`kit/`) 안에 `state/`·`cache/` 가 생기면 지운다.
 
 ## 꼭 지킬 규칙 (깨지면 사용자 PC 에서만 드러나는 것들)
 - **모든 `bin/*.sh` 첫 줄 아래에 PATH 보충 줄**: Git 의 `usr\bin\bash.exe` 로 바로 실행되면 `/usr/bin` 이 PATH 에 없다. 새 스크립트도 기존 스크립트의 2~3번째 줄을 그대로 복사.

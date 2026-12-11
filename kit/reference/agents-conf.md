@@ -1,0 +1,80 @@
+# agents.conf 설정 목록
+
+`~/.agent-kit/agents.conf` 에는 **역할 배정만** 들어 있고, 나머지는 아래 기본값으로 동작합니다.
+바꾸고 싶은 항목만 파일 끝에 `이름="값"` 한 줄로 더하세요. 재설치해도 이 파일은 그대로 남습니다.
+역할·모델·엔진 켜고 끄기는 직접 고치지 말고 `/team` 으로 바꿉니다 (규칙 검사와 모델 이름 확인을 거칩니다).
+
+`<역할>` 자리에는 `TEST_WRITER`, `IMPLEMENTER`, `REVIEWER`, `DOC_WRITER`, `DESIGN_REVIEWER`, `SPEC_READER`, `SIMPLIFIER` 가 들어갑니다.
+
+## 역할 배정 (`/team`)
+
+| 이름 | 값 | 설명 |
+|---|---|---|
+| `TEST_WRITER` `IMPLEMENTER` `REVIEWER` `DOC_WRITER` `DESIGN_REVIEWER` `SPEC_READER` | `claude` · `codex` · `agy` · `custom` | 역할을 맡을 엔진. 비어 있으면 `claude` |
+| `SIMPLIFIER` | 위와 같음 | 정리(`/simplify`) 담당. 비우면 구현자와 같은 엔진 |
+| `<엔진>_MODEL_<역할>` | 모델 이름 | 예: `AGY_MODEL_DOC_WRITER="gemini-4-carbon-low"`, `CLAUDE_MODEL_IMPLEMENTER="sonnet"`(opus·sonnet·haiku·inherit). 엔진마다 따로 저장돼서 엔진을 바꿔도 남음. 없으면 엔진 기본 모델 |
+| `CODEX_EFFORT_<역할>` | `minimal` · `low` · `medium` · `high` · `xhigh` | Codex 추론 강도. 없으면 검토 역할(리뷰·설계 검토)은 `medium`, 나머지는 Codex 기본 |
+| `DISABLED_ENGINES` | 엔진 이름들 | 꺼진 엔진. `/team disable`·`enable` 이 적음 |
+
+엔진 뜻: `claude` = Claude Code 서브에이전트 (Codex 가 지휘하면 `claude -p`), `codex` = `codex exec`, `agy` = `agy -p`, `custom` = `CUSTOM_<역할>_CMD` 명령.
+규칙: 테스트 작성자 ≠ 구현자 (Codex 끼리는 확인 후 허용), 리뷰어도 구현자와 다르게.
+Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 의 배정이 이 파일보다 우선합니다 (`/team conductor`).
+
+## 리뷰 뒤 정리
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `SIMPLIFY_AFTER_REVIEW` | `ask` | 리뷰가 통과했고 `[정리]` 제안이 있을 때: `ask` 물어봄 (자리 비움 중이면 건너뛰고 보고) / `auto` 바로 정리 / `off` |
+| `REVIEW_LENS_MAX` | `3` | 리뷰 프롬프트에 붙일 체크리스트(보안·성능·접근성·테스트 패턴) 최대 개수 |
+
+## 사용량
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `USAGE_CHECK` | `on` | 외부 엔진에 맡기기 전에 남은 사용량 확인 |
+| `USAGE_WARN_PERCENT` | `90` | 5시간·주간 창 중 하나라도 이 비율(%) 이상이면 경고 |
+| `USAGE_BLOCK` | `no` | `yes` 면 경고 기준을 넘었을 때 맡기지 않고 멈춤 (종료코드 8) |
+
+## 엔진 장애 때 대체
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `AUTO_FALLBACK` | `autopilot` | 엔진 실행이 실패하면 다른 엔진으로 넘길지: `autopilot` 자리 비움 중에만 자동 (대화 중에는 지휘자가 물음) / `always` / `off`. 실패한 실행이 작업 폴더를 바꿨으면 어느 경우든 넘기지 않음 |
+| `FALLBACK_ORDER` | `codex agy claude` | 대신 맡을 엔진을 찾는 순서. 역할별: `FALLBACK_<역할>="codex claude"` |
+| `MAX_PARALLEL` | `4` | 외부 엔진 동시 실행 수. 넘으면 자리가 날 때까지 기다림 (0 = 제한 없음) |
+
+## 엔진별 옵션
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `CODEX_BIN` | 자동으로 찾음 | 못 찾을 때만. fnm 을 쓰면 `(Get-Command codex).Source` 의 임시 경로 말고 `$env:FNM_DIR\aliases\default\codex.cmd` |
+| `CODEX_TIMEOUT` | `20m` | 한 번 실행의 최대 시간 (넘으면 종료코드 7). 역할별: `CODEX_TIMEOUT_<역할>` |
+| `CODEX_NETWORK_<역할>` | `auto` | 샌드박스 안 네트워크. `auto` 는 의존 서비스(DB 등)를 쓰는 테스트 작성·구현에서만 켬 / `on` / `off` |
+| `CODEX_EXTRA_ARGS` | 없음 | `codex exec` 에 덧붙일 옵션 (역할별 모델이 있으면 그쪽이 우선) |
+| `AGY_BIN` | 자동으로 찾음 | 못 찾을 때만 `(Get-Command agy).Source` |
+| `AGY_TIMEOUT` | `30m` (구현 `60m`) | agy 는 기본 시간 제한이 없어서 키트가 정함. 이 값을 적으면 모든 역할에 적용. 역할별: `AGY_TIMEOUT_<역할>` |
+| `AGY_STREAM` | `auto` | node 가 있으면 도구 실행·응답을 실시간 표시 / `off` 끝날 때 결과만 |
+| `AGY_REVIEWER_MODE` | 자동 | 검토 역할의 실행 모드: `plan` · `accept-edits` · `auto` |
+| `AGY_EXTRA_ARGS` | 없음 | 예: `"--effort high"` |
+| `CLAUDE_TIMEOUT` | `30m` | Codex 가 지휘할 때 `claude -p` 실행 시간. 역할별: `CLAUDE_TIMEOUT_<역할>` |
+| `CLAUDE_EXTRA_ARGS` | 없음 | `claude -p` 에 덧붙일 옵션 |
+| `CUSTOM_<역할>_CMD` | 없음 | `custom` 엔진 명령. `{WORKDIR}` 작업 폴더, `{PROMPT_FILE}` 역할 지침까지 합친 프롬프트, `{OUT_FILE}` 결과 파일이 치환됨. 예: `CUSTOM_REVIEWER_CMD='cd "{WORKDIR}" && my-agent run --prompt-file "{PROMPT_FILE}" > "{OUT_FILE}"'` |
+
+## 진행 화면 (Herdr · 서브에이전트)
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `USE_HERDR` | `auto` | Herdr 안이면 외부 엔진을 옆 칸에 띄움 / `off` 항상 백그라운드 |
+| `HERDR_PLACEMENT` | `smart` | 칸 배치. `smart` 지휘자 옆 → 넘치면 `agents` 탭 2×2 / `split` 항상 옆 / `agents-tab` / `new-tab` 실행마다 새 탭 / `child` (App) 사이드바 자식 |
+| `HERDR_MAX_SPLITS` | `2` | `smart` 에서 지휘자 옆에 둘 칸 수 |
+| `HERDR_SPLIT_DIRECTION` | `right` | 새 칸 방향: `right` · `down` |
+| `HERDR_PANE_SHELL` | `auto` | 칸의 셸: `auto`(Windows 면 powershell) · `powershell` · `posix` |
+| `HERDR_KEEP_OPEN_OK` | `300` | 성공한 칸을 닫기까지 초 |
+| `HERDR_KEEP_OPEN_FAIL` | `0` | 실패한 칸을 닫기까지 초 (0 = Enter 를 누를 때까지) |
+| `HC_BIN` | 자동으로 찾음 | Herdr App 의 `hc` 경로 |
+| `HC_PARENT` | `auto` | (App) 지휘자에 묶을지: `auto` · `yes` · `no` |
+| `HC_RUN_EXTRA_ARGS` | 없음 | `hc run` 에 덧붙일 옵션 |
+| `SUBAGENT_WATCH` | `kit` | Claude 서브에이전트 진행 기록: `kit` 키트 역할만 / `all` / `off` |
+| `SUBAGENT_PANES` | `on` | Herdr 안이면 서브에이전트도 옆 칸에 진행 화면 표시 |
+
+예전 설정 `HC_PLACEMENT`, `HC_KEEP_OPEN_SECONDS` 는 쓰지 않습니다 (`HERDR_PLACEMENT`, `HERDR_KEEP_OPEN_*` 로 바뀜). 파일에 남아 있으면 지워도 됩니다.

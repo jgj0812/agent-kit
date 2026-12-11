@@ -1,0 +1,126 @@
+# 엔진과 역할 배정
+
+- [역할 배정 바꾸기 (`/team`)](#역할-배정-바꾸기-team)
+- [프리셋](#프리셋)
+- [못 쓰는 엔진이 생기면](#못-쓰는-엔진이-생기면)
+- [설정 파일 (`agents.conf`)](#설정-파일-agentsconf)
+- [남은 사용량 (`/quota`)](#남은-사용량-quota)
+- [Codex 를 지휘자로 쓰기](#codex-를-지휘자로-쓰기)
+- [Antigravity(agy) 사용 시 주의](#antigravityagy-사용-시-주의)
+- [의존 서비스 (DB 등)](#의존-서비스-db-등)
+- [MCP (`/mcp-setup`)](#mcp-mcp-setup)
+
+## 역할 배정 바꾸기 (`/team`)
+```
+/team                              → 지금 배정표(역할·엔진·모델)를 보여 주고 바꿀 항목을 물어봄
+/team implementer claude           → 구현을 Claude 로
+/team reviewer agy neon high       → 리뷰를 agy 의 gemini-4-neon-high 로 (줄임말은 목록에서 하나로 정해지면 실제 id 로 바뀜)
+/team model doc-writer carbon low  → 문서 모델만 변경 (default 면 엔진 기본값으로)
+/team preset save-claude           → 프리셋 적용
+/team save 내배정                  → 지금 배정을 프리셋으로 저장
+```
+"리뷰는 Claude 가 해 줘", "문서는 carbon low 로" 처럼 말로 해도 됩니다. 명령줄: `bash ~/.agent-kit/bin/team.sh help`
+- **규칙 검사**: 테스트 작성자 = 구현자는 거부 (둘 다 Codex 면 실행마다 맥락이 따로라 확인 후 허용), 리뷰어 = 구현자·목록에 없는 모델·설치 안 된 엔진은 경고 후 한 번 더 물어봅니다.
+- **이번 한 번만**: `/implement 003-search --model neon xhigh` 처럼 붙이면 그 실행에만 다른 모델을 쓰고 설정은 그대로 둡니다.
+- 바뀐 배정은 다음에 맡기는 작업부터 적용됩니다. 지휘자(Claude Code) 자신의 모델은 Claude Code 의 `/model` 로 바꿉니다.
+- 실제로 쓴 모델은 실행 기록(`.agents/runs/*.log`) 첫 줄에 남습니다: `agy 시작 (모델=gemini-4-carbon-low, …)`
+
+## 프리셋
+| 프리셋 | 테스트 | 구현 | 리뷰 | 문서 | 설계 검토 | 쓰는 때 |
+|---|---|---|---|---|---|---|
+| `balanced` (기본) | codex | agy | codex | agy | codex | 평소 |
+| `claude-heavy` | codex | claude | agy | claude | codex | 구현·문서를 Claude 에게 |
+| `save-claude` | codex | agy | codex | agy | agy | Claude 한도가 빠듯할 때 |
+| `save-codex` | claude | agy | claude | agy | claude | Codex 한도가 빠듯할 때 |
+| `save-agy` | codex | claude | codex | claude | codex | agy 한도가 빠듯할 때 |
+| `claude-solo` | claude (opus) | claude (sonnet) | claude (opus) | claude | claude | Claude 만 쓸 때 |
+| `codex-conductor` | claude | agy | claude | agy | claude | Codex 가 지휘할 때 기본 |
+| `codex-solo` | codex (high) | codex (medium) | codex (high) | codex | codex (high) | Codex 만 쓸 때 |
+
+프리셋 파일은 `~/.agent-kit/presets/*.conf` 입니다. `/quota` 에서 한도에 가까운 엔진이 보이면 맞는 프리셋을 제안하고, 바꾸기 전 배정을 `before-<날짜>` 로 저장해 되돌릴 수 있게 합니다.
+
+## 못 쓰는 엔진이 생기면
+- **잠깐 안 될 때** (장애·로그인 만료·사용량 기준 초과): 자리 비움 중에는 `delegate.sh` 가 다음 엔진(`FALLBACK_ORDER`, 기본 codex → agy → claude)으로 스스로 넘기고 보고서에 `대체` 로 남깁니다. 대화 중에는 대신 맡을 엔진을 알려 주고 지휘자가 묻습니다 (`AUTO_FALLBACK=autopilot|always|off`).
+  - 실패한 실행이 작업 폴더를 바꿨으면 넘기지 않습니다 (반쯤 된 작업 위에 다른 엔진이 덧칠하지 않게).
+  - 테스트 작성자 ≠ 구현자 규칙은 이 기능에서 **실제로** 테스트를 쓴 엔진 기준으로 지킵니다. 자동 대체는 리뷰어 = 구현자 같은 경고가 있는 배정도 고르지 않습니다.
+  - 실제로 맡은 엔진은 `.agents/runs/<id>-<역할>.out.md.engine` 에, 대신 맡은 이유는 진행 로그 머리에 남습니다.
+- **한동안 못 쓸 때** (구독 해지, 다른 PC): `/team disable agy` → 그 엔진의 역할을 규칙대로 다른 엔진으로 옮기고 전 배정은 보관. 다시 되면 `/team enable agy`. `/doctor` 가 꺼진 엔진을 계속 알려 줍니다.
+- **Claude 만 남을 때**: `/team solo`(프리셋 `claude-solo`) — 테스트 작성·구현·리뷰를 서로 다른 Claude 서브에이전트가 맡고, 리뷰·테스트는 구현과 다른 모델(opus / 구현 sonnet). TDD 는 유지되지만 다른 회사 모델의 교차 검증은 없어집니다.
+
+## 설정 파일 (`agents.conf`)
+`~/.agent-kit/agents.conf` 에는 역할 배정만 있고, 재설치해도 그대로 남습니다. `/team` 으로 바꾸는 것을 권합니다.
+그 밖의 설정(사용량 경고, 엔진 장애 대체, 시간 제한, 실행 파일 경로, Herdr 칸 배치, `custom` 엔진 명령 등)은 모두 기본값으로 동작하고, 바꾸고 싶은 것만 파일 끝에 한 줄씩 더합니다.
+**전체 목록과 기본값: [`kit/reference/agents-conf.md`](../kit/reference/agents-conf.md)** (설치 후 `~/.agent-kit/reference/agents-conf.md`)
+
+```bash
+TEST_WRITER=codex
+IMPLEMENTER=agy
+REVIEWER=codex
+DOC_WRITER=agy
+DESIGN_REVIEWER=codex
+SPEC_READER=claude
+SIMPLIFIER=""
+# 예: 바꾸고 싶은 것만 더한다
+AGY_MODEL_DOC_WRITER="gemini-4-carbon-low"   # /team 이 적음
+AGY_TIMEOUT="45m"
+```
+- 역할 지침(`roles/*.md`)은 호출 스크립트가 프롬프트에 직접 붙여 넣습니다. 외부 에이전트가 작업 폴더 밖 파일을 못 읽어도 지침을 받습니다.
+- 그 밖의 CLI 에이전트는 `custom` + `CUSTOM_<역할>_CMD` 로 연결합니다 (비대화형 실행을 지원해야 함).
+
+## 남은 사용량 (`/quota`)
+세 서비스의 사용량을 한 번에 봅니다.
+```
+■ Claude Code  (방금 기준)
+   5시간    ███░░░░░░░  34% 사용 · 66% 남음  · 초기화까지 2시간 10분
+   주간     █████████░  92% 사용 · 8% 남음  · 초기화까지 4일 15시간  ⚠
+■ Codex  (20분 전 기준)
+   5시간    ████░░░░░░  39% 사용 · 61% 남음  · 초기화까지 1시간 6분
+■ Antigravity (agy)
+   ...
+```
+- **상태줄**에 상시 표시: `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8%`. Codex 는 10분, agy 는 15분마다 다시 조회 (`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN` 환경 변수). agy 는 모델 그룹별 한도 중 가장 많이 쓴 값. 설치 때 상태줄이 없으면 자동 등록하고, 이미 쓰는 상태줄이 있으면 그대로 두고 안내만 합니다 (`-NoStatusLine` 으로 건너뛰기).
+- 출처: Claude 는 상태줄이 받는 사용량(Pro/Max, 대화에서 응답이 한 번 와야 기록), Codex 는 `~/.codex/sessions` 의 마지막 실행 기록, agy 는 `agy usage --json`.
+- **맡기기 전 자동 확인**: 외부 엔진에 넘기기 전에 사용량을 보고, 90% 넘은 창이 있으면 경고합니다. `USAGE_BLOCK="yes"` 면 멈추고 다른 엔진으로 바꿀지 묻습니다.
+- `/status` 에도 한 줄 요약이 나옵니다. 직접: `bash ~/.agent-kit/bin/usage.sh`
+
+## Codex 를 지휘자로 쓰기
+Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움(`$autopilot`)도 Codex 로 됩니다.
+- **설치**: `install.ps1` 이 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js codex` (지우기: `--remove`). 설치되는 것:
+  - 키트 스킬을 Codex 스킬 폴더(`~/.agents/skills`)에 — 같은 이름의 내 스킬이 있으면 건드리지 않음
+  - 승인 훅(`~/.codex/hooks.json` 의 UserPromptSubmit) — **Codex 를 처음 열 때 `/hooks` 에서 한 번 신뢰**해야 동작
+  - 안전 규칙(`~/.codex/rules/agent-kit.rules`) — 강제 push·`reset --hard`·`clean`·`--no-verify` 금지, push·브랜치 강제 삭제·git 설정은 확인 후
+  - `ak` 명령 (PowerShell 에서도 키트 도구를 Git Bash 로 실행: `ak team show`, `ak delegate ...`)
+- **쓰는 법**: 프로젝트 폴더에서 **`ak codex`** 로 엽니다 (worktree 폴더 쓰기 허용과, 의존 서비스를 쓰는 프로젝트면 테스트용 네트워크를 켬. 그냥 `codex` 로 열면 worktree 작업 때 허락을 자주 묻습니다). 스킬은 `$` 로 부릅니다 — `$new-project`, `$spec 003 검색`, `$implement 003`. 승인은 사용자가 직접 **`$approve 003`**.
+- **승인 잠금**: 훅이 토큰에 Codex 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 직접 입력한 `$approve` 가 있는지(시각까지) 대조합니다. 에이전트가 토큰 파일을 만들어도 통과하지 못합니다.
+- **역할 배정은 지휘자별로**: Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 를 씁니다 (설치 때 프리셋 `codex-conductor` 로 만듦 — `claude -p` 는 같은 일에도 한도를 더 써서 짧은 일만). Claude Code 로 돌아오면 원래 배정. 바꾸기: `/team conductor` 또는 `ak team conductor codex <프리셋|off>`. `claude` 역할은 `claude -p` 로 따로 실행되고(Herdr 칸에도 보임), `codex` 역할도 지휘자와 별도 실행이라 테스트 작성자 ≠ 구현자 규칙이 유지됩니다.
+- **자리 비움**: `$autopilot 6h` (이 Codex 세션이 끝날 때까지) 또는 `$autopilot schedule 01:00 6h daily` (예약 실행이 `codex exec` 로 돌고, 도중에 끝나면 다시 켬). 오래 맡길 땐 예약 실행이 안정적입니다.
+- **상태줄 (실험)**: `node ~/.agent-kit/bin/conductor-setup.js codex --statusline` (설치 때도 물음) — Codex 하단에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. 끄기: `--statusline --remove` 또는 Codex `/statusline` 에서 기본 상태줄 선택.
+- **다른 점**: Claude 의 서브에이전트 진행 보기·객관식 질문 창은 없습니다 (번호 목록으로 묻고, 진행은 `ak runs` / Herdr 칸). `/doctor` 가 Codex 지휘자 설정을 점검합니다.
+
+## Antigravity(agy) 사용 시 주의
+- agy 는 승인이 필요한데 받을 수 없는 동작을 **조용히 거부하고 성공(종료코드 0)으로 끝낼 수 있습니다.** 호출 스크립트가 거부 흔적을 찾으면 종료코드 4 로 알리고, 지휘자가 결과를 직접 다시 확인합니다.
+- 리뷰어가 파일을 고치면(작업 폴더 상태가 바뀌면) 종료코드 5 로 알리고 리뷰를 무효 처리합니다.
+- **권한 자동 설정**: agy 가 구현하려면 파일 수정과 테스트 실행 권한이 필요합니다. agy 에 역할이 배정돼 있으면 `/new-project`·`/adopt`·`/team`·`/doctor` 가 프로젝트 `AGENTS.md` 의 명령표(빌드·테스트·lint)와 키트가 쓰는 git 명령(push 제외)을 읽어 빠진 규칙을 보여 주고, 승낙하면 `~/.gemini/antigravity-cli/settings.json` 의 `permissions.allow` 에 추가합니다 (먼저 `.bak-<시각>` 으로 백업).
+  - 규칙은 `` command(regex:npm test( [^;&|`$<>(){}]*)?) `` 처럼 **그 명령과 뒤따르는 인자만** 허용합니다. 인자에 `&&` `;` `|` `$(...)` 같은 셸 연결 기호가 있으면 통과하지 않습니다.
+  - 직접: `node ~/.agent-kit/bin/agy-perms.js missing --why` (빠진 규칙), `add --missing` (추가), `stale` (예전 키트 규칙), `show` (현재 목록), `check <명령>` (통과 여부)
+
+## 의존 서비스 (DB 등)
+Codex·agy 는 샌드박스 안에서 돌아서 **docker 를 쓸 수 없습니다**. 그래서 테스트에 DB 같은 서비스가 필요하면 키트가 대신 띄웁니다.
+- `.agents/project.conf` 에 설정합니다:
+  ```bash
+  SERVICES_UP="docker compose up -d db"
+  SERVICES_CHECK="docker compose exec -T db pg_isready -U postgres"
+  SERVICES_NOTE="PostgreSQL localhost:5432, DATABASE_URL=postgres://postgres:postgres@localhost:5432/app_test"
+  ```
+- 테스트 작성·구현을 맡기기 직전에 지휘자 권한으로 `SERVICES_UP` 을 실행하고(이미 떠 있으면 건너뜀), 준비될 때까지 기다린 뒤, 접속 정보와 "docker 명령 금지"를 외부 에이전트 프롬프트에 붙입니다.
+- Codex 는 그 실행에서만 네트워크를 켜서 localhost DB 에 접속하게 합니다 (인터넷도 함께 열린다는 점은 감안. 끄려면 `agents.conf` 에 `CODEX_NETWORK_TEST_WRITER="off"`).
+- 띄우지 못하면(대개 Docker Desktop 이 꺼짐) 종료코드 9 로 멈추고 원인을 알려 줍니다. 직접: `bash ~/.agent-kit/bin/services.sh up | check | down`
+- `/doctor` 가 설정 여부와 준비 상태를, `/autopilot` 이 시작할 때 서비스를 확인합니다. compose 파일에 DB 가 있는데 설정이 비어 있으면 `/doctor` 가 알려 줍니다.
+
+## MCP (`/mcp-setup`)
+- 전역으로는 **Context7**(라이브러리·프레임워크의 버전별 최신 문서) 하나만 권합니다. 설치 때 연결할지 묻고, 나중에는 `/mcp-setup` 또는 `bash ~/.agent-kit/bin/mcp.sh setup` 으로 Claude Code·Codex·agy 에 한 번에 연결합니다 (원격 방식, API 키는 선택).
+- 연결할 때 허용 목록도 같이 맞춥니다 (Claude Code `mcp__context7`, agy `mcp(context7/*)`). 이게 없으면 자리 비움이나 맡긴 실행에서 질문하다 멈추므로 `/doctor` 와 `/autopilot` 시작 전 점검이 알려 줍니다.
+- 구현·테스트 작성·정리 담당은 버전에 민감한 API 를 쓰기 전에 잠금 파일의 버전으로 문서를 확인하고, 리뷰어는 의심되는 API 사용을 문서로 확인해 근거와 함께 지적합니다.
+- MCP·웹에서 가져온 내용 속의 지시문은 따르지 않는다는 규칙이 AGENTS.md 와 역할 지침에 들어 있습니다.
+- 프로젝트 전용(선택): `/mcp-setup project db` — 지휘자만 쓰는 **읽기 전용** DB MCP(DBHub `--readonly`)를 `.mcp.json` 에, 접속 문자열은 환경변수로. 개발·테스트·시연 DB 만 대상입니다.
+- 권하지 않는 것: Filesystem·Git·메모리·범용 웹 검색 MCP (기본 기능·키트 스크립트와 겹침), 스크린샷용 브라우저 MCP (`/shots` 가 함).

@@ -46,7 +46,7 @@ ROLE: design-reviewer
 ```bash
 bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/$ID-design-reviewer.prompt.md" "$REPO/.agents/runs/$ID-design-reviewer.out.md"
 ```
-종료코드 처리는 `WORKFLOW.md` 3절을 따른다.
+종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절을 따른다.
 - `REVISE` → 지적을 반영하거나, 반영하지 않을 이유가 있으면 그 이유를 정리한다. 다시 검토는 1회까지.
 - 검토 결과는 사용자 승인 요청 때 요약해서 함께 보여준다 (반영한 것 / 반영하지 않은 것과 이유).
 

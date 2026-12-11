@@ -1,0 +1,27 @@
+# 처음 써볼 때 확인할 것과 문제 해결
+
+가장 빠른 확인은 Claude Code 에서 **`/doctor`** 입니다. 엔진마다 실제로 작은 일(파일 쓰기·한글·git 명령)을 맡겨 보고, 문제가 있으면 고치는 방법을 알려 줍니다.
+
+## 기본 확인
+- Git Bash 의 `bash` 가 PATH 에 있어야 합니다 (`bash --version`). Claude Code 도 Windows 에서 Git Bash 를 씁니다.
+- git 은 2.31 이상이어야 합니다 (`git --version`). 훅이 `--path-format` 옵션을 씁니다.
+- 수동 확인: `agy -p "say hi"` 와 `codex exec "say hi"` 가 각각 동작하는지.
+- 프로젝트를 만든 뒤 **Claude Code 를 한 번 다시 시작**하고 `/approve _check` 로 승인 훅을 확인하세요.
+- 긴 경로 오류가 나면 `git config --global core.longpaths true`.
+- worktree 마다 의존성·빌드 폴더가 따로 생깁니다. 디스크가 부족하면 동시 구현 개수를 줄이세요.
+
+## Codex 샌드박스
+Codex 의 Windows 샌드박스 동작은 버전에 따라 다를 수 있습니다. `/write-tests` 첫 실행에서 샌드박스 관련 오류가 나면 Codex 설정 문서를 확인하고 `agents.conf` 의 `CODEX_EXTRA_ARGS` 로 조정하세요. 해결 전까지는 `/team test-writer claude` 로 바꿔 써도 됩니다.
+
+## fnm·nvm 으로 Node 를 설치한 경우
+버전 관리자가 창마다 임시 PATH 를 만들기 때문에, Herdr 칸이나 Claude Code 의 Git Bash 에서 `node`·`npm`·`codex` 가 안 보일 수 있습니다. 두 겹으로 대응합니다.
+- `install.ps1` 이 fnm 의 기본 버전 폴더(`<FNM_DIR>\aliases\default`)를 **사용자 PATH 끝에** 등록합니다. fnm 이 켜진 창에서는 여전히 fnm 이 고른 버전이 우선합니다. 원치 않으면 `-NoNodePath`.
+- 호출 스크립트(`bin/env.sh`)도 node 를 못 찾으면 같은 경로를 찾아 PATH 에 붙입니다. 진단: `bash ~/.agent-kit/bin/env.sh --check`
+- Codex 는 **독립 설치를 권장**합니다 (`powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"`). npm 으로 설치했다면 codex 가 fnm 기본 버전에 설치돼 있어야 하고, 기본 버전을 바꾸면 다시 설치해야 합니다. 경로를 직접 지정하려면 `CODEX_BIN` (fnm 임시 경로 말고 `aliases\default` 아래).
+- 설치 후 Herdr 와 Claude Code 를 **다시 시작**해야 새 PATH 가 적용됩니다.
+
+## 한국어 Windows 에서 Codex 가 한글을 깨뜨려 읽는 문제
+Codex 는 Windows 에서 PowerShell 5.1 로 파일을 읽는데, 5.1 은 UTF-8 파일을 시스템 코드 페이지(CP949)로 읽습니다. 호출 스크립트가 외부 에이전트에게 `-Encoding utf8` 로 읽도록 지시를 붙이지만, 확실히 해결하려면 Windows 설정 → 시간 및 언어 → 언어 및 지역 → 관리 언어 설정 → 시스템 로캘 변경 → **"Beta: 세계 언어 지원을 위해 Unicode UTF-8 사용"** 을 켜고 재부팅하세요 (일부 오래된 한글 프로그램은 글자가 깨질 수 있어요).
+
+## 상태줄
+설치 때 Claude Code 상태줄이 없으면 키트 상태줄을 자동 등록합니다. 이미 다른 상태줄을 쓰고 있으면 그대로 두고 안내만 합니다 — 키트 상태줄을 쓰려면 `%USERPROFILE%\.claude\settings.json` 의 `statusLine` 을 지우고 `install.ps1` 을 다시 실행하세요. 건너뛰려면 `-NoStatusLine`.

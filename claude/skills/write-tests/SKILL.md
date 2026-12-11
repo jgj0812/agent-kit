@@ -40,7 +40,7 @@ ROLE: test-writer
 ```bash
 bash ~/.agent-kit/bin/delegate.sh test-writer "$WT" "$REPO/.agents/runs/$ID-test-writer.prompt.md" "$REPO/.agents/runs/$ID-test-writer.out.md"
 ```
-- 종료코드 처리는 `~/.agent-kit/WORKFLOW.md` 3절을 따른다 (3 → `test-writer` 서브에이전트에게 같은 프롬프트 내용으로 맡김, 작업 폴더 명시).
+- 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절을 따른다 (3 → `test-writer` 서브에이전트에게 같은 프롬프트 내용으로 맡김, 작업 폴더 명시).
 - 결과에 `BLOCKED:` 가 있으면 내용을 사용자에게 전달하고 스펙 보완이 필요한지 묻는다.
 
 ## 3. 지휘자 검증 (직접 확인)

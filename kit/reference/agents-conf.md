@@ -18,7 +18,7 @@
 
 엔진 뜻: `claude` = Claude Code 서브에이전트 (Codex 가 지휘하면 `claude -p`), `codex` = `codex exec`, `agy` = `agy -p`, `custom` = `CUSTOM_<역할>_CMD` 명령.
 규칙: 테스트 작성자 ≠ 구현자 (Codex 끼리는 확인 후 허용), 리뷰어도 구현자와 다르게.
-Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 의 배정이 이 파일보다 우선합니다 (`/team conductor`).
+Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지휘할 때는 `~/.agent-kit/agents.agy.conf` 의 배정이 이 파일보다 우선합니다 (`/team conductor`).
 
 ## 리뷰 뒤 정리
 
@@ -56,7 +56,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 의 배정이 이 �
 | `AGY_STREAM` | `auto` | node 가 있으면 도구 실행·응답을 실시간 표시 / `off` 끝날 때 결과만 |
 | `AGY_REVIEWER_MODE` | 자동 | 검토 역할의 실행 모드: `plan` · `accept-edits` · `auto` |
 | `AGY_EXTRA_ARGS` | 없음 | 예: `"--effort high"` |
-| `CLAUDE_TIMEOUT` | `30m` | Codex 가 지휘할 때 `claude -p` 실행 시간. 역할별: `CLAUDE_TIMEOUT_<역할>` |
+| `CLAUDE_TIMEOUT` | `30m` | Codex·Antigravity 가 지휘할 때 `claude -p` 실행 시간. 역할별: `CLAUDE_TIMEOUT_<역할>` |
 | `CLAUDE_EXTRA_ARGS` | 없음 | `claude -p` 에 덧붙일 옵션 |
 | `CUSTOM_<역할>_CMD` | 없음 | `custom` 엔진 명령. `{WORKDIR}` 작업 폴더, `{PROMPT_FILE}` 역할 지침까지 합친 프롬프트, `{OUT_FILE}` 결과 파일이 치환됨. 예: `CUSTOM_REVIEWER_CMD='cd "{WORKDIR}" && my-agent run --prompt-file "{PROMPT_FILE}" > "{OUT_FILE}"'` |
 

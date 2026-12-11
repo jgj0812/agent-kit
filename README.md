@@ -1,6 +1,6 @@
 # Agent Kit — 스펙 주도 + TDD + 교차 리뷰 + worktree 병렬 개발 세트
 
-Claude Code(또는 Codex)를 지휘자로 두고, Codex 와 Antigravity(agy)에게 테스트·구현·리뷰·문서를 나눠 맡기는 개발 환경 세트입니다. 세 회사의 모델이 서로의 작업을 검증합니다 (기본: 테스트·리뷰 Codex, 구현·문서 agy — `/team` 으로 변경).
+Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigravity(agy)에게 테스트·구현·리뷰·문서를 나눠 맡기는 개발 환경 세트입니다. 세 회사의 모델이 서로의 작업을 검증합니다 (기본: 테스트·리뷰 Codex, 구현·문서 agy — `/team` 으로 변경).
 특정 플랫폼이나 언어에 묶이지 않습니다. 웹, 모바일, 데스크톱, CLI, 서버, 게임, 확장 프로그램, 스크립트 등 어떤 프로젝트든 같은 흐름으로 진행합니다.
 
 ```
@@ -37,7 +37,7 @@ Claude Code(또는 Codex)를 지휘자로 두고, Codex 와 Antigravity(agy)에�
 | 문서 | 내용 |
 |---|---|
 | [docs/workflow.md](docs/workflow.md) | 승인 잠금, 의도 확인·되읽기 검사, 설계 문서, 설계 변경, 품질 기준, 문서화·스크린샷, 버그, 사소한 변경, 회고 |
-| [docs/engines.md](docs/engines.md) | `/team` 과 프리셋, 못 쓰는 엔진, 설정 파일, 사용량, Codex 지휘자, agy 주의, 의존 서비스(DB), MCP |
+| [docs/engines.md](docs/engines.md) | `/team` 과 프리셋, 못 쓰는 엔진, 설정 파일, 사용량, Codex·Antigravity 지휘자, agy 주의, 의존 서비스(DB), MCP |
 | [docs/autopilot.md](docs/autopilot.md) | 자리 비움 실행과 예약, 중단했다가 이어 하기 |
 | [docs/watching.md](docs/watching.md) | 진행 화면 보기: 로그, Herdr 칸과 배치, `/runs`, 서브에이전트 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 처음 써볼 때 확인할 것, fnm·nvm, 한글 깨짐 |
@@ -65,8 +65,8 @@ macOS/Linux/Git Bash: `bash install.sh`
 | `%USERPROFILE%\.claude\CLAUDE.md` | `@~/.agent-kit/WORKFLOW.md`, `@~/.agent-kit/LOCAL.md` 줄 추가 (기존 내용 유지) |
 | `%USERPROFILE%\.codex\AGENTS.md` | `<!-- agent-kit:start/end -->` 블록으로 규칙 추가 (기존 내용 유지) |
 
-- 다시 설치하면 규칙·스킬이 최신으로 갱신되고, `agents.conf`·`agents.codex.conf`·`LOCAL.md` 는 그대로 남습니다.
-- 설치 중 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다 → [Codex 를 지휘자로 쓰기](docs/engines.md#codex-를-지휘자로-쓰기)
+- 다시 설치하면 규칙·스킬이 최신으로 갱신되고, `agents.conf`·`agents.codex.conf`·`agents.agy.conf`·`LOCAL.md` 는 그대로 남습니다.
+- 설치 중 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다 → [Codex 를 지휘자로 쓰기](docs/engines.md#codex-를-지휘자로-쓰기). agy 가 있으면 Antigravity 지휘자도 묻습니다 → [Antigravity(agy) 를 지휘자로 쓰기](docs/engines.md#antigravityagy-를-지휘자로-쓰기)
 - 설치(또는 Codex·agy 재설치) 뒤에는 Claude Code 에서 **`/doctor`** 로 한 번 점검하세요.
 - 규칙을 고치고 싶으면 이 폴더의 `kit/WORKFLOW.md` 를 고친 뒤 다시 설치하세요 (Codex 쪽 블록도 같이 갱신됩니다). 내 교훈만 더하려면 `~/.agent-kit/LOCAL.md` 에 쓰면 됩니다.
 
@@ -129,7 +129,7 @@ claude
 2. `%USERPROFILE%\.claude\skills\` 에서 이 저장소의 `claude/skills/` 에 있는 이름의 폴더들, `%USERPROFILE%\.claude\agents\` 에서 `claude/agents/` 에 있는 이름의 파일들을 지웁니다.
 3. `%USERPROFILE%\.claude\CLAUDE.md` 의 `# Agent Kit workflow` 와 `@~/.agent-kit/...` 줄, `%USERPROFILE%\.codex\AGENTS.md` 의 agent-kit 블록을 지웁니다.
 4. 상태줄을 등록했다면 `%USERPROFILE%\.claude\settings.json` 의 `statusLine` 항목을 지웁니다.
-5. Codex 지휘자를 설정했다면 (1번 전에) `node ~/.agent-kit/bin/conductor-setup.js codex --remove`. `-RegisterCodexMcp` 를 썼다면 `claude mcp remove codex --scope user`.
+5. Codex·Antigravity 지휘자를 설정했다면 (1번 전에) `node ~/.agent-kit/bin/conductor-setup.js codex --remove`, `node ~/.agent-kit/bin/conductor-setup.js agy --remove`. `-RegisterCodexMcp` 를 썼다면 `claude mcp remove codex --scope user`.
 
 ## 폴더 구조
 
@@ -139,9 +139,10 @@ agent-kit/
 ├─ README.md, docs/              사용 설명서 (이 파일과 자세한 문서)
 ├─ tests/selftest.sh             키트 자체 시험 (가짜 엔진으로)
 ├─ kit/                          → %USERPROFILE%\.agent-kit
-│  ├─ WORKFLOW.md                  전역 작업 규칙 (Claude·Codex 공통, 매 대화에 실림)
+│  ├─ WORKFLOW.md                  전역 작업 규칙 (Claude·Codex·Antigravity 공통, 매 대화에 실림)
 │  ├─ DELEGATE.md                  위임 세부 절차 (호출·진행 보고·종료코드, 맡길 때 읽음)
 │  ├─ CONDUCTOR-codex.md           Codex 가 지휘할 때 스킬을 바꿔 읽는 법
+│  ├─ CONDUCTOR-agy.md             Antigravity 가 지휘할 때 스킬을 바꿔 읽는 법
 │  ├─ LOCAL.template.md            회고로 쌓는 전역 규칙(LOCAL.md)의 첫 모양
 │  ├─ VERSION, KIT_CHANGES.md      키트 버전과 변경 이력
 │  ├─ agents.conf                  역할 배정 (나머지 설정은 reference/agents-conf.md)
@@ -159,6 +160,6 @@ agent-kit/
 │     ├─ docs/design/, docs/manual/
 │     └─ CHANGELOG.md
 └─ claude/
-   ├─ skills/                    → %USERPROFILE%\.claude\skills (+ Codex 용 ~/.agents/skills)
+   ├─ skills/                    → %USERPROFILE%\.claude\skills (+ Codex·Antigravity 용 ~/.agents/skills)
    └─ agents/                    → %USERPROFILE%\.claude\agents
 ```

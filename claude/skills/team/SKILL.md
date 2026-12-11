@@ -32,8 +32,8 @@ T="bash $HOME/.agent-kit/bin/team.sh"
 | "agy 못 써", "codex 로그인 안 돼", `/team disable agy` | `$T disable agy` — 그 엔진의 역할을 규칙에 맞게 다른 엔진으로 옮기고, 전 배정은 보관 |
 | "agy 다시 돼", `/team enable agy` | `$T enable agy` — 보관해 둔 배정으로 되돌림 |
 | "Claude 만 쓸래", `/team solo` | `$T preset apply claude-solo` (확인 필요 경고가 나오면 아래 4번 처리) |
-| "Codex 만 쓸래", `/team codex-solo` | 지휘자가 Codex 면 `$T conductor codex codex-solo`, Claude 면 `$T preset apply codex-solo` (확인 필요 경고 → 아래 4번) |
-| "Codex 로 지휘할 때 배정", `/team conductor` | `$T conductor` 로 지금 상태를 보여 주고, 바꾸려면 `$T conductor codex <프리셋>` (권장 `codex-conductor`), 끄려면 `$T conductor codex off` |
+| "Codex 만 쓸래", `/team codex-solo` | 지휘자가 Codex 면 `$T conductor codex codex-solo`, Antigravity 면 `$T conductor agy codex-solo`, Claude 면 `$T preset apply codex-solo` (확인 필요 경고 → 아래 4번) |
+| "Codex 로 지휘할 때 배정", "agy 로 지휘할 때 배정", `/team conductor` | `$T conductor` 로 지금 상태를 보여 주고, 바꾸려면 `$T conductor codex <프리셋>` (권장 `codex-conductor`) 또는 `$T conductor agy <프리셋>` (권장 `agy-conductor`), 끄려면 `$T conductor <codex|agy> off` |
 
 역할 이름은 한국어로 말해도 된다: 테스트=test-writer, 구현=implementer, 리뷰=reviewer, 문서=doc-writer, 설계 검토=design-reviewer. 모델은 줄임말(`neon high`, `sonnet medium`, 표시 이름 `Gemini 4 Carbon (Low)`)도 되고, 낱말이 모두 맞는 모델이 하나뿐이면 스크립트가 실제 id 로 바꾼다. 여럿이면 후보를 보여 주며 종료코드 4 로 거부하므로, 후보를 선택지로 보여 주고 다시 실행한다 (이때는 `--yes` 를 붙이지 않는다).
 

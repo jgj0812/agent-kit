@@ -69,6 +69,12 @@ if [[ "${*:-}" != *--no-codex-conductor* ]] && command -v codex >/dev/null 2>&1 
   case ":$PATH:" in *":$KIT_DIR/bin:"*) ;; *) warn "ak 명령을 쓰려면 PATH 에 추가: export PATH=\"\$HOME/.agent-kit/bin:\$PATH\" (~/.bashrc)";; esac
 fi
 
+# 5-2. Antigravity(agy) 를 지휘자로도 (승인 훅·권한 규칙·~/.gemini/GEMINI.md)
+if [[ "${*:-}" != *--no-agy-conductor* ]] && command -v agy >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+  ans=y; [[ -t 0 ]] && ! grep -q 'agy-approve-hook.js' "$HOME/.gemini/config/hooks.json" 2>/dev/null && read -r -p "Antigravity(agy) 로도 지휘할 수 있게 설정할까요 (승인 훅·안전 규칙·전역 규칙, 시작은 ak agy)? [Y/n] " ans
+  if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" agy; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js agy"; fi
+fi
+
 # 6. Context7 MCP (라이브러리 최신 문서) — 설치된 엔진 중 빠진 곳에
 if [[ "${*:-}" != *--no-mcp* ]]; then
   missing="$(bash "$KIT_DIR/bin/mcp.sh" missing 2>/dev/null | tr '\n' ',' | sed 's/,$//')"

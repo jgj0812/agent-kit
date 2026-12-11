@@ -13,7 +13,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   team.sh preset list | show <name> | apply <name> [--yes] | save <name>
 #   team.sh disable <engine>              엔진을 못 쓸 때: 그 엔진의 역할을 규칙에 맞게 다른 엔진으로 옮긴다 (전 배정은 보관)
 #   team.sh enable <engine>               다시 쓸 수 있을 때: 보관해 둔 배정으로 되돌린다
-#   team.sh conductor [codex <프리셋|off>]  Codex 가 지휘할 때 쓸 배정 (agents.codex.conf, 없으면 agents.conf 그대로)
+#   team.sh conductor [codex|agy <프리셋|off>]  Codex·Antigravity 가 지휘할 때 쓸 배정 (agents.<지휘자>.conf, 없으면 agents.conf 그대로)
 #   team.sh fallback <role> [--exclude e,e] [--tw e] [--im e] [--rv e] [--strict]   대신 맡을 엔진 하나 (delegate.sh 용, 없으면 종료코드 1)
 #
 # 종료코드: 0 성공, 2 사용법 오류, 3 규칙 위반으로 거부(테스트 작성자 = 구현자),
@@ -28,7 +28,7 @@ ENGINES=(claude codex agy custom)
 CLAUDE_MODELS=(inherit opus sonnet haiku)
 
 [[ -f "$KIT_DIR/bin/env.sh" ]] && source "$KIT_DIR/bin/env.sh" 2>/dev/null
-# 지휘자별 배정: Codex 가 지휘할 때 agents.codex.conf 가 있으면 역할·모델·추론 강도는 그 파일 값을 쓴다 (나머지 설정은 agents.conf)
+# 지휘자별 배정: Codex·Antigravity 가 지휘할 때 agents.codex.conf·agents.agy.conf 가 있으면 역할·모델·추론 강도는 그 파일 값을 쓴다 (나머지 설정은 agents.conf)
 source "$KIT_DIR/bin/conductor.sh"
 OVERLAY="$(ak_overlay_file)"
 is_role_key() { [[ "$1" =~ ^(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|[A-Z]+_MODEL_[A-Z_]+|CODEX_EFFORT_[A-Z_]+)$ ]]; }
@@ -47,7 +47,7 @@ default_model() {   # 역할별 모델이 없을 때 실제로 쓰이는 값 (�
            [[ -z "$m" && -f "$HOME/.codex/config.toml" ]] && m="$(tr -d '\r' < "$HOME/.codex/config.toml" | grep -m1 -E '^model *=' | sed -E 's/^model *= *"?([^"]*)"?.*/\1/')"
            echo "${m:-codex 기본}";;
     agy)   local m; m="$(grep -oE -- '--model[= ]+[^ ]+' <<<"${AGY_EXTRA_ARGS:-}" | sed -E 's/--model[= ]+//')"; echo "${m:-agy 기본}";;
-    claude) [[ "$(ak_conductor)" == claude ]] && echo "지휘자와 같음" || echo "Claude Code 기본";;   # Codex 지휘 땐 claude -p 의 기본 모델
+    claude) [[ "$(ak_conductor)" == claude ]] && echo "지휘자와 같음" || echo "Claude Code 기본";;   # Codex·Antigravity 지휘 땐 claude -p 의 기본 모델
     *) echo "-";;
   esac
 }
@@ -55,7 +55,7 @@ default_model() {   # 역할별 모델이 없을 때 실제로 쓰이는 값 (�
 # 설정 한 줄 쓰기: 있으면 바꾸고 없으면 맨 끝에 추가 (빈 값이면 그 줄을 지운다)
 set_conf() {
   local k="$1" v="$2" tmp; tmp="$(mktemp)"
-  local CONF="$CONF"; [[ -n "$OVERLAY" ]] && is_role_key "$k" && CONF="$OVERLAY"   # Codex 지휘 중: 배정은 그 지휘자용 파일에
+  local CONF="$CONF"; [[ -n "$OVERLAY" ]] && is_role_key "$k" && CONF="$OVERLAY"   # Codex·Antigravity 지휘 중: 배정은 그 지휘자용 파일에
   touch "$CONF"
   if [[ -z "$v" ]]; then
     tr -d '\r' < "$CONF" | grep -v -E "^${k}=" > "$tmp"
@@ -157,8 +157,9 @@ cmd_show() {
   done
   check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" 2>&1 >/dev/null | sed 's/^/  /' || true
   echo "  (괄호 안 모델 = 역할별 지정 없음, 엔진 기본값)"
-  if [[ -n "$OVERLAY" ]]; then echo "  지휘자: Codex — Codex 지휘용 배정을 쓰는 중 ($OVERLAY). 바꾸기: team.sh conductor codex <프리셋|off>"
-  elif [[ "$(ak_conductor)" == codex ]]; then echo "  지휘자: Codex — Claude Code 와 같은 배정을 씀 (Codex 지휘용 따로: team.sh conductor codex codex-conductor)"; fi
+  local cd cl; cd="$(ak_conductor)"; cl="$(ak_conductor_label "$cd")"
+  if [[ -n "$OVERLAY" ]]; then echo "  지휘자: $cl — $cl 지휘용 배정을 쓰는 중 ($OVERLAY). 바꾸기: team.sh conductor $cd <프리셋|off>"
+  elif [[ $cd == codex || $cd == agy ]]; then echo "  지휘자: $cl — Claude Code 와 같은 배정을 씀 ($cl 지휘용 따로: team.sh conductor $cd $cd-conductor)"; fi
   if [[ -n "${DISABLED_ENGINES:-}" ]]; then echo "  꺼진 엔진: ${DISABLED_ENGINES} (다시 쓰려면 team.sh enable <엔진>)"; fi
 }
 
@@ -339,24 +340,28 @@ case "$sub" in
           pick_for "$r" "$tw" "$im" "$rv" "$ex" "${st:-0}";;
   disabled) echo "${DISABLED_ENGINES:-}";;
   conductor)
-    # team.sh conductor                     지금 지휘자와 쓰는 배정 파일
-    # team.sh conductor codex <프리셋>       Codex 가 지휘할 때 쓸 배정을 프리셋으로 만든다 (agents.codex.conf)
-    # team.sh conductor codex off            Codex 지휘 때도 agents.conf 를 그대로
-    OVF="$KIT_DIR/agents.codex.conf"
+    # team.sh conductor                       지금 지휘자와 쓰는 배정 파일
+    # team.sh conductor <codex|agy> <프리셋>   그 지휘자가 지휘할 때 쓸 배정을 프리셋으로 만든다 (agents.<지휘자>.conf)
+    # team.sh conductor <codex|agy> off        그 지휘자가 지휘할 때도 agents.conf 를 그대로
     if [[ -z "${ARGS[0]:-}" ]]; then
-      echo "지금 지휘자: $(ak_conductor)"; [[ -f "$OVF" ]] && echo "Codex 지휘용 배정: $OVF ($(sed -n 's/^# 프리셋: //p' "$OVF"))" || echo "Codex 지휘용 배정: 없음 (Codex 가 지휘해도 agents.conf 배정)"; exit 0
+      echo "지금 지휘자: $(ak_conductor)"
+      for c in codex agy; do OVF="$KIT_DIR/agents.$c.conf"; cl="$(ak_conductor_label "$c")"
+        if [[ -f "$OVF" ]]; then echo "$cl 지휘용 배정: $OVF ($(sed -n 's/^# 프리셋: //p' "$OVF"))"; else echo "$cl 지휘용 배정: 없음 ($cl 가 지휘해도 agents.conf 배정)"; fi
+      done
+      exit 0
     fi
-    [[ "${ARGS[0]}" == codex ]] || { echo "지휘자별 배정은 지금 codex 만 지원" >&2; exit 2; }
+    CD="${ARGS[0]}"; [[ $CD == codex || $CD == agy ]] || { echo "지휘자별 배정은 codex·agy 만 지원 (claude 는 agents.conf 그대로)" >&2; exit 2; }
+    OVF="$KIT_DIR/agents.$CD.conf"; CL="$(ak_conductor_label "$CD")"
     case "${ARGS[1]:-}" in
-      off) rm -f "$OVF"; echo "✔ Codex 지휘 때도 agents.conf 배정을 씁니다";;
+      off) rm -f "$OVF"; echo "✔ $CL 지휘 때도 agents.conf 배정을 씁니다";;
       "") [[ -f "$OVF" ]] && cat "$OVF" || echo "(없음)";;
       *) pf="$PRESETS/${ARGS[1]}.conf"; [[ -f "$pf" ]] || { echo "프리셋 없음: ${ARGS[1]} (team.sh preset list)" >&2; exit 2; }
-         { echo "# Codex 가 지휘할 때 쓰는 역할 배정 (ak codex / Codex 자리 비움). agents.conf 의 같은 항목보다 우선"
+         { echo "# $CL 가 지휘할 때 쓰는 역할 배정 (ak $CD / $CL 자리 비움). agents.conf 의 같은 항목보다 우선"
            echo "# 프리셋: ${ARGS[1]} ($(date '+%Y-%m-%d'))"
            tr -d '\r' < "$pf" | grep -E '^[A-Z_]+=' | while IFS= read -r l; do is_role_key "${l%%=*}" && echo "$l"; done; } > "$OVF"
-         echo "✔ Codex 지휘용 배정: 프리셋 '${ARGS[1]}' → $OVF"
-         AK_CONDUCTOR=codex OVERLAY="$OVF"; load; check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" || true
-         AK_CONDUCTOR=codex bash "$0" show;;
+         echo "✔ $CL 지휘용 배정: 프리셋 '${ARGS[1]}' → $OVF"
+         AK_CONDUCTOR=$CD OVERLAY="$OVF"; load; check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" || true
+         AK_CONDUCTOR=$CD bash "$0" show;;
     esac;;
   check)  check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" && echo "✔ 규칙 위반 없음";;
   preset) cmd_preset "${ARGS[@]+"${ARGS[@]}"}" $([[ $YES == 1 ]] && echo --yes);;

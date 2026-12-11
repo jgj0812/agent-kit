@@ -22,8 +22,8 @@ rm -f "$CONSUME_FILE"
 
 has_token() {  # 24시간 이내에 만들어진 승인 토큰이 있는지
   [[ -f "$APPROVALS/$1" ]] && [[ -n "$(find "$APPROVALS/$1" -mmin -1440 2>/dev/null)" ]] || return 1
-  # Codex 지휘자가 만든 토큰(engine=codex)은 그 Codex 세션 기록의 사용자 입력과 대조한다 (approval-verify.js)
-  if grep -q '^engine=codex' "$APPROVALS/$1"; then
+  # Codex·Antigravity 지휘자가 만든 토큰(engine=codex|agy)은 그 세션 기록의 사용자 입력과 대조한다 (approval-verify.js)
+  if grep -qE '^engine=(codex|agy)' "$APPROVALS/$1"; then
     local why; why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$APPROVALS/$1" "$1" 2>&1)" || { TOKEN_WHY="${why:-대조 실패}"; return 1; }
   fi
   return 0

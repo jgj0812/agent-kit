@@ -9,21 +9,22 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #
 # 묶음
 #   rules     꼭 지킬 규칙: 문법 검사, PATH 보충 줄, .cmd CRLF, .ps1 BOM, install.ps1 ASCII, 문서 연결·설정 목록
-#   roles     역할 배정 (team.sh): 규칙 거부·확인, 모델 줄임말, 프리셋, 끄기·켜기, 대체 후보, Codex 지휘자 배정
+#   roles     역할 배정 (team.sh): 규칙 거부·확인, 모델 줄임말, 프리셋, 끄기·켜기, 대체 후보, Codex·Antigravity 지휘자 배정
 #   delegate  위임 (delegate.sh): 엔진별 실행, 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
 #   fallback  엔진 대체: 꺼진 엔진, 실패 시 자동 대체·후보 안내, 작업 폴더 변경 시 중단, 테스트 작성자 ≠ 구현자 유지
-#   approval  승인 잠금: /approve 토큰(Claude Code 훅), $approve 토큰(Codex 훅 + 세션 기록 대조), 만료·재사용·의도 검사
+#   approval  승인 잠금: /approve 토큰(Claude Code 훅), $approve 토큰(Codex 훅 + 세션 기록 대조), agy /approve 토큰(agy 훅 + 세션 기록 대조),
+#             만료·재사용·의도 검사, Antigravity 지휘자 설정(훅·권한 규칙·GEMINI.md)
 #   hooks     커밋 훅의 보호 브랜치: impl/·quick/ 에서 테스트·설계 변경 거부, 승인 토큰이 있으면 테스트 변경 허용
 #   upgrade   /upgrade-project: 기준점, 갱신·병합·충돌·합침 완료, settings.json·project.conf 병합, 안전 확인
 #   herdr     Herdr 칸 실행: 칸 나누기·실행·결과 수신, 바뀐 패널 id 맞춤, 못 맞추면 백그라운드
 #
-# 실제 설정은 건드리지 않는다: 키트는 임시 복사본(AGENT_KIT_HOME), HOME·APPDATA·git 전역 설정도 임시 폴더,
+# 실제 설정은 건드리지 않는다: 키트는 임시 복사본(AGENT_KIT_HOME), HOME·USERPROFILE·APPDATA·git 전역 설정도 임시 폴더,
 # codex·agy·claude·herdr 는 PATH 앞에 둔 가짜 스크립트다 (동작은 FAKE_* 환경변수로 정함).
 set -u
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
-for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
+for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
 ALL_GROUPS=(rules roles delegate fallback approval hooks upgrade herdr)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
@@ -39,6 +40,8 @@ REAL_PATH="$PATH"
 FAKEBIN="$T/fakebin"; FAKE_DIR="$T/fake"; mkdir -p "$FAKEBIN" "$FAKE_DIR" "$T/home" "$T/appdata" "$T/localappdata"
 export FAKE_DIR FAKE_LOG="$FAKE_DIR/calls.log" FAKE_HERDR_DIR="$FAKE_DIR/herdr"
 export HOME="$T/home" APPDATA="$T/appdata" LOCALAPPDATA="$T/localappdata"
+# Windows 의 node 는 os.homedir() 를 USERPROFILE 에서 읽는다 → 같은 임시 폴더로 (conductor-setup.js·approval-verify.js)
+[[ -n "${USERPROFILE:-}" ]] && export USERPROFILE="$(cygpath -w "$T/home" 2>/dev/null || echo "$T/home")"
 export PATH="$FAKEBIN:$REAL_PATH"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$T/gitconfig"
 printf '[user]\n\tname = selftest\n\temail = selftest@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tsafecrlf = false\n[advice]\n\tdetachedHead = false\n' > "$GIT_CONFIG_GLOBAL"
@@ -203,6 +206,13 @@ codex_line() { printf '{"timestamp":"%s","type":"response_item","payload":{"type
 codex_approve() {
   printf '{"session_id":"cs1","turn_id":"t1","cwd":"%s","prompt":"%s","transcript_path":"%s"}' "$(winp "$PROJ")" "$1" "$(winp "$2")" \
     | node "$KIT/bin/codex-approve-hook.js"
+}
+# agy 세션 기록 한 줄: $1 source, $2 type, $3 시각, $4 사용자 요청 글
+agy_line() { printf '{"step_index":0,"source":"%s","type":"%s","status":"DONE","created_at":"%s","content":"<USER_REQUEST>\\n%s\\n</USER_REQUEST>\\n<ADDITIONAL_METADATA>\\n시각\\n</ADDITIONAL_METADATA>"}\n' "$1" "$2" "$3" "$4"; }
+# agy PreInvocation 훅 흉내: $1 lastUserInput(JSON 이스케이프된 문자열), $2 세션 기록, [$3 invocationNum=0], [$4 conversationId=c1]
+agy_approve() {
+  printf '{"conversationId":"%s","rootConversationId":"c1","hookEventName":"PreInvocation","invocationNum":%s,"cwd":"%s","workspacePaths":["%s"],"lastUserInput":"%s","transcriptPath":"%s"}' \
+    "${4:-c1}" "${3:-0}" "$(winp "$PROJ")" "$(winp "$PROJ")" "$1" "$(winp "$2")" | node "$KIT/bin/agy-approve-hook.js" > "$T/agy-hook.out"
 }
 
 # 위임: dl <역할> [환경변수=값 ...]  → $RC, $OUTF (결과 파일)
@@ -373,6 +383,19 @@ g_roles() {
   "${TEAM[@]}" set spec-reader claude >/dev/null 2>&1
   run env CLAUDECODE=1 "${TEAM[@]}" show; has "Claude 지휘 땐 '지휘자와 같음'" "지휘자와 같음" -
   run "${TEAM[@]}" conductor codex off; [[ ! -f "$KIT/agents.codex.conf" ]] && ok "Codex 지휘용 배정 끄기" || bad "agents.codex.conf 가 남음"
+  section "Antigravity 지휘자 배정 (agents.agy.conf)"
+  run "${TEAM[@]}" conductor agy agy-conductor; expect_rc 0 "Antigravity 지휘용 배정 만들기 (프리셋 agy-conductor)"
+  run env AK_CONDUCTOR=agy "${TEAM[@]}" get implementer; is "Antigravity 지휘 중: 구현 = codex (overlay)" "$(cut -f1 "$LAST_OUT")" codex
+  run env ANTIGRAVITY_AGENT=1 "${TEAM[@]}" get implementer; is "agy 셸(ANTIGRAVITY_AGENT=1)도 Antigravity 지휘로 판별" "$(cut -f1 "$LAST_OUT")" codex
+  run env ANTIGRAVITY_AGENT=1 CLAUDECODE=1 "${TEAM[@]}" get implementer; is "Claude Code 셸이 먼저 (agy 를 맡긴 쪽이 Claude)" "$(cut -f1 "$LAST_OUT")" agy
+  run env AK_CONDUCTOR=agy "${TEAM[@]}" get test-writer; is "Antigravity 지휘 중: 테스트 = claude" "$(cut -f1 "$LAST_OUT")" claude
+  run env AK_CONDUCTOR=codex "${TEAM[@]}" get implementer; is "Codex 지휘는 agents.agy.conf 를 쓰지 않음" "$(cut -f1 "$LAST_OUT")" agy
+  run env AK_CONDUCTOR=agy "${TEAM[@]}" set reviewer agy; expect_rc 0 "Antigravity 지휘 중 변경"
+  grep -q '^REVIEWER="agy"' "$KIT/agents.agy.conf" && ok "Antigravity 지휘 중 변경은 agents.agy.conf 에 저장" || bad "agents.agy.conf 에 저장 안 됨" "$(cat "$KIT/agents.agy.conf")"
+  run env AK_CONDUCTOR=agy "${TEAM[@]}" show; has "show 에 Antigravity 지휘용 배정 표시" "지휘자: Antigravity — Antigravity 지휘용 배정" -
+  run "${TEAM[@]}" conductor; has "conductor 상태에 Antigravity 줄" "Antigravity 지휘용 배정: .*agents.agy.conf" -
+  run "${TEAM[@]}" conductor claude agy-conductor; expect_rc 2 "claude 는 지휘자별 배정 대상 아님"
+  run "${TEAM[@]}" conductor agy off; [[ ! -f "$KIT/agents.agy.conf" ]] && ok "Antigravity 지휘용 배정 끄기" || bad "agents.agy.conf 가 남음"
 }
 
 # ==========================================================================================
@@ -564,6 +587,78 @@ g_approval() {
   printf 'approved-by=user\nengine=codex\nat=x\ntranscript=\n' > "$TOK"
   write_spec "$PROJ" tests-approved; commit_spec "경로 없는 codex 토큰"; expect_fail "세션 기록 경로가 없는 Codex 토큰 거부"
   rm -f "$TOK"
+
+  section "승인 잠금 — Antigravity /approve (세션 기록 대조)"
+  fresh_kit; new_project; TOK="$PROJ/.agents/approvals/001-x"
+  local AD="$HOME/.gemini/antigravity-cli/brain/c1/.system_generated/logs"; mkdir -p "$AD"
+  local ATR="$AD/transcript_full.jsonl"
+  agy_line MODEL PLANNER_RESPONSE "$(iso_now)" '확인' > "$ATR"
+  agy_approve '설명\n/approve 001-x' "$ATR"
+  [[ ! -f "$TOK" ]] && ok "첫 줄이 아닌 /approve 는 무시" || { bad "붙여 넣은 글 중간의 /approve 로 토큰 생성"; rm -f "$TOK"; }
+  agy_approve '/approve 001-x' "$ATR" 0 c2
+  [[ ! -f "$TOK" ]] && ok "서브에이전트(conversationId ≠ rootConversationId)의 입력은 무시" || { bad "서브에이전트 입력으로 토큰 생성"; rm -f "$TOK"; }
+  agy_approve '/approve 001-x' "$ATR" 1
+  [[ ! -f "$TOK" ]] && ok "턴의 첫 모델 호출(invocationNum 0)에서만 인정" || { bad "invocationNum 1 에서 토큰 생성"; rm -f "$TOK"; }
+  agy_approve '/approve 001-x' "$ATR"
+  [[ -f "$TOK" ]] && grep -q '^engine=agy' "$TOK" && ok "agy 훅이 engine=agy 토큰 생성" || bad "agy 토큰 없음" "$(cat "$LAST_OUT" 2>/dev/null)"
+  [[ "$(cat "$T/agy-hook.out" 2>/dev/null)" == '{}' ]] && ok "agy 훅 출력은 '{}' (agy 가 엄격한 JSON 으로 읽음)" || bad "agy 훅 출력이 '{}' 가 아님" "$(cat "$T/agy-hook.out")"
+  write_spec "$PROJ" approved; commit_spec "agy 승인"
+  expect_fail "세션 기록에 사용자 입력이 없으면 거부 (에이전트가 토큰을 위조한 경우)"
+  has "대조 실패 이유" "approve 001-x\" 가 없음" -
+  agy_line MODEL PLANNER_RESPONSE "$(iso_now)" '/approve 001-x' >> "$ATR"
+  commit_spec "agy 승인"; expect_fail "모델이 쓴 /approve 는 사용자 입력으로 치지 않음"
+  agy_line USER_EXPLICIT USER_INPUT "$(iso_now '-10 minutes')" '/approve 001-x' >> "$ATR"
+  commit_spec "agy 승인"; expect_fail "사용자 입력 시각과 토큰 시각이 2분 넘게 차이 나면 거부"
+  local FAKE_TR="$PROJ/fake-transcript.jsonl"
+  agy_line USER_EXPLICIT USER_INPUT "$(iso_now)" '/approve 001-x' > "$FAKE_TR"
+  agy_approve '/approve 001-x' "$FAKE_TR"
+  commit_spec "agy 승인"; expect_fail "agy 자료 폴더(~/.gemini/antigravity*) 밖의 세션 기록은 거부"
+  has "폴더 밖 안내" "agy 자료 폴더" -
+  agy_line USER_EXPLICIT USER_INPUT "$(iso_now)" '/approve 001-x 좋아요' >> "$ATR"
+  agy_approve '/approve 001-x 좋아요' "$ATR"
+  commit_spec "agy 승인"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 /approve 가 있으면 허용"
+  [[ ! -f "$TOK" ]] && ok "agy 토큰도 커밋 뒤 소비" || bad "agy 토큰이 남음"
+
+  section "Antigravity 지휘자 설정 (conductor-setup.js agy)"
+  rm -rf "$HOME/.agents" "$HOME/.gemini"; mkdir -p "$HOME/.gemini/config" "$HOME/.gemini/antigravity-cli"
+  cp -R "$SRC/claude/skills" "$KIT/skills"
+  printf '{ "herdr": { "PreInvocation": [ { "type": "command", "command": "x" } ] } }\n' > "$HOME/.gemini/config/hooks.json"
+  printf '\xef\xbb\xbf{"permissions":{"allow":["mcp(context7/*)"]},"trustedWorkspaces":["C:\\\\a"]}' > "$HOME/.gemini/antigravity-cli/settings.json"
+  run node "$KIT/bin/conductor-setup.js" agy; expect_rc 0 "설치"
+  run node "$KIT/bin/conductor-setup.js" agy --check; expect_rc 0 "설치 뒤 점검 통과"
+  node -e '
+    const fs=require("fs"),h=process.argv[1];const rd=(f)=>JSON.parse(fs.readFileSync(f,"utf8").replace(/^\uFEFF/,""));
+    const hk=rd(h+"/.gemini/config/hooks.json"), st=rd(h+"/.gemini/antigravity-cli/settings.json"), p=st.permissions, miss=[];
+    if(!hk.herdr) miss.push("다른 훅(herdr)이 사라짐");
+    if(!/agy-approve-hook\.js/.test(JSON.stringify(hk["agent-kit"]||{}))) miss.push("agent-kit PreInvocation 훅 없음");
+    if(!(st.trustedWorkspaces||[]).length) miss.push("다른 설정(trustedWorkspaces)이 사라짐");
+    if(!p.allow.includes("mcp(context7/*)")) miss.push("기존 허용 규칙이 사라짐");
+    for(const r of ["write_file(.agents/approvals)"]) if(!p.deny.includes(r)) miss.push("deny "+r);
+    if(!p.deny.some(r=>/git push/.test(r))) miss.push("deny 강제 push");
+    if(!p.deny.some(r=>/no-verify/.test(r))) miss.push("deny --no-verify");
+    if(!p.ask.some(r=>/git push/.test(r))) miss.push("ask push");
+    if(!p.allow.some(r=>r.startsWith("command(regex:ak"))) miss.push("allow ak");
+    const g=fs.readFileSync(h+"/.gemini/GEMINI.md","utf8"); if(!/agent-kit:start[\s\S]*Agent Kit[\s\S]*agent-kit:end/.test(g)) miss.push("GEMINI.md 블록");
+    const sk=fs.readFileSync(h+"/.agents/skills/spec/SKILL.md","utf8"); if(!/CONDUCTOR-agy\.md/.test(sk)) miss.push("스킬 안내에 CONDUCTOR-agy.md");
+    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$HOME")" > "$LAST_OUT" 2>&1
+  [[ $? == 0 ]] && ok "훅·권한(허용·확인·금지)·GEMINI.md·스킬 안내, 기존 설정 보존" || bad "agy 지휘자 설정 내용" "$(cat "$LAST_OUT")"
+  [[ -f "$KIT/agents.agy.conf" ]] && grep -q '^IMPLEMENTER=codex' "$KIT/agents.agy.conf" && ok "Antigravity 지휘용 배정 생성 (agy-conductor)" || bad "agents.agy.conf 없음"
+  run node -e '
+    const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).permissions; const rx=(k)=>r[k].filter(x=>x.startsWith("command(regex:")).map(x=>new RegExp("^(?:"+x.slice(14,-1)+")$"));
+    const hit=(k,c)=>rx(k).some(re=>re.test(c)); const want=[["allow","ak delegate implementer '"'"'C:\\x\\003'"'"' '"'"'p.md'"'"'",1],["allow","ak which && rm -rf x",0],
+      ["deny","git push --force origin main",1],["deny","git push origin main",0],["ask","git push origin main",1],["deny","git commit --no-verify -m x",1],
+      ["deny","git commit -m x",0],["deny","del .agents\\approvals\\001-x",1],["deny","git reset --hard HEAD",1],["allow","git worktree add ../a.worktrees/001-x",1]];
+    const bad=want.filter(([k,c,e])=>hit(k,c)!==!!e).map(([k,c,e])=>k+(e?" 안 맞음: ":" 잘못 맞음: ")+c); if(bad.length){console.log(bad.join("\n"));process.exit(1)}' "$(winp "$HOME/.gemini/antigravity-cli/settings.json")"
+  expect_rc 0 "규칙이 맞추는 명령: ak 단순 줄 허용·연결 줄 제외, 강제 push·--no-verify·토큰 접근 금지, push 확인"
+  run node "$KIT/bin/conductor-setup.js" agy --remove; expect_rc 0 "지우기"
+  node -e '
+    const fs=require("fs"),h=process.argv[1];const hk=JSON.parse(fs.readFileSync(h+"/.gemini/config/hooks.json","utf8"));
+    const p=JSON.parse(fs.readFileSync(h+"/.gemini/antigravity-cli/settings.json","utf8")).permissions; const miss=[];
+    if(hk["agent-kit"]) miss.push("agent-kit 훅이 남음"); if(!hk.herdr) miss.push("herdr 훅이 사라짐");
+    if((p.deny||[]).length) miss.push("금지 규칙이 남음"); if(!p.allow.includes("mcp(context7/*)")) miss.push("사용자 허용 규칙이 사라짐");
+    if(fs.existsSync(h+"/.gemini/GEMINI.md")) miss.push("GEMINI.md 블록이 남음"); if(fs.existsSync(h+"/.agents/skills/spec")) miss.push("스킬이 남음");
+    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$HOME")" > "$LAST_OUT" 2>&1
+  [[ $? == 0 ]] && ok "키트가 넣은 것만 지움 (다른 훅·사용자 규칙 보존)" || bad "agy 지휘자 지우기" "$(cat "$LAST_OUT")"
 
   section "승인 잠금 — 프로젝트 설정 보호"
   local S="$KIT/templates/project/.claude/settings.json"

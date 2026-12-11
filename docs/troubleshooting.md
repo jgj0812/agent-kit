@@ -13,6 +13,9 @@
 ## Codex 샌드박스
 Codex 의 Windows 샌드박스 동작은 버전에 따라 다를 수 있습니다. `/write-tests` 첫 실행에서 샌드박스 관련 오류가 나면 Codex 설정 문서를 확인하고 `agents.conf` 의 `CODEX_EXTRA_ARGS` 로 조정하세요. 해결 전까지는 `/team test-writer claude` 로 바꿔 써도 됩니다.
 
+## Antigravity 지휘 중 "액세스가 거부되었습니다" / `index.lock: Permission denied`
+agy 를 그냥 `agy` 로 열면 기본 auto 모드의 터미널 샌드박스 안에서 명령이 돕니다. 샌드박스에서는 Git Bash 가 돌지 않아 `ak` 가 "액세스가 거부되었습니다"(종료코드 1, 출력 없음)로 끝나고, `.git` 에 쓸 수 없어 `git commit` 이 `.git/index.lock: Permission denied` 로 실패합니다. 프로젝트 폴더에서 **`ak agy`** 로 다시 열거나, agy 안에서 Shift+Tab 으로 accept-edits 모드로 바꾸세요. ([Antigravity 를 지휘자로 쓰기](engines.md#antigravityagy-를-지휘자로-쓰기))
+
 ## fnm·nvm 으로 Node 를 설치한 경우
 버전 관리자가 창마다 임시 PATH 를 만들기 때문에, Herdr 칸이나 Claude Code 의 Git Bash 에서 `node`·`npm`·`codex` 가 안 보일 수 있습니다. 두 겹으로 대응합니다.
 - `install.ps1` 이 fnm 의 기본 버전 폴더(`<FNM_DIR>\aliases\default`)를 **사용자 PATH 끝에** 등록합니다. fnm 이 켜진 창에서는 여전히 fnm 이 고른 버전이 우선합니다. 원치 않으면 `-NoNodePath`.

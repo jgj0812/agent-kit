@@ -5,7 +5,8 @@ param(
   [switch]$NoStatusLine,   # don't register the agent-kit status line (usage display) in Claude Code
   [switch]$NoNodePath,     # skip adding the fnm default Node folder to the user PATH
   [switch]$NoMcp,          # don't offer to connect the Context7 MCP
-  [switch]$NoCodexConductor # don't offer to set up Codex as a conductor
+  [switch]$NoCodexConductor, # don't offer to set up Codex as a conductor
+  [switch]$NoAgyConductor    # don't offer to set up Antigravity (agy) as a conductor
 )
 $ErrorActionPreference = 'Stop'
 
@@ -54,7 +55,7 @@ New-Item -ItemType Directory -Force -Path $skillsDst, $agentsDst | Out-Null
 Copy-Item -Path (Join-Path $Src 'claude\skills\*') -Destination $skillsDst -Recurse -Force
 Copy-Item -Path (Join-Path $Src 'claude\agents\*') -Destination $agentsDst -Force
 Info "Installed skills to $skillsDst and subagents to $agentsDst"
-# skill sources kept in the kit too: conductor-setup.js installs them for other conductors (Codex)
+# skill sources kept in the kit too: conductor-setup.js installs them for other conductors (Codex, Antigravity)
 $kitSkills = Join-Path $KitDir 'skills'
 if (Test-Path $kitSkills) { Remove-Item -Recurse -Force $kitSkills }
 New-Item -ItemType Directory -Force -Path $kitSkills | Out-Null
@@ -203,6 +204,23 @@ if (-not $NoCodexConductor -and (Get-Command codex -ErrorAction SilentlyContinue
     }
     [Console]::OutputEncoding = $prevEnc
   } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js codex" }
+}
+
+# --- 6-2. Antigravity (agy) as a conductor (approval hook, permission rules, ~/.gemini/GEMINI.md) ---
+$agyExe = Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
+if (-not $NoAgyConductor -and ((Get-Command agy -ErrorAction SilentlyContinue) -or (Test-Path $agyExe))) {
+  $setup = Join-Path $KitDir 'bin\conductor-setup.js'
+  $agyHooks = Join-Path $HOME '.gemini\config\hooks.json'
+  $already = (Test-Path $agyHooks) -and (Select-String -Path $agyHooks -SimpleMatch 'agy-approve-hook.js' -Quiet)
+  $ans = 'y'
+  if (-not $already -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+    $ans = Read-Host "Also set up Antigravity (agy) as a conductor (approval hook, safety rules, kit workflow in ~/.gemini/GEMINI.md; start it with: ak agy)? [Y/n]"
+  }
+  if ($ans -notmatch '^[nN]') {
+    $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    node $setup agy
+    [Console]::OutputEncoding = $prevEnc
+  } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js agy" }
 }
 
 # --- 7. Context7 MCP (library docs) for Claude Code / Codex / agy ---------

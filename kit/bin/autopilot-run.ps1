@@ -1,11 +1,11 @@
-﻿# 작업 스케줄러가 부르는 자리 비움 실행기. 지휘자(Claude Code 또는 Codex)를 대화 없는 모드로 켜고 자리 비움 스킬을 실행한다.
+﻿# 작업 스케줄러가 부르는 자리 비움 실행기. 지휘자(Claude Code·Codex·Antigravity)를 대화 없는 모드로 켜고 자리 비움 스킬을 실행한다.
 # Claude 가 한도·오류로 도중에 끝나면, 마감 전이고 할 일이 남았으면 잠시 기다렸다가 다시 켠다 (상태는 파일에 있어서 이어 감).
 param(
   [Parameter(Mandatory=$true)][string]$Project,
   [string]$Duration = "6h",
   [int]$MaxRestarts = 6,
   [int]$RetryWaitMinutes = 30,
-  [ValidateSet('claude','codex')][string]$Conductor = 'claude'
+  [ValidateSet('claude','codex','agy')][string]$Conductor = 'claude'
 )
 $ErrorActionPreference = 'Continue'
 Set-Location -LiteralPath $Project
@@ -19,8 +19,10 @@ $env:Path = @([Environment]::GetEnvironmentVariable('Path','Machine'), [Environm
   "$env:APPDATA\npm", "$env:APPDATA\fnm\aliases\default", "$env:USERPROFILE\.local\bin", "$env:LOCALAPPDATA\agy\bin") -join ';'
 $claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
 $codex = (Get-Command codex -ErrorAction SilentlyContinue).Source
+$agy = (Get-Command agy -ErrorAction SilentlyContinue).Source
 if ($Conductor -eq 'claude' -and -not $claude) { Log "claude 를 찾지 못했습니다 (PATH)"; exit 2 }
 if ($Conductor -eq 'codex' -and -not $codex) { Log "codex 를 찾지 못했습니다 (PATH)"; exit 2 }
+if ($Conductor -eq 'agy' -and -not $agy) { Log "agy 를 찾지 못했습니다 (PATH)"; exit 2 }
 $env:AK_CONDUCTOR = $Conductor
 if ($Conductor -eq 'codex') {
   # Codex 샌드박스: 프로젝트 폴더 + worktree 폴더(../<저장소>.worktrees)에 쓰기, 의존 서비스를 쓰면 localhost 네트워크
@@ -33,6 +35,13 @@ if ($Conductor -eq 'codex') {
   $conf = Join-Path $Project '.agents\project.conf'
   if ((Test-Path $conf) -and (Select-String -Path $conf -Pattern '^SERVICES_UP="[^"]+"' -Quiet)) { $codexArgs += @('-c', 'sandbox_workspace_write.network_access=true') }
 }
+if ($Conductor -eq 'agy') {
+  # Antigravity: accept-edits 모드(터미널 샌드박스 없음 — 샌드박스에서는 Git Bash 인 ak 와 커밋이 막힌다). 대화 없는 실행이라
+  # 허용 목록(conductor-setup.js agy·agy-perms.js)에 없는 명령은 거부된다. worktree 폴더를 작업 공간에 더한다
+  $wtd = Join-Path (Split-Path $Project -Parent) ((Split-Path $Project -Leaf) + '.worktrees')
+  New-Item -ItemType Directory -Force -Path $wtd | Out-Null
+  $agyArgs = @('--mode', 'accept-edits', '--add-dir', $wtd, '--output-format', 'stream-json')
+}
 $bash = @("$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 $env:CHERE_INVOKING = "1"                      # Git Bash 가 홈 폴더로 이동하지 않게
 $env:BASH_DEFAULT_TIMEOUT_MS = '600000'           # 명령 하나 최대 10분 (외부 엔진 위임은 백그라운드로 돈다)
@@ -43,7 +52,7 @@ Add-Type -Namespace AgentKit -Name Power -MemberDefinition '[System.Runtime.Inte
 [AgentKit.Power]::SetThreadExecutionState([uint32]"0x80000001") | Out-Null
 
 $deadline = (Get-Date).AddMinutes([int]((& $bash -c "bash ~/.agent-kit/bin/autopilot.sh start $Duration --scheduled --conductor $Conductor >/dev/null; bash ~/.agent-kit/bin/autopilot.sh time-left") | Select-Object -Last 1))
-Log "시작: $Project, 마감 $deadline, 지휘자=$Conductor ($(if ($Conductor -eq 'codex') { $codex } else { $claude }))"
+Log "시작: $Project, 마감 $deadline, 지휘자=$Conductor ($(switch ($Conductor) { 'codex' { $codex } 'agy' { $agy } default { $claude } }))"
 try {
   for ($i = 0; $i -le $MaxRestarts; $i++) {
     $argsTxt = if ($i -eq 0) { "$Duration --scheduled" } else { "--scheduled --resume" }
@@ -53,6 +62,11 @@ try {
       Log "Codex 실행 ($($i+1)회째): `$autopilot $argsTxt"
       & $codex @codexArgs $prompt *> $out
       Log "Codex 종료 (코드 $LASTEXITCODE)"
+    } elseif ($Conductor -eq 'agy') {
+      $prompt = "/autopilot $argsTxt`n`n(스킬 파일: ~/.agents/skills/autopilot/SKILL.md 와 ~/.agent-kit/CONDUCTOR-agy.md 를 읽고 따른다. 사용자는 자리에 없다.)"
+      Log "Antigravity 실행 ($($i+1)회째): /autopilot $argsTxt"
+      & $agy @agyArgs -p $prompt *> $out
+      Log "Antigravity 종료 (코드 $LASTEXITCODE)"
     } else {
       $prompt = "/autopilot $argsTxt"
       Log "Claude Code 실행 ($($i+1)회째): $prompt"

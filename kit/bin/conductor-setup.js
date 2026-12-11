@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// 다른 에이전트를 지휘자로 쓸 수 있게 설치·점검한다 (지금은 codex).
+// 다른 에이전트를 지휘자로 쓸 수 있게 설치·점검한다 (codex, agy).
 //   conductor-setup.js codex            설치·갱신: 스킬(~/.agents/skills), 승인 훅(~/.codex/hooks.json), 규칙(~/.codex/rules/agent-kit.rules)
 //   conductor-setup.js codex --check    상태만 (doctor 용, 문제 있으면 종료코드 1)
 //   conductor-setup.js codex --remove   키트가 넣은 것만 지움
 //   conductor-setup.js codex --statusline [--remove]   Codex 상태줄에 키트 사용량 표시 (codex-statusline.js 를 MCP 제공자로 등록)
 //   conductor-setup.js codex --choices [--remove]      기본 모드에서도 선택지 질문 창(request_user_input) 켜기 (Codex 개발 중 기능)
+//   conductor-setup.js agy [--check|--remove]          Antigravity: 스킬(~/.agents/skills, agy 도 읽음), 승인 훅(~/.gemini/config/hooks.json),
+//                                                      권한 규칙(~/.gemini/antigravity-cli/settings.json), 전역 규칙(~/.gemini/GEMINI.md), 역할 배정
 // 스킬 원본: ~/.agent-kit/skills (설치 스크립트가 claude/skills 를 복사해 둔 것)
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
@@ -21,9 +23,11 @@ const target = args.find((a) => !a.startsWith('--')) || 'codex';
 const CHECK = args.includes('--check'), REMOVE = args.includes('--remove'), STATUSLINE = args.includes('--statusline'), CHOICES = args.includes('--choices');
 const CONFIG = path.join(CODEX, 'config.toml');
 const SL_SERVER = 'agent-kit-statusline';
-if (target !== 'codex') { console.error(`지원하지 않는 지휘자: ${target} (지금은 codex 만)`); process.exit(2); }
+if (target !== 'codex' && target !== 'agy') { console.error(`지원하지 않는 지휘자: ${target} (codex 또는 agy)`); process.exit(2); }
+const LABEL = target === 'agy' ? 'Antigravity' : 'Codex';
 
-const NOTE = '\n> **Codex 가 지휘자일 때**: 먼저 `~/.agent-kit/CONDUCTOR-codex.md` 를 읽고, 이 문서의 Claude 전용 표현(AskUserQuestion, 서브에이전트, `bash ~/.agent-kit/bin/...` 등)을 거기 적힌 대로 바꿔 읽는다.\n';
+// 스킬 폴더(~/.agents/skills)는 Codex 와 Antigravity 가 함께 읽는다 → 안내도 둘 다
+const NOTE = '\n> **Codex·Antigravity 가 지휘자일 때**: 먼저 `~/.agent-kit/CONDUCTOR-codex.md`(Codex) 또는 `~/.agent-kit/CONDUCTOR-agy.md`(Antigravity)를 읽고, 이 문서의 Claude 전용 표현(AskUserQuestion, 서브에이전트, `bash ~/.agent-kit/bin/...` 등)을 거기 적힌 대로 바꿔 읽는다.\n';
 
 const RULES_TEXT = `# agent-kit — Codex 지휘자 규칙 (키트가 설치·갱신하는 파일. 직접 고치면 다음 설치 때 덮어씀)
 # 고칠 것은 ~/.codex/rules/default.rules 에 따로 두세요.
@@ -70,6 +74,7 @@ function skills() {
   if (!fs.existsSync(SKILLS_SRC)) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
   const names = fs.readdirSync(SKILLS_SRC, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(SKILLS_SRC, e.name, 'SKILL.md'))).map((e) => e.name);
   let done = 0, skipped = [];
+  if (REMOVE && otherConductorSetUp()) { ok(`지휘자용 스킬은 남김 (${target === 'agy' ? 'Codex' : 'Antigravity'} 지휘자가 함께 씀)`); return; }
   for (const n of names) {
     const d = path.join(SKILLS_DST, n);
     const ours = !fs.existsSync(d) || fs.existsSync(path.join(d, MARK));
@@ -81,12 +86,12 @@ function skills() {
   }
   if (CHECK) {
     const mine = skipped.filter((x) => x.endsWith('(사용자 것)')), miss = skipped.filter((x) => !x.endsWith('(사용자 것)'));
-    if (miss.length) bad(`Codex 스킬 빠짐: ${miss.join(', ')} — conductor-setup.js codex`); else ok(`Codex 스킬 ${names.length - mine.length}개 (${SKILLS_DST})`);
+    if (miss.length) bad(`지휘자용 스킬 빠짐: ${miss.join(', ')} — conductor-setup.js ${target}`); else ok(`지휘자용 스킬 ${names.length - mine.length}개 (${SKILLS_DST})`);
     if (mine.length) warn(`같은 이름의 사용자 스킬이 있어 키트 스킬 대신 쓰임: ${mine.join(', ')}`);
     return;
   }
-  if (REMOVE) { ok(`Codex 스킬 ${done}개 지움`); return; }
-  ok(`Codex 스킬 ${done}개 설치 (${SKILLS_DST})`);
+  if (REMOVE) { ok(`지휘자용 스킬 ${done}개 지움`); return; }
+  ok(`지휘자용 스킬 ${done}개 설치 (${SKILLS_DST}, Codex·Antigravity 공용)`);
   if (skipped.length) warn(`같은 이름의 사용자 스킬이 있어 건너뜀: ${skipped.join(', ')}`);
 }
 function readVersion() { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (e) { return '?'; } }
@@ -188,18 +193,127 @@ function choices() {
   ok(REMOVE ? 'Codex 선택지 질문 창 끔' : 'Codex 선택지 질문 창 켬 (기본 모드에서 request_user_input) — Codex 를 다시 열면 적용. Codex 가 "개발 중 기능" 경고를 띄울 수 있음');
 }
 
+if ((STATUSLINE || CHOICES) && target !== 'codex') { console.error('--statusline·--choices 는 codex 지휘자용입니다'); process.exit(2); }
 if (STATUSLINE) { statusline(); process.exit(problems ? 1 : 0); }
 if (CHOICES) { choices(); process.exit(problems ? 1 : 0); }
-function team() {   // Codex 지휘용 역할 배정 (agents.codex.conf): 없으면 codex-conductor 프리셋으로 만든다 (있으면 그대로)
-  const f = path.join(KIT, 'agents.codex.conf');
-  if (CHECK) { const p = fs.existsSync(f) ? (fs.readFileSync(f, 'utf8').match(/^# 프리셋: (.*)$/m) || [])[1] : null;
-    ok(p ? `Codex 지휘용 역할 배정: ${p}` : 'Codex 지휘용 역할 배정: 없음 (Claude Code 와 같은 배정)'); return; }
-  if (REMOVE || fs.existsSync(f)) return;
+
+// ---- Antigravity(agy) 지휘자 ---------------------------------------------------------------
+const GEMINI = path.join(os.homedir(), '.gemini');
+const AGY_CONFIG = process.env.AGY_CONFIG_HOME || path.join(GEMINI, 'config');                 // 전역 훅·스킬·MCP
+const AGY_HOOKS = path.join(AGY_CONFIG, 'hooks.json');
+const AGY_SETTINGS = process.env.AGY_SETTINGS || path.join(GEMINI, 'antigravity-cli', 'settings.json');   // 권한 (agy-perms.js 와 같은 파일)
+const AGY_RULES_MD = path.join(GEMINI, 'GEMINI.md');                                           // agy 가 매 대화에 읽는 전역 규칙
+const AGY_HOOK_NAME = 'agent-kit';
+const AGY_HOOK_JS = path.join(KIT, 'bin', 'agy-approve-hook.js');
+const MD_START = '<!-- agent-kit:start -->', MD_END = '<!-- agent-kit:end -->';
+// 명령 인자 자리: 셸 연결·치환 기호가 없는 문자열만 (agy-perms.js 와 같은 규칙. "ak x && rm ..." 같은 줄은 통과하지 않는다)
+const ARG = "[^;&|`$<>(){}]*";
+// Claude 지휘자의 .claude/settings.json 허용·확인·금지 목록과 같은 것. agy 규칙은 명령 한 줄 전체와 맞춰 본다 (Go 정규식, 앞뒤 고정)
+const AGY_PERMS = {
+  allow: [
+    `command(regex:ak(\\.cmd)?( ${ARG})?)`,                                                    // 키트 도구
+    `command(regex:git (switch|merge|stash|worktree (add|list|prune)|branch (--list|-d))( ${ARG})?)`,   // 지휘자가 쓰는 git (status·add·commit 등은 agy-perms.js 의 기본 규칙)
+    `command(regex:git worktree remove ${ARG})`,
+  ],
+  ask: [
+    'command(regex:git push(\\s.*)?)',
+    'command(regex:git branch -D(\\s.*)?)',
+    'command(regex:git worktree remove (.*\\s)?--force(\\s.*)?)',
+    'command(regex:git config(\\s.*)?)',
+    'command(regex:git -c\\s.*)',
+  ],
+  deny: [
+    'command(regex:git push (.*\\s)?(--force|-f|--force-with-lease)(\\s.*)?)',
+    'command(regex:git reset (.*\\s)?--hard(\\s.*)?)',
+    'command(regex:git clean(\\s.*)?)',
+    'command(regex:git commit (--no-verify|-n)(\\s.*)?)',
+    'command(regex:git commit .*\\s--no-verify(\\s.*)?)',
+    'command(regex:.*\\.agents[/\\\\]approvals.*)',                                            // 승인 토큰은 사용자 입력(/approve)으로만
+    'write_file(.agents/approvals)',
+  ],
+};
+const AGY_KIT_RULE = `command(regex:git (status|diff|log|show|add|commit|rev-parse|ls-files|branch --show-current)( ${ARG})?)`;   // agy-perms.js KIT_RULES 와 같음
+
+function readJson(f) {
+  if (!fs.existsSync(f)) return {};
+  const raw = fs.readFileSync(f, 'utf8').replace(/^﻿/, '');
+  if (!raw.trim()) return {};
+  return JSON.parse(raw);
+}
+function backup(f) { if (fs.existsSync(f)) fs.copyFileSync(f, `${f}.bak-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`); }
+
+function agyHooks() {
+  let j; try { j = readJson(AGY_HOOKS); } catch (e) { bad(`${AGY_HOOKS} 가 올바른 JSON 이 아님 — 직접 확인하세요`); return; }
+  const h = j[AGY_HOOK_NAME];
+  const has = !!(h && h.enabled !== false && (h.PreInvocation || []).some((x) => String(x.command || '').includes('agy-approve-hook.js')));
+  if (CHECK) { has ? ok(`Antigravity 승인 훅 (PreInvocation, ${AGY_HOOKS})`) : bad('Antigravity 승인 훅 없음'); return; }
+  if (REMOVE) { if (!h) return; delete j[AGY_HOOK_NAME]; }
+  else j[AGY_HOOK_NAME] = { PreInvocation: [{ type: 'command', command: `node "${AGY_HOOK_JS.replace(/\\/g, '/')}"`, timeout: 10 }] };
+  fs.mkdirSync(AGY_CONFIG, { recursive: true }); backup(AGY_HOOKS);
+  fs.writeFileSync(AGY_HOOKS, JSON.stringify(j, null, 2) + '\n');
+  ok(REMOVE ? 'Antigravity 승인 훅 지움' : `Antigravity 승인 훅 등록 (${AGY_HOOKS}) — agy 를 다시 열면 적용`);
+}
+function agyPerms() {
+  let j; try { j = readJson(AGY_SETTINGS); } catch (e) { bad(`${AGY_SETTINGS} 가 올바른 JSON 이 아님 — 직접 확인하세요`); return; }
+  const p = j.permissions = j.permissions || {};
+  const want = { allow: [...AGY_PERMS.allow, AGY_KIT_RULE], ask: AGY_PERMS.ask, deny: AGY_PERMS.deny };
+  const missing = [];
+  for (const k of Object.keys(want)) for (const r of want[k]) if (!(p[k] || []).includes(r)) missing.push(`${k}:${r}`);
+  if (CHECK) {
+    if (!missing.length) ok(`Antigravity 권한 규칙 (${AGY_SETTINGS})`);
+    else if (missing.some((m) => m.startsWith('deny:'))) bad(`Antigravity 금지 규칙 빠짐 ${missing.filter((m) => m.startsWith('deny:')).length}개 (승인 토큰 보호·강제 push 등) — conductor-setup.js agy`);
+    else warn(`Antigravity 권한 규칙 ${missing.length}개 빠짐 — conductor-setup.js agy`);
+    return;
+  }
+  let changed = 0;
+  for (const k of Object.keys(AGY_PERMS)) {   // 지울 때 git 기본 규칙(AGY_KIT_RULE)은 남긴다 (작업자 agy 도 씀)
+    const cur = p[k] || [];
+    if (REMOVE) { const rest = cur.filter((r) => !AGY_PERMS[k].includes(r)); changed += cur.length - rest.length; p[k] = rest; }
+    else { const add = want[k].filter((r) => !cur.includes(r)); changed += add.length; p[k] = [...cur, ...add]; }
+  }
+  if (!REMOVE && !(p.allow || []).includes(AGY_KIT_RULE)) { p.allow.push(AGY_KIT_RULE); changed++; }
+  if (!changed) { ok(REMOVE ? 'Antigravity 권한 규칙: 지울 것 없음' : `Antigravity 권한 규칙: 이미 있음 (${AGY_SETTINGS})`); return; }
+  fs.mkdirSync(path.dirname(AGY_SETTINGS), { recursive: true }); backup(AGY_SETTINGS);
+  fs.writeFileSync(AGY_SETTINGS, JSON.stringify(j, null, 2) + '\n');
+  ok(REMOVE ? `Antigravity 권한 규칙 ${changed}개 지움` : `Antigravity 권한 규칙 ${changed}개 추가 (허용: ak·git, 확인: push 등, 금지: 강제 push·승인 토큰 쓰기) — ${AGY_SETTINGS}`);
+}
+function agyRulesMd() {   // ~/.gemini/GEMINI.md 에 WORKFLOW.md 블록 (Codex 의 ~/.codex/AGENTS.md 와 같은 방식)
+  let t = ''; try { t = fs.readFileSync(AGY_RULES_MD, 'utf8').replace(/^﻿/, ''); } catch (_) {}
+  const re = new RegExp(`${MD_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${MD_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n?`);
+  let wf = ''; try { wf = fs.readFileSync(path.join(KIT, 'WORKFLOW.md'), 'utf8').replace(/^﻿/, ''); } catch (_) {}
+  const block = `${MD_START}\n${wf.replace(/\s*$/, '')}\n${MD_END}\n`;
+  if (CHECK) {
+    const m = t.match(re);
+    if (!m) bad(`Antigravity 전역 규칙(${AGY_RULES_MD})에 키트 작업 규칙이 없음`);
+    else if (m[0].replace(/\r/g, '').trim() !== block.trim()) warn('Antigravity 전역 규칙의 키트 블록이 이 키트 버전과 다름 (conductor-setup.js agy 로 갱신)');
+    else ok(`Antigravity 전역 규칙 (${AGY_RULES_MD})`);
+    return;
+  }
+  if (REMOVE) { if (!re.test(t)) return; t = t.replace(re, '').replace(/\n{3,}/g, '\n\n'); if (t.trim()) fs.writeFileSync(AGY_RULES_MD, t); else fs.rmSync(AGY_RULES_MD, { force: true }); ok('Antigravity 전역 규칙에서 키트 블록 지움'); return; }
+  if (!wf) { bad(`WORKFLOW.md 없음: ${path.join(KIT, 'WORKFLOW.md')}`); return; }
+  t = re.test(t) ? t.replace(re, block) : (t.trim() ? t.replace(/\s*$/, '') + '\n\n' : '') + block;
+  fs.mkdirSync(GEMINI, { recursive: true }); fs.writeFileSync(AGY_RULES_MD, t);
+  ok(`Antigravity 전역 규칙 (${AGY_RULES_MD}) — 키트 작업 규칙 블록`);
+}
+function otherConductorSetUp() {   // 스킬 폴더를 함께 쓰는 다른 지휘자가 설정돼 있는가 (지울 때 스킬을 남길지)
   try {
-    require('child_process').execFileSync(require('./gitbash')(), [path.join(KIT, 'bin', 'team.sh'), 'conductor', 'codex', 'codex-conductor'], { stdio: 'ignore', env: { ...process.env, CHERE_INVOKING: '1' } });
-    ok('Codex 지휘용 역할 배정 만듦 (프리셋 codex-conductor: 구현·문서 agy, 테스트·리뷰·검토 Claude) — 바꾸기: ak team conductor codex <프리셋|off>');
-  } catch (_) { warn('Codex 지휘용 역할 배정을 만들지 못함 — ak team conductor codex codex-conductor'); }
+    if (target === 'agy') return JSON.stringify(readJson(HOOKS)).includes('codex-approve-hook.js');
+    return !!readJson(AGY_HOOKS)[AGY_HOOK_NAME];
+  } catch (_) { return true; }
+}
+function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없으면 <지휘자>-conductor 프리셋으로 만든다 (있으면 그대로)
+  const f = path.join(KIT, `agents.${target}.conf`), preset = `${target}-conductor`;
+  if (CHECK) { const p = fs.existsSync(f) ? (fs.readFileSync(f, 'utf8').match(/^# 프리셋: (.*)$/m) || [])[1] : null;
+    ok(p ? `${LABEL} 지휘용 역할 배정: ${p}` : `${LABEL} 지휘용 역할 배정: 없음 (Claude Code 와 같은 배정)`); return; }
+  if (REMOVE || fs.existsSync(f)) return;
+  const what = target === 'agy' ? '구현·문서·정리 codex, 테스트·리뷰·검토 Claude' : '구현·문서 agy, 테스트·리뷰·검토 Claude';
+  try {
+    require('child_process').execFileSync(require('./gitbash')(), [path.join(KIT, 'bin', 'team.sh'), 'conductor', target, preset], { stdio: 'ignore', env: { ...process.env, CHERE_INVOKING: '1' } });
+    ok(`${LABEL} 지휘용 역할 배정 만듦 (프리셋 ${preset}: ${what}) — 바꾸기: ak team conductor ${target} <프리셋|off>`);
+  } catch (_) { warn(`${LABEL} 지휘용 역할 배정을 만들지 못함 — ak team conductor ${target} ${preset}`); }
 }
 
-skills(); hooks(); rules(); team(); if (CHECK) { statusline(); choices(); } if (!REMOVE) akOnPath();
+if (target === 'agy') { skills(); agyHooks(); agyPerms(); agyRulesMd(); team(); }
+else { skills(); hooks(); rules(); team(); if (CHECK) { statusline(); choices(); } }
+if (!REMOVE) akOnPath();
 process.exit(CHECK && problems ? 1 : 0);

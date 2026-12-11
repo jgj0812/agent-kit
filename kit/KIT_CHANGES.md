@@ -2,6 +2,19 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.23.0 (2026-12-11)
+- Antigravity(agy) 지휘자: Claude Code·Codex 대신 agy 로 키트를 시작할 수 있음. 설치 `node ~/.agent-kit/bin/conductor-setup.js agy` (install.ps1·install.sh 가 물음, 지우기 `--remove`, 점검 `--check`·`/doctor`)
+  - 프로젝트 폴더에서 `ak agy` 로 시작 — accept-edits 모드(터미널 샌드박스 없음)로 열고 worktree 폴더를 작업 공간에 더함. agy 기본 auto 모드의 샌드박스에서는 Git Bash(`ak`)와 `.git` 쓰기(커밋)가 막힘
+  - 스킬은 Claude 처럼 `/spec`, 승인은 사용자가 직접 `/approve <id>`. 승인 훅(`~/.gemini/config/hooks.json` PreInvocation, `agy-approve-hook.js`)이 토큰(engine=agy)을 만들고, 커밋 훅이 agy 세션 기록의 사용자 입력과 대조 (`approval-verify.js` — 기록이 agy 자료 폴더 밖이면 거부)
+  - 권한 규칙(`~/.gemini/antigravity-cli/settings.json`): 허용 `ak`·키트 git, 확인 push·`branch -D`·git 설정, 금지 강제 push·`reset --hard`·`clean`·`--no-verify`·승인 토큰 쓰기
+  - 전역 규칙 `~/.gemini/GEMINI.md` 에 WORKFLOW 블록, 스킬 바꿔 읽기 `CONDUCTOR-agy.md` (질문은 `ask_question`)
+  - 지휘자별 역할 배정 `agents.agy.conf` — 프리셋 `agy-conductor`(구현·문서·정리 codex, 테스트·리뷰·검토 Claude). `team.sh conductor agy <프리셋|off>`
+  - 지휘자 판별: `AK_CONDUCTOR` > Claude Code 셸 > agy 셸(`ANTIGRAVITY_AGENT=1`) > Codex 셸
+  - 자리 비움: `--conductor agy`, 예약 `-Conductor agy` (`agy -p` accept-edits 모드), 시작 전 점검이 agy 설정·모드·허용 목록 확인
+- 지휘자용 스킬(`~/.agents/skills`) 안내 문구가 Codex·Antigravity 둘 다 가리킴. 한쪽 지휘자를 지워도 다른 쪽이 설정돼 있으면 스킬은 남김
+- [프로젝트] `.githooks/pre-commit`: Antigravity 승인 토큰(engine=agy)도 세션 기록과 대조. **agy 로 지휘하기 전에 `/upgrade-project`** (예전 훅은 agy 토큰을 대조하지 않음)
+- 개발: 자체 시험에 agy 승인 훅·세션 기록 대조·지휘자 설정·지휘자 배정, `USERPROFILE` 도 임시 폴더로
+
 ## 1.22.0 (2026-12-11)
 - 문서 정리: `WORKFLOW.md`(매 대화에 실리는 전역 규칙)를 규칙 위주로 줄이고, 위임 세부(엔진별 호출·진행 보고·종료코드)는 `~/.agent-kit/DELEGATE.md` 로 옮김 — 맡길 때만 읽음. 절 번호를 순서대로 (의도 확인 4절, 품질 기준 7절, 자리 비움 8절). 스킬의 "WORKFLOW.md 3절" 참조는 "DELEGATE.md 4절"로
 - `agents.conf`: 새로 설치하면 역할 배정만 들어 있음. 나머지 설정은 모두 기본값으로 동작하고, 전체 목록과 기본값은 `~/.agent-kit/reference/agents-conf.md`. 이미 쓰던 `agents.conf` 는 그대로 남음 (예전 `HC_PLACEMENT`·`HC_KEEP_OPEN_SECONDS` 줄은 쓰지 않으니 지워도 됨)

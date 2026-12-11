@@ -125,6 +125,19 @@ if command -v codex >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which codex >/d
   else ok "Codex 지휘자" "설정 안 함 (Codex 로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js codex)"; fi
 fi
 
+# ---------------------------------------------------------------------------
+sec "5-0b. Antigravity 지휘자"
+if command -v agy >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which agy >/dev/null 2>&1; then
+  if grep -q 'agy-approve-hook.js' "$HOME/.gemini/config/hooks.json" 2>/dev/null; then
+    while IFS= read -r l; do
+      case "$l" in "✔ "*) ok "Antigravity 지휘자" "${l#✔ }";; "⚠ "*) warn "Antigravity 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; "✖ "*) bad "Antigravity 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; esac
+    done < <(node "$BIN/conductor-setup.js" agy --check 2>&1)
+    [[ -f "$HOME/.agents/skills/spec/SKILL.md" ]] && ! grep -q "agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)" "$HOME/.agents/skills/spec/.agent-kit-skill" 2>/dev/null && \
+      warn "Antigravity 지휘자" "지휘자용 스킬이 이 키트 버전보다 오래됨" "node ~/.agent-kit/bin/conductor-setup.js agy"
+    ok "Antigravity 지휘자" "시작은 프로젝트 폴더에서 ak agy (accept-edits 모드 — 기본 auto 모드의 샌드박스에서는 ak·커밋이 막힘)"
+  else ok "Antigravity 지휘자" "설정 안 함 (Antigravity 로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js agy)"; fi
+fi
+
 sec "5-1. MCP"
 mj="$(cd "${PROJ:-.}" 2>/dev/null && bash "$BIN/mcp.sh" status --json 2>/dev/null)"
 if [[ -z "$mj" ]]; then warn "MCP" "확인 실패" "bash ~/.agent-kit/bin/mcp.sh status"

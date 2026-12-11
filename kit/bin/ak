@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
+case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
+# ak — 키트 도구 실행기. 어느 지휘자(Claude Code·Codex)나 어느 셸(Git Bash·PowerShell)에서도 같은 모양으로 부른다.
+#   ak <도구> [인자...]          = bash ~/.agent-kit/bin/<도구>.sh [인자...]  또는  node ~/.agent-kit/bin/<도구>.js [인자...]
+#   ak bg <도구> [인자...]       백그라운드로 시작하고 바로 돌아온다 (지휘자가 기다리는 동안 다른 일을 할 수 있게)
+#                                → "작업 번호" 출력. 기록: ~/.agent-kit/state/bg/<번호>.{log,rc}
+#   ak wait <번호|결과파일> [초]   끝날 때까지 최대 N초(기본 600) 기다리고 상태를 출력
+#                                종료코드: 끝났으면 그 작업의 종료코드, 아직이면 124 (다시 wait 하면 된다)
+#   ak which                     키트 위치·버전
+#   ak codex [--print]           Codex 를 지휘자로 시작 (worktree 폴더 쓰기 허용, 필요하면 네트워크)
+# Windows PowerShell 에서는 같은 폴더의 ak.cmd 가 Git Bash 로 이 파일을 실행한다.
+set -u
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+BIN="$KIT_DIR/bin"
+BG="$KIT_DIR/state/bg"
+tool="${1:-}"; shift || true
+
+run_tool() {   # $1 도구 이름
+  local t="$1"; shift
+  t="${t%.sh}"; t="${t%.js}"
+  [[ "$t" =~ ^[a-z0-9-]+$ ]] || { echo "ak: 도구 이름이 올바르지 않음: $t" >&2; return 2; }
+  if [[ -f "$BIN/$t.sh" ]]; then bash "$BIN/$t.sh" "$@"
+  elif [[ -f "$BIN/$t.js" ]]; then node "$BIN/$t.js" "$@"
+  else echo "ak: 그런 도구가 없습니다: $t  (ls ~/.agent-kit/bin)" >&2; return 2; fi
+}
+
+case "$tool" in
+  ""|-h|--help|help) sed -n '4,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+  which) echo "$KIT_DIR (버전 $(cat "$KIT_DIR/VERSION" 2>/dev/null || echo ?))"; exit 0;;
+  codex)
+    # Codex 를 지휘자로 시작: 이 프로젝트의 worktree 폴더(../<저장소>.worktrees)를 쓰기 가능하게 열고,
+    # 의존 서비스(SERVICES_UP)를 쓰는 프로젝트면 지휘자의 테스트 실행에 네트워크(localhost)를 켠다.
+    #   ak codex [--print] [codex 인자...]   --print: 실행하지 않고 PowerShell 에 붙여 넣을 명령만 출력
+    top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "ak codex: 프로젝트(git 저장소) 폴더에서 실행하세요" >&2; exit 2; }
+    main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+    wtd="$(dirname "$main")/$(basename "$main").worktrees"; mkdir -p "$wtd"
+    CX="$(bash "$BIN/delegate.sh" --which codex 2>/dev/null)" || CX="$(command -v codex)" || { echo "ak codex: codex 를 찾지 못함" >&2; exit 2; }
+    wp() { command -v cygpath >/dev/null 2>&1 && cygpath -w "$1" || echo "$1"; }
+    A=(--add-dir "$(wp "$wtd")")
+    svc="$( [[ -f "$main/.agents/project.conf" ]] && tr -d '\r' < "$main/.agents/project.conf" | sed -n 's/^SERVICES_UP="\(.*\)"/\1/p' )"
+    [[ -n "$svc" ]] && A+=(-c 'sandbox_workspace_write.network_access=true')
+    if [[ "${1:-}" == --print ]]; then shift
+      printf '$env:AK_CONDUCTOR="codex"; $env:AK_CODEX_ADDDIR="1"; & "%s"' "$(wp "$CX")"; printf " '%s'" "${A[@]}" "$@"; echo; exit 0
+    fi
+    export AK_CONDUCTOR=codex AK_CODEX_ADDDIR=1
+    echo "ak: Codex 지휘자 시작 — 쓰기 허용 추가: $wtd${svc:+, 네트워크 켬(의존 서비스)}" >&2
+    exec "$CX" "${A[@]}" "$@";;
+  bg)
+    mkdir -p "$BG"
+    id="bg-$(date +%H%M%S)-$$"   # 글자로 시작 (Codex 의 PowerShell 해석기는 숫자로 시작하는 인자를 해석하지 못함)
+    # 결과 파일 인자가 있으면(delegate.sh) 그 경로도 기록해 둔다 → ak wait <결과파일> 로도 기다릴 수 있다
+    out=""; [[ "${1:-}" == delegate && -n "${5:-}" ]] && out="$5"
+    printf 'cmd=%s\ncwd=%s\nout=%s\nstart=%s\n' "$*" "$PWD" "$out" "$(date +%s)" > "$BG/$id.info"
+    ( rm -f "$BG/$id.rc"; run_tool "$@" > "$BG/$id.log" 2>&1; echo $? > "$BG/$id.rc" ) </dev/null >/dev/null 2>&1 &
+    echo $! > "$BG/$id.pid"
+    echo "$id"
+    echo "ak: 백그라운드 시작 — 기다리기: ak wait $id   (기록: $BG/$id.log)" >&2
+    # 오래된 기록 정리 (3일)
+    find "$BG" -type f -mtime +3 -delete 2>/dev/null
+    exit 0;;
+  wait)
+    key="${1:-}"; limit="${2:-600}"; [[ -n "$key" ]] || { echo "사용법: ak wait <번호|결과파일> [초]" >&2; exit 2; }
+    id="$key"
+    if [[ ! -f "$BG/$id.info" ]]; then   # 결과 파일 경로로 찾기
+      id="$(grep -l "^out=.*$(basename "$key")\$" "$BG"/*.info 2>/dev/null | xargs -r ls -t 2>/dev/null | head -1)"; id="$(basename "${id%.info}")"
+    fi
+    [[ -n "$id" && -f "$BG/$id.info" ]] || { echo "ak: 그런 작업이 없습니다: $key" >&2; exit 2; }
+    out="$(sed -n 's/^out=//p' "$BG/$id.info")"
+    for ((s=0; s<limit; s+=3)); do [[ -f "$BG/$id.rc" ]] && break; sleep 3; done
+    if [[ -f "$BG/$id.rc" ]]; then
+      rc="$(tr -dc 0-9 < "$BG/$id.rc")"; rc="${rc:-1}"
+      tail -n 25 "$BG/$id.log"; echo "끝남 — [ak] 종료코드 $rc"
+      exit "$rc"
+    fi
+    st="$(( $(date +%s) - $(sed -n 's/^start=//p' "$BG/$id.info") ))"
+    echo "아직 진행 중 ($((st/60))분 $((st%60))초 경과) — 다시: ak wait $id   [ak] 종료코드 124"
+    [[ -n "$out" && -f "$out.log" ]] && { echo "최근 진행:"; tail -n 5 "$out.log" | sed 's/^/  /'; }
+    exit 124;;
+  *) run_tool "$tool" "$@"; rc=$?
+     # PowerShell 을 거치면 0 이 아닌 종료코드가 모두 1 로 보일 수 있어서, 실제 코드를 마지막 줄에 남긴다
+     (( rc != 0 )) && echo "[ak] 종료코드 $rc" >&2
+     exit $rc;;
+esac

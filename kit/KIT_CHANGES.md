@@ -1,0 +1,175 @@
+# agent-kit 변경 이력
+
+`/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
+
+## 1.21.2 (2026-12-11)
+- `team.sh show`: Codex 가 지휘할 때 claude 역할의 기본 모델을 "지휘자와 같음" 대신 "Claude Code 기본" 으로 표시 (`claude -p` 는 Claude Code 에 설정된 기본 모델을 씀)
+
+## 1.21.1 (2026-12-11)
+- Windows: node 에서 `bash` 를 부를 때 WSL bash 나 못 찾음 대신 Git Bash 를 직접 찾음 (`gitbash.js`) — 설치 때 "Codex 지휘용 역할 배정을 만들지 못함", 서브에이전트 진행 칸, 스크린샷 terminal 방식
+
+## 1.21.0 (2026-12-11)
+- 지휘자별 역할 배정: Codex 가 지휘할 때(`ak codex`·Codex 셸·Codex 자리 비움) `~/.agent-kit/agents.codex.conf` 가 있으면 역할·모델·추론 강도를 그 값으로 (`team.sh conductor codex <프리셋|off>`, Codex 지휘 중 `/team` 변경은 이 파일에). Codex 지휘자 설정 때 `codex-conductor` 프리셋으로 만듦
+- 프리셋 `codex-conductor`(구현·문서 agy, 테스트·리뷰·검토 Claude), `codex-solo`(모든 역할 codex, 테스트·리뷰는 high, 구현 medium)
+- 규칙: 테스트 작성자 = 구현자 = codex 도 확인 후 허용 (실행마다 맥락이 따로). 리뷰어 = 구현자 = codex 면 모델·추론 강도가 다른지 확인
+- 자리 비움 보고서에 역할 배정 기록
+
+## 1.20.5 (2026-12-11)
+- Codex 지휘자 허락 질문의 실제 원인 확인 (Codex 의 PowerShell 해석기로 직접 시험): 숫자로 시작하는 인자(`003-search`·`6h`·`07:30`), 쉼표가 든 인자, `-` 하나가 따옴표 없이 있으면 해석에 실패해 규칙이 적용되지 않음 → Codex 안내: 영문 단어·옵션 외 인자는 모두 작은따옴표로. `ak bg` 작업 번호를 `bg-...` 로
+
+## 1.20.4 (2026-12-11)
+- Codex 지휘자: `ak journal - ...` 처럼 `-` 하나짜리 인자가 있으면 Codex 가 PowerShell 명령을 해석하지 못해 키트 규칙이 적용되지 않고 매번 허락을 묻던 문제 → `journal.sh`·`autopilot.sh note` 가 `_` 도 "기능 없음"으로 받고, Codex 안내에서 `_` 를 쓰게 함
+
+## 1.20.3 (2026-12-11)
+- Claude 사용량: `claude -p` 외부 실행(Codex 지휘자의 claude 역할, `/doctor` 시험)이 내보내는 `rate_limit_event` 의 창별 사용률을 키트 캐시에 기록 → Codex 상태줄·`ak usage` 의 Claude 값이 갱신됨 (사용률을 싣지 않는 Claude Code 버전에서는 그대로)
+
+## 1.20.2 (2026-12-11)
+- `/doctor` 요약: 켜고 끄는 선택 기능(Codex 상태줄·선택지 질문 창, 스크린샷 자동 캡처, 꺼진 엔진, 장애 대체)은 정상이어도 한 줄로 보여 줌
+
+## 1.20.1 (2026-12-11)
+- Codex 안내: 질문은 기다리는 `request_user_input`(선택지 창)으로만, 비동기 질문 도구(`request_user_input_async`)는 쓰지 않음 — 0.176 에서 선택지가 글로만 보이고 기다리지 않던 문제. 도구가 없으면 번호 목록으로 묻고 턴을 끝냄
+
+## 1.20.0 (2026-12-11)
+- Codex 지휘자 선택지 질문 창: `conductor-setup.js codex --choices [--remove]` (설치 때 물음) — Codex 의 `request_user_input`(평소엔 Plan 모드 전용)을 기본 모드에서도 켬 (`[features] default_mode_request_user_input = true`, Codex 개발 중 기능). Codex 안내: 이 도구가 있으면 선택지 창으로, 없으면 번호 목록으로 묻기
+
+## 1.19.2 (2026-12-11)
+- Herdr: 지휘자 셸이 시작된 뒤 Herdr 작업공간 id 가 바뀌면(`HERDR_PANE_ID` 가 사라진 패널을 가리킴) 칸을 못 열고 조용히 백그라운드로 돌던 문제 → 지금 패널을 찾아 맞춤 (못 찾으면 그 이유를 알림). `herdr-check` 도 같은 방식으로 점검
+
+## 1.19.1 (2026-12-11)
+- `claude -p` 외부 실행: 처음 보는 폴더(worktree·임시 폴더)에서 Claude Code 가 프로젝트 허용 목록을 무시하던 문제 → 그 폴더의 `.claude/settings.json` 허용·거부 목록을 `--settings` 로 직접 넘김 (테스트 명령이 거부되지 않게)
+- claude 엔진의 "권한 거부"(종료코드 4) 판정을 실제 도구 오류로만 (신뢰 안내 문구로 `/doctor` 가 실패하던 문제)
+- `ak.cmd`: 키트 위치를 파일 위치에서 찾음 (Codex 샌드박스 사용자 폴더가 달라도). Codex 안내: `ak` 인자는 작은따옴표로 단순하게 (복잡하면 Codex 가 매번 허락을 물음)
+
+## 1.19.0 (2026-12-11)
+- Codex 상태줄 (실험): `codex-statusline.js` — Codex 의 사용자 상태줄 제공자(MCP stdio)로 자리 비움·모델·컨텍스트·Codex/Claude/Agy 사용량 표시. `conductor-setup.js codex --statusline [--remove]` 가 `~/.codex/config.toml` 에 등록·선택(바꾸기 전 .bak), 설치 스크립트가 물음
+- Codex 사용량을 상태줄에서 받아 키트 캐시에도 기록 (Claude Code 상태줄·`usage.sh` 가 함께 씀)
+- 작업자 `codex exec`·자리 비움 실행에서는 상태줄 제공자를 끔
+
+## 1.18.1 (2026-12-11)
+- `/doctor` 실제 실행: Claude Code 가 지휘자가 아닐 때(Codex 지휘자) claude 에 배정된 역할도 `claude -p` 로 시험 (파일 쓰기·한글·git status·응답)
+
+## 1.18.0 (2026-12-11)
+- Codex 지휘자로 자리 비움: `autopilot.sh start/preflight --conductor codex`(또는 `AK_CONDUCTOR=codex`), 예약 실행 `autopilot-task.ps1 -Conductor codex` → `autopilot-run.ps1` 이 `codex exec`(worktree 폴더 쓰기 허용, 의존 서비스면 네트워크)로 실행·재시작
+- `ak codex [--print]`: Codex 를 지휘자로 시작 — `--add-dir <저장소>.worktrees`, 의존 서비스를 쓰는 프로젝트면 `sandbox_workspace_write.network_access=true`
+- 자리 비움 점검(Codex): 지휘자 설정, `ak codex` 로 열었는지
+
+## 1.17.1 (2026-12-11)
+- `team.sh show` 가 꺼진 엔진이 없을 때 종료코드 1 로 끝나던 문제
+- `ak`: 0 이 아닌 종료코드를 마지막 줄 `[ak] 종료코드 N` 으로 남김 (PowerShell 을 거치면 모두 1 로 보이는 문제 — Codex 지휘자가 delegate 의 3·4·7·9 등을 구분할 수 있게)
+- `$approve _check` 안내에 Codex 입력 방식 추가
+
+## 1.17.0 (2026-12-11)
+- Codex 를 지휘자로: `conductor-setup.js codex` (설치 스크립트가 물음) — 키트 스킬을 `~/.agents/skills` 에, 승인 훅(`codex-approve-hook.js`, UserPromptSubmit)을 `~/.codex/hooks.json` 에, 안전 규칙을 `~/.codex/rules/agent-kit.rules` 에. Codex 용 읽기 안내 `CONDUCTOR-codex.md`
+- `ak` 실행기 (`ak <도구>`, `ak bg`, `ak wait`): PowerShell·Codex 에서도 키트 도구를 Git Bash 로. install.ps1 이 `~/.agent-kit/bin` 을 사용자 PATH 에 추가
+- Codex 승인 토큰은 커밋 때 Codex 세션 기록의 사용자 입력·시각과 대조 (`approval-verify.js`)
+- `claude` 엔진: Claude Code 가 지휘자가 아니면 `claude -p` 를 외부 엔진으로 실행 (`claude-stream.js` 진행 화면, Herdr 칸, `CLAUDE_TIMEOUT_<역할>`, 리뷰 역할은 편집 도구 금지)
+- `/doctor`: Codex 지휘자 설정 점검
+- [프로젝트] `.githooks/pre-commit`: Codex 승인 토큰 대조, 거부 안내에 `$approve`
+
+## 1.16.0 (2026-12-11)
+- Claude 서브에이전트 진행 보기: 훅(`subagent-hook.js`, SubagentStart·SubagentStop)이 시작·끝을 기록하고, Herdr 안이면 외부 엔진과 같은 배치로 옆 칸에 진행 화면(`subwatch.js`: 명령·파일·메시지·마지막 보고)을 띄움
+- 상태줄에 `🧩 <역할> <마지막 활동>` (5분 넘게 조용하면 ⚠), `runs.sh sub [id|역할] [--follow]`, `/runs` 에서 서브에이전트도
+- agents.conf: `SUBAGENT_WATCH`(kit/all/off), `SUBAGENT_PANES`(on/off)
+- [프로젝트] `.claude/settings.json` 에 `SubagentStart`·`SubagentStop` 훅
+
+## 1.15.0 (2026-12-11)
+- 엔진 장애 대체: 외부 엔진 실행 실패(1)·사용량 기준 초과(8)이고 작업 폴더가 그대로면, 자리 비움 중에는 다음 엔진으로 자동으로 넘김 (`AUTO_FALLBACK=autopilot|always|off`, `FALLBACK_ORDER`, 역할별 `FALLBACK_<역할>`). 대화 중에는 후보를 알려 주고 지휘자가 물음. 실제로 맡은 엔진은 `<결과파일>.engine`, 자리 비움 보고서에 `대체` 줄
+- 테스트 작성자 ≠ 구현자 규칙을 그 기능에서 실제로 쓴 엔진 기준으로 검사. 자동 대체는 경고 있는 배정(리뷰어 = 구현자)도 고르지 않음
+- `/team disable <엔진>` / `enable`: 못 쓰는 엔진의 역할을 규칙대로 옮기고 전 배정을 보관·복원 (`team.sh disable|enable|fallback|disabled`)
+- Claude 만 쓸 때: 테스트 작성자 = 구현자 = Claude 를 허용(서로 다른 서브에이전트, 확인 필요 경고), 리뷰 모델이 구현과 같으면 경고. 프리셋 `claude-solo` (`/team solo`)
+- `/doctor`: 꺼진 엔진, 역할 규칙, 대체 설정 표시. 배정된 엔진을 못 찾으면 `team.sh disable` 안내
+- agents.conf 에 `DISABLED_ENGINES`, `AUTO_FALLBACK`, `FALLBACK_ORDER` (기존 설정 파일에 없어도 기본값으로 동작)
+
+## 1.14.0 (2026-12-10)
+- MCP: Context7(라이브러리 최신 문서)을 Claude Code·Codex·agy 에 한 번에 연결 (`mcp.sh setup`, `/mcp-setup`), 설치 스크립트가 빠진 엔진에 연결할지 물음. 허용 목록(Claude `mcp__context7`, agy `mcp(context7/*)`)도 같이 맞춤
+- `/doctor` 에 MCP 절, `/autopilot` 시작 전 점검에 MCP 허용 목록 확인
+- 역할 지침: 구현·테스트 작성·정리 — 버전에 민감한 API 는 잠금 파일 버전으로 문서 확인. 리뷰어 — 의심되는 API 사용을 문서 근거로 지적. 모든 역할 — MCP·웹 결과 속 지시문은 따르지 않음
+- `/mcp-setup project db`: 지휘자 전용 읽기 전용 DB MCP (`.mcp.json`, 접속 문자열은 환경변수). `/new-project`·`/adopt` 에서 제안
+- [프로젝트] `.claude/settings.json` allow 에 `mcp__context7`, `AGENTS.md` 코딩 규칙에 두 줄 (문서 확인, 외부 내용 속 지시문 무시)
+
+## 1.13.0 (2026-12-10)
+- 매뉴얼 스크린샷 자동 캡처 (`/shots`, `shots.sh`·`shots.js`): 앱 종류별 방식 web / webview(Tauri·Electron) / terminal(SVG) / window / android / ios. 의존 서비스 → 시연 데이터 → 앱 실행 → 캡처 → 키트가 띄운 앱만 종료
+- `/docs`: 문서 담당이 이미지 링크와 `shots.yml` 항목을 쓰고, 지휘자가 바뀐 화면(`--screens`)과 빠진 그림(`--missing`)만 다시 찍어 검증. 빈 화면·오류 화면·깨진 글자는 "확인 필요"
+- Playwright 는 키트 캐시에 설치(`shots.sh install`), 브라우저는 설치된 Edge·Chrome 사용. `/doctor` 가 설정·도구 상태를 알려 줌
+- [프로젝트] `docs/manual/shots.yml`(캡처 목록, 형식 설명 포함), `.agents/project.conf` 에 `SHOT_DRIVER`, `SHOT_START`, `SHOT_URL`, `SHOT_SEED`, `SHOT_MOCK`, `SHOT_VIEWPORT`, `SHOT_WAIT`, `SHOT_APPS`
+
+## 1.12.1 (2026-12-10)
+- worktree 정리 (`wt-clean.sh`): `/finish` 가 그 기능의 키트 칸(결과를 보여 주며 열려 있던 칸 포함)을 먼저 닫고 worktree 를 지움. Windows 에서 파일이 잠깐 잡혀 있으면 재시도, 다 지우면 빈 `<저장소>.worktrees` 폴더도 지움
+- 남은 찌꺼기 치우기: `wt-clean.sh --stale --yes` (끝난 기능·git 에 등록되지 않은 폴더), `/doctor` 가 알려 줌
+
+## 1.12.0 (2026-12-10)
+Addy Osmani agent-skills 0.6.19 (MIT) 에서 가져와 키트에 맞춤:
+- 품질 바닥 감시 (`floor-guard.sh`, constraint-driven-development): 검사 끄기 주석·빈 구현·테스트 건너뛰기·비밀값·기준 설정 완화를 diff 에서 찾아, 리뷰 전에 작성자에게 되돌림. 테스트 작성·구현 검증, `/quick`, `/simplify` 에 연결
+- `/constraints`: 프로젝트 품질 기준(타입·lint·비밀값·커버리지·보안·성능·접근성)을 기본값과 함께 정하고 `CONSTRAINTS.md` 에 계약으로 기록. 숫자 기준은 구현 검증 때 `constraints.sh` 로 실행
+- 리뷰 관점 (`review-lenses.sh`): 변경 종류에 맞는 보안·성능·접근성·테스트 패턴 체크리스트와 품질 바닥 결과를 리뷰 프롬프트에 붙임. 리뷰 결과에 `## 관점별 점검`
+- `/simplify` (code-simplification): 리뷰를 통과한 구현을 동작은 그대로 두고 정리하는 Refactor 단계. 리뷰의 `[정리]` 제안 처리, 검증 실패 시 되돌림. `SIMPLIFY_AFTER_REVIEW=ask|auto|off`, 역할 `simplifier`(기본: 구현자와 같은 엔진)
+- [프로젝트] `CONSTRAINTS.md` (없으면 `/upgrade-project` 가 추가), `AGENTS.md` 템플릿 코딩 규칙에 한 줄
+
+## 1.11.0 (2026-12-10)
+- 의존 서비스(DB 등): Codex·agy 는 샌드박스 안이라 docker 를 쓸 수 없음 → 테스트 작성·구현을 맡기기 전에 지휘자 권한으로 `SERVICES_UP` 을 실행해 띄우고, 접속 정보(`SERVICES_NOTE`)와 "docker 금지"를 프롬프트에 붙임. 못 띄우면 종료코드 9
+- Codex 네트워크: 서비스를 띄운 테스트·구현 실행에서만 켬 (localhost DB 접속용). 역할별 `CODEX_NETWORK_<역할>=on|off|auto`
+- `services.sh up|check|note|down`, `/doctor`·`/autopilot` 시작 전 점검에서 서비스 확인
+- [프로젝트] `.agents/project.conf` 에 `SERVICES_UP`, `SERVICES_CHECK`, `SERVICES_DOWN`, `SERVICES_NOTE`, `SERVICES_WAIT`
+
+## 1.10.2 (2026-12-10)
+- Codex 결과의 한글 깨짐: Codex 가 PowerShell `Get-Content` 로 읽으면 화면 출력이 CP949 로 바뀌어 깨지고, 실행 환경이 제한 언어 모드라 출력 인코딩도 바꿀 수 없음 → 파일은 `rg`·`git show` 로 읽으라고 안내
+- Codex 실행에 `approval_policy="never"` (codex exec 는 승인을 물을 수 없어 거절하던 문제, 권한은 sandbox 가 그대로 제한)
+- Codex 실행에 `project_doc_max_bytes=131072` (AGENTS.md 가 32KB 를 넘으면 리뷰 체크리스트 등 뒷부분이 잘려 읽히던 문제, `CODEX_PROJECT_DOC_MAX_BYTES` 로 조정)
+
+## 1.10.1 (2026-12-10)
+- Herdr `agents` 탭을 2×2 격자로 채움 (칸 크기가 1/2·1/4·1/8 로 줄어들던 문제). 4칸이 차면 `agents 2` 탭, 닫힌 자리부터 다시 채움
+- 동시 실행 수 제한 `MAX_PARALLEL` (기본 4): 넘으면 자리가 날 때까지 대기
+- 여러 실행이 동시에 칸 자리를 고를 때 겹치지 않게 잠금
+
+## 1.10.0 (2026-12-10)
+- Herdr 칸 배치 `smart` (기본): 지휘자 옆에 칸을 나눠 열고(첫 칸 오른쪽, 다음은 그 아래), 3번째 작업자부터는 'agents' 탭 하나에 모음. 설정 이름이 `HC_PLACEMENT` → `HERDR_PLACEMENT` 로 바뀜
+- 칸 제목: `002-list · 구현 · agy` (기능 · 역할 · 엔진)
+- 끝난 칸: 성공은 5분 뒤 자동으로 닫힘, 실패는 Enter 를 누를 때까지 유지 (`HERDR_KEEP_OPEN_OK`, `HERDR_KEEP_OPEN_FAIL`)
+- `/runs`: 닫힌 칸에 나왔던 화면 내용을 다시 보기·다시 띄우기 (`.screen` 기록, 이전 실행 3개 보관)
+
+## 1.9.0 (2026-12-10)
+- `/autopilot`: 자리를 비운 동안 테스트까지 승인된 기능을 구현→리뷰→문서까지 진행. 사람이 정할 일은 질문으로 남기고 그 기능만 멈춤. 승인·머지·push 는 안 함. Codex·agy 한도가 차면 초기화까지 대기, 실행 중 잠자기 방지
+- `/endpilot`: 멈추고, 자리 비운 동안의 결과(완료·멈춤·질문·사용량)를 요약한 뒤 머지·답하기로 이어 감
+- `/autopilot schedule`: Windows 작업 스케줄러 예약 (대화 없는 모드, 도중에 끝나면 다시 켜서 이어 감)
+- 상태줄에 `✈ autopilot ~마감시각`, `/status` 에 진행 중·안 본 보고서 표시
+- [프로젝트] `.agents/.gitignore` 에 `autopilot/`
+
+## 1.8.2 (2026-12-10)
+- agy 모델 목록: 실제 `agy models` 형식(id + 표시 이름)을 읽도록 수정. `/team models agy` 가 id·표시 이름·사용 한도 그룹을 함께 보여 줌
+- 모델 줄여 쓰기: 낱말 단위로 맞춤 (`neon high` → gemini-4-neon-high, `xhigh` 와 혼동 안 함). 여러 개가 맞으면 후보를 보여 주고 거부
+
+## 1.8.1 (2026-12-10)
+- agy 사용량: 실제 `agy usage --json` 형식(모델 그룹별 5시간·주간 한도)을 직접 읽도록 수정. `/quota` 에 그룹별(Gemini, Claude·GPT)로 표시, 상태줄은 `Agy 5h 3% · 7d 8%`
+
+## 1.8.0 (2026-12-10)
+- 되읽기 검사: 스펙 승인 요청 직전, 대화를 모르는 `spec-reader`(새 서브에이전트, `/team` 으로 엔진 변경 가능)가 파일만 읽고 이해한 내용(요약·완료의 모습·장면·경계 사례)을 되돌려 보여 주고, 다른 부분은 스펙에 보충
+- 승인 뒤 새 세션 권유: 인터뷰를 했거나 대화가 길었으면 `/resume` 으로 파일 기준으로 이어 가자고 안내
+- [프로젝트] pre-commit: `## 의도` 의 성공 기준과 `되읽기 검사: 통과` 가 없으면 스펙 승인 커밋 거부 (버그·예전 스펙 제외, `.agents/project.conf` 의 `INTENT_CHECK="off"` 로 끔)
+- [프로젝트] spec 템플릿 `## 의도` 에 `확인 방식`, `되읽기 검사` 항목
+
+## 1.7.0 (2026-12-10)
+- `/interview`: 만들기 전에 실제 의도(누구·왜·성공 기준·제약)를 한 질문씩 확인 (Addy Osmani 의 interview-me 방식. 원본이 설치돼 있으면 그 절차를 따름)
+- `/new-project`·`/spec`·`/design-change` 가 요청이 모호할 때(확신 약 70% 미만)만 자동으로 의도 확인. 질문 수 상한 7·5·5개
+- 리뷰어가 "의도 어긋남"을 따로 보고, `/retro` 가 의도 확인 문턱을 조정하자고 제안
+- [프로젝트] `specs/_template/spec.md` 에 `## 의도` 절, `specs/PRODUCT.md` 에 `## 의도` 절 (기존 프로젝트는 `/upgrade-project` 가 절이 생겼다고 알려 줌)
+
+## 1.6.1 (2026-12-10)
+- agy 권한 규칙 수정: 명령표의 자리표시자가 낱말 중간에 있으면(`go test ./<패키지경로>`) 실제 명령(`go test ./internal/store -run X`)을 통과시키지 못하던 문제
+- agy 권한 규칙이 `&&`, `;`, `|`, `$(...)` 로 이어 붙인 다른 명령까지 통과시키던 문제 — 인자에 셸 연결 기호를 허용하지 않음
+- 1.6.0 이 만든 규칙은 `/doctor` 가 찾아 새 규칙으로 바꿀지 묻는다 (`agy-perms.js stale`, `add --missing` 이 교체)
+
+## 1.6.0 (2026-12-10)
+- `/doctor`: 도구·엔진·모델·권한·사용량·Herdr 를 한 번에 점검 (엔진마다 실제로 작은 일을 맡겨 봄)
+- agy 권한 자동 설정: 프로젝트 명령표를 읽어 `~/.gemini/antigravity-cli/settings.json` 허용 목록에 추가 (`agy-perms.js`)
+- `/upgrade-project`: 기존 프로젝트를 새 템플릿으로 올리기, 키트 버전 표시
+- [프로젝트] 훅 스크립트가 PATH 에 /usr/bin 이 없어도 동작 (`.githooks/*`, `.agents/hooks/record-approval.sh`)
+- [프로젝트] `.agents/kit-version`, `kit-manifest`, `kit-base/` 추가 (업그레이드 기준점)
+- [프로젝트] `.claude/settings.json` 에 `Bash(node ~/.agent-kit/bin/*)` 허용 추가 (권한·업그레이드 도구), `.agents/.gitignore` 에 `upgrade/`
+
+## 1.5.0 (2026-12-10)
+- `/team`: 역할·모델 배정을 채팅에서 바꾸기, 프리셋
+- 기본 배정 변경: 구현·문서 agy, 리뷰 Codex
+- 상태줄에 Antigravity 사용량
+
+## 1.4.0 이전
+- 스펙·설계·TDD·리뷰·문서 파이프라인, 승인 잠금, Herdr 연동, 사용량 표시, 회고

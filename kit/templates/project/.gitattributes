@@ -1,0 +1,5 @@
+# 셸 스크립트와 git 훅은 Windows 에서도 LF 줄바꿈을 유지해야 bash 가 실행할 수 있다
+*.sh text eol=lf
+.agents/*.conf text eol=lf
+.agents/hooks/* text eol=lf
+.githooks/* text eol=lf

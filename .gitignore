@@ -1,0 +1,5 @@
+# 시험 중 키트 폴더에 생기는 것
+kit/state/
+kit/cache/
+node_modules/
+*.zip

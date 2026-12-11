@@ -1,0 +1,81 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git rev-parse *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git switch *)",
+      "Bash(git merge *)",
+      "Bash(git stash *)",
+      "Bash(git worktree add *)",
+      "Bash(git worktree list *)",
+      "Bash(git worktree remove *)",
+      "Bash(git branch --list *)",
+      "Bash(git branch -d *)",
+      "Bash(bash ~/.agent-kit/bin/*)",
+      "Bash(node ~/.agent-kit/bin/*)",
+      "mcp__context7"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git branch -D *)",
+      "Bash(git worktree remove --force *)",
+      "Edit(/.githooks/**)",
+      "Edit(/.agents/hooks/**)",
+      "Edit(/.claude/settings.json)",
+      "Bash(git config *)"
+    ],
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(git commit --no-verify *)",
+      "Bash(git commit -n *)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(/.agents/approvals/**)",
+      "Bash(*.agents/approvals*)"
+    ]
+  },
+  "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "approve",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/record-approval.sh\""
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ~/.agent-kit/bin/subagent-hook.js",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ~/.agent-kit/bin/subagent-hook.js",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

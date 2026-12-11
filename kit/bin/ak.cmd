@@ -1,0 +1,18 @@
+@echo off
+rem ak - agent-kit tool runner for PowerShell / cmd (Codex conductor on Windows).
+rem Runs %USERPROFILE%\.agent-kit\bin\ak with Git Bash (not WSL bash).
+setlocal
+set "AK_BASH="
+if defined AK_GIT_BASH if exist "%AK_GIT_BASH%" set "AK_BASH=%AK_GIT_BASH%"
+if not defined AK_BASH if exist "%ProgramFiles%\Git\bin\bash.exe" set "AK_BASH=%ProgramFiles%\Git\bin\bash.exe"
+if not defined AK_BASH if exist "%ProgramFiles(x86)%\Git\bin\bash.exe" set "AK_BASH=%ProgramFiles(x86)%\Git\bin\bash.exe"
+if not defined AK_BASH if exist "%LOCALAPPDATA%\Programs\Git\bin\bash.exe" set "AK_BASH=%LOCALAPPDATA%\Programs\Git\bin\bash.exe"
+if not defined AK_BASH (
+  echo ak: Git Bash not found. Install Git for Windows or set AK_GIT_BASH. 1>&2
+  exit /b 2
+)
+rem kit folder from this file's location (works even when the sandbox user has a different profile folder)
+if not defined AGENT_KIT_HOME for %%I in ("%~dp0..") do set "AGENT_KIT_HOME=%%~fI"
+set "PYTHONUTF8=1"
+"%AK_BASH%" "%~dp0ak" %*
+exit /b %ERRORLEVEL%

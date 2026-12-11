@@ -1,0 +1,9 @@
+# 기기별·실행별 임시 파일 (git 에 올리지 않음)
+runs/
+approvals/
+journal.md
+*.pid
+# /upgrade-project 가 합치기 대기 중인 새 버전을 두는 곳
+upgrade/
+# /autopilot 상태·보고서·실행 기록 (이 PC 에서만)
+autopilot/

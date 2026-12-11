@@ -1,0 +1,41 @@
+# agent-kit 소스 저장소 — 개발 안내 (Claude Code·Codex 공통)
+
+이 저장소는 **키트 자체의 소스**다. 여기서 하는 일은 키트를 고치는 것이다.
+
+## 이 저장소에서는 키트 파이프라인을 쓰지 않는다
+- 전역 규칙(`~/.agent-kit/WORKFLOW.md`)의 스펙·승인·worktree·위임 파이프라인은 **키트로 만드는 프로젝트**용이다. 이 저장소에는 적용하지 않는다: `/spec`, `/approve`, `/implement`, `delegate.sh` 위임을 쓰지 않고 직접 고친다.
+- 대신 아래 "바꿀 때마다"를 지킨다.
+
+## 구조
+| 경로 | 설치 위치 | 내용 |
+|---|---|---|
+| `kit/` | `~/.agent-kit/` | 스크립트(`bin/`), 역할 지침(`roles/`), 프리셋, 프로젝트 템플릿(`templates/project/`), `WORKFLOW.md`, `CONDUCTOR-codex.md`, `VERSION`, `KIT_CHANGES.md` |
+| `claude/skills/` | `~/.claude/skills/` (+ `~/.agent-kit/skills/` → Codex 용 `~/.agents/skills/`) | 스킬 |
+| `claude/agents/` | `~/.claude/agents/` | Claude 서브에이전트 |
+| `install.ps1`, `install.sh` | — | 설치. `agents.conf`·`agents.codex.conf`·`LOCAL.md` 는 사용자 것이라 보존 |
+
+설치된 곳(`~/.agent-kit`, `~/.claude/skills`)을 직접 고치지 않는다 — 다음 설치 때 덮어써진다. **이 저장소를 고치고 `pwsh .\install.ps1` 로 설치해서 시험**한다.
+
+## 바꿀 때마다
+1. `kit/VERSION` 을 올린다 (기능 추가 = 둘째 자리, 고침 = 셋째 자리).
+2. `kit/KIT_CHANGES.md` 맨 위에 항목을 쓴다. **프로젝트 파일**(`kit/templates/project/` 아래)을 바꿨으면 `[프로젝트]` 를 붙여 무엇이 바뀌는지 적는다 — `/upgrade-project` 가 사용자에게 보여 준다.
+3. 사용자에게 보이는 동작이 바뀌면 `README.md` 와 해당 스킬·`WORKFLOW.md`·`CONDUCTOR-codex.md` 를 같이 고친다.
+4. 문법 검사: `for f in kit/bin/*.sh kit/bin/ak; do bash -n "$f"; done; for f in kit/bin/*.js; do node --check "$f"; done`
+5. 시험은 가짜 엔진으로: `PATH` 앞에 가짜 `codex`·`agy`·`claude`·`herdr` 스크립트를 둔 임시 폴더를 넣고, `AGENT_KIT_HOME=<임시 복사본>`, `HOME=<임시 폴더>` 로 실제 설정을 건드리지 않고 돌린다. 키트 폴더(`kit/`) 안에 `state/`·`cache/` 가 생기면 지운다.
+
+## 꼭 지킬 규칙 (깨지면 사용자 PC 에서만 드러나는 것들)
+- **모든 `bin/*.sh` 첫 줄 아래에 PATH 보충 줄**: Git 의 `usr\bin\bash.exe` 로 바로 실행되면 `/usr/bin` 이 PATH 에 없다. 새 스크립트도 기존 스크립트의 2~3번째 줄을 그대로 복사.
+- **Windows 에서 node 가 bash 를 부를 때**는 `require('./gitbash')()` — 그냥 `'bash'` 는 WSL bash 나 못 찾음이 된다.
+- **PowerShell 스크립트(.ps1)에 한글이 있으면 UTF-8 BOM** 으로 저장 (Windows PowerShell 5.1). 한글이 없으면 BOM 없이 ASCII 로. `install.ps1` 은 ASCII 만.
+- **`.cmd` 파일은 CRLF** 줄 끝.
+- **pipefail + `grep -q`** 조합은 SIGPIPE 로 거짓 실패가 난다 → here-string(`<<<`)으로 넘긴다.
+- **함수 마지막 줄이 `[[ … ]] && …`** 이면 조건이 거짓일 때 함수가 1 로 끝난다 → `if … fi` 로 쓴다 (`team.sh show` 가 이걸로 1 을 냈었다).
+- **Codex 지휘자용 `ak` 명령 예시**는 Codex 의 PowerShell 해석기가 받아들이는 모양이어야 한다: 영문 단어·`--옵션` 외 인자는 작은따옴표로 (`'003-search'`, `'6h'`, `'a,b'`). 숫자로 시작·쉼표·`-` 하나가 따옴표 없이 있으면 Codex 가 매번 허락을 묻는다.
+- **Codex 에 넘어가는 환경변수**: 이름에 `KEY`·`SECRET`·`TOKEN` 이 든 변수는 Codex 가 지운다. 키트가 그런 이름의 변수에 기대면 Codex 지휘 때 깨진다.
+- **Herdr `HERDR_PANE_ID`** 는 바뀔 수 있다 (`delegate.sh` 의 `herdr_fix_pane`). Herdr 관련 코드는 이 함수를 거친다.
+- **승인 잠금은 사용자가 직접 입력한 `/approve`·`$approve` 로만.** 에이전트가 승인 토큰을 만들 수 있게 하는 변경, `--no-verify`, 테스트 수정 허용, 자동 머지·push 는 넣지 않는다. gitleaks 는 항상 `--redact`.
+- 사용자에게 보이는 메시지·문서는 **한국어**, 쉬운 말로.
+
+## 참고: 외부 도구 형식을 확인할 때
+- Codex 동작(규칙·훅·상태줄·질문 도구·PowerShell 해석기)은 추측하지 말고 `openai/codex` 소스(`codex-rs/`)에서 확인한다. 예전에 확인한 곳: `core/src/exec_policy.rs`, `shell-command/src/command_safety/powershell_tree_sitter.rs`, `skills/src/assets/samples/create-statusline/`, `features/src/lib.rs`.
+- Claude Code 동작은 https://code.claude.com/docs 에서 확인한다.

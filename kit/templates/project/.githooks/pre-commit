@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
+case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
+# Agent Kit pre-commit
+#  1) 승인 잠금: spec.md 의 status 를 approved / tests-approved 로 바꾸는 커밋은
+#     사용자가 직접 입력한 "/approve <id>" 로 만들어진 토큰(.agents/approvals/<id>, 24시간 유효)이 있어야 한다.
+#  2) 보호 브랜치(impl/*, quick/*)에서:
+#     - 설계 문서·스펙(DESIGN_GLOBS) 변경 금지 (review.md, changes.md 제외)
+#     - 테스트(TEST_GLOBS) 변경 금지. 단 impl/<id> 에서 <id> 승인 토큰이 있으면 허용 (설계 변경 B등급의 테스트 갱신)
+#     - main 에서 오는 병합 커밋은 검사하지 않는다.
+set -u
+
+ROOT="$(git rev-parse --show-toplevel)"
+CONF="$ROOT/.agents/project.conf"
+[[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF")
+
+COMMON="$(git rev-parse --path-format=absolute --git-common-dir)"
+MAIN_ROOT="$(dirname "$COMMON")"                 # worktree 에서도 메인 체크아웃 경로
+APPROVALS="$MAIN_ROOT/.agents/approvals"
+CONSUME_FILE="$(git rev-parse --git-path agent-kit-consume)"
+rm -f "$CONSUME_FILE"
+
+has_token() {  # 24시간 이내에 만들어진 승인 토큰이 있는지
+  [[ -f "$APPROVALS/$1" ]] && [[ -n "$(find "$APPROVALS/$1" -mmin -1440 2>/dev/null)" ]] || return 1
+  # Codex 지휘자가 만든 토큰(engine=codex)은 그 Codex 세션 기록의 사용자 입력과 대조한다 (approval-verify.js)
+  if grep -q '^engine=codex' "$APPROVALS/$1"; then
+    local why; why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$APPROVALS/$1" "$1" 2>&1)" || { TOKEN_WHY="${why:-대조 실패}"; return 1; }
+  fi
+  return 0
+}
+status_of() { git show "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^status:[[:space:]]*\([A-Za-z-]*\).*/\1/p' | head -1; }
+
+fail() {
+  echo "✖ $1" >&2; local first="$1"; shift; for l in "$@"; do echo "  $l" >&2; done
+  # 회고(/retro)용 신호: 훅 거부를 작업 기록에 남긴다
+  local jid="${BRANCH:-}"; jid="${jid#*/}"; [[ -n "$jid" && "$jid" != "$BRANCH" ]] || jid="-"
+  mkdir -p "$MAIN_ROOT/.agents" 2>/dev/null && \
+    printf '%s | %s | 훅 거부 | %s\n' "$(date '+%Y-%m-%d %H:%M')" "$jid" "$first" >> "$MAIN_ROOT/.agents/journal.md" 2>/dev/null
+  exit 1
+}
+
+BRANCH="$(git symbolic-ref --short HEAD 2>/dev/null || echo "")"
+
+# 스펙 승인 전 의도 검사: "## 의도" 절이 있는 스펙(1.7.0 이후 템플릿)만, 버그(type: bug)는 제외.
+#   성공 기준이 채워져 있고, 되읽기 검사가 "통과" 여야 한다. 끄려면 .agents/project.conf 의 INTENT_CHECK="off"
+intent_field() {   # $1 = 의도 절 본문, $2 = 항목 이름 → 값 (HTML 주석 제거)
+  printf '%s\n' "$1" | sed -n "s/^-[[:space:]]*$2:[[:space:]]*//p" | head -1 | sed 's/<!--.*-->//g; s/[[:space:]]*$//'
+}
+check_intent() {
+  [[ "${INTENT_CHECK:-on}" == "off" ]] && return 0
+  local f="$1" id="$2" body sec ok fail_msgs=()
+  body="$(git show ":$f" 2>/dev/null | tr -d '\r')"
+  printf '%s\n' "$body" | grep -qE '^type:[[:space:]]*bug' && return 0
+  printf '%s\n' "$body" | grep -q '^## 의도' || return 0
+  sec="$(printf '%s\n' "$body" | awk '/^## 의도/{on=1; next} /^## /{on=0} on')"
+  [[ -n "$(intent_field "$sec" '성공 기준')" ]] || fail_msgs+=("'## 의도' 의 성공 기준이 비어 있습니다 (무엇이 되면 완료인지).")
+  ok="$(intent_field "$sec" '되읽기 검사')"
+  [[ "$ok" == *통과* ]] || fail_msgs+=("'## 의도' 의 되읽기 검사가 통과로 기록돼 있지 않습니다 (지금: '${ok:-비어 있음}').")
+  [[ ${#fail_msgs[@]} -eq 0 ]] && return 0
+  fail "'$id' 스펙을 승인하기 전에 의도가 파일로 확정돼야 합니다." "${fail_msgs[@]}" \
+    "/spec $id 를 다시 실행하면 의도 확인과 되읽기 검사를 이어서 합니다. (이 검사를 끄려면 .agents/project.conf 의 INTENT_CHECK=\"off\")"
+}
+
+# ---------- 1) 승인 잠금 ----------------------------------------------------
+while IFS= read -r f; do
+  [[ "$f" =~ ^specs/([^/]+)/spec\.md$ ]] || continue
+  ID="${BASH_REMATCH[1]}"
+  NEW="$(status_of ":$f")"
+  OLD="$(status_of "HEAD:$f")"
+  if [[ "$NEW" != "$OLD" && ( "$NEW" == "approved" || "$NEW" == "tests-approved" ) ]]; then
+    TOKEN_WHY=""
+    has_token "$ID" || fail "'$ID' 를 $NEW 로 바꾸려면 사용자 승인이 필요합니다.${TOKEN_WHY:+ ($TOKEN_WHY)}" \
+      "사용자가 직접 입력해야 합니다 — Claude Code: /approve $ID   ·   Codex: \$approve $ID" \
+      "(에이전트는 승인 상태를 스스로 바꿀 수 없습니다.)"
+    echo "$ID" >> "$CONSUME_FILE"
+    [[ "$NEW" == "approved" ]] && check_intent "$f" "$ID"
+  fi
+done < <(git diff --cached --name-only --diff-filter=AM)
+
+# ---------- 2) 보호 브랜치 ----------------------------------------------------
+PREFIXES="${PROTECTED_BRANCH_PREFIXES:-${IMPL_BRANCH_PREFIX:-impl/} quick/}"
+PROTECTED=0
+for p in $PREFIXES; do [[ "$BRANCH" == "$p"* ]] && PROTECTED=1; done
+[[ $PROTECTED == 1 ]] || exit 0
+
+MERGE_HEAD_SHA="$(git rev-parse -q --verify MERGE_HEAD 2>/dev/null || true)"
+MAIN_SHA="$(git rev-parse -q --verify "${MAIN_BRANCH:-main}" 2>/dev/null || true)"
+[[ -n "$MERGE_HEAD_SHA" && "$MERGE_HEAD_SHA" == "$MAIN_SHA" ]] && exit 0
+
+if [[ -n "${DESIGN_GLOBS:-}" ]]; then
+  # shellcheck disable=SC2086
+  DCHANGED="$(git diff --cached --name-only -- $DESIGN_GLOBS | grep -vE '^specs/[^/]+/(review|changes)\.md$' || true)"
+  if [[ -n "$DCHANGED" ]]; then
+    echo "$DCHANGED" | sed 's/^/   - /' >&2
+    fail "보호 브랜치($BRANCH)에서는 위 설계 문서·스펙을 바꿀 수 없습니다." \
+      "설계를 바꿔야 하면 DESIGN_CHANGE_NEEDED 로 보고하세요 (/design-change 가 main 에서 처리)."
+  fi
+fi
+
+if [[ -n "${TEST_GLOBS:-}" ]]; then
+  # shellcheck disable=SC2086
+  TCHANGED="$(git diff --cached --name-only -- $TEST_GLOBS)"
+  if [[ -n "$TCHANGED" ]]; then
+    BID="${BRANCH#*/}"
+    if [[ "$BRANCH" == "${IMPL_BRANCH_PREFIX:-impl/}"* ]] && has_token "$BID"; then
+      exit 0   # 사용자가 /approve <id> 로 테스트 변경을 승인함 (토큰은 main 의 상태 변경 커밋에서 소비)
+    fi
+    echo "$TCHANGED" | sed 's/^/   - /' >&2
+    fail "보호 브랜치($BRANCH)에서는 위 테스트 파일을 바꿀 수 없습니다." \
+      "테스트가 잘못됐다고 생각되면 수정하지 말고 사용자에게 보고하세요."
+  fi
+fi
+exit 0

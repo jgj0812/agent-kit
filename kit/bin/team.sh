@@ -1,0 +1,363 @@
+#!/usr/bin/env bash
+# Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
+case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
+# 역할 배정(엔진·모델) 보기와 바꾸기. /team 스킬이 쓴다. 설정은 ~/.agent-kit/agents.conf 에 저장된다.
+#
+#   team.sh show [--json]                 배정표 (역할 · 엔진 · 모델 · 추론 강도)
+#   team.sh get <role>                    "엔진<TAB>모델" 한 줄 (모델이 없으면 비어 있음) — 스킬·스크립트용
+#   team.sh resolve <role> <줄임말>       'neon high' → 그 역할 엔진의 실제 모델 id (이번 한 번만 쓸 때)
+#   team.sh set <role> <engine> [model] [--yes]   역할의 엔진(과 모델)을 바꾼다
+#   team.sh model <role> <model|default> [--yes]  지금 엔진은 그대로 두고 모델만 바꾼다 (default = 엔진 기본값)
+#   team.sh models [engine]               고를 수 있는 모델 목록
+#   team.sh check                         규칙 검사만
+#   team.sh preset list | show <name> | apply <name> [--yes] | save <name>
+#   team.sh disable <engine>              엔진을 못 쓸 때: 그 엔진의 역할을 규칙에 맞게 다른 엔진으로 옮긴다 (전 배정은 보관)
+#   team.sh enable <engine>               다시 쓸 수 있을 때: 보관해 둔 배정으로 되돌린다
+#   team.sh conductor [codex <프리셋|off>]  Codex 가 지휘할 때 쓸 배정 (agents.codex.conf, 없으면 agents.conf 그대로)
+#   team.sh fallback <role> [--exclude e,e] [--tw e] [--im e] [--rv e] [--strict]   대신 맡을 엔진 하나 (delegate.sh 용, 없으면 종료코드 1)
+#
+# 종료코드: 0 성공, 2 사용법 오류, 3 규칙 위반으로 거부(테스트 작성자 = 구현자),
+#           4 확인 필요(리뷰어 = 구현자, 모르는 모델, 설치 안 된 엔진) — --yes 를 붙이면 그대로 저장
+set -uo pipefail
+
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+CONF="$KIT_DIR/agents.conf"
+PRESETS="$KIT_DIR/presets"
+ROLES=(test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier)
+ENGINES=(claude codex agy custom)
+CLAUDE_MODELS=(inherit opus sonnet haiku)
+
+[[ -f "$KIT_DIR/bin/env.sh" ]] && source "$KIT_DIR/bin/env.sh" 2>/dev/null
+# 지휘자별 배정: Codex 가 지휘할 때 agents.codex.conf 가 있으면 역할·모델·추론 강도는 그 파일 값을 쓴다 (나머지 설정은 agents.conf)
+source "$KIT_DIR/bin/conductor.sh"
+OVERLAY="$(ak_overlay_file)"
+is_role_key() { [[ "$1" =~ ^(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|[A-Z]+_MODEL_[A-Z_]+|CODEX_EFFORT_[A-Z_]+)$ ]]; }
+load() { unset TEST_WRITER IMPLEMENTER REVIEWER DOC_WRITER DESIGN_REVIEWER SPEC_READER SIMPLIFIER DISABLED_ENGINES; [[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF"); [[ -n "$OVERLAY" ]] && source <(tr -d '\r' < "$OVERLAY"); [[ -z "${SIMPLIFIER:-}" ]] && SIMPLIFIER="${IMPLEMENTER:-claude}"; }
+load
+
+key_of()   { echo "$1" | tr 'a-z-' 'A-Z_'; }                       # test-writer -> TEST_WRITER
+engine_of(){ local k; k="$(key_of "$1")"; echo "${!k:-claude}"; }
+model_var(){ echo "$(echo "$1" | tr 'a-z' 'A-Z')_MODEL_$(key_of "$2")"; } # agy implementer -> AGY_MODEL_IMPLEMENTER
+model_of() { local v; v="$(model_var "$1" "$2")"; echo "${!v:-}"; }
+label_of() { case "$1" in test-writer) echo 테스트;; implementer) echo 구현;; reviewer) echo 리뷰;; doc-writer) echo 문서;; design-reviewer) echo 설계검토;; spec-reader) echo 되읽기;; simplifier) echo 정리;; esac; }
+in_list()  { local x="$1"; shift; for y in "$@"; do [[ "$x" == "$y" ]] && return 0; done; return 1; }
+default_model() {   # 역할별 모델이 없을 때 실제로 쓰이는 값 (표시용)
+  case "$1" in
+    codex) local m; m="$(grep -oE -- '-m +[^ ]+|--model[= ]+[^ ]+' <<<"${CODEX_EXTRA_ARGS:-}" | awk '{print $NF}' | sed 's/^--model=//')"
+           [[ -z "$m" && -f "$HOME/.codex/config.toml" ]] && m="$(tr -d '\r' < "$HOME/.codex/config.toml" | grep -m1 -E '^model *=' | sed -E 's/^model *= *"?([^"]*)"?.*/\1/')"
+           echo "${m:-codex 기본}";;
+    agy)   local m; m="$(grep -oE -- '--model[= ]+[^ ]+' <<<"${AGY_EXTRA_ARGS:-}" | sed -E 's/--model[= ]+//')"; echo "${m:-agy 기본}";;
+    claude) [[ "$(ak_conductor)" == claude ]] && echo "지휘자와 같음" || echo "Claude Code 기본";;   # Codex 지휘 땐 claude -p 의 기본 모델
+    *) echo "-";;
+  esac
+}
+
+# 설정 한 줄 쓰기: 있으면 바꾸고 없으면 맨 끝에 추가 (빈 값이면 그 줄을 지운다)
+set_conf() {
+  local k="$1" v="$2" tmp; tmp="$(mktemp)"
+  local CONF="$CONF"; [[ -n "$OVERLAY" ]] && is_role_key "$k" && CONF="$OVERLAY"   # Codex 지휘 중: 배정은 그 지휘자용 파일에
+  touch "$CONF"
+  if [[ -z "$v" ]]; then
+    tr -d '\r' < "$CONF" | grep -v -E "^${k}=" > "$tmp"
+  elif tr -d '\r' < "$CONF" | grep -q -E "^${k}="; then
+    tr -d '\r' < "$CONF" | awk -v k="$k" -v v="$v" 'BEGIN{FS="="} $1==k {print k "=\"" v "\""; next} {print}' > "$tmp"
+  else
+    { tr -d '\r' < "$CONF"; printf '%s="%s"\n' "$k" "$v"; } > "$tmp"
+  fi
+  cat "$tmp" > "$CONF"; rm -f "$tmp"
+}
+
+installed() {   # 엔진 실행 파일이 보이는가 (delegate.sh 만큼 꼼꼼하진 않음: 못 찾아도 경고만)
+  local e="$1" given
+  [[ "$e" == claude || "$e" == custom ]] && return 0
+  given="$( [[ $e == codex ]] && echo "${CODEX_BIN:-}" || echo "${AGY_BIN:-}")"
+  [[ -n "$given" && -f "$(cygpath -u "$given" 2>/dev/null || echo "$given")" ]] && return 0
+  for c in "$e" "$e.cmd" "$e.exe"; do command -v "$c" >/dev/null 2>&1 && return 0; done
+  for d in "${APPDATA:-}/npm" "${APPDATA:-}/fnm/aliases/default" "${LOCALAPPDATA:-}/agy/bin" "${LOCALAPPDATA:-}/Programs/agy"; do
+    [[ -n "$d" ]] && ls "$d/$e"* >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+agy_bin() {
+  if [[ -n "${AGY_BIN:-}" ]]; then cygpath -u "$AGY_BIN" 2>/dev/null || echo "$AGY_BIN"; return; fi
+  command -v agy 2>/dev/null || command -v agy.exe 2>/dev/null || { [[ -f "${LOCALAPPDATA:-}/agy/bin/agy.exe" ]] && echo "$LOCALAPPDATA/agy/bin/agy.exe"; }
+}
+
+# agy models 출력: "<id>   <표시 이름>" (예: gemini-4-neon-high   Gemini 4 Neon (High)) → "id<TAB>표시 이름"
+agy_models_full() {
+  local b; b="$(agy_bin)"; [[ -n "$b" ]] || return 1
+  timeout 20 "$b" models 2>/dev/null | tr -d '\r' | sed -E 's/\x1b\[[0-9;]*m//g' \
+    | awk '$1 ~ /^[a-z0-9][a-z0-9._-]*-[a-z0-9._-]+$/ { id=$1; $1=""; sub(/^[ \t]+/, ""); if (!s[id]++) print id "\t" $0 }'
+}
+# agy 는 모델 그룹마다 사용 한도가 따로다 (agy usage). id 로 그룹 이름을 붙인다
+agy_group() { case "$1" in claude-*|gpt-*|openai-*) echo "Claude·GPT 그룹";; *) echo "Gemini 그룹";; esac; }
+
+list_models() {   # $1 = engine. 한 줄에 하나
+  case "$1" in
+    claude) printf '%s\n' "${CLAUDE_MODELS[@]}";;
+    agy) agy_models_full | cut -f1;;
+    codex)
+      # Codex CLI 에는 모델 목록 명령이 없어서, 캐시·설정에 남은 이름을 모은다
+      { for f in "$HOME/.codex/models_cache.json" "$HOME/.codex/models.json"; do [[ -f "$f" ]] && grep -oE '"(slug|id|model)" *: *"[^"]+"' "$f" | sed -E 's/.*"([^"]+)"$/\1/'; done
+        [[ -f "$HOME/.codex/config.toml" ]] && tr -d '\r' < "$HOME/.codex/config.toml" | grep -E '^ *model *=' | sed -E 's/.*= *"?([^"]*)"?.*/\1/'
+      } | awk 'NF && !s[$0]++';;
+    *) return 1;;
+  esac
+}
+model_known() {   # 0 = 확인됨, 1 = 목록에 없음, 2 = 목록을 못 얻음
+  local e="$1" m="$2" list
+  [[ -z "$m" ]] && return 0
+  if [[ $e == claude ]]; then in_list "$m" "${CLAUDE_MODELS[@]}" || [[ "$m" == claude-* ]]; return; fi
+  list="$(list_models "$e" 2>/dev/null)" || return 2
+  [[ -z "$list" ]] && return 2
+  grep -qxF "$m" <<<"$list"
+}
+
+# 규칙 검사. 인자로 가상의 배정(ROLE=ENGINE ...)을 받아 그 결과를 검사한다
+check_rules() {
+  local tw="$1" im="$2" rv="$3" bad=0
+  if [[ "$tw" == "$im" && ( "$tw" == claude || "$tw" == codex ) ]]; then
+    # Claude 서브에이전트·codex exec 는 실행마다 맥락이 따로라 테스트 작성과 구현을 나눌 수는 있다 (한 엔진만 쓸 때)
+    echo "⚠ 테스트 작성자와 구현자가 둘 다 $tw 입니다. 서로 다른 실행이라 TDD 는 유지되지만, 같은 모델 계열이라 테스트의 빈틈을 함께 놓칠 수 있습니다." >&2; bad=4
+  elif [[ "$tw" == "$im" && "$tw" != custom ]]; then
+    echo "✖ 테스트 작성자와 구현자가 둘 다 '$im' 입니다. TDD 가 의미 없어져서 이 배정은 허용하지 않습니다." >&2; bad=3
+  fi
+  if [[ "$rv" == "$im" && "$rv" != custom && $bad != 3 ]]; then
+    if [[ "$rv" == claude ]]; then
+      local mr="${CLAUDE_MODEL_REVIEWER:-}" mi="${CLAUDE_MODEL_IMPLEMENTER:-}"
+      if [[ "${mr:-inherit}" == "${mi:-inherit}" ]]; then
+        echo "⚠ 리뷰어와 구현자가 둘 다 Claude 이고 모델도 같습니다. 리뷰 모델을 다르게 하세요: team.sh model reviewer opus (또는 구현을 sonnet)" >&2
+      else echo "⚠ 리뷰어와 구현자가 둘 다 Claude 입니다 (모델은 다름: 구현 ${mi:-기본}, 리뷰 ${mr:-기본}). 다른 회사 모델의 교차 검증은 없습니다." >&2; fi
+    elif [[ "$rv" == codex ]]; then
+      local er="${CODEX_EFFORT_REVIEWER-medium}" ei="${CODEX_EFFORT_IMPLEMENTER:-}" mr="${CODEX_MODEL_REVIEWER:-}" mi="${CODEX_MODEL_IMPLEMENTER:-}"
+      if [[ "$er" == "$ei" && "$mr" == "$mi" ]]; then echo "⚠ 리뷰어와 구현자가 둘 다 Codex 이고 모델·추론 강도도 같습니다. 리뷰를 다르게 하세요: team.sh model reviewer <모델> 또는 CODEX_EFFORT_REVIEWER=\"high\"" >&2
+      else echo "⚠ 리뷰어와 구현자가 둘 다 Codex 입니다 (모델·추론 강도는 다름). 다른 회사 모델의 교차 검증은 없습니다." >&2; fi
+    else
+      echo "⚠ 리뷰어와 구현자가 둘 다 '$im' 입니다. 같은 엔진이 자기 코드를 검토하면 놓치는 게 생깁니다." >&2
+    fi
+    bad=4
+  fi
+  return $bad
+}
+
+cmd_show() {
+  if [[ "${1:-}" == --json ]]; then
+    printf '['; local first=1
+    for r in "${ROLES[@]}"; do
+      local e m; e="$(engine_of "$r")"; m="$(model_of "$e" "$r")"
+      [[ $first == 1 ]] || printf ','; first=0
+      printf '{"role":"%s","label":"%s","engine":"%s","model":"%s","default_model":"%s"}' "$r" "$(label_of "$r")" "$e" "$m" "$(default_model "$e")"
+    done; printf ']\n'; return
+  fi
+  printf '%-16s %-8s %-8s %-28s %s\n' 역할 이름 엔진 모델 추론강도
+  for r in "${ROLES[@]}"; do
+    local e m ef=""; e="$(engine_of "$r")"; m="$(model_of "$e" "$r")"
+    if [[ $e == codex ]]; then local v="CODEX_EFFORT_$(key_of "$r")"; ef="${!v:-}"; [[ -z "$ef" && $r == *reviewer ]] && ef=medium; fi
+    printf '%-16s %-8s %-8s %-28s %s\n' "$r" "$(label_of "$r")" "$e" "${m:-($(default_model "$e"))}" "${ef:--}"
+  done
+  check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" 2>&1 >/dev/null | sed 's/^/  /' || true
+  echo "  (괄호 안 모델 = 역할별 지정 없음, 엔진 기본값)"
+  if [[ -n "$OVERLAY" ]]; then echo "  지휘자: Codex — Codex 지휘용 배정을 쓰는 중 ($OVERLAY). 바꾸기: team.sh conductor codex <프리셋|off>"
+  elif [[ "$(ak_conductor)" == codex ]]; then echo "  지휘자: Codex — Claude Code 와 같은 배정을 씀 (Codex 지휘용 따로: team.sh conductor codex codex-conductor)"; fi
+  if [[ -n "${DISABLED_ENGINES:-}" ]]; then echo "  꺼진 엔진: ${DISABLED_ENGINES} (다시 쓰려면 team.sh enable <엔진>)"; fi
+}
+
+need_role()   { in_list "${1:-}" "${ROLES[@]}"   || { echo "역할은 ${ROLES[*]} 중 하나입니다: '${1:-}'" >&2; exit 2; }; }
+need_engine() { in_list "${1:-}" "${ENGINES[@]}" || { echo "엔진은 ${ENGINES[*]} 중 하나입니다: '${1:-}'" >&2; exit 2; }; }
+
+# 모델 이름 줄임말 풀기: 낱말이 모두 들어간 모델이 하나뿐이면 그 id 를 쓴다
+#   예) 'neon high' → gemini-4-neon-high,  'sonnet medium' → claude-sonnet-5-5-medium,  'Gemini 4 Carbon (Low)' → gemini-4-carbon-low
+model_hits() {   # $1 engine $2 줄임말 → 맞는 "id<TAB>표시 이름" 줄들
+  local e="$1" m="$2" full
+  if [[ $e == agy ]]; then full="$(agy_models_full 2>/dev/null)"; else full="$(list_models "$e" 2>/dev/null | awk '{print $0 "\t" $0}')"; fi
+  [[ -z "$full" ]] && return 1
+  awk -F'\t' -v q="$m" 'BEGIN { q=tolower(q); gsub(/[()]/, " ", q); n=split(q, t, /[ _]+/) }
+    { hay=tolower($1 " " $2); gsub(/[-_()]/, " ", hay); delete w; k=split(hay, ws, / +/); for (j=1;j<=k;j++) w[ws[j]]=1
+      ok=1; for (i=1;i<=n;i++) if (t[i] != "" && !(t[i] in w)) ok=0; if (ok) print }' <<<"$full"
+}
+expand_model() {
+  local e="$1" m="$2" list hits
+  [[ -z "$m" || $e == claude ]] && { echo "$m"; return; }
+  list="$(list_models "$e" 2>/dev/null)" || { echo "$m"; return; }
+  grep -qxF "$m" <<<"$list" && { echo "$m"; return; }
+  hits="$(model_hits "$e" "$m")"
+  # 표시 이름이 정확히 같으면 그것, 아니면 하나로 정해질 때만
+  local exact; exact="$(awk -F'\t' -v q="$m" 'tolower($2)==tolower(q){print $1}' <<<"$hits" | head -1)"
+  if [[ -n "$exact" ]]; then echo "$exact"
+  elif [[ -n "$hits" && $(wc -l <<<"$hits") -eq 1 ]]; then cut -f1 <<<"$hits"
+  else echo "$m"; fi
+}
+
+apply_change() {   # $1 role $2 engine $3 model(빈 값 = 그대로/기본) $4 yes(0/1) $5 model_explicit(0/1)
+  local r="$1" e="$2" m="$3" yes="$4" mexp="${5:-0}" rc=0 warn=0
+  local tw im rv; tw="$(engine_of test-writer)"; im="$(engine_of implementer)"; rv="$(engine_of reviewer)"
+  case "$r" in test-writer) tw="$e";; implementer) im="$e";; reviewer) rv="$e";; esac
+  check_rules "$tw" "$im" "$rv"; rc=$?
+  [[ $rc == 3 ]] && exit 3
+  [[ $rc == 4 ]] && warn=1
+  installed "$e" || { echo "⚠ '$e' 실행 파일을 찾지 못했습니다. 설치돼 있는지 확인하세요 (bash ~/.agent-kit/bin/herdr-check.sh)." >&2; warn=1; }
+  if [[ -n "$m" && "$m" != default ]]; then
+    m="$(expand_model "$e" "$m")"
+    model_known "$e" "$m"; case $? in
+      1) local c; c="$(model_hits "$e" "$3" 2>/dev/null | head -8)"
+         if [[ -n "$c" ]]; then echo "✖ '$3' 에 맞는 모델이 여럿입니다. 하나를 골라 다시 지정하세요:" >&2; awk -F'\t' '{printf "    %-32s %s\n", $1, $2}' <<<"$c" >&2; exit 4
+         else echo "⚠ '$m' 은(는) $e 모델 목록에 없습니다. 목록: bash ~/.agent-kit/bin/team.sh models $e" >&2; fi
+         warn=1;;
+      2) echo "ℹ $e 모델 목록을 확인하지 못해 이름을 그대로 저장합니다: $m" >&2;;
+    esac
+  fi
+  if [[ $warn == 1 && $yes != 1 ]]; then echo "확인이 필요해 저장하지 않았습니다. 그래도 바꾸려면 --yes 를 붙이세요." >&2; exit 4; fi
+  set_conf "$(key_of "$r")" "$e"
+  if [[ $mexp == 1 ]]; then set_conf "$(model_var "$e" "$r")" "$([[ $m == default ]] && echo "" || echo "$m")"; fi
+  load
+  echo "✔ $(label_of "$r")($r): $(engine_of "$r") · 모델 $(m2="$(model_of "$(engine_of "$r")" "$r")"; echo "${m2:-($(default_model "$(engine_of "$r")"))}")"
+}
+
+cmd_preset() {
+  mkdir -p "$PRESETS"
+  case "${1:-list}" in
+    list)
+      for f in "$PRESETS"/*.conf; do [[ -f "$f" ]] || continue
+        printf '%-14s %s\n' "$(basename "$f" .conf)" "$(tr -d '\r' < "$f" | grep -m1 '^# ' | sed 's/^# //')"; done;;
+    show) [[ -f "$PRESETS/${2:-}.conf" ]] || { echo "프리셋 없음: ${2:-}" >&2; exit 2; }; tr -d '\r' < "$PRESETS/$2.conf";;
+    apply)
+      local f="$PRESETS/${2:-}.conf" yes=0; [[ "${3:-}" == --yes ]] && yes=1
+      [[ -f "$f" ]] || { echo "프리셋 없음: ${2:-} (bash ~/.agent-kit/bin/team.sh preset list)" >&2; exit 2; }
+      local -A P=(); local line k v
+      while IFS= read -r line; do
+        line="${line%%#*}"; [[ "$line" =~ ^[[:space:]]*([A-Z_]+)=\"?([^\"]*)\"?[[:space:]]*$ ]] || continue
+        P[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
+      done < <(tr -d '\r' < "$f")
+      local tw="${P[TEST_WRITER]:-$(engine_of test-writer)}" im="${P[IMPLEMENTER]:-$(engine_of implementer)}" rv="${P[REVIEWER]:-$(engine_of reviewer)}" rc
+      local CLAUDE_MODEL_REVIEWER="${P[CLAUDE_MODEL_REVIEWER]-${CLAUDE_MODEL_REVIEWER:-}}" CLAUDE_MODEL_IMPLEMENTER="${P[CLAUDE_MODEL_IMPLEMENTER]-${CLAUDE_MODEL_IMPLEMENTER:-}}"
+      check_rules "$tw" "$im" "$rv"; rc=$?
+      [[ $rc == 3 ]] && exit 3
+      [[ $rc == 4 && $yes != 1 ]] && { echo "확인이 필요해 적용하지 않았습니다. 그래도 적용하려면 --yes 를 붙이세요." >&2; exit 4; }
+      for k in "${!P[@]}"; do set_conf "$k" "${P[$k]}"; done
+      load; echo "✔ 프리셋 '$2' 적용"; cmd_show;;
+    save)
+      [[ "${2:-}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "프리셋 이름은 영문·숫자·-_ 만: '${2:-}'" >&2; exit 2; }
+      { echo "# ${3:-사용자 저장 ($(date '+%Y-%m-%d'))}"
+        for r in "${ROLES[@]}"; do local e; e="$(engine_of "$r")"; echo "$(key_of "$r")=$e"
+          local m; m="$(model_of "$e" "$r")"; [[ -n "$m" ]] && echo "$(model_var "$e" "$r")=\"$m\""; done
+      } > "$PRESETS/$2.conf"
+      echo "✔ 지금 배정을 프리셋 '$2' 로 저장: $PRESETS/$2.conf";;
+    *) echo "preset list | show <이름> | apply <이름> [--yes] | save <이름> [설명]" >&2; exit 2;;
+  esac
+}
+
+# ---- 못 쓰는 엔진 (disable / enable / fallback) ---------------------------------------------
+SAVED="$KIT_DIR/team.saved.conf"
+is_disabled() { [[ " ${DISABLED_ENGINES:-} " == *" $1 "* ]]; }
+order_for() { local k="FALLBACK_$(key_of "$1")"; echo "${!k:-${FALLBACK_ORDER:-codex agy claude}}"; }
+# 역할 $1 를 대신 맡을 엔진: 순서대로 보며 (꺼짐·제외·설치 안 됨 제외) 규칙 위반 없는 것 > 확인 필요(4)인 것
+pick_for() {   # $1 role $2 tw $3 im $4 rv $5 제외(공백 구분) $6 strict(1 = 경고 있는 배정은 고르지 않음)
+  local r="$1" tw="$2" im="$3" rv="$4" ex=" ${5:-} " strict="${6:-0}" c t i v rc warnpick=""
+  for c in $(order_for "$r") claude; do
+    is_disabled "$c" && continue; [[ "$ex" == *" $c "* ]] && continue; installed "$c" || continue
+    t="$tw"; i="$im"; v="$rv"; case "$r" in test-writer) t="$c";; implementer) i="$c";; reviewer) v="$c";; esac
+    check_rules "$t" "$i" "$v" 2>/dev/null; rc=$?
+    (( rc == 0 )) && { echo "$c"; return 0; }
+    (( rc == 4 )) && [[ -z "$warnpick" ]] && warnpick="$c"
+  done
+  [[ -n "$warnpick" && $strict != 1 ]] && { echo "$warnpick"; return 0; }
+  return 1
+}
+cmd_disable() {
+  local e="$1" r k new moved=0
+  need_engine "$e"
+  is_disabled "$e" && { echo "이미 꺼져 있습니다: $e"; cmd_show; return 0; }
+  local left=0; for x in claude codex agy; do [[ $x != "$e" ]] && ! is_disabled "$x" && installed "$x" && left=1; done
+  (( left )) || { echo "✖ 쓸 수 있는 엔진이 하나도 남지 않습니다." >&2; exit 2; }
+  if [[ ! -f "$SAVED" ]]; then
+    { echo "# team.sh disable 전 배정 ($(date '+%Y-%m-%d %H:%M')) — enable 하면 이것으로 되돌림"
+      for r in "${ROLES[@]}"; do echo "$(key_of "$r")=$(engine_of "$r")"; done; } > "$SAVED"
+  fi
+  set_conf DISABLED_ENGINES "$(echo ${DISABLED_ENGINES:-} $e)"; load
+  for r in test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier; do
+    [[ "$(engine_of "$r")" == "$e" ]] || continue
+    new="$(pick_for "$r" "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)")" || { echo "✖ $(label_of "$r") 을(를) 맡을 엔진이 없습니다" >&2; continue; }
+    set_conf "$(key_of "$r")" "$new"; load; moved=1
+    echo "→ $(label_of "$r")($r): $e → $new"
+  done
+  (( moved )) || echo "($e 가 맡은 역할이 없었습니다)"
+  echo "✔ '$e' 끔. 다시 쓸 수 있게 되면: team.sh enable $e"
+  cmd_show
+}
+cmd_enable() {
+  local e="$1" rest="" x
+  need_engine "$e"
+  is_disabled "$e" || { echo "꺼져 있지 않습니다: $e"; return 0; }
+  for x in ${DISABLED_ENGINES:-}; do [[ $x != "$e" ]] && rest="$rest $x"; done
+  set_conf DISABLED_ENGINES "$(echo $rest)"
+  if [[ -f "$SAVED" ]]; then
+    local line; while IFS= read -r line; do [[ "$line" =~ ^([A-Z_]+)=(.*)$ ]] && set_conf "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"; done < <(grep -v '^#' "$SAVED")
+    load; echo "✔ '$e' 켬. 끄기 전 배정으로 되돌렸습니다."
+    if [[ -n "$(echo $rest)" ]]; then   # 아직 꺼진 엔진이 있으면 그 역할만 다시 옮긴다
+      local still="$rest"; set_conf DISABLED_ENGINES ""; load
+      for x in $still; do cmd_disable "$x" >/dev/null; done; load
+      echo "  (아직 꺼져 있는 엔진:$still — 그 역할은 다시 옮김)"
+    else rm -f "$SAVED"; fi
+  else load; echo "✔ '$e' 켬. (보관된 배정이 없어 배정은 그대로입니다)"; fi
+  cmd_show
+}
+
+sub="${1:-show}"; shift || true
+YES=0; ARGS=(); for a in "$@"; do [[ "$a" == --yes ]] && YES=1 || ARGS+=("$a"); done
+case "$sub" in
+  show)   cmd_show "${ARGS[@]+"${ARGS[@]}"}";;
+  resolve) need_role "${ARGS[0]:-}"; [[ -n "${ARGS[1]:-}" ]] || exit 2   # 줄임말 → 실제 모델 이름 (AK_MODEL 용)
+          expand_model "$(engine_of "${ARGS[0]}")" "${ARGS[1]}";;
+  get)    need_role "${ARGS[0]:-}"; e="$(engine_of "${ARGS[0]}")"; printf '%s\t%s\n' "$e" "$(model_of "$e" "${ARGS[0]}")";;
+  set)    need_role "${ARGS[0]:-}"; need_engine "${ARGS[1]:-}"
+          if [[ -n "${ARGS[2]:-}" ]]; then apply_change "${ARGS[0]}" "${ARGS[1]}" "${ARGS[2]}" "$YES" 1
+          else apply_change "${ARGS[0]}" "${ARGS[1]}" "" "$YES" 0; fi;;
+  model)  need_role "${ARGS[0]:-}"; [[ -n "${ARGS[1]:-}" ]] || { echo "모델 이름이나 default 를 주세요" >&2; exit 2; }
+          apply_change "${ARGS[0]}" "$(engine_of "${ARGS[0]}")" "${ARGS[1]}" "$YES" 1;;
+  models) IDS=0; [[ "${ARGS[0]:-}" == --ids ]] && { IDS=1; ARGS=("${ARGS[@]:1}"); }
+          for e in ${ARGS[0]:-claude codex agy}; do
+            if [[ $IDS == 1 ]]; then list_models "$e" 2>/dev/null; continue; fi
+            echo "[$e] (지금 기본: $(default_model "$e"))"
+            if [[ $e == agy ]] && full="$(agy_models_full 2>/dev/null)" && [[ -n "$full" ]]; then
+              while IFS=$'\t' read -r id name; do printf '  %-32s %-28s %s\n' "$id" "$name" "$(agy_group "$id")"; done <<<"$full"
+              echo "  (같은 그룹의 모델은 5시간·주간 한도를 함께 씁니다. 줄여 쓰기 가능: 'neon high', 'sonnet medium')"
+              continue
+            fi
+            out="$(list_models "$e" 2>/dev/null)"
+            if [[ -n "$out" ]]; then sed 's/^/  /' <<<"$out"
+            elif [[ $e == codex ]]; then echo "  (Codex CLI 는 모델 목록 명령이 없습니다. 이름을 직접 적으면 그대로 씁니다)"
+            else echo "  (목록을 얻지 못했습니다)"; fi
+          done;;
+  disable) [[ -n "${ARGS[0]:-}" ]] || { echo "엔진 이름을 주세요 (codex·agy·claude)" >&2; exit 2; }; cmd_disable "${ARGS[0]}";;
+  enable)  [[ -n "${ARGS[0]:-}" ]] || { echo "엔진 이름을 주세요" >&2; exit 2; }; cmd_enable "${ARGS[0]}";;
+  fallback) need_role "${ARGS[0]:-}"; r="${ARGS[0]}"; tw="$(engine_of test-writer)"; im="$(engine_of implementer)"; rv="$(engine_of reviewer)"; ex=""
+          for ((i=1; i<${#ARGS[@]}; i++)); do case "${ARGS[$i]}" in
+            --exclude) ex="${ARGS[$((i+1))]//,/ }"; i=$((i+1));; --tw) tw="${ARGS[$((i+1))]}"; i=$((i+1));;
+            --im) im="${ARGS[$((i+1))]}"; i=$((i+1));; --rv) rv="${ARGS[$((i+1))]}"; i=$((i+1));; --strict) st=1;; esac; done
+          pick_for "$r" "$tw" "$im" "$rv" "$ex" "${st:-0}";;
+  disabled) echo "${DISABLED_ENGINES:-}";;
+  conductor)
+    # team.sh conductor                     지금 지휘자와 쓰는 배정 파일
+    # team.sh conductor codex <프리셋>       Codex 가 지휘할 때 쓸 배정을 프리셋으로 만든다 (agents.codex.conf)
+    # team.sh conductor codex off            Codex 지휘 때도 agents.conf 를 그대로
+    OVF="$KIT_DIR/agents.codex.conf"
+    if [[ -z "${ARGS[0]:-}" ]]; then
+      echo "지금 지휘자: $(ak_conductor)"; [[ -f "$OVF" ]] && echo "Codex 지휘용 배정: $OVF ($(sed -n 's/^# 프리셋: //p' "$OVF"))" || echo "Codex 지휘용 배정: 없음 (Codex 가 지휘해도 agents.conf 배정)"; exit 0
+    fi
+    [[ "${ARGS[0]}" == codex ]] || { echo "지휘자별 배정은 지금 codex 만 지원" >&2; exit 2; }
+    case "${ARGS[1]:-}" in
+      off) rm -f "$OVF"; echo "✔ Codex 지휘 때도 agents.conf 배정을 씁니다";;
+      "") [[ -f "$OVF" ]] && cat "$OVF" || echo "(없음)";;
+      *) pf="$PRESETS/${ARGS[1]}.conf"; [[ -f "$pf" ]] || { echo "프리셋 없음: ${ARGS[1]} (team.sh preset list)" >&2; exit 2; }
+         { echo "# Codex 가 지휘할 때 쓰는 역할 배정 (ak codex / Codex 자리 비움). agents.conf 의 같은 항목보다 우선"
+           echo "# 프리셋: ${ARGS[1]} ($(date '+%Y-%m-%d'))"
+           tr -d '\r' < "$pf" | grep -E '^[A-Z_]+=' | while IFS= read -r l; do is_role_key "${l%%=*}" && echo "$l"; done; } > "$OVF"
+         echo "✔ Codex 지휘용 배정: 프리셋 '${ARGS[1]}' → $OVF"
+         AK_CONDUCTOR=codex OVERLAY="$OVF"; load; check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" || true
+         AK_CONDUCTOR=codex bash "$0" show;;
+    esac;;
+  check)  check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" && echo "✔ 규칙 위반 없음";;
+  preset) cmd_preset "${ARGS[@]+"${ARGS[@]}"}" $([[ $YES == 1 ]] && echo --yes);;
+  -h|--help|help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//';;
+  *) echo "알 수 없는 명령: $sub (help 참고)" >&2; exit 2;;
+esac

@@ -1,0 +1,47 @@
+# 매뉴얼 스크린샷 목록 — 키트가 이 목록대로 자동으로 찍는다 (/shots, /docs).
+# 문서 작성자가 매뉴얼에 이미지 자리 ![설명](images/<파일>) 를 넣을 때 여기에 항목을 함께 추가한다.
+# 앱을 띄우는 방법·주소·방식은 .agents/project.conf 의 SHOT_* 에 있다.
+#
+# 항목 형식
+#   id        짧은 이름 (영문·숫자·-)
+#   screen    화면설계서의 화면 번호 (예: S-03). 그 화면이 바뀐 기능에서만 다시 찍는 기준
+#   app       앱이 여럿이면 앱 이름 (SHOT_APPS 중 하나). 하나면 생략
+#   target    web·webview: 열 주소 경로 (/games) / terminal: 실행할 명령 / window: 생략
+#   steps     찍기 전에 할 일 (목록, 차례대로)
+#               web·webview: goto: /경로 | click: 글자 또는 #id/.class/[속성]/css=선택자 | fill: [대상, 값] | select: [대상, 값]
+#                            press: Enter | hover: 대상 | scroll: 대상 | wait: 대상 또는 밀리초 | wait_hidden: 대상 | viewport: 1280x800
+#               android:     launch: 패키지/.Activity | deeplink: 주소 | tap: x,y | text: 글자 | key: 키코드 | wait: 밀리초
+#               ios:         launch: 번들ID | deeplink: 주소 | wait: 밀리초
+#   element   화면 전체 대신 이 대상만 찍기 (선택)
+#   mask      칠해서 가릴 대상 목록 (개인 정보 등) (선택)
+#   full_page 스크롤 전체를 찍기 (true/false)
+#   viewport  이 항목만 다른 크기 (예: 390x844)
+#   settle    찍기 전 기다릴 밀리초 (기본 300)
+#   show      terminal: 그림 첫 줄에 보일 명령 (생략하면 target 첫 줄)
+#   expect_fail terminal: 실패하는 명령을 일부러 보여 줄 때 true
+#   file      저장할 파일 (docs/manual 기준, 예: images/games-list.png). terminal 은 .svg 로 저장
+#
+# setup: 모든 항목 전에 한 번 (예: 시연용 계정으로 로그인)
+setup:
+#  - goto: /login
+#  - fill: ["#username", demo]
+#  - fill: ["#password", demo-password]
+#  - click: 로그인
+#  - wait: .page-title
+shots:
+#  - id: home
+#    screen: S-01
+#    target: /
+#    wait: .page-title
+#    file: images/home.png
+#  - id: merge-dialog
+#    screen: S-03
+#    target: /games
+#    steps:
+#      - click: "css=tbody tr:nth-child(1) input[type=checkbox]"
+#      - click: "css=tbody tr:nth-child(2) input[type=checkbox]"
+#      - click: 병합…
+#      - wait: "#merge-title"
+#    element: "[role=dialog]"
+#    mask: [".user-email"]
+#    file: images/merge-dialog.png

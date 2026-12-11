@@ -1,0 +1,46 @@
+# Codex 가 지휘자일 때 (스킬 바꿔 읽기)
+
+키트 스킬(`~/.agents/skills/*`)은 Claude Code 기준으로 쓰여 있다. **Codex 가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
+
+## 시작 방법
+- 사용자는 프로젝트 폴더에서 **`ak codex`** 로 Codex 를 연다 (그냥 `codex` 로 열어도 되지만, 그러면 worktree 폴더 `../<저장소>.worktrees` 에 쓸 수 없어 테스트·구현 검증 때 Codex 가 허락을 묻는다). `ak codex` 는 그 폴더를 쓰기 허용에 추가하고, 의존 서비스를 쓰는 프로젝트면 테스트용 네트워크(localhost)도 켠다.
+- 환경변수 `AK_CODEX_ADDDIR=1` 이 없으면(그냥 `codex` 로 연 경우) 처음 worktree 작업 전에 사용자에게 한 번 알린다: "`ak codex` 로 다시 열면 worktree 작업 때 허락을 덜 묻습니다."
+
+## 명령 실행
+- 키트 도구는 **`ak`** 로 부른다. PowerShell 에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
+  - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`
+  - `node ~/.agent-kit/bin/<도구>.js <인자>` → `ak <도구> <인자>`
+  - 예: `bash ~/.agent-kit/bin/delegate.sh implementer "$WT" ...` → `ak delegate implementer <worktree 경로> ...`
+- 스킬의 다른 셸 코드(`$WT`, `$(...)`, `&&` 등 bash 문법)는 지금 셸에 맞게 옮겨 쓴다. 경로는 실제 값으로 펼쳐 쓴다. git 명령은 그대로 쓴다.
+- **`ak` 명령의 인자는 작은따옴표로 감싼다** — Codex 는 PowerShell 명령을 엄격하게 해석할 수 있을 때만 키트 규칙(`ak` 은 묻지 않고 샌드박스 밖)을 적용하고, 못 하면 매번 허락을 묻는다. Codex 의 해석기로 확인한 결과 다음 인자를 **따옴표 없이** 쓰면 해석에 실패한다: 숫자로 시작하는 것(`003-search`, `6h`, `07:30`), 쉼표가 든 것(`merge,list`), `-` 하나. 그래서:
+  - 영문 단어(`team`, `show`, `implementer`)와 `--옵션` 말고는 **모두 `'...'` 로** 감싼다. 경로도 작은따옴표로. 예: `ak delegate implementer 'C:\...\003-search' 'C:\...\003-search-implementer.prompt.md' 'C:\...\003-search-implementer.out.md'`, `ak journal '003-search' implement '구현 시작'`, `ak autopilot start '6h' --conductor codex`
+  - 큰따옴표·`$`·파이프·`;`·리디렉션을 `ak` 줄에 섞지 않는다. 한 줄에 `ak` 하나만.
+- **종료코드는 출력의 `[ak] 종료코드 N` 줄로 판단한다.** PowerShell 을 거치면 0 이 아닌 코드가 모두 1 로 보일 수 있다 (예: `delegate` 의 3·4·7·9, `doctor` 의 10). 그 줄이 없으면 0 이다.
+- `ak` 는 키트 규칙 파일(`~/.codex/rules/agent-kit.rules`)로 **샌드박스 밖에서** 실행되게 허용돼 있다 (외부 엔진 실행·Docker·Herdr 에 필요). 처음에 Codex 가 허락을 물으면 사용자에게 "항상 허용"을 권한다.
+
+## 오래 걸리는 위임 (delegate)
+- 외부 에이전트 실행은 수십 분 걸린다. **백그라운드로** 시작하고 기다린다:
+  ```
+  ak bg delegate <역할> <작업폴더> <프롬프트파일> <결과파일>     → 작업 번호 출력
+  ak wait <작업 번호> 600                                        → 끝났으면 그 종료코드, 아직이면 124
+  ```
+  124 면 진행 상황 한 줄(출력의 "최근 진행")을 사용자에게 알리고 다시 `ak wait`. 여러 기능을 동시에 맡길 때는 `ak bg` 를 여러 번 한 뒤 차례로 `ak wait`.
+- 종료코드 처리는 WORKFLOW.md 3절 그대로다. 단, **종료코드 3 은 나오지 않는다** — 역할이 `claude` 엔진이면 `delegate` 가 `claude -p` 를 외부 엔진으로 실행한다 (Claude Code 서브에이전트는 Claude 가 지휘할 때만).
+
+## Claude 전용 표현 바꿔 읽기
+| 스킬에 적힌 것 | Codex 에서 |
+|---|---|
+| **AskUserQuestion** 으로 묻는다 | **기다리는 질문 도구 `request_user_input` 이 있으면 그것으로** 묻는다 — 선택지 창이 뜨고 답을 받을 때까지 기다린다. **`request_user_input_async`·`send_user_message_async` 는 쓰지 않는다** (버전에 따라 선택지가 글로만 보이고 기다리지도 않는다) (질문 1~3개, 질문마다 선택지 2~3개, 추천을 맨 앞에 "(Recommended)", "기타"는 Codex 가 자동으로 붙임 — 선택지가 4개 이상이면 둘로 나눠 묻는다). 기다리는 도구가 없으면(기본 모드에서 꺼져 있음 — `conductor-setup.js codex --choices` 로 켬) 선택지를 번호 목록(1. 2. 3.)으로 보여 주고, 그 턴을 끝내 사용자의 답을 기다린다 |
+| `<역할>` 서브에이전트에게 맡긴다 / Agent 도구 | `ak bg delegate <역할> ...` (엔진이 claude 여도 같다) |
+| `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
+| "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agents/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
+| 사용자가 `/approve <id>` 를 입력 | 사용자가 **`$approve <id>`** (또는 `/approve <id>`) 를 직접 입력. Codex 의 UserPromptSubmit 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 커밋 훅이 Codex 세션 기록과 대조해 가짜 토큰을 거부한다 |
+| `.claude/settings.json` 의 허용·금지 목록 | `~/.codex/rules/agent-kit.rules` (키트가 설치). 금지된 git 명령은 우회하지 않는다 |
+| Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Codex `/model`. 상태줄은 키트 제공자(`node ~/.agent-kit/bin/conductor-setup.js codex --statusline`, Codex 의 `/statusline` 에서 선택)로 Claude·Codex·Agy 사용량을 보여 줄 수 있다. 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
+| TaskCreate·할 일 목록 위젯 | 쓰지 않는다. 단계가 바뀔 때 한 줄로 알린다 |
+| 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start` 에 **`--conductor codex`** 를 붙이고, 점검은 `ak autopilot preflight --conductor codex`. 예약(`schedule`)은 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agent-kit\bin\autopilot-task.ps1" -Project "<프로젝트>" -At <HH:MM> -Duration <기간> -Daily -Conductor codex` (예약 실행은 `codex exec` 로 돈다). 대화 중 시작(`$autopilot 6h`)은 이 Codex 세션이 끝날 때까지만 진행되므로, 오래 맡길 때는 예약 실행(`schedule <몇 분 뒤> <기간> once`)을 권한다 |
+
+## 지키는 것 (Claude 와 같음)
+- 승인은 사용자가 직접 입력한 `$approve` 로만. 테스트 수정·`--no-verify`·자동 머지·push 를 하지 않는다.
+- 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Codex 라도 `codex` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
+- 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.

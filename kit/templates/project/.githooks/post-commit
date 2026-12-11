@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
+case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
+# 승인 상태 변경 커밋이 성공하면 사용한 승인 토큰을 지운다 (한 번 승인 = 한 번 사용).
+CONSUME_FILE="$(git rev-parse --git-path agent-kit-consume)"
+[[ -f "$CONSUME_FILE" ]] || exit 0
+MAIN_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+while IFS= read -r id; do
+  [[ -n "$id" ]] && rm -f "$MAIN_ROOT/.agents/approvals/$id"
+done < "$CONSUME_FILE"
+rm -f "$CONSUME_FILE"
+exit 0

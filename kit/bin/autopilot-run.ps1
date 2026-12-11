@@ -1,0 +1,76 @@
+﻿# 작업 스케줄러가 부르는 자리 비움 실행기. 지휘자(Claude Code 또는 Codex)를 대화 없는 모드로 켜고 자리 비움 스킬을 실행한다.
+# Claude 가 한도·오류로 도중에 끝나면, 마감 전이고 할 일이 남았으면 잠시 기다렸다가 다시 켠다 (상태는 파일에 있어서 이어 감).
+param(
+  [Parameter(Mandatory=$true)][string]$Project,
+  [string]$Duration = "6h",
+  [int]$MaxRestarts = 6,
+  [int]$RetryWaitMinutes = 30,
+  [ValidateSet('claude','codex')][string]$Conductor = 'claude'
+)
+$ErrorActionPreference = 'Continue'
+Set-Location -LiteralPath $Project
+$dir = Join-Path $Project '.agents\autopilot'; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$log = Join-Path $dir ("runner-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmm'))
+function Log($m) { "[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $m | Tee-Object -FilePath $log -Append }
+$PID | Set-Content (Join-Path $dir 'runner.pid')
+
+# 작업 스케줄러는 사용자 PATH 를 다 물려받지 않을 수 있다 → 사용자·시스템 PATH 와 흔한 위치를 보충
+$env:Path = @([Environment]::GetEnvironmentVariable('Path','Machine'), [Environment]::GetEnvironmentVariable('Path','User'),
+  "$env:APPDATA\npm", "$env:APPDATA\fnm\aliases\default", "$env:USERPROFILE\.local\bin", "$env:LOCALAPPDATA\agy\bin") -join ';'
+$claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
+$codex = (Get-Command codex -ErrorAction SilentlyContinue).Source
+if ($Conductor -eq 'claude' -and -not $claude) { Log "claude 를 찾지 못했습니다 (PATH)"; exit 2 }
+if ($Conductor -eq 'codex' -and -not $codex) { Log "codex 를 찾지 못했습니다 (PATH)"; exit 2 }
+$env:AK_CONDUCTOR = $Conductor
+if ($Conductor -eq 'codex') {
+  # Codex 샌드박스: 프로젝트 폴더 + worktree 폴더(../<저장소>.worktrees)에 쓰기, 의존 서비스를 쓰면 localhost 네트워크
+  $wtd = Join-Path (Split-Path $Project -Parent) ((Split-Path $Project -Leaf) + '.worktrees')
+  New-Item -ItemType Directory -Force -Path $wtd | Out-Null
+  $env:AK_CODEX_ADDDIR = '1'
+  $codexArgs = @('exec', '--json', '--sandbox', 'workspace-write', '--add-dir', $wtd, '-C', $Project, '-c', 'approval_policy=never')
+  $cxConf = Join-Path $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }) 'config.toml'
+  if ((Test-Path $cxConf) -and (Select-String -Path $cxConf -SimpleMatch '[mcp_servers.agent-kit-statusline]' -Quiet)) { $codexArgs += @('-c', 'mcp_servers.agent-kit-statusline.enabled=false') }
+  $conf = Join-Path $Project '.agents\project.conf'
+  if ((Test-Path $conf) -and (Select-String -Path $conf -Pattern '^SERVICES_UP="[^"]+"' -Quiet)) { $codexArgs += @('-c', 'sandbox_workspace_write.network_access=true') }
+}
+$bash = @("$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+$env:CHERE_INVOKING = "1"                      # Git Bash 가 홈 폴더로 이동하지 않게
+$env:BASH_DEFAULT_TIMEOUT_MS = '600000'           # 명령 하나 최대 10분 (외부 엔진 위임은 백그라운드로 돈다)
+$env:CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0'    # 백그라운드 위임이 끝날 때까지 기다림
+
+# 잠자기 방지 (이 프로세스가 살아 있는 동안)
+Add-Type -Namespace AgentKit -Name Power -MemberDefinition '[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+[AgentKit.Power]::SetThreadExecutionState([uint32]"0x80000001") | Out-Null
+
+$deadline = (Get-Date).AddMinutes([int]((& $bash -c "bash ~/.agent-kit/bin/autopilot.sh start $Duration --scheduled --conductor $Conductor >/dev/null; bash ~/.agent-kit/bin/autopilot.sh time-left") | Select-Object -Last 1))
+Log "시작: $Project, 마감 $deadline, 지휘자=$Conductor ($(if ($Conductor -eq 'codex') { $codex } else { $claude }))"
+try {
+  for ($i = 0; $i -le $MaxRestarts; $i++) {
+    $argsTxt = if ($i -eq 0) { "$Duration --scheduled" } else { "--scheduled --resume" }
+    $out = Join-Path $dir ("{0}-{1}.jsonl" -f $Conductor, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    if ($Conductor -eq 'codex') {
+      $prompt = "`$autopilot $argsTxt`n`n(스킬 파일: ~/.agents/skills/autopilot/SKILL.md 와 ~/.agent-kit/CONDUCTOR-codex.md 를 읽고 따른다. 사용자는 자리에 없다.)"
+      Log "Codex 실행 ($($i+1)회째): `$autopilot $argsTxt"
+      & $codex @codexArgs $prompt *> $out
+      Log "Codex 종료 (코드 $LASTEXITCODE)"
+    } else {
+      $prompt = "/autopilot $argsTxt"
+      Log "Claude Code 실행 ($($i+1)회째): $prompt"
+      & $claude -p $prompt --permission-mode acceptEdits --permission-prompts none --output-format stream-json --verbose *> $out
+      Log "Claude Code 종료 (코드 $LASTEXITCODE)"
+    }
+    $state = (& $bash -c "bash ~/.agent-kit/bin/autopilot.sh status --json") | Select-Object -Last 1
+    if ($state -notmatch '"active":true') { Log "자리 비움 실행이 정상 종료됨"; break }
+    if ($state -match '"stop":true') { Log "멈춤 요청 → 마무리"; & $bash -c "bash ~/.agent-kit/bin/autopilot.sh finish '멈춤 요청'" | Out-Null; break }
+    $left = [int]((& $bash -c "bash ~/.agent-kit/bin/autopilot.sh time-left") | Select-Object -Last 1)
+    if ($left -le ($RetryWaitMinutes + 20)) { & $bash -c "bash ~/.agent-kit/bin/autopilot.sh finish '지휘자가 도중에 끝났고 다시 켤 시간이 없음'" | Out-Null; break }
+    & $bash -c "bash ~/.agent-kit/bin/autopilot.sh note - 진행 '지휘자($Conductor)가 도중에 끝남(코드 $LASTEXITCODE, 한도 또는 오류) → ${RetryWaitMinutes}분 뒤 다시 시작'" | Out-Null
+    Log "$RetryWaitMinutes 분 뒤 다시 시작"; Start-Sleep -Seconds ($RetryWaitMinutes * 60)
+  }
+} finally {
+  [AgentKit.Power]::SetThreadExecutionState([uint32]"0x80000000") | Out-Null
+  Remove-Item (Join-Path $dir 'runner.pid') -ErrorAction SilentlyContinue
+  $st = (& $bash -c "bash ~/.agent-kit/bin/autopilot.sh status --json") | Select-Object -Last 1
+  if ($st -match '"active":true') { & $bash -c "bash ~/.agent-kit/bin/autopilot.sh finish '실행기 종료 (재시작 횟수 소진)'" | Out-Null }
+  Log "실행기 끝"
+}

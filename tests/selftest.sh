@@ -766,6 +766,7 @@ g_approval() {
     else { const re=new RegExp(g.matcher||""); for(const [n,e] of [["approve",1],["agent-kit:approve",1],["approvex",0],["x:approvex",0]]) if(re.test(n)!==!!e) miss.push("훅 조건 "+g.matcher+(e?" 이 못 받음: ":" 이 잘못 받음: ")+n); }
     if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$S" > "$LAST_OUT" 2>&1
   [[ $? == 0 ]] && ok "settings.json: 토큰 편집·--no-verify 금지, 훅 편집·push 는 확인, 승인 훅 등록(approve·agent-kit:approve)" || bad "settings.json 보호 규칙 빠짐" "$(cat "$LAST_OUT")"
+  hasnt "프로젝트 settings.json 에 ~/.agent-kit 를 부르는 훅 없음 (키트 없는 PC 에서 훅 오류)" "\"command\": \"[^\"]*~/\\.agent-kit" "$S"
 }
 
 # ==========================================================================================
@@ -780,6 +781,8 @@ g_session() {
   local nsk; nsk="$(ls "$SRC/claude/skills" | wc -l | tr -d ' ')"
   is "플러그인 스킬 수 = 키트 스킬 수" "$(ls "$KIT/claude-plugin/skills" | wc -l | tr -d ' ')" "$nsk"
   has "plugin.json 이름 agent-kit·키트 버전" "\"name\": \"agent-kit\"[[:space:]\\S]*$(tr -d '\r\n' < "$KIT/VERSION")|\"version\": \"$(tr -d '\r\n' < "$KIT/VERSION")\"" "$KIT/claude-plugin/.claude-plugin/plugin.json"
+  node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).hooks||{};const ok=e=>(j[e]||[]).some(g=>g.hooks.some(h=>/subagent-hook\.js"$/.test(h.command)));process.exit(ok("SubagentStart")&&ok("SubagentStop")?0:1)' "$(winp "$KIT/claude-plugin/hooks/hooks.json")" \
+    && ok "플러그인 hooks.json 에 서브에이전트 기록 훅 (SubagentStart·SubagentStop)" || bad "플러그인에 서브에이전트 훅 없음" "$(cat "$KIT/claude-plugin/hooks/hooks.json" 2>&1)"
   run node "$KIT/bin/conductor-setup.js" claude --check; expect_rc 0 "--check 통과"
   [[ ! -e "$HOME/.claude/skills" && ! -e "$HOME/.claude/CLAUDE.md" ]] && ok "~/.claude 의 스킬 폴더·CLAUDE.md 는 안 건드림" || bad "~/.claude 에 키트 것을 넣음"
   run node "$KIT/bin/conductor-launch.js" claude; expect_rc 0 "conductor-launch.js claude"
@@ -1077,6 +1080,38 @@ g_upgrade() {
   claude_approve slash_command agent-kit:approve 001-x
   [[ -f "$PROJ/.agents/approvals/001-x" ]] && ok "올린 프로젝트에서 agent-kit:approve 토큰 생성" || bad "올린 뒤 토큰이 안 생김"
   run "${UP[@]}"; expect_rc 0 "다시 계획하면 할 일 없음"
+
+  section "업그레이드 — 1.25.1: 서브에이전트 훅을 프로젝트에서 뺌"
+  fresh_kit; new_project; UP=(node "$KIT/bin/upgrade-project.js" --project "$PROJ")
+  run "${UP[@]}" --init; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "기준점" >/dev/null
+  # 1.25.0 프로젝트 흉내: 키트 서브에이전트 훅 + 같은 묶음에 사용자 훅, 사용자가 바꾼 명령의 훅
+  node -e 'const f=process.argv[1],fs=require("fs");const s=JSON.parse(fs.readFileSync(f,"utf8"));const k={type:"command",command:"node ~/.agent-kit/bin/subagent-hook.js",timeout:10};
+    s.hooks.SubagentStart=[{hooks:[k,{type:"command",command:"echo my-start"}]}];s.hooks.SubagentStop=[{hooks:[k]}];
+    s.hooks.Stop=[{hooks:[{type:"command",command:"node ~/.agent-kit/bin/subagent-hook.js --mine"}]}];fs.writeFileSync(f,JSON.stringify(s,null,2)+"\n")' "$(winp "$PROJ/.claude/settings.json")"
+  git -C "$PROJ" commit -qam "예전 프로젝트" >/dev/null
+  run "${UP[@]}"; has "계획: 서브에이전트 훅 지움" "hook SubagentStart 지움: node ~/.agent-kit/bin/subagent-hook.js" -
+  run "${UP[@]}" --apply; expect_rc 0 "--apply"
+  node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).hooks;const m=[];
+    if(JSON.stringify(s).includes("\"node ~/.agent-kit/bin/subagent-hook.js\"")) m.push("키트 훅이 남음");
+    if(s.SubagentStop) m.push("빈 SubagentStop 이 남음");
+    if(!(s.SubagentStart&&s.SubagentStart[0].hooks.length===1&&s.SubagentStart[0].hooks[0].command==="echo my-start")) m.push("같은 묶음의 사용자 훅이 사라짐");
+    if(!(s.Stop&&s.Stop[0].hooks[0].command.endsWith("--mine"))) m.push("사용자가 바꾼 훅이 사라짐");
+    if(!s.UserPromptExpansion) m.push("승인 훅이 사라짐");
+    if(m.length){console.log(m.join("\n"));process.exit(1)}' "$(winp "$PROJ/.claude/settings.json")" > "$LAST_OUT" 2>&1 \
+    && ok "키트 서브에이전트 훅만 지움 (사용자 훅·바꾼 훅·승인 훅은 그대로)" || bad "서브에이전트 훅 지우기" "$(cat "$LAST_OUT")"
+  run "${UP[@]}"; expect_rc 0 "다시 계획하면 할 일 없음"
+
+  section "서브에이전트 훅 — 두 번 불려도 한 번만"
+  mkdir -p "$PROJ/sub"
+  local hin; hin="{\"hook_event_name\":\"SubagentStart\",\"agent_id\":\"dup1\",\"agent_type\":\"implementer\",\"cwd\":\"$(winp "$PROJ/sub")\"}"
+  local SD="$PROJ/.agents/runs/subagents"
+  node "$KIT/bin/subagent-hook.js" <<<"$hin"; rc1=$?
+  node -e 'const f=process.argv[1],fs=require("fs");const m=JSON.parse(fs.readFileSync(f,"utf8"));m.start=1;fs.writeFileSync(f,JSON.stringify(m))' "$(winp "$SD/dup1.json")"
+  node "$KIT/bin/subagent-hook.js" <<<"$hin"; rc2=$?
+  is "두 번 다 종료코드 0" "$rc1 $rc2" "0 0"
+  has "두 번째 SubagentStart 는 기록을 다시 쓰지 않음" '"start":1[,}]' "$SD/dup1.json"
+  node "$KIT/bin/subagent-hook.js" <<<"${hin/SubagentStart/SubagentStop}"
+  has "SubagentStop 은 그대로 끝 표시" '"status": ?"done"' "$SD/dup1.json"
 }
 
 # ==========================================================================================

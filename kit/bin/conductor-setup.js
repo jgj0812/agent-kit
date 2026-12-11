@@ -131,6 +131,7 @@ function claudePlugin() {   // Claude Code: 키트 스킬 플러그인 (ak claud
     let v = null; try { v = JSON.parse(fs.readFileSync(pj, 'utf8')).version; } catch (_) {}
     if (!v) bad(`키트 스킬 플러그인이 없음 (${PLUGIN}) — conductor-setup.js claude`);
     else if (v !== readVersion()) warn(`키트 스킬 플러그인(${v})이 이 키트 버전(${readVersion()})과 다름 — conductor-setup.js claude`);
+    else if (!fs.existsSync(path.join(PLUGIN, 'hooks', 'hooks.json'))) warn(`키트 스킬 플러그인에 서브에이전트 기록 훅이 없음 — conductor-setup.js claude`);
     else ok(`키트 스킬 플러그인 (${PLUGIN}, 스킬 ${fs.readdirSync(path.join(PLUGIN, 'skills')).length}개)`);
     return;
   }
@@ -140,7 +141,11 @@ function claudePlugin() {   // Claude Code: 키트 스킬 플러그인 (ak claud
   fs.mkdirSync(path.dirname(pj), { recursive: true });
   fs.writeFileSync(pj, JSON.stringify({ name: 'agent-kit', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak claude 로 연 세션에만 실림)' }, null, 2) + '\n');
   for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(PLUGIN, 'skills', n), { recursive: true });
-  ok(`키트 스킬 플러그인 ${names.length}개 스킬 (${PLUGIN}) — ak claude 로 연 세션에만 실림`);
+  // 서브에이전트 기록 훅도 플러그인에 (1.25.0 까지는 프로젝트 settings.json 에 있어, 키트 없는 팀원 PC 에서 매번 훅 오류가 났음)
+  const sub = { hooks: [{ type: 'command', command: `node "${path.join(KIT, 'bin', 'subagent-hook.js').replace(/\\/g, '/')}"`, timeout: 10 }] };
+  fs.mkdirSync(path.join(PLUGIN, 'hooks'), { recursive: true });
+  fs.writeFileSync(path.join(PLUGIN, 'hooks', 'hooks.json'), JSON.stringify({ hooks: { SubagentStart: [sub], SubagentStop: [sub] } }, null, 2) + '\n');
+  ok(`키트 스킬 플러그인 ${names.length}개 스킬 + 서브에이전트 기록 훅 (${PLUGIN}) — ak claude 로 연 세션에만 실림`);
 }
 function readVersion() { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (e) { return '?'; } }
 function hookCmd() {

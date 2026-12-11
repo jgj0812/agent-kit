@@ -43,6 +43,8 @@ function main(input) {
   let m = {}; try { m = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) {}
 
   if (ev === 'SubagentStart') {
+    // 같은 서브에이전트에 훅이 두 번 불려도(1.25.0 이전 프로젝트 settings.json 의 훅 + ak claude 플러그인 훅) 한 번만 — Herdr 칸이 두 개 뜨지 않게
+    try { fs.writeFileSync(path.join(dir, `${id}.started`), '', { flag: 'wx' }); } catch (e) { return; }
     m = { id, type, label: LABEL[type] || type, start: Date.now(), status: 'running', transcript: subTranscript(h.transcript_path, id), cwd: h.cwd || root, session: h.session_id || '' };
     fs.writeFileSync(f, JSON.stringify(m, null, 1));
     // 오래된 기록 정리 (7일)

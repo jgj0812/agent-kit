@@ -54,28 +54,6 @@
           }
         ]
       }
-    ],
-    "SubagentStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node ~/.agent-kit/bin/subagent-hook.js",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node ~/.agent-kit/bin/subagent-hook.js",
-            "timeout": 10
-          }
-        ]
-      }
     ]
   }
 }

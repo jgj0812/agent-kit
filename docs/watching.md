@@ -63,7 +63,7 @@ Claude 가 맡은 역할(서브에이전트)도 외부 엔진처럼 볼 수 있�
 - **상태줄**: `🧩 구현·리뷰 2개 12초 전` — 마지막 활동이 5분 넘게 없으면 노란색 ⚠.
 - **다른 창에서**: `bash ~/.agent-kit/bin/runs.sh sub --follow` (가장 최근 것을 실시간으로), `runs.sh sub` (목록), `runs.sh sub implementer` (지금까지 기록).
 - Claude Code 자체 기능도 있습니다: 입력창 아래 서브에이전트 패널, `/tasks` 에서 골라 Enter 로 대화 기록 보기.
-- 설정: `SUBAGENT_WATCH`(kit / all / off), `SUBAGENT_PANES`(on / off). 훅은 프로젝트 `.claude/settings.json` 의 `SubagentStart`·`SubagentStop` (기존 프로젝트는 `/upgrade-project`).
+- 설정: `SUBAGENT_WATCH`(kit / all / off), `SUBAGENT_PANES`(on / off). 훅(`SubagentStart`·`SubagentStop`)은 `ak claude` 가 싣는 키트 플러그인에 있어, `ak claude` 로 연 세션에서만 동작합니다 (1.25.0 까지는 프로젝트 `.claude/settings.json` 에 있었고, `/upgrade-project` 가 지웁니다).
 
 ## worktree 정리
 `/finish` 가 머지 뒤 그 기능의 키트 칸을 닫고 worktree 를 지웁니다(빈 `<저장소>.worktrees` 폴더까지). 다른 프로그램이 파일을 잡고 있으면 무엇을 닫아야 하는지 알려 줍니다. 남은 폴더 치우기: `bash ~/.agent-kit/bin/wt-clean.sh --list` / `--stale --yes`

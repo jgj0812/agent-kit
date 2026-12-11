@@ -2,6 +2,12 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.25.1 (2026-12-11)
+- 서브에이전트 기록 훅(`subagent-hook.js`)을 프로젝트 `.claude/settings.json` 에서 `ak claude` 의 키트 플러그인(`~/.agent-kit/claude-plugin/hooks/hooks.json`)으로 옮김. 키트가 없는 PC(키트를 안 쓰는 팀원, 다른 PC)에서 그 프로젝트를 Claude Code 로 열면 서브에이전트를 쓸 때마다 훅 오류가 났음
+  - 그냥 `claude` 로 연 세션에서는 서브에이전트 기록·Herdr 진행 칸이 없음 (키트는 `ak` 세션에서만 — 1.24 원칙과 같음)
+  - `/doctor` 가 플러그인에 훅이 없으면 알림
+- [프로젝트] `.claude/settings.json` 의 `SubagentStart`·`SubagentStop` 훅(`node ~/.agent-kit/bin/subagent-hook.js`)을 뺌. `/upgrade-project` 가 그 명령 그대로인 훅만 지움 (사용자가 바꾼 훅은 둠). 업그레이드 전에는 `ak claude` 세션에서 훅이 두 번 불리지만, 훅이 서브에이전트마다 한 번만 처리함 (Herdr 칸이 두 개 뜨지 않음)
+
 ## 1.25.0 (2026-12-11)
 - GitHub Copilot CLI(`copilot`)를 일하는 엔진으로 추가: `/team implementer copilot` 처럼 역할을 맡길 수 있음 (지휘자는 아님)
   - `copilot -p` 로 실행. `--allow-all-tools` 없이 허용 목록만: 파일 쓰기(쓰는 역할만), 읽기용 git·rg, 프로젝트 `AGENTS.md` 명령표의 빌드·테스트·lint 명령 (`copilot-args.js`). push·commit·reset·clean·git 설정·gh 는 금지, GitHub MCP 끔

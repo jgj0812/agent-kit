@@ -17,7 +17,7 @@
 ## 2. 진행 상황 알리기
 - **Herdr 안** (`HERDR_ENV=1` 또는 `HC_TERMINAL_ID`): `delegate.sh` 가 외부 에이전트를 Herdr 칸에 띄운다 (stderr 에 "Herdr 패널 ..." 또는 "Herdr App 터미널 '...'"). 어디서 볼 수 있는지(옆 칸 / 사이드바 Agents 의 지휘자 아래 그 이름) 한 번 알리고, 2분 간격 보고는 하지 않는다. 5분 넘게 끝나지 않을 때만 한 줄 보고.
 - **Herdr 밖**: Bash 도구의 백그라운드 실행으로 `delegate.sh` 를 띄우고, 끝날 때까지 약 2분마다 `bash ~/.agent-kit/bin/progress.sh` 를 실행해 **한 줄로** 알린다 (예: "Codex 설계 검토 중 · 4분 경과 · 명령 6개 실행 · 최근: 화면 목록과 AC 대조"). 처음 한 번은 다른 창에서 `Get-Content .agents\runs\<파일>.out.md.log -Wait` 로 실시간 기록을 볼 수 있다고 안내한다.
-- **Claude 서브에이전트**: 키트 프로젝트에서는 훅(`subagent-hook.js`)이 시작·끝을 기록하고, Herdr 안이면 옆 칸에 진행 화면이 뜬다. 이 세션에서 처음 서브에이전트에 맡길 때 한 번만 알린다: "진행은 상태줄 🧩, Herdr 옆 칸, 다른 창에서 `bash ~/.agent-kit/bin/runs.sh sub --follow`, 또는 Claude Code 의 `/tasks` 에서 Enter 로 볼 수 있어요."
+- **Claude 서브에이전트**: `ak claude` 세션에서는 키트 플러그인의 훅(`subagent-hook.js`)이 키트 프로젝트의 시작·끝을 기록하고, Herdr 안이면 옆 칸에 진행 화면이 뜬다. 이 세션에서 처음 서브에이전트에 맡길 때 한 번만 알린다: "진행은 상태줄 🧩, Herdr 옆 칸, 다른 창에서 `bash ~/.agent-kit/bin/runs.sh sub --follow`, 또는 Claude Code 의 `/tasks` 에서 Enter 로 볼 수 있어요."
 - **멈춘 것 같을 때**: 5분 넘게 새 활동이 없으면 (progress.sh 의 마지막 활동 시각, 상태줄 ⚠, `subwatch.js list` 의 "멈췄을 수 있음") 사용자에게 알리고 계속 기다릴지 중단할지 묻는다.
 
 ## 3. 맡기기 전 준비

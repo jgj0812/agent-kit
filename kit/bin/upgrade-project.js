@@ -8,7 +8,7 @@
 //
 // 파일 종류
 //   kit   : 키트가 관리하는 파일 (훅, 템플릿). 사용자가 안 고쳤으면 새 버전으로 바꾸고, 고쳤으면 충돌로 남긴다.
-//   json  : .claude/settings.json — 템플릿 규칙·훅을 더하기만 한다 (사용자 규칙은 지우지 않음).
+//   json  : .claude/settings.json — 템플릿 규칙·훅을 더하기만 한다 (사용자 규칙은 지우지 않음. 예외: 키트가 뺀 훅 RETIRED_HOOKS 는 지움).
 //   conf  : .agents/project.conf — 없는 설정 키만 추가한다 (값은 건드리지 않음).
 //   user  : 사용자 문서 (AGENTS.md, PRODUCT.md 등) — 없을 때만 만든다. AGENTS.md 는 새로 생긴 절만 알려 준다.
 // 기준점: .agents/kit-manifest (경로별로 "마지막으로 적용한 템플릿 내용"의 해시), .agents/kit-base/ (그 원본, 3-way 병합용), .agents/kit-version
@@ -83,6 +83,9 @@ function saveManifest(m) {
 }
 
 // ---- settings.json 병합: 템플릿에 있는데 프로젝트에 없는 규칙·훅만 더한다 -------------------
+// 예외: RETIRED_HOOKS 의 명령은 키트가 예전에 넣었던 훅이라 지운다.
+//   1.25.1: 서브에이전트 기록 훅 → ak claude 의 키트 플러그인(hooks/hooks.json)으로. 프로젝트에 있으면 키트 없는 PC 에서 매번 훅 오류
+const RETIRED_HOOKS = ['node ~/.agent-kit/bin/subagent-hook.js'];
 function planJson(cur, tpl) {
   let c, t;
   try { c = JSON.parse(cur); } catch (e) { return { error: `프로젝트 settings.json 이 올바른 JSON 이 아님: ${e.message}` }; }
@@ -99,6 +102,15 @@ function planJson(cur, tpl) {
   }
   if (tp.defaultMode && !cp.defaultMode) { cp.defaultMode = tp.defaultMode; adds.push(`defaultMode: ${tp.defaultMode}`); }
   const ch = (c.hooks = c.hooks || {});
+  // 키트가 예전에 넣었다가 뺀 훅: 지운다 (같은 명령 문자열일 때만 — 사용자가 바꾼 훅은 건드리지 않음)
+  for (const ev of Object.keys(ch)) {
+    for (const g of ch[ev]) {
+      const keep = (g.hooks || []).filter((h) => !RETIRED_HOOKS.includes(h.command));
+      if (keep.length !== (g.hooks || []).length) { adds.push(`hook ${ev} 지움: ${RETIRED_HOOKS.find((r) => (g.hooks || []).some((h) => h.command === r))} (ak claude 플러그인으로 옮김)`); g.hooks = keep; }
+    }
+    ch[ev] = ch[ev].filter((g) => (g.hooks || []).length);
+    if (!ch[ev].length) delete ch[ev];
+  }
   for (const [ev, groups] of Object.entries(t.hooks || {})) {
     for (const g of groups) for (const h of g.hooks || []) {
       const owner = (ch[ev] || []).find((cg) => (cg.hooks || []).some((x) => x.command === h.command));

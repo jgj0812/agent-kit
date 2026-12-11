@@ -368,7 +368,12 @@ function legacyItems() {   // [설명, 지우는 함수]
   }]);
   // ~/.claude/skills: 표시가 없던 시절에 설치됨 → 키트 스킬 이름이고 내용이 키트를 가리키는 것만
   const cs = path.join(CLAUDE_HOME, 'skills');
-  const oldClaude = names.filter((n) => { try { return /\.agent-kit/.test(fs.readFileSync(path.join(cs, n, 'SKILL.md'), 'utf8')); } catch (_) { return false; } });
+  // 키트 스킬 = 키트를 가리키는 내용(.agent-kit)이거나, 설명(description) 줄이 지금 키트 스킬과 같음 (approve 처럼 경로를 안 쓰는 스킬)
+  const desc = (t) => (t.match(/^description:.*$/m) || [''])[0].trim();
+  const oldClaude = names.filter((n) => { try {
+    const t = fs.readFileSync(path.join(cs, n, 'SKILL.md'), 'utf8');
+    return /\.agent-kit/.test(t) || (desc(t) && desc(t) === desc(fs.readFileSync(path.join(SKILLS_SRC, n, 'SKILL.md'), 'utf8')));
+  } catch (_) { return false; } });
   if (oldClaude.length) items.push([`${cs} 의 키트 스킬 ${oldClaude.length}개`, () => oldClaude.forEach((n) => fs.rmSync(path.join(cs, n), { recursive: true, force: true }))]);
   const oldShared = fs.existsSync(LEGACY_SKILLS) ? fs.readdirSync(LEGACY_SKILLS).filter((n) => fs.existsSync(path.join(LEGACY_SKILLS, n, MARK))) : [];
   if (oldShared.length) items.push([`${LEGACY_SKILLS} 의 키트 스킬 ${oldShared.length}개 (Codex·agy 가 늘 읽던 곳)`, () => oldShared.forEach((n) => fs.rmSync(path.join(LEGACY_SKILLS, n), { recursive: true, force: true }))]);

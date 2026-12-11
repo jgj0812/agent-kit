@@ -2,6 +2,9 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.24.1 (2026-12-11)
+- 예전 전역 설치 정리가 `~/.claude/skills/approve` 를 남기던 문제: 키트 경로를 안 쓰는 스킬도 설명 줄이 키트 스킬과 같으면 지움
+
 ## 1.24.0 (2026-12-11)
 - **키트는 `ak` 로 연 세션에서만 동작**: `ak claude`·`ak codex`·`ak agy` 로 열면 키트 규칙·스킬을 그 세션에만 싣고, 그냥 `claude`·`codex`·`agy` 는 키트 없이 원래 동작 그대로
   - `ak claude`(새): 키트 스킬 플러그인(`~/.agent-kit/claude-plugin`, `--plugin-dir` — 스킬은 지금처럼 `/spec`)과 작업 규칙(WORKFLOW·LOCAL, `--append-system-prompt-file`), worktree 폴더(`--add-dir`). 서브에이전트(`~/.claude/agents`)는 전역 그대로

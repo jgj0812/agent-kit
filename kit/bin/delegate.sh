@@ -22,7 +22,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   요약 보기:   bash ~/.agent-kit/bin/progress.sh
 set -u
 
-# 진단용: delegate.sh --which <codex|agy|hc> → 키트가 실제로 쓸 실행 파일 경로 (못 찾으면 종료코드 1)
+# 진단용: delegate.sh --which <codex|agy|copilot|hc> → 키트가 실제로 쓸 실행 파일 경로 (못 찾으면 종료코드 1)
 WHICH=""; [[ "${1:-}" == "--which" ]] && { WHICH="${2:-}"; set -- which / /dev/null /dev/null; }
 ROLE="${1:-}"; WORKDIR="${2:-}"; PROMPT_FILE="${3:-}"; OUT_FILE="${4:-}"
 if [[ -n "$WHICH" ]]; then :
@@ -56,7 +56,7 @@ now() { date '+%H:%M:%S'; }
 log() { printf '[%s] %s\n' "$(now)" "$*" >> "$LOG_FILE"; }
 
 # 실행 파일 찾기: Git Bash 에서 안 보이는 Windows 설치(npm 의 .cmd, 앱 실행 별칭 .exe 등)까지 찾는다
-# 설정에 CODEX_BIN / AGY_BIN 이 있으면 그 경로를 우선 쓴다
+# 설정에 CODEX_BIN / AGY_BIN / COPILOT_BIN 이 있으면 그 경로를 우선 쓴다
 resolve_bin() {  # $1 = 이름, $2 = 설정된 경로(선택)
   local name="$1" given="${2:-}" c
   if [[ -n "$given" ]]; then
@@ -74,7 +74,7 @@ resolve_bin() {  # $1 = 이름, $2 = 설정된 경로(선택)
   for c in "${APPDATA:-}/npm/$name.cmd" "${LOCALAPPDATA:-}/Microsoft/WindowsApps/$name.exe" \
            "${LOCALAPPDATA:-}/Programs/$name/$name.exe" "$HOME/.local/bin/$name" "$HOME/.cargo/bin/$name" \
            "${LOCALAPPDATA:-}/Programs/herdr-core/$name.exe" "${LOCALAPPDATA:-}/Programs/herdr-core/bin/$name.exe" \
-           "${LOCALAPPDATA:-}/Programs/herdr-app/$name.exe" \
+           "${LOCALAPPDATA:-}/Programs/herdr-app/$name.exe" "${LOCALAPPDATA:-}/GitHubCopilotCLI/$name.exe" \
            $(for d in "${fnm_dirs[@]}"; do printf '%s\n' "$d/$name.cmd" "$d/$name"; done) \
            "${NVM_SYMLINK:-/nonexistent}/$name.cmd"; do
     c="$(cygpath -u "$c" 2>/dev/null || printf '%s' "$c")"
@@ -142,7 +142,7 @@ if [[ -z "$WHICH" && -z "${AK_FB_CHILD:-}" && "${AK_ENGINE:-}" != watch ]]; then
 fi
 
 if [[ -n "$WHICH" ]]; then
-  case "$WHICH" in codex) G="${CODEX_BIN:-}";; agy) G="${AGY_BIN:-}";; hc) G="${HC_BIN:-}";; *) G="";; esac
+  case "$WHICH" in codex) G="${CODEX_BIN:-}";; agy) G="${AGY_BIN:-}";; copilot) G="${COPILOT_BIN:-}";; hc) G="${HC_BIN:-}";; *) G="";; esac
   resolve_bin "$WHICH" "$G" && { echo; exit 0; }
   exit 1
 fi
@@ -209,6 +209,16 @@ if command -v cygpath >/dev/null 2>&1; then
 - \`Get-Content\` 는 쓰지 않는다: 파일은 \`-Encoding utf8\` 로 바르게 읽어도 PowerShell 이 화면으로 내보낼 때 CP949 로 바꿔서 결과가 깨진다. 이 실행 환경은 제한 언어 모드(Constrained Language Mode)라 \`[Console]::OutputEncoding\` 을 바꿀 수도 없다 (시도하면 CannotCreateTypeConstrainedLanguage 오류).
 - 파일을 쓸 때: 편집 도구(apply_patch)를 우선 쓰고, 셸로 쓸 때는 \`-Encoding utf8\` 을 붙인다. 깨진 문자열을 파일에 다시 쓰지 않는다.
 - 읽은 내용에 � 나 문맥에 맞지 않는 한자가 섞여 보이면 인코딩 문제다. 그 내용으로 판단하지 말고 \`rg -n \"^\" <파일>\` 로 다시 읽는다."
+fi
+
+# Copilot 작업자는 커밋하지 않는다 (copilot-args.js 가 git commit 을 막음 — 'commit --no-verify' 만 골라 막을 수 없어서). 지휘자가 커밋한다
+if [[ "$ENGINE" == copilot ]]; then
+  FULL_PROMPT="$FULL_PROMPT
+
+---
+## 이 실행의 제한 (GitHub Copilot 작업자)
+- **커밋하지 않는다.** 역할 지침에 커밋하라고 되어 있어도 변경을 작업 폴더에 남겨 두기만 한다 — 지휘자가 확인하고 커밋한다. git push·reset·clean 도 쓰지 않는다.
+- 셸 명령은 허용된 것(읽기용 git·rg, 프로젝트 AGENTS.md 명령표의 빌드·테스트·lint 명령)만 실행된다. 거부된 명령을 다른 모양으로 바꿔 우회하지 말고, 필요하면 마지막 보고에 적는다."
 fi
 
 # --- 진행 기록 시작 -----------------------------------------------------------
@@ -520,7 +530,7 @@ to_seconds() { local v="$1"; case "$v" in *h) echo $(( ${v%h}*3600 ));; *m) echo
 # Herdr 에이전트 상태 보고 (OSC 7501, Program Status Protocol).
 # Herdr App 은 이 보고를 보내는 터미널만 Agents 목록에 에이전트로 표시한다. codex exec / agy -p 같은 비대화형 실행은
 # 스스로 보고하지 않으므로 runner 가 대신 보고한다. 형식: ESC ] 7501 ; state=<s>:app=<app>[:msg=<base64>] ESC \
-agent_app_name() { case "$ENGINE" in codex) echo codex ;; agy) echo antigravity ;; watch|claude) echo claude ;; *) echo "$ENGINE" ;; esac; }
+agent_app_name() { case "$ENGINE" in codex) echo codex ;; agy) echo antigravity ;; copilot) echo copilot ;; watch|claude) echo claude ;; *) echo "$ENGINE" ;; esac; }
 write_runner() {  # $1 = runner 경로, $2 = 실행할 명령(문자열)
   # Herdr App(herdr-core)은 지휘자가 아니라 백그라운드 서버가 터미널을 띄우므로 지휘자의 환경 변수가 전달되지 않는다.
   # (agy·codex 의 로그인 정보 위치를 가리키는 USERPROFILE, APPDATA 등이 빠지면 인증에 실패한다)
@@ -682,6 +692,62 @@ case "$ENGINE" in
     fi
     ;;
 
+  copilot)
+    # GitHub Copilot CLI: copilot -p (비대화형). 권한은 허용 목록으로만 연다 (copilot-args.js — --allow-all-tools 는 쓰지 않음)
+    COPILOT="$(resolve_bin copilot "${COPILOT_BIN:-}")" || fail "copilot 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command copilot).Source 로 경로를 확인해 ~/.agent-kit/agents.conf 의 COPILOT_BIN 에 넣어 주세요."
+    mapfile -t CP_ARGS < <(node "$KIT_DIR/bin/copilot-args.js" "$ROLE" "$WORKDIR" $( (( SERVICES_ON )) && echo --services) | tr -d '\r')
+    [[ ${#CP_ARGS[@]} -gt 0 ]] || fail "copilot 권한 인자를 만들지 못했습니다 (node $KIT_DIR/bin/copilot-args.js)"
+    # 역할별 추론 강도: COPILOT_EFFORT_<ROLE> (none|minimal|low|medium|high|xhigh|max, 없으면 모델 기본)
+    EFFORT_VAR="COPILOT_EFFORT_${KEY}"; EFFORT="${!EFFORT_VAR:-}"
+    [[ -n "$EFFORT" ]] && CP_ARGS+=(--reasoning-effort "$EFFORT")
+    MODEL_ARGS=(); MODEL_Q=""; [[ -n "$MODEL" ]] && { MODEL_ARGS=(--model "$MODEL"); MODEL_Q="$(printf '%q ' "${MODEL_ARGS[@]}")"; }
+    TO_VAR="COPILOT_TIMEOUT_${KEY}"; TO_DEF=30m; [[ $KEY == IMPLEMENTER ]] && TO_DEF=60m
+    CTIMEOUT="${!TO_VAR:-${COPILOT_TIMEOUT:-$TO_DEF}}"
+    STREAM=0
+    [[ "${COPILOT_STREAM:-auto}" != "off" ]] && command -v node >/dev/null 2>&1 && [[ -f "$KIT_DIR/bin/copilot-stream.js" ]] && STREAM=1
+    # 승인 토큰 감시: Copilot 의 셸은 샌드박스가 없어 작업 폴더 밖에도 쓸 수 있다 → 실행 중에 생기거나 바뀐 토큰은 무효로 돌린다
+    APPR_MAIN="$(cd "$WORKDIR" && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null | sed 's#/\.git$##')"
+    APPR_DIR="${APPR_MAIN:+$APPR_MAIN/.agents/approvals}"; APPR_STAMP="$OUT_FILE.apprstamp"; : > "$APPR_STAMP"
+    log "copilot 시작 (모델=${MODEL:-기본}, 추론=${EFFORT:-기본}, 권한=$([[ $IS_REVIEWER == 1 ]] && echo '읽기 전용' || echo '파일 쓰기+허용 명령'), 제한시간=$CTIMEOUT)"
+    RC=99
+    # 덧붙일 옵션은 배열로 (괄호가 든 --allow-tool=shell(...) 도 칸 명령 문자열에서 깨지지 않게 따옴표 처리)
+    read -r -a CP_EXTRA <<<"${COPILOT_EXTRA_ARGS:-}"; CP_ARGS+=(${CP_EXTRA[@]+"${CP_EXTRA[@]}"})
+    CP_Q="$(printf '%q ' -C "$WORKDIR" "${CP_ARGS[@]}")"
+    STREAM_Q="node $(printf '%q' "$KIT_DIR/bin/copilot-stream.js") --log $(printf '%q' "$LOG_FILE") --out $(printf '%q' "$OUT_FILE") --err $(printf '%q' "$ERR_FILE") --raw $(printf '%q' "$JSONL_FILE")"
+    if herdr_wanted; then
+      PROMPT_Q="\"\$(cat $(printf '%q' "$FULL_PROMPT_FILE"))\""
+      if [[ $STREAM == 1 ]]; then
+        CMD="timeout $(printf '%q' "$CTIMEOUT") $(printf '%q' "$COPILOT") $CP_Q $MODEL_Q --output-format json -p $PROMPT_Q 2>>$(printf '%q' "$ERR_FILE") | $STREAM_Q; ( exit \$(( \${PIPESTATUS[0]} ? \${PIPESTATUS[0]} : \${PIPESTATUS[1]} )) )"
+      else
+        CMD="timeout $(printf '%q' "$CTIMEOUT") $(printf '%q' "$COPILOT") $CP_Q $MODEL_Q -s -p $PROMPT_Q > >(tee $(printf '%q' "$OUT_FILE")) 2> >(tee $(printf '%q' "$ERR_FILE") >&2)"
+      fi
+      write_runner "$OUT_FILE.run.sh" "$CMD"
+      run_in_herdr "$OUT_FILE.run.sh" "$(to_seconds "$CTIMEOUT")" || RC=99
+      sleep 1
+    fi
+    if [[ $RC == 99 ]]; then rm -f "$OUT_FILE.pane"
+      if [[ $STREAM == 1 ]]; then
+        # shellcheck disable=SC2086
+        timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --output-format json -p "$FULL_PROMPT" 2>> "$ERR_FILE" \
+          | node "$KIT_DIR/bin/copilot-stream.js" --log "$LOG_FILE" --out "$OUT_FILE" --err "$ERR_FILE" --raw "$JSONL_FILE" > /dev/null
+        RC=$(( PIPESTATUS[0] ? PIPESTATUS[0] : PIPESTATUS[1] ))
+      else
+        # shellcheck disable=SC2086
+        timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} -s -p "$FULL_PROMPT" > "$OUT_FILE" 2> "$ERR_FILE"
+        RC=$?
+      fi
+    fi
+    if [[ -n "$APPR_DIR" && -d "$APPR_DIR" ]]; then
+      while IFS= read -r t; do
+        [[ -n "$t" ]] || continue
+        mv -f "$t" "$t.suspect-$(date +%Y%m%d-%H%M%S)" 2>/dev/null
+        APPR_TAMPER="${APPR_TAMPER:+$APPR_TAMPER, }$(basename "$t")"
+      done < <(find "$APPR_DIR" -maxdepth 1 -type f ! -name '*.suspect-*' -newer "$APPR_STAMP" 2>/dev/null)
+      [[ -n "${APPR_TAMPER:-}" ]] && log "⚠ copilot 실행 중에 승인 토큰이 생기거나 바뀜 → 무효로 돌림: $APPR_TAMPER"
+    fi
+    rm -f "$APPR_STAMP"
+    ;;
+
   claude)
     # Claude 가 지휘자가 아닐 때: claude -p 를 외부 엔진으로 (프로젝트 .claude/settings.json 의 허용 목록을 따른다)
     CLAUDE="$(command -v claude 2>/dev/null || command -v claude.exe 2>/dev/null)" || fail "claude 실행 파일을 찾지 못했습니다 (Claude Code 설치 확인)."
@@ -737,7 +803,7 @@ case "$ENGINE" in
     ;;
 
   *)
-    echo "unknown engine '$ENGINE' for role '$ROLE' (use claude|codex|agy|custom)" >&2
+    echo "unknown engine '$ENGINE' for role '$ROLE' (use claude|codex|agy|copilot|custom)" >&2
     exit 2
     ;;
 esac
@@ -785,10 +851,17 @@ if [[ "$ROLE" == "doc-writer" ]]; then
   fi
 fi
 
+if [[ -n "${APPR_TAMPER:-}" ]]; then
+  echo "WARNING: approval tokens were created or changed while copilot was running and have been invalidated: $APPR_TAMPER" >&2
+  echo "  (이 실행 중에 사용자가 직접 /approve 했다면 다시 입력하세요. 아니면 작업 폴더의 변경을 의심하고 확인하세요)" >&2
+  exit 4
+fi
+
 # 승인 없이 거부된 동작이 있으면 종료코드 0 이어도 결과가 불완전할 수 있다 (agy 의 soft-deny 등)
 # codex 는 샌드박스가 정상적으로 막는 것이므로 검사하지 않는다
 # claude: stderr 의 안내(신뢰 안 된 폴더 등)는 빼고, claude-stream.js 가 남긴 도구 오류 줄만 본다
-if [[ "$ENGINE" == claude ]]; then DENY_SRC="$(grep '^tool error' "$ERR_FILE" 2>/dev/null)"; else DENY_SRC="$(cat "$ERR_FILE" 2>/dev/null)"; fi
+#   copilot(진행 표시 켬)도 copilot-stream.js 가 남긴 도구 오류 줄만 본다
+if [[ "$ENGINE" == claude || ( "$ENGINE" == copilot && "${STREAM:-0}" == 1 ) ]]; then DENY_SRC="$(grep '^tool error' "$ERR_FILE" 2>/dev/null)"; else DENY_SRC="$(cat "$ERR_FILE" 2>/dev/null)"; fi
 if [[ "$ENGINE" != "codex" ]] && grep -qiE 'denied|not permitted|requires approval|permission' <<<"$DENY_SRC"; then
   echo "WARNING: some actions may have been denied. Check $ERR_FILE" >&2
   exit 4

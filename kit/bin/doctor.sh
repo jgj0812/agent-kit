@@ -59,7 +59,7 @@ sec "3. 엔진과 모델"
 mapfile -t ROWS < <(bash "$BIN/team.sh" show --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{for(const r of JSON.parse(s))console.log([r.role,r.engine,r.model].join("\t"))}catch(e){}})' 2>/dev/null)
 [[ ${#ROWS[@]} -gt 0 ]] || bad "배정 읽기" "team.sh show --json 실패"
 used_engines="$(printf '%s\n' "${ROWS[@]}" | cut -f2 | sort -u | tr '\n' ' ')"
-for e in codex agy; do
+for e in codex agy copilot; do
   if p="$(bash "$BIN/delegate.sh" --which "$e" 2>/dev/null)"; then
     v="$("$p" --version 2>/dev/null | first)"
     ok "$e 실행 파일" "$p ${v:+($v)}"
@@ -207,7 +207,7 @@ else
     IFS=$'\t' read -r role eng model <<<"$row"
     # claude: Claude Code 가 지휘자면 서브에이전트라 여기서 시험하지 않는다. 다른 지휘자(Codex)면 claude -p 외부 실행을 시험한다
     if [[ $eng == claude ]]; then [[ "${CLAUDECODE:-}" == 1 ]] && continue; [[ "$model" == inherit ]] && model=""
-    elif [[ $eng != codex && $eng != agy ]]; then continue; fi
+    elif [[ $eng != codex && $eng != agy && $eng != copilot ]]; then continue; fi
     k="$eng|$model"; [[ -n "${SEEN[$k]:-}" ]] && { SEEN[$k]+=", $role"; continue; }; SEEN[$k]="$role"
   done
   [[ ${#SEEN[@]} -eq 0 ]] && echo "  외부 엔진에 배정된 역할이 없음"
@@ -232,7 +232,7 @@ EOF
     echo "  … $name 시험 중 (배정: $who)"
     S=$(date +%s)
     AK_ENGINE="$eng" AK_MODEL="$model" AK_NO_HERDR=$([[ $VIA_HERDR == 1 ]] && echo 0 || echo 1) \
-      AGY_TIMEOUT_DOCTOR="5m" CODEX_TIMEOUT_DOCTOR="5m" CLAUDE_TIMEOUT_DOCTOR="5m" \
+      AGY_TIMEOUT_DOCTOR="5m" CODEX_TIMEOUT_DOCTOR="5m" CLAUDE_TIMEOUT_DOCTOR="5m" COPILOT_TIMEOUT_DOCTOR="5m" \
       bash "$BIN/delegate.sh" doctor "$T" "$T.prompt.md" "$T.out.md" >/dev/null 2>"$T.stderr"
     rc=$?; secs=$(( $(date +%s) - S ))
     content="$(tr -d '\r' < "$T/doctor-ok.txt" 2>/dev/null | head -1 | sed 's/[[:space:]]*$//')"
@@ -248,6 +248,7 @@ EOF
       hint="기록: $T.out.md.log"
       [[ $eng == agy ]] && hint+=" / agy 권한: node ~/.agent-kit/bin/agy-perms.js show"
     [[ $eng == claude ]] && hint+=" / Claude Code 로그인 확인: claude 실행 후 /login"
+    [[ $eng == copilot ]] && hint+=" / Copilot 로그인: copilot login (거부된 명령은 기록의 'tool error' 줄)"
       joined="$(printf '%s; ' "${problems[@]}")"; bad "$name" "${joined%; } (${secs}초)" "$hint"
     fi
   done

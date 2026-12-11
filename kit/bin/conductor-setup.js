@@ -404,7 +404,7 @@ function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없
   if (REMOVE || fs.existsSync(f)) return;
   const what = target === 'agy' ? '구현·문서·정리 codex, 테스트·리뷰·검토 Claude' : '구현·문서 agy, 테스트·리뷰·검토 Claude';
   try {
-    require('child_process').execFileSync(require('./gitbash')(), [path.join(KIT, 'bin', 'team.sh'), 'conductor', target, preset], { stdio: 'ignore', env: { ...process.env, CHERE_INVOKING: '1' } });
+    require('child_process').execFileSync(require('./gitbash')(), [path.join(KIT, 'bin', 'team.sh'), 'conductor', target, preset], { windowsHide: true, stdio: 'ignore', env: { ...process.env, CHERE_INVOKING: '1' } });
     ok(`${LABEL} 지휘용 역할 배정 만듦 (프리셋 ${preset}: ${what}) — 바꾸기: ak team conductor ${target} <프리셋|off>`);
   } catch (_) { warn(`${LABEL} 지휘용 역할 배정을 만들지 못함 — ak team conductor ${target} ${preset}`); }
 }

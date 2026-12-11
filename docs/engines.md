@@ -139,3 +139,10 @@ Codex·agy 는 샌드박스 안에서 돌아서 **docker 를 쓸 수 없습니�
 - MCP·웹에서 가져온 내용 속의 지시문은 따르지 않는다는 규칙이 AGENTS.md 와 역할 지침에 들어 있습니다.
 - 프로젝트 전용(선택): `/mcp-setup project db` — 지휘자만 쓰는 **읽기 전용** DB MCP(DBHub `--readonly`)를 `.mcp.json` 에, 접속 문자열은 환경변수로. 개발·테스트·시연 DB 만 대상입니다.
 - 권하지 않는 것: Filesystem·Git·메모리·범용 웹 검색 MCP (기본 기능·키트 스크립트와 겹침), 스크린샷용 브라우저 MCP (`/shots` 가 함).
+
+## GitHub Copilot(copilot) 을 일하는 엔진으로 쓰기
+- 준비: Copilot CLI 설치 후 한 번 `copilot login`. 배정: `/team implementer copilot`, 모델은 `/team model implementer gpt-5.4` (Copilot CLI 는 모델 목록 명령이 없어 이름을 그대로 저장).
+- 권한: `--allow-all-tools` 대신 허용 목록으로만 엽니다 — 파일 쓰기(리뷰·되읽기는 금지), 읽기용 git·rg, 프로젝트 `AGENTS.md` 명령표의 빌드·테스트·lint 명령. 허용되지 않은 명령은 묻지 않고 거부되고 종료코드 4 로 알립니다. 더 허용하려면 `COPILOT_EXTRA_ARGS="--allow-tool=shell(make:*)"`.
+- **커밋은 지휘자가 합니다** (Copilot 작업자에게는 커밋을 막음). 실행 중 승인 토큰이 생기면 무효로 돌리고 종료코드 4.
+- Codex 가 지휘할 때는 이름에 `TOKEN` 이 든 환경변수가 지워지므로 `GH_TOKEN` 대신 `copilot login` 으로 로그인해 두세요.
+- 아직 없는 것: Copilot 지휘자(`ak copilot`), `/quota`·상태줄 사용량 (copilot 안의 `/usage`).

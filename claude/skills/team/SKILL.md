@@ -1,6 +1,6 @@
 ---
 name: team
-description: 역할별 담당 엔진(claude·codex·agy)과 모델을 보여 주고 바꾼다. 프리셋으로 배정을 한 번에 바꾸거나 지금 배정을 프리셋으로 저장한다. 사용자가 "구현은 claude 로", "리뷰를 agy 에게", "문서는 carbon low 로", "모델 바꿔", "역할 바꿔", "배정 보여 줘" 처럼 말할 때, 그리고 "agy 못 써", "codex 다시 돼", "Claude 만 쓸래" 처럼 엔진을 끄고 켤 때도 사용한다.
+description: 역할별 담당 엔진(claude·codex·agy·copilot)과 모델을 보여 주고 바꾼다. 프리셋으로 배정을 한 번에 바꾸거나 지금 배정을 프리셋으로 저장한다. 사용자가 "구현은 claude 로", "리뷰를 agy 에게", "구현은 copilot 한테", "문서는 carbon low 로", "모델 바꿔", "역할 바꿔", "배정 보여 줘" 처럼 말할 때, 그리고 "agy 못 써", "codex 다시 돼", "Claude 만 쓸래" 처럼 엔진을 끄고 켤 때도 사용한다.
 ---
 
 # /team — 역할·모델 배정
@@ -25,6 +25,7 @@ T="bash $HOME/.agent-kit/bin/team.sh"
 | `/team reviewer agy neon high` | `$T set reviewer agy "neon high"` (엔진과 모델을 함께, 여러 낱말이면 따옴표) |
 | `/team model doc-writer carbon low` / "문서는 carbon low 로" | `$T model doc-writer "carbon low"` |
 | `/team model implementer default` | 역할별 모델 지정을 지우고 엔진 기본값으로 |
+| `/team implementer copilot` / "구현은 copilot 한테" | `$T set implementer copilot` (GitHub Copilot CLI — 일하는 엔진으로만, 지휘자는 안 됨) |
 | `/team preset` | `$T preset list` 를 보여 주고 고르게 한다 |
 | `/team preset save-claude` | `$T preset apply save-claude` |
 | `/team save 내배정` | `$T preset save 내배정 "<사용자 설명>"` |
@@ -39,6 +40,8 @@ T="bash $HOME/.agent-kit/bin/team.sh"
 
 agy 모델 고르기: `$T models agy` 는 `id  표시 이름  그룹` 으로 나온다. 선택지가 많으므로 두 번에 나눠 묻는다 — ① 모델 계열(Neon / Carbon / Hydrogen / Orchestrator / Claude Opus / Claude Sonnet 중 목록에 있는 것) ② 추론 강도(Low / Medium / High / XHigh 중 그 계열에 있는 것). agy 는 **그룹마다 사용 한도가 따로**라서(Gemini 그룹 / Claude·GPT 그룹), 한쪽 한도가 빠듯하면 다른 그룹 모델이 대안이 된다고 함께 알린다.
 
+copilot 모델 고르기: Copilot CLI 는 모델 목록 명령이 없어 `$T models copilot` 이 안내만 낸다. 사용자에게 copilot 안의 `/model` 에서 본 이름(예: `gpt-5.4`, `auto`)을 물어 `$T model <역할> <이름>` 으로 그대로 저장한다 (스크립트가 이름을 확인할 수 없으니, 저장한 뒤 이름이 틀리면 실제 위임 때 실패한다고 알린다).
+
 ## 종료코드 처리
 - `0` → 바뀐 결과 한 줄과 `$T show` 표를 보여 준다.
 - `3` 규칙 위반(테스트 작성자 = 구현자) → 저장되지 않았다. 이유를 전하고, 대신 가능한 배정을 1~2개 제안한다 (예: 구현을 claude 로 바꾸고 싶으면 테스트를 codex/agy 로).
@@ -49,6 +52,7 @@ agy 모델 고르기: `$T models agy` 는 `id  표시 이름  그룹` 으로 나
 - 바뀐 배정은 **다음에 맡기는 작업부터** 적용된다. 이미 돌고 있는 외부 실행은 원래 엔진·모델로 끝난다.
 - 진행 중인 기능이 있으면(`bash ~/.agent-kit/bin/state.sh`) 어느 단계부터 새 배정이 쓰이는지 한 줄로 알린다.
 - 어떤 역할을 `agy` 로 바꿨고 지금 폴더가 키트 프로젝트면: `node ~/.agent-kit/bin/agy-perms.js missing --project "$PWD" --why` 로 빠진 권한을 확인한다. 있으면 규칙과 이유를 보여 주고 추가할지 묻고, 승낙하면 `node ~/.agent-kit/bin/agy-perms.js add --missing --project "$PWD"`. agy 는 권한 없는 명령을 조용히 건너뛰기 때문이다. 이어서 `/doctor` 로 실제 실행을 확인할지 제안한다.
+- 어떤 역할을 `copilot` 으로 바꿨으면 두 가지를 알린다: ① **Copilot 작업자는 커밋하지 않는다** — 지휘자가 결과를 확인하고 커밋한다. ② 허용 목록에 있는 명령만 실행한다 (파일 쓰기, 읽기용 git·rg, 프로젝트 `AGENTS.md` 명령표의 빌드·테스트·lint 명령). 그 밖의 명령이 필요해 종료코드 4 로 멈추면 `COPILOT_EXTRA_ARGS` 로 더 허용할 수 있다 (`~/.agent-kit/reference/agents-conf.md`). 처음이면 `/doctor` 로 실제 실행을 확인할지 제안한다.
 - 지휘자(이 Claude Code 세션) 자신의 모델은 이 스킬로 바꿀 수 없다. 사용자가 원하면 Claude Code 의 `/model` 을 쓰라고 안내한다.
 - 사용량 때문에 바꾼 거라면, 초기화 시각 이후 되돌릴 수 있게 원래 배정을 `$T preset save before-<날짜>` 로 먼저 저장할지 묻는다.
 - **엔진을 못 쓸 때** (`disable`): 잠깐의 장애면 끄지 않아도 된다 — 자리 비움 중에는 실행이 실패하면 키트가 다음 엔진으로 넘기고(`AUTO_FALLBACK`), 대화 중에는 지휘자가 묻는다. 로그인 만료·구독 해지·다른 PC 처럼 한동안 계속되면 `disable` 을 권한다. 끈 엔진은 `/doctor`·`show` 에 "꺼진 엔진"으로 남으니, 다시 쓸 수 있게 되면 `enable` 하라고 알린다.

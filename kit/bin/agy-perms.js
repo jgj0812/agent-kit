@@ -15,6 +15,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { projectCommands, commandPrefix } = require('./project-commands');
 
 const args = process.argv.slice(2);
 const sub = args[0] || 'show';
@@ -37,12 +38,9 @@ const ARG = "[^;&|`$<>(){}]*";
 //   "npx vitest run <파일>"   → 자리표시자 앞이 공백 → 명령 + (공백 + 인자)
 //   "go test ./<패키지경로>"  → 자리표시자가 낱말 중간 → "go test ./" 바로 뒤에 이어지는 글자도 허용
 function ruleFor(cmd) {
-  let c = cmd.replace(/\s+/g, ' ').trim();
-  const cut = c.search(/[<{\[]/);
-  const midToken = cut > 0 && !/\s/.test(c[cut - 1]);
-  if (cut >= 0) c = c.slice(0, cut).trim();
-  if (!c) return null;
-  return midToken ? `command(regex:${esc(c)}${ARG})` : `command(regex:${esc(c)}( ${ARG})?)`;
+  const p = commandPrefix(cmd);
+  if (!p) return null;
+  return p.midToken ? `command(regex:${esc(p.prefix)}${ARG})` : `command(regex:${esc(p.prefix)}( ${ARG})?)`;
 }
 
 // 키트 흐름에서 구현자·문서 작성자가 쓰는 git 명령 (push, reset, clean 같은 위험한 것은 넣지 않는다)
@@ -51,26 +49,6 @@ const KIT_RULES = [
 ];
 // 예전 키트(1.6.0)가 만든 규칙 모양: 끝이 "( .*)?)" — 자리표시자 처리 오류와 셸 연결 허용 문제가 있어 교체 대상
 const isOldKitRule = (r) => /^command\(regex:.*\( \.\*\)\?\)$/.test(r);
-
-function projectCommands(dir) {
-  const f = path.join(dir, 'AGENTS.md');
-  if (!fs.existsSync(f)) return { cmds: [], note: `AGENTS.md 없음: ${f}` };
-  const text = fs.readFileSync(f, 'utf8');
-  const want = /빌드|build|테스트|test|lint|format|의존성|install/i;
-  const skip = /개발 실행|dev|run\b.*서버/i;
-  const cmds = [];
-  for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^\|\s*([^|]+?)\s*\|\s*(.+?)\s*\|\s*$/);
-    if (!m || !want.test(m[1]) || skip.test(m[1])) continue;
-    for (const b of m[2].matchAll(/`([^`]+)`/g)) {
-      const c = b[1].trim();
-      if (!c || /\{\{|^-$|없음|해당 없음/.test(c)) continue;
-      // "npm run lint && npm run format" 처럼 이어진 명령은 나눠서 각각 허용
-      for (const part of c.split(/\s*(?:&&|;|\|\|)\s*/)) if (part.trim()) cmds.push({ purpose: m[1], cmd: part.trim() });
-    }
-  }
-  return { cmds };
-}
 
 function wanted(dir) {
   const { cmds, note } = projectCommands(dir);

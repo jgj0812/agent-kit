@@ -25,7 +25,7 @@ const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
 const TPL = path.join(KIT, 'templates', 'project');
 const KV = (fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8') || '').trim();
 
-const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 let ROOT;
 try {
   const p = opt('--project') || process.cwd();
@@ -44,7 +44,7 @@ function merge3(cur, baseText, tpl) {   // git merge-file: 사용자 수정과 �
   const [a, b, c] = ['cur', 'base', 'tpl'].map((n) => path.join(tmp, n));
   fs.writeFileSync(a, cur); fs.writeFileSync(b, baseText); fs.writeFileSync(c, tpl);
   let out = null, markers = null;
-  try { out = execFileSync('git', ['merge-file', '-p', '-L', '지금 파일', '-L', '이전 템플릿', '-L', '새 템플릿', a, b, c], { encoding: 'utf8' }); }
+  try { out = execFileSync('git', ['merge-file', '-p', '-L', '지금 파일', '-L', '이전 템플릿', '-L', '새 템플릿', a, b, c], { windowsHide: true, encoding: 'utf8' }); }
   catch (e) { markers = String(e.stdout || ''); }
   fs.rmSync(tmp, { recursive: true, force: true });
   return { out, markers };
@@ -293,7 +293,7 @@ for (const it of plan) {
     fs.mkdirSync(path.dirname(nf), { recursive: true });
     fs.writeFileSync(nf, tpl);
     let d = '';
-    try { execFileSync('git', ['diff', '--no-index', '--no-color', path.join(ROOT, it.rel), nf], { encoding: 'utf8' }); }
+    try { execFileSync('git', ['diff', '--no-index', '--no-color', path.join(ROOT, it.rel), nf], { windowsHide: true, encoding: 'utf8' }); }
     catch (e) { d = String(e.stdout || ''); }
     fs.writeFileSync(path.join(PENDING, it.rel + '.diff'), d);
     const bt = read(path.join(BASEDIR, it.rel));

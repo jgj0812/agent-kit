@@ -10,13 +10,14 @@
 
 | 이름 | 값 | 설명 |
 |---|---|---|
-| `TEST_WRITER` `IMPLEMENTER` `REVIEWER` `DOC_WRITER` `DESIGN_REVIEWER` `SPEC_READER` | `claude` · `codex` · `agy` · `custom` | 역할을 맡을 엔진. 비어 있으면 `claude` |
+| `TEST_WRITER` `IMPLEMENTER` `REVIEWER` `DOC_WRITER` `DESIGN_REVIEWER` `SPEC_READER` | `claude` · `codex` · `agy` · `copilot` · `custom` | 역할을 맡을 엔진. 비어 있으면 `claude` |
 | `SIMPLIFIER` | 위와 같음 | 정리(`/simplify`) 담당. 비우면 구현자와 같은 엔진 |
 | `<엔진>_MODEL_<역할>` | 모델 이름 | 예: `AGY_MODEL_DOC_WRITER="gemini-4-carbon-low"`, `CLAUDE_MODEL_IMPLEMENTER="sonnet"`(opus·sonnet·haiku·inherit). 엔진마다 따로 저장돼서 엔진을 바꿔도 남음. 없으면 엔진 기본 모델 |
 | `CODEX_EFFORT_<역할>` | `minimal` · `low` · `medium` · `high` · `xhigh` | Codex 추론 강도. 없으면 검토 역할(리뷰·설계 검토)은 `medium`, 나머지는 Codex 기본 |
+| `COPILOT_EFFORT_<역할>` | `none` · `minimal` · `low` · `medium` · `high` · `xhigh` · `max` | Copilot 추론 강도 (`--reasoning-effort`). 없으면 모델 기본 |
 | `DISABLED_ENGINES` | 엔진 이름들 | 꺼진 엔진. `/team disable`·`enable` 이 적음 |
 
-엔진 뜻: `claude` = Claude Code 서브에이전트 (Codex 가 지휘하면 `claude -p`), `codex` = `codex exec`, `agy` = `agy -p`, `custom` = `CUSTOM_<역할>_CMD` 명령.
+엔진 뜻: `claude` = Claude Code 서브에이전트 (Codex 가 지휘하면 `claude -p`), `codex` = `codex exec`, `agy` = `agy -p`, `copilot` = GitHub Copilot CLI `copilot -p` (커밋은 지휘자가 함), `custom` = `CUSTOM_<역할>_CMD` 명령.
 규칙: 테스트 작성자 ≠ 구현자 (Codex 끼리는 확인 후 허용), 리뷰어도 구현자와 다르게.
 Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지휘할 때는 `~/.agent-kit/agents.agy.conf` 의 배정이 이 파일보다 우선합니다 (`/team conductor`).
 
@@ -56,6 +57,10 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 | `AGY_STREAM` | `auto` | node 가 있으면 도구 실행·응답을 실시간 표시 / `off` 끝날 때 결과만 |
 | `AGY_REVIEWER_MODE` | 자동 | 검토 역할의 실행 모드: `plan` · `accept-edits` · `auto` |
 | `AGY_EXTRA_ARGS` | 없음 | 예: `"--effort high"` |
+| `COPILOT_BIN` | 자동으로 찾음 | 못 찾을 때만 `(Get-Command copilot).Source` |
+| `COPILOT_TIMEOUT` | `30m` (구현 `60m`) | `copilot -p` 한 번 실행의 최대 시간. 역할별: `COPILOT_TIMEOUT_<역할>` |
+| `COPILOT_STREAM` | `auto` | node 가 있으면 `--output-format json` 으로 도구 실행·응답을 실시간 표시 / `off` 글 출력(`-s`)만 |
+| `COPILOT_EXTRA_ARGS` | 없음 | `copilot -p` 에 덧붙일 옵션. 키트는 `--allow-all-tools` 없이 허용 목록(파일 쓰기·읽기용 git·명령표의 빌드·테스트·lint)으로 연다. 더 허용하려면 예: `"--allow-tool=shell(make:*)"` |
 | `CLAUDE_TIMEOUT` | `30m` | Codex·Antigravity 가 지휘할 때 `claude -p` 실행 시간. 역할별: `CLAUDE_TIMEOUT_<역할>` |
 | `CLAUDE_EXTRA_ARGS` | 없음 | `claude -p` 에 덧붙일 옵션 |
 | `CUSTOM_<역할>_CMD` | 없음 | `custom` 엔진 명령. `{WORKDIR}` 작업 폴더, `{PROMPT_FILE}` 역할 지침까지 합친 프롬프트, `{OUT_FILE}` 결과 파일이 치환됨. 예: `CUSTOM_REVIEWER_CMD='cd "{WORKDIR}" && my-agent run --prompt-file "{PROMPT_FILE}" > "{OUT_FILE}"'` |

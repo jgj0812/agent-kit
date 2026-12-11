@@ -199,7 +199,7 @@ function terminalDriver(list) {
   for (const shot of list) {
     try {
       const cmd = shot.run || shot.target; if (!cmd) throw new Error('run 이 없음');
-      const r = spawnSync(require('./gitbash')(), ['-c', cmd], { encoding: 'utf8', timeout: TIMEOUT, env: { ...process.env, FORCE_COLOR: '1', CLICOLOR_FORCE: '1', COLUMNS: '100' } });
+      const r = spawnSync(require('./gitbash')(), ['-c', cmd], { windowsHide: true, encoding: 'utf8', timeout: TIMEOUT, env: { ...process.env, FORCE_COLOR: '1', CLICOLOR_FORCE: '1', COLUMNS: '100' } });
       const out = (r.stdout || '') + (r.stderr || '');
       let file = outPath(shot); if (!/\.svg$/i.test(file)) { file = file.replace(/\.[a-z]+$/i, '') + '.svg'; shot.file = shot.file.replace(/\.[a-z]+$/i, '') + '.svg'; }
       fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, terminalSvg(shot.show || cmd, out));
@@ -231,9 +231,9 @@ $r = New-Object W+RECT; [W]::GetWindowRect($p.MainWindowHandle, [ref]$r) | Out-N
 $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T); $g = [System.Drawing.Graphics]::FromImage($bmp)
 $dc = $g.GetHdc(); [W]::PrintWindow($p.MainWindowHandle, $dc, 2) | Out-Null; $g.ReleaseHdc($dc)
 $bmp.Save($env:SHOT_FILE, [System.Drawing.Imaging.ImageFormat]::Png)`;
-        execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { env: { ...process.env, SHOT_FILE: file, SHOT_WIN_TITLE: shot.window_title || '', SHOT_WIN_PROC: shot.process || '', SHOT_WIN_WAIT: String(shot.wait || 20), SHOT_WIN_SETTLE: String(shot.settle || 1500) }, stdio: ['ignore', 'pipe', 'pipe'] });
+        execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, env: { ...process.env, SHOT_FILE: file, SHOT_WIN_TITLE: shot.window_title || '', SHOT_WIN_PROC: shot.process || '', SHOT_WIN_WAIT: String(shot.wait || 20), SHOT_WIN_SETTLE: String(shot.settle || 1500) }, stdio: ['ignore', 'pipe', 'pipe'] });
       } else if (process.platform === 'darwin') {
-        execFileSync('bash', ['-c', `sleep ${Number(shot.settle || 1500) / 1000}; screencapture -x -o "${file}"`]);
+        execFileSync('bash', ['-c', `sleep ${Number(shot.settle || 1500) / 1000}; screencapture -x -o "${file}"`], { windowsHide: true });
       } else throw new Error('window 방식은 Windows·macOS 만 지원');
       note(shot, fs.existsSync(file) ? 'ok' : 'fail', shot.steps ? 'window 방식은 steps(클릭 등)를 지원하지 않아 첫 화면만 찍음' : '');
     } catch (e) { note(shot, 'fail', String(e.stderr || e.message).split('\n')[0]); }
@@ -242,7 +242,7 @@ $bmp.Save($env:SHOT_FILE, [System.Drawing.Imaging.ImageFormat]::Png)`;
 
 // ---- android / ios -----------------------------------------------------------------------------
 function mobileDriver(list, kind) {
-  const sh = (cmd) => execFileSync(require('./gitbash')(), ['-c', cmd], { stdio: ['ignore', 'pipe', 'pipe'], timeout: TIMEOUT }).toString();
+  const sh = (cmd) => execFileSync(require('./gitbash')(), ['-c', cmd], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], timeout: TIMEOUT }).toString();
   for (const shot of list) {
     const file = outPath(shot); fs.mkdirSync(path.dirname(file), { recursive: true });
     try {
@@ -250,14 +250,14 @@ function mobileDriver(list, kind) {
         if (kind === 'android') {
           if (k === 'launch') sh(`adb shell am start -n ${v}`); else if (k === 'deeplink') sh(`adb shell am start -a android.intent.action.VIEW -d '${v}'`);
           else if (k === 'tap') sh(`adb shell input tap ${String(v).replace(',', ' ')}`); else if (k === 'text') sh(`adb shell input text '${String(v).replace(/ /g, '%s')}'`);
-          else if (k === 'key') sh(`adb shell input keyevent ${v}`); else if (k === 'wait') execFileSync('bash', ['-c', `sleep ${Number(v) / 1000}`]);
+          else if (k === 'key') sh(`adb shell input keyevent ${v}`); else if (k === 'wait') execFileSync('bash', ['-c', `sleep ${Number(v) / 1000}`], { windowsHide: true });
           else throw new Error(`android 에서 모르는 단계: ${k}`);
         } else {
           if (k === 'launch') sh(`xcrun simctl launch booted ${v}`); else if (k === 'deeplink') sh(`xcrun simctl openurl booted '${v}'`);
-          else if (k === 'wait') execFileSync('bash', ['-c', `sleep ${Number(v) / 1000}`]); else throw new Error(`ios 에서 모르는 단계: ${k} (launch, deeplink, wait 만)`);
+          else if (k === 'wait') execFileSync('bash', ['-c', `sleep ${Number(v) / 1000}`], { windowsHide: true }); else throw new Error(`ios 에서 모르는 단계: ${k} (launch, deeplink, wait 만)`);
         } }
-      execFileSync('bash', ['-c', `sleep ${Number(shot.settle || 1000) / 1000}`]);
-      if (kind === 'android') fs.writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 }));
+      execFileSync('bash', ['-c', `sleep ${Number(shot.settle || 1000) / 1000}`], { windowsHide: true });
+      if (kind === 'android') fs.writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'], { windowsHide: true, maxBuffer: 64 << 20 }));
       else sh(`xcrun simctl io booted screenshot "${file}"`);
       note(shot, 'ok');
     } catch (e) { note(shot, 'fail', String(e.stderr || e.message).split('\n')[0]); }

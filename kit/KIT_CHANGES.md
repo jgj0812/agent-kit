@@ -2,6 +2,17 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.25.0 (2026-12-11)
+- GitHub Copilot CLI(`copilot`)를 일하는 엔진으로 추가: `/team implementer copilot` 처럼 역할을 맡길 수 있음 (지휘자는 아님)
+  - `copilot -p` 로 실행. `--allow-all-tools` 없이 허용 목록만: 파일 쓰기(쓰는 역할만), 읽기용 git·rg, 프로젝트 `AGENTS.md` 명령표의 빌드·테스트·lint 명령 (`copilot-args.js`). push·commit·reset·clean·git 설정·gh 는 금지, GitHub MCP 끔
+  - **Copilot 작업자는 커밋하지 않음** (`commit --no-verify` 만 골라 막을 수 없어서) — 지휘자가 확인 후 커밋
+  - 실행 중 승인 토큰이 생기거나 바뀌면 `.suspect-<시각>` 로 무효화하고 종료코드 4 (Copilot 셸은 샌드박스가 없어서)
+  - 진행 표시(`copilot-stream.js`, `COPILOT_STREAM`), 역할별 모델·추론 강도(`COPILOT_MODEL_<역할>`, `COPILOT_EFFORT_<역할>`), 제한시간(`COPILOT_TIMEOUT`, 구현 60m), `COPILOT_BIN`, `COPILOT_EXTRA_ARGS`
+  - `/team` 스킬이 copilot 배정·모델 이름 저장·주의할 점(커밋 안 함, 허용 목록)을 안내, README 에 한 줄
+  - `/doctor` 가 copilot 실행 파일과 실제 실행을 점검. 사용량(`/quota`)·자동 대체 순서 기본값에는 아직 없음 (`FALLBACK_ORDER` 에 직접 넣을 수 있음)
+- Windows 에서 작업 중 터미널 창이 잠깐씩 뜨던 문제: 상태줄의 사용량 조회(`usage.js`)·승인 훅·역할 배정·`/upgrade-project`·화면 찍기가 다른 프로그램을 부를 때 `windowsHide` 를 붙임 (콘솔 없이 뜬 프로세스가 콘솔 프로그램을 부르면 Windows 가 새 창을 열었음)
+- 개발: 명령표 읽기를 `project-commands.js` 로 분리(agy-perms.js 와 공용), 자체 시험에 가짜 copilot·실제 설치된 copilot 을 시험 PATH 에서 뺌
+
 ## 1.24.1 (2026-12-11)
 - 예전 전역 설치 정리가 `~/.claude/skills/approve` 를 남기던 문제: 키트 경로를 안 쓰는 스킬도 설명 줄이 키트 스킬과 같으면 지움
 

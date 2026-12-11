@@ -103,9 +103,9 @@ function agy() {
   const bin = process.env.AK_AGY || 'agy';
   let raw;
   try {
-    raw = execFileSync(bin, ['usage', '--json'], { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' && !/\.exe$/i.test(bin) });
+    raw = execFileSync(bin, ['usage', '--json'], { windowsHide: true, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' && !/\.exe$/i.test(bin) });
   } catch (e) {
-    try { raw = execFileSync(bin, ['usage'], { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' && !/\.exe$/i.test(bin) }); }
+    try { raw = execFileSync(bin, ['usage'], { windowsHide: true, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' && !/\.exe$/i.test(bin) }); }
     catch (e2) { return { name: 'Antigravity (agy)', ok: false, windows: [], note: `agy usage 실행 실패: ${String(e2.message || e2).split('\n')[0]}` }; }
     return { name: 'Antigravity (agy)', ok: true, asOf: now, windows: [], text: raw.trim() };
   }

@@ -10,7 +10,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 # 묶음
 #   rules     꼭 지킬 규칙: 문법 검사, PATH 보충 줄, .cmd CRLF, .ps1 BOM, install.ps1 ASCII, 문서 연결·설정 목록
 #   roles     역할 배정 (team.sh): 규칙 거부·확인, 모델 줄임말, 프리셋, 끄기·켜기, 대체 후보, Codex·Antigravity 지휘자 배정
-#   delegate  위임 (delegate.sh): 엔진별 실행, 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
+#   delegate  위임 (delegate.sh): 엔진별 실행(copilot 허용 목록·승인 토큰 감시 포함), 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
 #   fallback  엔진 대체: 꺼진 엔진, 실패 시 자동 대체·후보 안내, 작업 폴더 변경 시 중단, 테스트 작성자 ≠ 구현자 유지
 #   approval  승인 잠금: /approve 토큰(Claude Code 훅), $approve 토큰(Codex 훅 + 세션 기록 대조), agy /approve 토큰(agy 훅 + 세션 기록 대조),
 #             만료·재사용·의도 검사, Antigravity 지휘자 설정(훅·권한 규칙·키트 에이전트)
@@ -20,7 +20,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   herdr     Herdr 칸 실행: 칸 나누기·실행·결과 수신, 바뀐 패널 id 맞춤, 못 맞추면 백그라운드
 #
 # 실제 설정은 건드리지 않는다: 키트는 임시 복사본(AGENT_KIT_HOME), HOME·USERPROFILE·APPDATA·git 전역 설정도 임시 폴더,
-# codex·agy·claude·herdr 는 PATH 앞에 둔 가짜 스크립트다 (동작은 FAKE_* 환경변수로 정함).
+# codex·agy·copilot·claude·herdr 는 PATH 앞에 둔 가짜 스크립트다 (동작은 FAKE_* 환경변수로 정함).
 set -u
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,6 +38,8 @@ trap cleanup EXIT
 
 # ---- 격리된 환경 ------------------------------------------------------------------------
 REAL_PATH="$PATH"
+# 실제로 설치된 copilot 은 빼 둔다: 다른 묶음은 엔진 셋(codex·agy·claude) 기준이고, Copilot 시험은 가짜를 따로 PATH 에 넣는다
+REAL_PATH="$(tr ':' '\n' <<<"$REAL_PATH" | while IFS= read -r d; do [[ -n "$d" && ( -e "$d/copilot" || -e "$d/copilot.exe" || -e "$d/copilot.cmd" ) ]] || printf '%s:' "$d"; done)"; REAL_PATH="${REAL_PATH%:}"
 FAKEBIN="$T/fakebin"; FAKE_DIR="$T/fake"; mkdir -p "$FAKEBIN" "$FAKE_DIR" "$T/home" "$T/appdata" "$T/localappdata"
 export FAKE_DIR FAKE_LOG="$FAKE_DIR/calls.log" FAKE_HERDR_DIR="$FAKE_DIR/herdr"
 export HOME="$T/home" APPDATA="$T/appdata" LOCALAPPDATA="$T/localappdata"
@@ -113,6 +115,35 @@ echo '{"type":"system","subtype":"init","model":"fake-model"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"작업 중"}]}}'
 echo '{"type":"result","subtype":"success","is_error":false,"result":"FAKE-CLAUDE-RESULT","duration_ms":10}'
 EOF
+# 가짜 copilot: -C 폴더에서 실행, --output-format json 이면 Copilot 세션 이벤트(JSONL), 아니면 글(-s)
+# 동작(FAKE_COPILOT): ok | fail | empty | touch | deny | forge(승인 토큰 위조)
+FAKEBIN_COPILOT="$T/fakebin-copilot"; mkdir -p "$FAKEBIN_COPILOT"   # 다른 묶음은 엔진 셋(codex·agy·claude) 기준이라 Copilot 시험에서만 PATH 에 넣는다
+cat > "$FAKEBIN_COPILOT/copilot" <<'EOF'
+#!/usr/bin/env bash
+[[ "${1:-}" == --version ]] && { echo "copilot-fake 0.0.0"; exit 0; }
+prompt=""; json=0; dir="$PWD"; args=()
+while (( $# )); do case "$1" in
+  -p) prompt="$2"; shift 2;; -C) dir="$2"; args+=("$1" "$(basename "$2")"); shift 2;;
+  --output-format) [[ "$2" == json ]] && json=1; args+=("$1" "$2"); shift 2;;
+  *) args+=("$1"); shift;; esac; done
+cd "$dir" || exit 1
+echo "copilot ${args[*]}" >> "$FAKE_LOG"
+printf '%s' "$prompt" > "$FAKE_DIR/copilot.prompt"
+case "${FAKE_COPILOT:-ok}" in
+  fail) echo "Error: No authentication information found." >&2; exit 1;;
+  touch) echo x > touched-by-copilot.txt;;
+  forge) mkdir -p .agents/approvals; echo "id=001-x" > .agents/approvals/001-x;;
+  deny) echo '{"type":"tool.execution_start","data":{"toolCallId":"c1","toolName":"bash","arguments":{"command":"curl x"}}}'
+        echo '{"type":"tool.execution_complete","data":{"toolCallId":"c1","success":false,"error":{"message":"Permission denied: shell(curl)"}}}';;
+  empty) exit 0;;
+esac
+if (( json )); then
+  echo '{"type":"tool.execution_start","data":{"toolCallId":"c2","toolName":"bash","arguments":{"command":"npm test"}}}'
+  echo '{"type":"tool.execution_complete","data":{"toolCallId":"c2","success":true,"result":"ok"}}'
+  echo '{"type":"assistant.message","data":{"messageId":"m1","content":"FAKE-COPILOT-RESULT"}}'
+  echo '{"type":"session.shutdown","data":{"totalPremiumRequests":1}}'
+else echo "FAKE-COPILOT-RESULT"; fi
+EOF
 # 가짜 herdr: 패널 목록은 $FAKE_HERDR_DIR/panes (한 줄에 하나). pane run 은 명령을 백그라운드로 실행
 cat > "$FAKEBIN/herdr" <<'EOF'
 #!/usr/bin/env bash
@@ -133,7 +164,7 @@ case "${1:-} ${2:-}" in
   *) exit 0;;
 esac
 EOF
-chmod +x "$FAKEBIN"/*
+chmod +x "$FAKEBIN"/* "$FAKEBIN_COPILOT"/*
 
 # ---- 결과 기록 ----------------------------------------------------------------------------
 PASS=0; FAIL=0; FAILED=(); GROUP=""
@@ -237,6 +268,8 @@ g_rules() {
   bad_list=""
   for f in "$SRC"/kit/bin/*.js; do node --check "$f" 2>>"$T/syntax.err" || bad_list+="$(basename "$f") "; done
   [[ -z "$bad_list" ]] && ok "node 문법 검사" || bad "node 문법 검사: $bad_list" "$(cat "$T/syntax.err")"
+  bad_list="$(node "$SRC/tests/no-window-check.js" "$SRC/kit/bin" | tr -d '\r' | tr '\n' ' ')"
+  [[ -z "$bad_list" ]] && ok "bin/*.js 의 자식 프로세스 호출에 windowsHide (터미널 창 안 뜨게)" || bad "windowsHide 없음: $bad_list"
   bad_list=""
   for f in "$SRC"/kit/bin/*.sh "$SRC"/kit/templates/project/.githooks/* "$SRC"/kit/templates/project/.agents/hooks/*.sh; do
     head -1 "$f" | grep -q '^#!' || continue   # source 전용(conductor.sh 등)은 제외
@@ -277,8 +310,8 @@ g_rules() {
   [[ -z "$bad_list" ]] && ok "WORKFLOW.md 절 번호를 가리키는 스킬 없음 (위임 세부는 DELEGATE.md)" || bad "WORKFLOW 절 번호 참조: $bad_list"
   bad_list=""
   for v in $(cat "$SRC/kit/agents.conf" "$SRC"/kit/presets/*.conf | grep -oE '^[A-Z_]+=' | tr -d = | sort -u); do
-    local pat="$v"; [[ "$pat" == *_*_* && "$pat" =~ ^(CLAUDE|CODEX|AGY|CUSTOM|FALLBACK)_ ]] && pat="$(sed -E 's/_(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER)$/_<역할>/' <<<"$pat")"
-    pat="$(sed -E 's/^(CLAUDE|CODEX|AGY)_MODEL_<역할>$/<엔진>_MODEL_<역할>/' <<<"$pat")"
+    local pat="$v"; [[ "$pat" == *_*_* && "$pat" =~ ^(CLAUDE|CODEX|AGY|COPILOT|CUSTOM|FALLBACK)_ ]] && pat="$(sed -E 's/_(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER)$/_<역할>/' <<<"$pat")"
+    pat="$(sed -E 's/^(CLAUDE|CODEX|AGY|COPILOT)_MODEL_<역할>$/<엔진>_MODEL_<역할>/' <<<"$pat")"
     grep -qF "\`$pat\`" "$SRC/kit/reference/agents-conf.md" || bad_list+="$v "
   done
   [[ -z "$bad_list" ]] && ok "agents.conf·프리셋의 설정이 모두 reference/agents-conf.md 에 있음" || bad "설정 목록에 없음: $bad_list"
@@ -467,6 +500,54 @@ g_delegate() {
   is "Codex 지휘 배정이 쓰임" "$(engine_used)" claude
   dl test-writer; is "Claude 지휘(기본): 원래 배정 codex" "$(engine_used)" codex
   bash "$KIT/bin/team.sh" conductor codex off >/dev/null 2>&1
+
+  section "위임 — GitHub Copilot 엔진"
+  local OLD_PATH="$PATH"; export PATH="$FAKEBIN_COPILOT:$PATH"
+  printf '\n| 테스트 | `npm test` |\n| 테스트 하나 | `npx vitest run <파일>` |\n| 개발 실행 | `npm run dev` |\n' >> "$PROJ/AGENTS.md"
+  git -C "$PROJ" commit -qam "명령표" >/dev/null 2>&1
+  run bash "$KIT/bin/delegate.sh" --which copilot; expect_rc 0 "--which copilot 이 실행 파일을 찾음"
+  run "${TEAM[@]}" set implementer copilot; expect_rc 0 "/team 으로 구현을 copilot 에 배정"
+  run "${TEAM[@]}" set test-writer copilot; expect_rc 3 "테스트 작성자 = 구현자(copilot) 거부 (3)"
+  dl implementer; expect_rc 0 "구현 → copilot -p 실행"
+  is "copilot 결과 (JSONL 의 마지막 응답)" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-COPILOT-RESULT
+  is ".engine = copilot" "$(engine_used)" copilot
+  has "작업 폴더에서 실행 (-C)" "-C $(basename "$PROJ")" "$FAKE_LOG"
+  hasnt "--allow-all-tools 는 쓰지 않음 (허용 목록만)" "allow-all" "$FAKE_LOG"
+  has "파일 쓰기 허용" "--allow-tool=write( |$)" "$FAKE_LOG"
+  has "명령표의 테스트 명령 허용" "--allow-tool=shell\(npm test:\*\)" "$FAKE_LOG"
+  has "자리표시자 앞까지 허용 (npx vitest run <파일>)" "--allow-tool=shell\(npx vitest run:\*\)" "$FAKE_LOG"
+  hasnt "개발 실행 명령은 허용 안 함" "npm run dev" "$FAKE_LOG"
+  has "커밋 금지 (지휘자가 커밋)" "--deny-tool=shell\(git commit\)" "$FAKE_LOG"
+  has "push 금지" "--deny-tool=shell\(git push\)" "$FAKE_LOG"
+  has "묻지 않고 진행·GitHub MCP 끔" "--no-ask-user --disable-builtin-mcps" "$FAKE_LOG"
+  has "프롬프트에 커밋하지 말라는 제한" "커밋하지 않는다" "$FAKE_DIR/copilot.prompt"
+  has "역할 지침이 프롬프트에 붙음 (copilot)" "아래는 이 역할의 지침이다" "$FAKE_DIR/copilot.prompt"
+  has "구현 제한시간 기본 60m" "제한시간=60m" "$OUTF.log"
+  has "진행 기록에 도구 실행" "▶ bash — npm test" "$OUTF.log"
+  conf COPILOT_MODEL_IMPLEMENTER gpt-5.4; conf COPILOT_EFFORT_IMPLEMENTER high
+  dl implementer; has "역할별 모델 (copilot)" "--model gpt-5.4" "$FAKE_LOG"
+  has "역할별 추론 강도 (copilot)" "--reasoning-effort high" "$FAKE_LOG"
+  conf COPILOT_STREAM off
+  dl implementer; expect_rc 0 "진행 표시 끔 → -s 글 출력"
+  has "글 출력 모드 (-s)" " -s( |$)" "$FAKE_LOG"
+  is "글 출력 결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-COPILOT-RESULT
+  conf COPILOT_STREAM auto
+  conf REVIEWER copilot
+  dl reviewer; expect_rc 0 "리뷰 → copilot 읽기 전용"
+  has "리뷰는 파일 쓰기 금지" "--deny-tool=write" "$FAKE_LOG"
+  hasnt "리뷰에 파일 쓰기 허용 없음" "--allow-tool=write" "$FAKE_LOG"
+  dl reviewer FAKE_COPILOT=touch; expect_rc 5 "copilot 리뷰어가 작업 폴더를 고치면 5"
+  rm -f "$PROJ/touched-by-copilot.txt"
+  dl implementer FAKE_COPILOT=deny; expect_rc 4 "copilot 이 거부된 도구를 남기면 4"
+  has "거부가 err 에 기록" "tool error \(bash\)" "$OUTF.err"
+  dl implementer FAKE_COPILOT=forge; expect_rc 4 "copilot 실행 중 승인 토큰이 생기면 4"
+  [[ ! -f "$PROJ/.agents/approvals/001-x" ]] && ok "위조된 승인 토큰은 무효로 돌림" || bad "승인 토큰이 그대로 남음"
+  ls "$PROJ/.agents/approvals/" 2>/dev/null | grep -q '^001-x\.suspect-' && ok "무효 토큰은 .suspect-<시각> 로 보관" || bad ".suspect 파일 없음" "$(ls -la "$PROJ/.agents/approvals/" 2>&1)"
+  rm -rf "$PROJ/.agents/approvals"
+  dl implementer FAKE_COPILOT=fail; expect_rc 1 "copilot 로그인 안 됨 → 실패 (1)"
+  has "대신 맡을 엔진 안내 (copilot 실패)" "대신 맡을 수 있는 엔진" -
+  conf REVIEWER codex; conf IMPLEMENTER agy
+  export PATH="$OLD_PATH"
 }
 
 # ==========================================================================================

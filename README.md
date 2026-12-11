@@ -48,7 +48,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 
 ## 1. 설치 (한 번만)
 
-준비물: Git for Windows(Git Bash 포함), Claude Code CLI, Codex CLI, Antigravity CLI(`agy`) — 각각 한 번씩 대화형으로 실행해 로그인 완료. 쓰지 않을 엔진은 없어도 됩니다 (`/team disable <엔진>`).
+준비물: Git for Windows(Git Bash 포함), Claude Code CLI, Codex CLI, Antigravity CLI(`agy`) — 각각 한 번씩 대화형으로 실행해 로그인 완료. 쓰지 않을 엔진은 없어도 됩니다 (`/team disable <엔진>`). GitHub Copilot CLI(`copilot`)도 테스트·구현·문서 같은 일을 맡는 엔진으로 쓸 수 있습니다 (지휘자로는 안 됨, `/team implementer copilot`) → [docs/engines.md](docs/engines.md#github-copilotcopilot-을-일하는-엔진으로-쓰기).
 
 ```powershell
 # 압축을 푼 폴더에서

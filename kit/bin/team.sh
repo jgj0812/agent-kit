@@ -24,14 +24,14 @@ KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
 CONF="$KIT_DIR/agents.conf"
 PRESETS="$KIT_DIR/presets"
 ROLES=(test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier)
-ENGINES=(claude codex agy custom)
+ENGINES=(claude codex agy copilot custom)
 CLAUDE_MODELS=(inherit opus sonnet haiku)
 
 [[ -f "$KIT_DIR/bin/env.sh" ]] && source "$KIT_DIR/bin/env.sh" 2>/dev/null
 # 지휘자별 배정: Codex·Antigravity 가 지휘할 때 agents.codex.conf·agents.agy.conf 가 있으면 역할·모델·추론 강도는 그 파일 값을 쓴다 (나머지 설정은 agents.conf)
 source "$KIT_DIR/bin/conductor.sh"
 OVERLAY="$(ak_overlay_file)"
-is_role_key() { [[ "$1" =~ ^(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|[A-Z]+_MODEL_[A-Z_]+|CODEX_EFFORT_[A-Z_]+)$ ]]; }
+is_role_key() { [[ "$1" =~ ^(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|[A-Z]+_MODEL_[A-Z_]+|(CODEX|COPILOT)_EFFORT_[A-Z_]+)$ ]]; }
 load() { unset TEST_WRITER IMPLEMENTER REVIEWER DOC_WRITER DESIGN_REVIEWER SPEC_READER SIMPLIFIER DISABLED_ENGINES; [[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF"); [[ -n "$OVERLAY" ]] && source <(tr -d '\r' < "$OVERLAY"); [[ -z "${SIMPLIFIER:-}" ]] && SIMPLIFIER="${IMPLEMENTER:-claude}"; }
 load
 
@@ -47,6 +47,10 @@ default_model() {   # 역할별 모델이 없을 때 실제로 쓰이는 값 (�
            [[ -z "$m" && -f "$HOME/.codex/config.toml" ]] && m="$(tr -d '\r' < "$HOME/.codex/config.toml" | grep -m1 -E '^model *=' | sed -E 's/^model *= *"?([^"]*)"?.*/\1/')"
            echo "${m:-codex 기본}";;
     agy)   local m; m="$(grep -oE -- '--model[= ]+[^ ]+' <<<"${AGY_EXTRA_ARGS:-}" | sed -E 's/--model[= ]+//')"; echo "${m:-agy 기본}";;
+    copilot) local m; m="$(grep -oE -- '--model[= ]+[^ ]+' <<<"${COPILOT_EXTRA_ARGS:-}" | sed -E 's/--model[= ]+//')"
+             [[ -z "$m" ]] && m="${COPILOT_MODEL:-}"
+             [[ -z "$m" && -f "${COPILOT_HOME:-$HOME/.copilot}/settings.json" ]] && m="$(tr -d '\r' < "${COPILOT_HOME:-$HOME/.copilot}/settings.json" | grep -m1 -oE '"model" *: *"[^"]+"' | sed -E 's/.*"([^"]+)"$/\1/')"
+             echo "${m:-copilot 기본}";;
     claude) [[ "$(ak_conductor)" == claude ]] && echo "지휘자와 같음" || echo "Claude Code 기본";;   # Codex·Antigravity 지휘 땐 claude -p 의 기본 모델
     *) echo "-";;
   esac
@@ -70,10 +74,10 @@ set_conf() {
 installed() {   # 엔진 실행 파일이 보이는가 (delegate.sh 만큼 꼼꼼하진 않음: 못 찾아도 경고만)
   local e="$1" given
   [[ "$e" == claude || "$e" == custom ]] && return 0
-  given="$( [[ $e == codex ]] && echo "${CODEX_BIN:-}" || echo "${AGY_BIN:-}")"
+  local gv; gv="$(echo "$e" | tr 'a-z' 'A-Z')_BIN"; given="${!gv:-}"   # CODEX_BIN · AGY_BIN · COPILOT_BIN
   [[ -n "$given" && -f "$(cygpath -u "$given" 2>/dev/null || echo "$given")" ]] && return 0
   for c in "$e" "$e.cmd" "$e.exe"; do command -v "$c" >/dev/null 2>&1 && return 0; done
-  for d in "${APPDATA:-}/npm" "${APPDATA:-}/fnm/aliases/default" "${LOCALAPPDATA:-}/agy/bin" "${LOCALAPPDATA:-}/Programs/agy"; do
+  for d in "${APPDATA:-}/npm" "${APPDATA:-}/fnm/aliases/default" "${LOCALAPPDATA:-}/agy/bin" "${LOCALAPPDATA:-}/Programs/agy" "${LOCALAPPDATA:-}/GitHubCopilotCLI"; do
     [[ -n "$d" ]] && ls "$d/$e"* >/dev/null 2>&1 && return 0
   done
   return 1
@@ -153,6 +157,7 @@ cmd_show() {
   for r in "${ROLES[@]}"; do
     local e m ef=""; e="$(engine_of "$r")"; m="$(model_of "$e" "$r")"
     if [[ $e == codex ]]; then local v="CODEX_EFFORT_$(key_of "$r")"; ef="${!v:-}"; [[ -z "$ef" && $r == *reviewer ]] && ef=medium; fi
+    if [[ $e == copilot ]]; then local v="COPILOT_EFFORT_$(key_of "$r")"; ef="${!v:-}"; fi
     printf '%-16s %-8s %-8s %-28s %s\n' "$r" "$(label_of "$r")" "$e" "${m:-($(default_model "$e"))}" "${ef:--}"
   done
   check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" 2>&1 >/dev/null | sed 's/^/  /' || true
@@ -270,7 +275,7 @@ cmd_disable() {
   local e="$1" r k new moved=0
   need_engine "$e"
   is_disabled "$e" && { echo "이미 꺼져 있습니다: $e"; cmd_show; return 0; }
-  local left=0; for x in claude codex agy; do [[ $x != "$e" ]] && ! is_disabled "$x" && installed "$x" && left=1; done
+  local left=0; for x in claude codex agy copilot; do [[ $x != "$e" ]] && ! is_disabled "$x" && installed "$x" && left=1; done
   (( left )) || { echo "✖ 쓸 수 있는 엔진이 하나도 남지 않습니다." >&2; exit 2; }
   if [[ ! -f "$SAVED" ]]; then
     { echo "# team.sh disable 전 배정 ($(date '+%Y-%m-%d %H:%M')) — enable 하면 이것으로 되돌림"
@@ -318,7 +323,7 @@ case "$sub" in
   model)  need_role "${ARGS[0]:-}"; [[ -n "${ARGS[1]:-}" ]] || { echo "모델 이름이나 default 를 주세요" >&2; exit 2; }
           apply_change "${ARGS[0]}" "$(engine_of "${ARGS[0]}")" "${ARGS[1]}" "$YES" 1;;
   models) IDS=0; [[ "${ARGS[0]:-}" == --ids ]] && { IDS=1; ARGS=("${ARGS[@]:1}"); }
-          for e in ${ARGS[0]:-claude codex agy}; do
+          for e in ${ARGS[0]:-claude codex agy copilot}; do
             if [[ $IDS == 1 ]]; then list_models "$e" 2>/dev/null; continue; fi
             echo "[$e] (지금 기본: $(default_model "$e"))"
             if [[ $e == agy ]] && full="$(agy_models_full 2>/dev/null)" && [[ -n "$full" ]]; then
@@ -329,9 +334,10 @@ case "$sub" in
             out="$(list_models "$e" 2>/dev/null)"
             if [[ -n "$out" ]]; then sed 's/^/  /' <<<"$out"
             elif [[ $e == codex ]]; then echo "  (Codex CLI 는 모델 목록 명령이 없습니다. 이름을 직접 적으면 그대로 씁니다)"
+            elif [[ $e == copilot ]]; then echo "  (Copilot CLI 는 모델 목록 명령이 없습니다. copilot 안의 /model 에서 이름을 보고 그대로 적으세요. 예: gpt-5.4, auto)"
             else echo "  (목록을 얻지 못했습니다)"; fi
           done;;
-  disable) [[ -n "${ARGS[0]:-}" ]] || { echo "엔진 이름을 주세요 (codex·agy·claude)" >&2; exit 2; }; cmd_disable "${ARGS[0]}";;
+  disable) [[ -n "${ARGS[0]:-}" ]] || { echo "엔진 이름을 주세요 (codex·agy·copilot·claude)" >&2; exit 2; }; cmd_disable "${ARGS[0]}";;
   enable)  [[ -n "${ARGS[0]:-}" ]] || { echo "엔진 이름을 주세요" >&2; exit 2; }; cmd_enable "${ARGS[0]}";;
   fallback) need_role "${ARGS[0]:-}"; r="${ARGS[0]}"; tw="$(engine_of test-writer)"; im="$(engine_of implementer)"; rv="$(engine_of reviewer)"; ex=""
           for ((i=1; i<${#ARGS[@]}; i++)); do case "${ARGS[$i]}" in

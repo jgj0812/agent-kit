@@ -26,6 +26,7 @@
 ## 꼭 지킬 규칙 (깨지면 사용자 PC 에서만 드러나는 것들)
 - **모든 `bin/*.sh` 첫 줄 아래에 PATH 보충 줄**: Git 의 `usr\bin\bash.exe` 로 바로 실행되면 `/usr/bin` 이 PATH 에 없다. 새 스크립트도 기존 스크립트의 2~3번째 줄을 그대로 복사.
 - **Windows 에서 node 가 bash 를 부를 때**는 `require('./gitbash')()` — 그냥 `'bash'` 는 WSL bash 나 못 찾음이 된다.
+- **node 에서 다른 프로그램을 부를 때는 옵션에 `windowsHide: true`** (`execFileSync`·`spawn` 등 모두). 상태줄 백그라운드·훅처럼 콘솔 없이 뜬 프로세스가 부르면 Windows 가 터미널 창을 띄운다. 자체 시험(`tests/no-window-check.js`)이 확인한다.
 - **PowerShell 스크립트(.ps1)에 한글이 있으면 UTF-8 BOM** 으로 저장 (Windows PowerShell 5.1). 한글이 없으면 BOM 없이 ASCII 로. `install.ps1` 은 ASCII 만.
 - **`.cmd` 파일은 CRLF** 줄 끝.
 - **pipefail + `grep -q`** 조합은 SIGPIPE 로 거짓 실패가 난다 → here-string(`<<<`)으로 넘긴다.

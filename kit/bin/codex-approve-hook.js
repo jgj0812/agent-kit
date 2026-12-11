@@ -23,7 +23,7 @@ function main() {
   const cwd = h.cwd || process.cwd();
   let root;
   try {
-    const common = execFileSync('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const common = execFileSync('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     root = path.dirname(common);
   } catch (e) { return; }
   if (!fs.existsSync(path.join(root, '.agents'))) return;

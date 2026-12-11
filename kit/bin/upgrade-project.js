@@ -101,8 +101,15 @@ function planJson(cur, tpl) {
   const ch = (c.hooks = c.hooks || {});
   for (const [ev, groups] of Object.entries(t.hooks || {})) {
     for (const g of groups) for (const h of g.hooks || []) {
-      const exists = (ch[ev] || []).some((cg) => (cg.hooks || []).some((x) => x.command === h.command));
-      if (exists) continue;
+      const owner = (ch[ev] || []).find((cg) => (cg.hooks || []).some((x) => x.command === h.command));
+      if (owner) {   // 이미 있는 키트 훅: 조건(matcher)이 바뀌었으면 맞춘다 (그 묶음에 키트 훅만 있을 때)
+        const kitOnly = (owner.hooks || []).every((x) => (g.hooks || []).some((y) => y.command === x.command));
+        if (kitOnly && (owner.matcher || '') !== (g.matcher || '')) {
+          adds.push(`hook ${ev} 조건: ${owner.matcher || '(전체)'} → ${g.matcher || '(전체)'}`);
+          if (g.matcher) owner.matcher = g.matcher; else delete owner.matcher;
+        }
+        continue;
+      }
       let cg = (ch[ev] = ch[ev] || []).find((x) => x.matcher === g.matcher);
       if (!cg) { cg = { ...g, hooks: [] }; ch[ev].push(cg); }
       cg.hooks.push(h); adds.push(`hook ${ev}${g.matcher ? `(${g.matcher})` : ''}: ${h.command}`);
@@ -134,6 +141,20 @@ function isSubseq(a, b) {
 }
 const headings = (s) => (s.match(/^#{2,3} .+$/gm) || []).map((h) => h.replace(/\s+$/, ''));
 
+// 사용자 문서지만 키트가 쓴 줄이 그대로 남아 있으면 새 문구로 바꾸는 것들 (줄 전체가 같을 때만)
+const LINE_MIGRATIONS = {
+  'AGENTS.md': [['전역 작업 규칙(스펙 → 테스트 → 구현 → 리뷰 파이프라인)은 `~/.agent-kit/WORKFLOW.md` 를 따른다.', 4]],   // 1.24: 키트 규칙은 ak 세션에만
+};
+function migrateLines(rel, cur, tpl) {
+  let out = cur; const done = [];
+  for (const [old, tplLine] of LINE_MIGRATIONS[rel] || []) {
+    const nl = tpl.split('\n')[tplLine - 1];
+    const lines = out.split('\n'), i = lines.indexOf(old);
+    if (i >= 0 && nl) { lines[i] = nl; out = lines.join('\n'); done.push(`"${old.slice(0, 24)}…" 줄을 새 문구로`); }
+  }
+  return { out, done };
+}
+
 // ---- 계획 세우기 -------------------------------------------------------------------------
 const manifest = loadManifest();
 const PV = (read(VERFILE) || '').trim();
@@ -160,6 +181,11 @@ for (const rel of walk(TPL)) {
     if (['AGENTS.md', 'specs/PRODUCT.md'].includes(rel)) {
       const missing = headings(tpl).filter((h) => !headings(cur).includes(h));
       if (missing.length) { it.action = 'note'; it.why = `템플릿에 새로 생긴 절: ${missing.join(', ')} — 필요하면 내용을 채워 추가`; }
+    }
+    const mg = migrateLines(rel, cur, tpl);
+    if (mg.done.length) {
+      it.action = 'merge'; it.result = mg.out;
+      it.why = `키트가 쓴 줄 갱신: ${mg.done.join(', ')}` + (it.why.startsWith('템플릿에 새로') ? ` / ${it.why}` : '');
     }
   } else if (cur === tpl) { it.action = 'ok'; it.why = '최신'; }
   else if (base && base === it.tplHash) { it.action = 'ok'; it.why = '템플릿 변화 없음 (사용자 수정 유지)'; }

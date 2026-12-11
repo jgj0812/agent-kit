@@ -105,7 +105,7 @@ git add -A && git commit -m "chore: initial scaffold with agent kit"
 ## 8. 검증
 - 전체 테스트 명령 실행 → 통과 확인.
 - 훅 확인: `impl/_hooktest` 브랜치에서 테스트 파일을 건드린 커밋이 거부되는지 확인 후 브랜치 삭제.
-- 승인 잠금 확인: 사용자에게 Claude Code 를 다시 시작한 뒤(새 설정·훅 적용) `/approve _check` 를 한 번 입력해 보라고 안내한다. `.agents/approvals/_check` 가 생기면 훅이 동작하는 것이다 (확인은 사용자가 탐색기나 터미널에서 직접 하고, 파일은 지워도 된다).
+- 승인 잠금 확인: 사용자에게 이 프로젝트 폴더에서 `ak claude` 로 다시 시작한 뒤(새 설정·훅·worktree 폴더 적용) `/approve _check` 를 한 번 입력해 보라고 안내한다. `.agents/approvals/_check` 가 생기면 훅이 동작하는 것이다 (확인은 사용자가 탐색기나 터미널에서 직접 하고, 파일은 지워도 된다).
 - agy 에 배정된 역할이 있으면 `bash ~/.agent-kit/bin/doctor.sh` 를 실행해 8번(실제 실행) 항목이 정상인지 확인한다. 실패하면 `/doctor` 의 조치를 따른다.
 - 사용자에게 승인 방법을 알려 준다: "승인이 필요한 단계에서는 `/approve <id>` 를 직접 입력해야 합니다."
 

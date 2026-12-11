@@ -48,31 +48,18 @@ if (-not (Test-Path $localMd)) {
   Info "Created $localMd (global lessons, kept across reinstalls)"
 }
 
-# --- 3. Claude Code: skills + subagents -------------------------------------
-$skillsDst = Join-Path $Claude 'skills'
+# --- 3. Claude Code: subagents (global) + kit skill sources ------------------
+# Kit rules and skills are loaded only in sessions started with "ak claude" / "ak codex" / "ak agy"
+# (conductor-launch.js). Plain claude / codex / agy keep their original behavior.
 $agentsDst = Join-Path $Claude 'agents'
-New-Item -ItemType Directory -Force -Path $skillsDst, $agentsDst | Out-Null
-Copy-Item -Path (Join-Path $Src 'claude\skills\*') -Destination $skillsDst -Recurse -Force
+New-Item -ItemType Directory -Force -Path $agentsDst | Out-Null
 Copy-Item -Path (Join-Path $Src 'claude\agents\*') -Destination $agentsDst -Force
-Info "Installed skills to $skillsDst and subagents to $agentsDst"
-# skill sources kept in the kit too: conductor-setup.js installs them for other conductors (Codex, Antigravity)
+Info "Installed subagents to $agentsDst"
 $kitSkills = Join-Path $KitDir 'skills'
 if (Test-Path $kitSkills) { Remove-Item -Recurse -Force $kitSkills }
 New-Item -ItemType Directory -Force -Path $kitSkills | Out-Null
 Copy-Item -Path (Join-Path $Src 'claude\skills\*') -Destination $kitSkills -Recurse -Force
-
-# --- 4. Claude Code: import WORKFLOW.md from user CLAUDE.md -----------------
-$claudeMd   = Join-Path $Claude 'CLAUDE.md'
-$current = if (Test-Path $claudeMd) { [IO.File]::ReadAllText($claudeMd) } else { '' }
-foreach ($importLine in @('@~/.agent-kit/WORKFLOW.md', '@~/.agent-kit/LOCAL.md')) {
-  if ($current -notmatch [regex]::Escape($importLine)) {
-    $nl = if ($current -and -not $current.EndsWith("`n")) { "`n" } else { '' }
-    $current = $current + "$nl$importLine`n"
-    Info "Added $importLine to $claudeMd"
-  }
-}
-if ($current -notmatch '# Agent Kit') { $current = $current -replace '(?m)^@~/.agent-kit/WORKFLOW.md', "# Agent Kit workflow`n@~/.agent-kit/WORKFLOW.md" }
-[IO.File]::WriteAllText($claudeMd, $current, $Utf8)
+Info "Kit skills: $kitSkills (loaded by ak sessions only)"
 
 # --- 4-1. Claude Code status line: shows usage and records Claude's rate limits for usage.sh --------
 if (-not $NoStatusLine) {
@@ -89,24 +76,6 @@ if (-not $NoStatusLine) {
     Warn "You already have a Claude Code status line. To record Claude usage, call this from it (pipe the same JSON): $cmd"
   }
 }
-
-# --- 5. Codex: write workflow block into ~/.codex/AGENTS.md -----------------
-New-Item -ItemType Directory -Force -Path $Codex | Out-Null
-$codexMd  = Join-Path $Codex 'AGENTS.md'
-$workflow = [IO.File]::ReadAllText((Join-Path $KitDir 'WORKFLOW.md'))
-$start = '<!-- agent-kit:start -->'
-$end   = '<!-- agent-kit:end -->'
-$block = "$start`n$workflow`n$end"
-$existing = if (Test-Path $codexMd) { [IO.File]::ReadAllText($codexMd) } else { '' }
-$pattern = [regex]::Escape($start) + '[\s\S]*?' + [regex]::Escape($end)
-if ($existing -match $pattern) {
-  $new = [regex]::Replace($existing, $pattern, { param($m) $block })
-} else {
-  $sep = if ($existing) { "`n`n" } else { '' }
-  $new = $existing + $sep + $block + "`n"
-}
-[IO.File]::WriteAllText($codexMd, $new, $Utf8)
-Info "Updated agent-kit block in $codexMd"
 
 # --- 5-1. Node.js on a stable PATH (fnm / nvm-windows) ----------------------
 # fnm adds node to PATH per shell session (fnm_multishells\...), so tools started outside your
@@ -152,6 +121,15 @@ if ($pathParts -notcontains $akDir) {
 }
 $env:Path = "$env:Path;$akDir"
 
+# --- 5-3. Claude Code kit session (ak claude) + remove the old global install (<= 1.23) ---------
+if (Get-Command node -ErrorAction SilentlyContinue) {
+  $setup = Join-Path $KitDir 'bin\conductor-setup.js'
+  $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+  node $setup claude
+  node $setup legacy
+  [Console]::OutputEncoding = $prevEnc
+} else { Warn "node not found: run later  node ~/.agent-kit/bin/conductor-setup.js claude  and  ... legacy" }
+
 # --- 5-1. Where is codex? (standalone installer, npm, or not found) --------
 # PATH as new terminals will see it (this window may predate a fresh install)
 $freshPath = @([Environment]::GetEnvironmentVariable('Path','Machine'), [Environment]::GetEnvironmentVariable('Path','User')) -join ';'   # same order Windows uses
@@ -183,10 +161,10 @@ if ($RegisterCodexMcp) {
 # --- 6-1. Codex as a conductor (skills, approval hook, rules) ---------------
 if (-not $NoCodexConductor -and (Get-Command codex -ErrorAction SilentlyContinue)) {
   $setup = Join-Path $KitDir 'bin\conductor-setup.js'
-  $already = (Test-Path (Join-Path $HOME '.agents\skills\spec\.agent-kit-skill'))
+  $already = (Test-Path (Join-Path $HOME '.codex\skills\spec\.agent-kit-skill'))
   $ans = 'y'
   if (-not $already -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-    $ans = Read-Host "Also set up Codex as a conductor (kit skills for Codex, approval hook, safety rules)? [Y/n]"
+    $ans = Read-Host "Also set up Codex as a conductor (kit skills for ak codex sessions, approval hook, safety rules)? [Y/n]"
   }
   if ($ans -notmatch '^[nN]') {
     $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -206,7 +184,7 @@ if (-not $NoCodexConductor -and (Get-Command codex -ErrorAction SilentlyContinue
   } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js codex" }
 }
 
-# --- 6-2. Antigravity (agy) as a conductor (approval hook, permission rules, ~/.gemini/GEMINI.md) ---
+# --- 6-2. Antigravity (agy) as a conductor (kit agent for ak agy, approval hook, permission rules) ---
 $agyExe = Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
 if (-not $NoAgyConductor -and ((Get-Command agy -ErrorAction SilentlyContinue) -or (Test-Path $agyExe))) {
   $setup = Join-Path $KitDir 'bin\conductor-setup.js'
@@ -214,7 +192,7 @@ if (-not $NoAgyConductor -and ((Get-Command agy -ErrorAction SilentlyContinue) -
   $already = (Test-Path $agyHooks) -and (Select-String -Path $agyHooks -SimpleMatch 'agy-approve-hook.js' -Quiet)
   $ans = 'y'
   if (-not $already -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-    $ans = Read-Host "Also set up Antigravity (agy) as a conductor (approval hook, safety rules, kit workflow in ~/.gemini/GEMINI.md; start it with: ak agy)? [Y/n]"
+    $ans = Read-Host "Also set up Antigravity (agy) as a conductor (kit agent for ak agy sessions, approval hook, safety rules)? [Y/n]"
   }
   if ($ans -notmatch '^[nN]') {
     $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -245,5 +223,7 @@ Write-Host ""
 Info "Done (agent-kit $((Get-Content (Join-Path $KitDir 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1)))."
 Info "  Check everything:     open Claude Code and type /doctor"
 Info "  Existing projects:    /upgrade-project inside each project"
-Info "  New project:          new terminal -> empty folder -> claude -> /new-project"
+Info "  Kit sessions:         type  ak  in a project folder and pick an engine (or: ak claude / ak codex / ak agy)"
+Info "                        plain claude / codex / agy work as before, without the kit"
+Info "  New project:          new terminal -> empty folder -> ak -> /new-project"
 Info "Edit $confPath to change which agent handles each role."

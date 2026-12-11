@@ -13,7 +13,8 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   delegate  위임 (delegate.sh): 엔진별 실행, 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
 #   fallback  엔진 대체: 꺼진 엔진, 실패 시 자동 대체·후보 안내, 작업 폴더 변경 시 중단, 테스트 작성자 ≠ 구현자 유지
 #   approval  승인 잠금: /approve 토큰(Claude Code 훅), $approve 토큰(Codex 훅 + 세션 기록 대조), agy /approve 토큰(agy 훅 + 세션 기록 대조),
-#             만료·재사용·의도 검사, Antigravity 지휘자 설정(훅·권한 규칙·GEMINI.md)
+#             만료·재사용·의도 검사, Antigravity 지휘자 설정(훅·권한 규칙·키트 에이전트)
+#   session   키트 세션(ak claude·codex·agy): 그 세션에만 싣는 인자, 플러그인·Codex 스킬 끄기 블록, --run, 예전 전역 설치 정리
 #   hooks     커밋 훅의 보호 브랜치: impl/·quick/ 에서 테스트·설계 변경 거부, 승인 토큰이 있으면 테스트 변경 허용
 #   upgrade   /upgrade-project: 기준점, 갱신·병합·충돌·합침 완료, settings.json·project.conf 병합, 안전 확인
 #   herdr     Herdr 칸 실행: 칸 나누기·실행·결과 수신, 바뀐 패널 id 맞춤, 못 맞추면 백그라운드
@@ -24,8 +25,8 @@ set -u
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
-for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules roles delegate fallback approval hooks upgrade herdr)
+for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
+ALL_GROUPS=(rules roles delegate fallback approval session hooks upgrade herdr)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -530,6 +531,9 @@ g_approval() {
   claude_approve slash_command approve '../../evil'
   [[ -z "$(ls -A "$PROJ/.agents/approvals" 2>/dev/null)" && ! -e "$PROJ/evil" ]] && ok "id 에 경로 문자가 있으면 무시" || bad "이상한 id 로 토큰 생성" "$(ls -R "$PROJ/.agents/approvals" 2>/dev/null)"
 
+  claude_approve slash_command agent-kit:approve 001-x
+  [[ -f "$TOK" ]] && ok "ak claude 의 플러그인 스킬 이름(agent-kit:approve)으로도 토큰 생성" || bad "agent-kit:approve 로 토큰이 안 생김"
+  rm -f "$TOK"
   claude_approve slash_command approve 001-x
   [[ -f "$TOK" ]] && ok "사용자가 입력한 /approve 001-x 로 토큰 생성" || bad "토큰이 안 생김"
   git -C "$PROJ" status --porcelain | grep -q approvals && bad "토큰이 git 에 보임 (.gitignore)" || ok "토큰은 git 에 올라가지 않음"
@@ -638,10 +642,19 @@ g_approval() {
     if(!p.deny.some(r=>/no-verify/.test(r))) miss.push("deny --no-verify");
     if(!p.ask.some(r=>/git push/.test(r))) miss.push("ask push");
     if(!p.allow.some(r=>r.startsWith("command(regex:ak"))) miss.push("allow ak");
-    const g=fs.readFileSync(h+"/.gemini/GEMINI.md","utf8"); if(!/agent-kit:start[\s\S]*Agent Kit[\s\S]*agent-kit:end/.test(g)) miss.push("GEMINI.md 블록");
-    const sk=fs.readFileSync(h+"/.agents/skills/spec/SKILL.md","utf8"); if(!/CONDUCTOR-agy\.md/.test(sk)) miss.push("스킬 안내에 CONDUCTOR-agy.md");
+    const ag=h+"/.gemini/config/agents/agent-kit.md"; const a=fs.existsSync(ag)?fs.readFileSync(ag,"utf8"):"";
+    if(!a) miss.push("키트 에이전트(agent-kit.md) 없음");
+    else { if(!/^name: agent-kit$/m.test(a)) miss.push("에이전트 이름");
+      if(!/^tools: \[.*run_command.*edit_file.*ask_question.*\]$/m.test(a)) miss.push("도구 목록(run_command·edit_file·ask_question)");
+      if(/invoke_subagent|swarm|run_workflow/.test(a)) miss.push("하위 에이전트·swarm 도구가 들어감");
+      const path=require("path"), base=path.dirname(ag);
+      const paths=[...a.matchAll(/^  - (.+)$/mg)].map(m=>m[1]);
+      if(paths.some(p=>path.isAbsolute(p))) miss.push("절대 경로 (agy 는 상대 경로만 읽음)");
+      for(const want of ["skills","WORKFLOW.md","CONDUCTOR-agy.md"]) { const p=paths.find(p=>p.endsWith("/"+want)); if(!p||!fs.existsSync(path.resolve(base,p))) miss.push("경로가 가리키는 곳 없음: "+want); } }
+    if(fs.existsSync(h+"/.gemini/GEMINI.md")) miss.push("전역 GEMINI.md 에 키트 블록을 넣음 (ak 없이 연 agy 에도 실림)");
+    if(fs.existsSync(h+"/.agents/skills/spec")) miss.push("~/.agents/skills 에 키트 스킬을 넣음 (ak 없이 연 agy·codex 에도 보임)");
     if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$HOME")" > "$LAST_OUT" 2>&1
-  [[ $? == 0 ]] && ok "훅·권한(허용·확인·금지)·GEMINI.md·스킬 안내, 기존 설정 보존" || bad "agy 지휘자 설정 내용" "$(cat "$LAST_OUT")"
+  [[ $? == 0 ]] && ok "훅·권한(허용·확인·금지)·키트 에이전트(도구·상대 경로 규칙·스킬), 전역 규칙·스킬 폴더는 안 건드림, 기존 설정 보존" || bad "agy 지휘자 설정 내용" "$(cat "$LAST_OUT")"
   [[ -f "$KIT/agents.agy.conf" ]] && grep -q '^IMPLEMENTER=codex' "$KIT/agents.agy.conf" && ok "Antigravity 지휘용 배정 생성 (agy-conductor)" || bad "agents.agy.conf 없음"
   run node -e '
     const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).permissions; const rx=(k)=>r[k].filter(x=>x.startsWith("command(regex:")).map(x=>new RegExp("^(?:"+x.slice(14,-1)+")$"));
@@ -656,7 +669,7 @@ g_approval() {
     const p=JSON.parse(fs.readFileSync(h+"/.gemini/antigravity-cli/settings.json","utf8")).permissions; const miss=[];
     if(hk["agent-kit"]) miss.push("agent-kit 훅이 남음"); if(!hk.herdr) miss.push("herdr 훅이 사라짐");
     if((p.deny||[]).length) miss.push("금지 규칙이 남음"); if(!p.allow.includes("mcp(context7/*)")) miss.push("사용자 허용 규칙이 사라짐");
-    if(fs.existsSync(h+"/.gemini/GEMINI.md")) miss.push("GEMINI.md 블록이 남음"); if(fs.existsSync(h+"/.agents/skills/spec")) miss.push("스킬이 남음");
+    if(fs.existsSync(h+"/.gemini/config/agents/agent-kit.md")) miss.push("키트 에이전트가 남음");
     if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$HOME")" > "$LAST_OUT" 2>&1
   [[ $? == 0 ]] && ok "키트가 넣은 것만 지움 (다른 훅·사용자 규칙 보존)" || bad "agy 지휘자 지우기" "$(cat "$LAST_OUT")"
 
@@ -667,10 +680,159 @@ g_approval() {
       ["deny","Edit(/.agents/approvals/**)"],["deny","Bash(git commit --no-verify *)"],["deny","Bash(git commit -n *)"],
       ["ask","Edit(/.githooks/**)"],["ask","Edit(/.agents/hooks/**)"],["ask","Bash(git push *)"]];
     const miss=need.filter(([l,r])=>!(p[l]||[]).includes(r)).map(x=>x.join(":"));
-    const h=(s.hooks.UserPromptExpansion||[]).some(g=>g.hooks.some(x=>/record-approval\.sh/.test(x.command)));
-    if(!h) miss.push("UserPromptExpansion record-approval 훅");
+    const g=(s.hooks.UserPromptExpansion||[]).find(g=>g.hooks.some(x=>/record-approval\.sh/.test(x.command)));
+    if(!g) miss.push("UserPromptExpansion record-approval 훅");
+    else { const re=new RegExp(g.matcher||""); for(const [n,e] of [["approve",1],["agent-kit:approve",1],["approvex",0],["x:approvex",0]]) if(re.test(n)!==!!e) miss.push("훅 조건 "+g.matcher+(e?" 이 못 받음: ":" 이 잘못 받음: ")+n); }
     if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$S" > "$LAST_OUT" 2>&1
-  [[ $? == 0 ]] && ok "settings.json: 토큰 편집·--no-verify 금지, 훅 편집·push 는 확인, 승인 훅 등록" || bad "settings.json 보호 규칙 빠짐" "$(cat "$LAST_OUT")"
+  [[ $? == 0 ]] && ok "settings.json: 토큰 편집·--no-verify 금지, 훅 편집·push 는 확인, 승인 훅 등록(approve·agent-kit:approve)" || bad "settings.json 보호 규칙 빠짐" "$(cat "$LAST_OUT")"
+}
+
+# ==========================================================================================
+g_session() {
+  section "키트 세션 — ak claude (플러그인·작업 규칙을 그 세션에만)"
+  fresh_kit; rm -rf "$HOME/.claude" "$HOME/.codex" "$HOME/.agents" "$HOME/.gemini"
+  run node "$KIT/bin/conductor-launch.js" claude; expect_rc 3 "준비 전(플러그인 없음)이면 종료코드 3"
+  has "준비 안내" "conductor-setup.js claude" -
+  cp -R "$SRC/claude/skills" "$KIT/skills"
+  printf -- '- (L-T1) 시험 교훈 줄\n' >> "$KIT/LOCAL.md"
+  run node "$KIT/bin/conductor-setup.js" claude; expect_rc 0 "conductor-setup.js claude"
+  local nsk; nsk="$(ls "$SRC/claude/skills" | wc -l | tr -d ' ')"
+  is "플러그인 스킬 수 = 키트 스킬 수" "$(ls "$KIT/claude-plugin/skills" | wc -l | tr -d ' ')" "$nsk"
+  has "plugin.json 이름 agent-kit·키트 버전" "\"name\": \"agent-kit\"[[:space:]\\S]*$(tr -d '\r\n' < "$KIT/VERSION")|\"version\": \"$(tr -d '\r\n' < "$KIT/VERSION")\"" "$KIT/claude-plugin/.claude-plugin/plugin.json"
+  run node "$KIT/bin/conductor-setup.js" claude --check; expect_rc 0 "--check 통과"
+  [[ ! -e "$HOME/.claude/skills" && ! -e "$HOME/.claude/CLAUDE.md" ]] && ok "~/.claude 의 스킬 폴더·CLAUDE.md 는 안 건드림" || bad "~/.claude 에 키트 것을 넣음"
+  run node "$KIT/bin/conductor-launch.js" claude; expect_rc 0 "conductor-launch.js claude"
+  mapfile -t LA < "$LAST_OUT"
+  is "인자 순서: --plugin-dir <플러그인> --append-system-prompt-file <파일>" "${LA[0]} ${LA[2]}" "--plugin-dir --append-system-prompt-file"
+  local SPF; SPF="$(cygpath -u "${LA[3]}" 2>/dev/null || echo "${LA[3]}")"
+  has "지침 파일: 지휘자 세션 머리말" "^# agent-kit 지휘자 세션" "$SPF"
+  has "지침 파일: WORKFLOW.md 내용" "^## 1\. 파이프라인" "$SPF"
+  has "지침 파일: LOCAL.md 교훈" "L-T1" "$SPF"
+  rm -rf "$KIT/state"
+
+  section "키트 세션 — ak codex (지침은 -c, 스킬은 꺼 두고 그 세션만 켬)"
+  local CH="$T/codexhome"; rm -rf "$CH"; mkdir -p "$CH/skills/spec" "$CH/skills/.system/x"
+  printf -- '---\nname: spec\ndescription: 내 스킬\n---\n내 것\n' > "$CH/skills/spec/SKILL.md"
+  printf 'model = "gpt-x"\n\n[features]\nfoo = true\n' > "$CH/config.toml"
+  export CODEX_HOME="$CH"
+  run node "$KIT/bin/conductor-setup.js" codex; expect_rc 0 "conductor-setup.js codex"
+  has "같은 이름의 사용자 스킬은 건너뜀" "건너뜀: spec" -
+  has "사용자 스킬 보존" "내 것" "$CH/skills/spec/SKILL.md"
+  [[ -f "$CH/skills/review/.agent-kit-skill" && -f "$CH/skills/approve/SKILL.md" ]] && ok "키트 스킬을 ~/.codex/skills 에 (표시 파일 포함)" || bad "Codex 용 키트 스킬 없음" "$(ls "$CH/skills")"
+  [[ ! -e "$HOME/.agents/skills" ]] && ok "~/.agents/skills(agy 도 읽는 곳)에는 넣지 않음" || bad "~/.agents/skills 에 넣음"
+  has "config.toml 사용자 설정 보존" '^model = "gpt-x"' "$CH/config.toml"
+  has "config.toml 키트 스킬 끄기 블록" "^# agent-kit:skills:start" "$CH/config.toml"
+  node -e '
+    const t=require("fs").readFileSync(process.argv[1],"utf8"); const b=t.slice(t.indexOf("# agent-kit:skills:start"));
+    const names=[...b.matchAll(/name = "([^"]+)"\nenabled = false/g)].map(m=>m[1]); const miss=[];
+    if(!names.includes("review")||!names.includes("approve")) miss.push("review·approve 가 꺼져 있지 않음");
+    if(names.includes("spec")) miss.push("사용자 스킬(spec)까지 끔");
+    if(!/^\[features\]\nfoo = true$/m.test(t)) miss.push("[features] 표가 깨짐");
+    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$CH/config.toml")" > "$LAST_OUT" 2>&1
+  [[ $? == 0 ]] && ok "키트 스킬만 enabled = false (사용자 스킬·다른 표는 그대로)" || bad "config.toml 키트 스킬 블록" "$(cat "$LAST_OUT")"
+  run node "$KIT/bin/conductor-setup.js" codex; local n1; n1="$(grep -c 'agent-kit:skills:start' "$CH/config.toml")"
+  is "다시 설치해도 블록은 하나" "$n1" 1
+  run node "$KIT/bin/conductor-setup.js" codex --check; has "--check: 키트 스킬은 ak codex 에서만" "ak codex 로 연 세션에서만 켜짐|ak codex 에서만 켜짐" -
+  run node "$KIT/bin/conductor-launch.js" codex; expect_rc 0 "conductor-launch.js codex"
+  mapfile -t LA < "$LAST_OUT"
+  is "인자 4개 (-c 지침, -c 스킬)" "${#LA[@]} ${LA[0]} ${LA[2]}" "4 -c -c"
+  node -e '
+    const a=process.argv.slice(1), miss=[];
+    if(!a[0].startsWith("developer_instructions=")) miss.push("developer_instructions 아님");
+    else { let v; try { v=JSON.parse(a[0].slice(23)); } catch(e){ miss.push("지침 값이 TOML/JSON 문자열이 아님"); }
+      if(v){ for(const w of ["# agent-kit 지휘자 세션","## 1. 파이프라인","L-T1","Codex 가 지휘자일 때"]) if(!v.includes(w)) miss.push("지침에 없음: "+w); } }
+    if(/[\n\r]/.test(a[0])) miss.push("지침 인자에 줄바꿈이 그대로 있음");
+    if(!/^skills\.config=\[\{name="[a-z-]+",enabled=true\}(,\{name="[a-z-]+",enabled=true\})*\]$/.test(a[1])) miss.push("skills.config 형식: "+a[1].slice(0,80));
+    if(!a[1].includes("{name=\"review\",enabled=true}")) miss.push("review 를 켜지 않음");
+    if(a[1].includes("{name=\"spec\",")) miss.push("사용자 스킬(spec)을 건드림");
+    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "${LA[1]}" "${LA[3]}" > "$T/chk.out" 2>&1
+  [[ $? == 0 ]] && ok "지침(WORKFLOW·LOCAL·CONDUCTOR-codex)은 한 줄 문자열, 키트 스킬만 enabled=true" || bad "Codex 키트 인자" "$(cat "$T/chk.out")"
+  run node "$KIT/bin/conductor-setup.js" codex --remove; expect_rc 0 "codex --remove"
+  hasnt "지우면 스킬 끄기 블록도 사라짐" "agent-kit:skills" "$CH/config.toml"
+  has "지운 뒤에도 사용자 설정 보존" '^foo = true' "$CH/config.toml"
+  [[ ! -e "$CH/skills/review" && -f "$CH/skills/spec/SKILL.md" && -d "$CH/skills/.system" ]] && ok "키트 스킬만 지움 (사용자·.system 스킬 보존)" || bad "Codex 스킬 지우기" "$(ls -A "$CH/skills")"
+  unset CODEX_HOME
+
+  section "키트 세션 — ak agy (키트 에이전트)"
+  run node "$KIT/bin/conductor-launch.js" agy; expect_rc 3 "키트 에이전트가 없으면 종료코드 3"
+  mkdir -p "$HOME/.gemini/config/agents"; echo x > "$HOME/.gemini/config/agents/agent-kit.md"
+  run node "$KIT/bin/conductor-launch.js" agy; expect_rc 0 "키트 에이전트가 있으면 0"
+  is "agy 인자" "$(tr '\n' ' ' < "$LAST_OUT")" "--agent agent-kit "
+  rm -rf "$HOME/.gemini"
+
+  section "키트 세션 — ak 시작 명령과 --run"
+  fresh_kit; cp -R "$SRC/claude/skills" "$KIT/skills"; node "$KIT/bin/conductor-setup.js" claude >/dev/null; new_project
+  run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' claude --print"; expect_rc 0 "ak claude --print (프로젝트 안)"
+  has "키트 인자 포함" "'--plugin-dir' '[^']*claude-plugin' '--append-system-prompt-file'" -
+  has "worktree 폴더 추가" "'--add-dir' '[^']*\.worktrees'" -
+  has "AK_CONDUCTOR=claude 설정" 'env:AK_CONDUCTOR="claude"' -
+  local empty; empty="$(mktemp -d "$T/empty.XXXX")"
+  run bash -c "cd '$empty' && bash '$KIT/bin/ak' claude --print"; expect_rc 0 "git 저장소 밖(빈 폴더)에서도 시작"
+  hasnt "저장소 밖이면 worktree 폴더 없음" "--add-dir" -
+  [[ ! -e "$(dirname "$empty")/$(basename "$empty").worktrees" ]] && ok "저장소 밖이면 .worktrees 폴더를 만들지 않음" || bad ".worktrees 폴더를 만듦"
+  run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' codex --print"; expect_rc 3 "Codex 준비 전이면 ak codex 가 종료코드 3"
+  run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' < /dev/null"; expect_rc 0 "ak 만: 사람이 없으면(터미널 아님) 메뉴 대신 도움말"
+  has "도움말 출력" "ak claude \\[--print\\]" -
+  : > "$FAKE_LOG"
+  run bash -c "cd '$PROJ' && printf 'q\\n' | AK_MENU=1 bash '$KIT/bin/ak'"; expect_rc 0 "메뉴: q 는 그만"
+  has "메뉴: 준비된 엔진(claude)에 번호" "1\\) Claude Code +ak claude" -
+  has "메뉴: 준비 안 된 엔진은 이유와 함께 (번호 없음)" "Codex +\\(준비 안 됨 — node ~/.agent-kit/bin/conductor-setup.js codex\\)" -
+  run bash -c "cd '$PROJ' && printf '2\\n' | AK_MENU=1 bash '$KIT/bin/ak'"; expect_rc 2 "메뉴: 고를 수 없는 번호는 거부"
+  run bash -c "cd '$PROJ' && printf '\\n' | AK_MENU=1 bash '$KIT/bin/ak'"; expect_rc 0 "메뉴: Enter 로 기본 엔진 시작"
+  has "고른 엔진을 키트 인자로 실행 (ak claude)" "claude-fake" -
+  is "고른 엔진을 기억 (다음 기본값)" "$(tr -d '\r\n' < "$KIT/state/ak-last")" claude
+  local M=(node "$KIT/bin/ak-menu.js" "제목" codex "claude|Claude Code|" "codex|Codex|" "agy|Antigravity|준비 안 됨 — x")
+  run env AK_MENU_KEYS=enter "${M[@]}"; is "선택지 창: 기본값(지난번 선택)에서 시작" "$(cat "$LAST_OUT")" codex
+  run env AK_MENU_KEYS=down,enter "${M[@]}"; is "선택지 창: ↓ 는 고를 수 있는 항목만 돌며 이동 (준비 안 된 agy 건너뜀)" "$(cat "$LAST_OUT")" claude
+  run env AK_MENU_KEYS=up,up,enter "${M[@]}"; is "선택지 창: ↑ 이동" "$(cat "$LAST_OUT")" codex
+  run env AK_MENU_KEYS=1 "${M[@]}"; is "선택지 창: 숫자는 바로 고름" "$(cat "$LAST_OUT")" claude
+  run env AK_MENU_KEYS=3 "${M[@]}"; expect_rc 1 "선택지 창: 없는 번호는 무시 (끝까지 안 고르면 그만=1)"
+  run env AK_MENU_KEYS=q "${M[@]}"; expect_rc 1 "선택지 창: q 는 그만 (종료코드 1, 출력 없음)"
+  has "선택지 창: 준비 안 된 엔진은 이유와 함께 보임" "Antigravity +준비 안 됨 — x" "$LAST_ERR"
+  run bash -c "cd '$PROJ' && AK_MENU=1 AK_MENU_KEYS=enter bash '$KIT/bin/ak' < /dev/null"; expect_rc 0 "ak: 선택지 창에서 Enter → 고른 엔진 시작"
+  has "선택지 창으로 고른 엔진 실행 (ak claude)" "claude-fake" -
+  # --run: 실제 실행 파일(node)로 받은 인자를 그대로 기록해 보는 가짜 엔진 — 따옴표·공백이 든 인자도 그대로 가야 한다
+  printf 'require("fs").writeFileSync(process.argv[2], JSON.stringify(process.argv.slice(3))); process.exit(7)' > "$T/argv.js"
+  run node "$KIT/bin/conductor-launch.js" claude --run "$(command -v node)" "$(winp "$T/argv.js")" "$(winp "$T/argv.json")" -p '시험 "따옴표" 프롬프트' @KIT@ --verbose
+  expect_rc 7 "--run: 엔진의 종료코드를 그대로 돌려줌"
+  node -e '
+    const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")), miss=[];
+    if(a[0]!=="-p"||a[1]!=="시험 \"따옴표\" 프롬프트") miss.push("앞 인자가 바뀜: "+JSON.stringify(a.slice(0,2)));
+    if(a[2]!=="--plugin-dir"||!/claude-plugin$/.test(a[3])||a[4]!=="--append-system-prompt-file") miss.push("@KIT@ 자리에 키트 인자가 없음: "+JSON.stringify(a.slice(2,5)));
+    if(a[a.length-1]!=="--verbose"||a.includes("@KIT@")) miss.push("뒤 인자·@KIT@ 처리: "+JSON.stringify(a.slice(-2)));
+    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$T/argv.json")" > "$T/chk.out" 2>&1
+  [[ $? == 0 ]] && ok "--run: @KIT@ 자리에 키트 인자, 따옴표·공백 든 인자와 순서 그대로" || bad "--run 인자" "$(cat "$T/chk.out")"
+  rm -rf "$KIT/state"
+  has "자리 비움 실행기는 --run 으로 (PowerShell 5.1 따옴표 문제)" "conductor-launch.js" "$SRC/kit/bin/autopilot-run.ps1"
+  is "자리 비움 실행기: 세 엔진 모두 @KIT@ 자리" "$(grep -o "'@KIT@'" "$SRC/kit/bin/autopilot-run.ps1" | wc -l | tr -d ' ')" 3
+
+  section "예전 전역 설치 정리 (conductor-setup.js legacy)"
+  rm -rf "$HOME/.claude" "$HOME/.agents" "$HOME/.codex" "$HOME/.gemini"
+  mkdir -p "$HOME/.claude/skills/spec" "$HOME/.claude/skills/mine" "$HOME/.agents/skills/spec" "$HOME/.agents/skills/theirs" "$HOME/.codex" "$HOME/.gemini"
+  printf '# 내 규칙\n- 한국어로\n\n# Agent Kit workflow\n@~/.agent-kit/WORKFLOW.md\n@~/.agent-kit/LOCAL.md\n' > "$HOME/.claude/CLAUDE.md"
+  printf -- '---\nname: spec\n---\n전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.\n' > "$HOME/.claude/skills/spec/SKILL.md"
+  printf -- '---\nname: mine\n---\n내 스킬\n' > "$HOME/.claude/skills/mine/SKILL.md"
+  echo x > "$HOME/.agents/skills/spec/SKILL.md"; echo "agent-kit 1.23.0" > "$HOME/.agents/skills/spec/.agent-kit-skill"; echo x > "$HOME/.agents/skills/theirs/SKILL.md"
+  printf '내 Codex 규칙\n\n<!-- agent-kit:start -->\n# Agent Kit\n<!-- agent-kit:end -->\n' > "$HOME/.codex/AGENTS.md"
+  printf '<!-- agent-kit:start -->\n# Agent Kit\n<!-- agent-kit:end -->\n' > "$HOME/.gemini/GEMINI.md"
+  run node "$KIT/bin/conductor-setup.js" legacy --check; expect_rc 0 "--check 는 알리기만 (종료코드 0)"
+  has "남은 것 알림" "예전 방식으로 전역에 남은" -
+  [[ -f "$HOME/.gemini/GEMINI.md" ]] && ok "--check 는 아무것도 안 지움" || bad "--check 가 지움"
+  run node "$KIT/bin/conductor-setup.js" legacy; expect_rc 0 "legacy 정리"
+  hasnt "CLAUDE.md 의 키트 줄 지움" "agent-kit|Agent Kit" "$HOME/.claude/CLAUDE.md"
+  has "CLAUDE.md 의 사용자 내용 보존" "한국어로" "$HOME/.claude/CLAUDE.md"
+  [[ ! -e "$HOME/.claude/skills/spec" && -f "$HOME/.claude/skills/mine/SKILL.md" ]] && ok "~/.claude/skills: 키트 스킬만 지움" || bad "~/.claude/skills 정리" "$(ls "$HOME/.claude/skills")"
+  [[ ! -e "$HOME/.agents/skills/spec" && -f "$HOME/.agents/skills/theirs/SKILL.md" ]] && ok "~/.agents/skills: 표시 있는 키트 스킬만 지움" || bad "~/.agents/skills 정리" "$(ls "$HOME/.agents/skills")"
+  has "Codex AGENTS.md 사용자 내용 보존" "내 Codex 규칙" "$HOME/.codex/AGENTS.md"
+  hasnt "Codex AGENTS.md 키트 블록 지움" "agent-kit:start" "$HOME/.codex/AGENTS.md"
+  [[ ! -e "$HOME/.gemini/GEMINI.md" && -f "$HOME/.gemini/GEMINI.md.bak" ]] && ok "키트 블록만 있던 GEMINI.md 는 지우고 .bak 남김" || bad "GEMINI.md 정리" "$(ls -A "$HOME/.gemini")"
+  run node "$KIT/bin/conductor-setup.js" legacy --check; has "정리 뒤 --check" "키트 규칙·스킬 없음" -
+
+  section "꼭 지킬 규칙 — 전역에 키트 규칙·스킬을 넣지 않음"
+  hasnt "install.ps1 이 ~/.claude/skills 에 복사하지 않음" "Join-Path \\\$Claude 'skills'" "$SRC/install.ps1"
+  hasnt "install.ps1 이 CLAUDE.md·AGENTS.md 에 쓰지 않음" "@~/.agent-kit/WORKFLOW.md'|agent-kit:start" "$SRC/install.ps1"
+  hasnt "install.sh 가 ~/.claude/skills·CLAUDE.md·AGENTS.md 에 쓰지 않음" 'CLAUDE_DIR/skills|CLAUDE_DIR/CLAUDE.md|CODEX_DIR/AGENTS.md' "$SRC/install.sh"
+  has "install.ps1 이 claude·legacy 설정 실행" "node \\\$setup legacy" "$SRC/install.ps1"
 }
 
 # ==========================================================================================
@@ -813,6 +975,26 @@ g_upgrade() {
   echo "# 예전에 손댄 줄" >> "$PROJ/.githooks/post-commit"; git -C "$PROJ" commit -qam "예전 수정" >/dev/null
   echo "# 키트 위쪽 변경" > "$T/head.txt"; { head -1 "$KIT/templates/project/.githooks/post-commit"; cat "$T/head.txt"; tail -n +2 "$KIT/templates/project/.githooks/post-commit"; } > "$T/pc" && cp "$T/pc" "$KIT/templates/project/.githooks/post-commit"
   run "${UP[@]}"; has "기준점 없이 서로 다르면 충돌로 (덮어쓰지 않음)" "\[충돌\] .githooks/post-commit — 기준점 없음" -
+
+  section "업그레이드 — 1.24: 승인 훅 조건, AGENTS.md 의 키트 줄"
+  fresh_kit; new_project; UP=(node "$KIT/bin/upgrade-project.js" --project "$PROJ")
+  run "${UP[@]}" --init; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "기준점" >/dev/null
+  # 1.23 프로젝트 흉내: 승인 훅 조건이 "approve", AGENTS.md 에 예전 줄 + 사용자가 더한 줄
+  node -e 'const f=process.argv[1],fs=require("fs");const s=JSON.parse(fs.readFileSync(f,"utf8"));s.hooks.UserPromptExpansion[0].matcher="approve";fs.writeFileSync(f,JSON.stringify(s,null,2)+"\n")' "$(winp "$PROJ/.claude/settings.json")"
+  sed -i "4s/.*/전역 작업 규칙(스펙 → 테스트 → 구현 → 리뷰 파이프라인)은 \`~\/.agent-kit\/WORKFLOW.md\` 를 따른다./" "$PROJ/AGENTS.md"
+  echo "- 사용자: 우리 팀 메모" >> "$PROJ/AGENTS.md"
+  git -C "$PROJ" commit -qam "예전 프로젝트" >/dev/null
+  run "${UP[@]}"; has "계획: 승인 훅 조건 갱신" "hook UserPromptExpansion 조건: approve → [^ ]*agent-kit:[^ ]*approve" -
+  has "계획: AGENTS.md 키트 줄 갱신" "\[병합\] AGENTS.md — 키트가 쓴 줄 갱신" -
+  run "${UP[@]}" --apply; expect_rc 0 "--apply"
+  node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const g=s.hooks.UserPromptExpansion;process.exit(g.length===1&&g[0].matcher==="^(agent-kit:)?approve$"&&g[0].hooks.length===1?0:1)' "$(winp "$PROJ/.claude/settings.json")" \
+    && ok "기존 훅의 조건만 바뀜 (훅이 겹치지 않음)" || bad "승인 훅 조건 갱신" "$(cat "$PROJ/.claude/settings.json" | head -60 | tail -15)"
+  hasnt "AGENTS.md 예전 줄 사라짐" "^전역 작업 규칙\(스펙" "$PROJ/AGENTS.md"
+  has "AGENTS.md 새 줄" "ak claude.*ak codex.*ak agy" "$PROJ/AGENTS.md"
+  has "AGENTS.md 사용자 내용 보존" "우리 팀 메모" "$PROJ/AGENTS.md"
+  claude_approve slash_command agent-kit:approve 001-x
+  [[ -f "$PROJ/.agents/approvals/001-x" ]] && ok "올린 프로젝트에서 agent-kit:approve 토큰 생성" || bad "올린 뒤 토큰이 안 생김"
+  run "${UP[@]}"; expect_rc 0 "다시 계획하면 할 일 없음"
 }
 
 # ==========================================================================================

@@ -85,13 +85,13 @@ AGY_TIMEOUT="45m"
 - `/status` 에도 한 줄 요약이 나옵니다. 직접: `bash ~/.agent-kit/bin/usage.sh`
 
 ## Codex 를 지휘자로 쓰기
-Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움(`$autopilot`)도 Codex 로 됩니다.
+Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움(`$autopilot`)도 Codex 로 됩니다. 키트 규칙·스킬은 **`ak codex`** 로 연 세션에만 실리고, 그냥 `codex` 는 원래 동작 그대로입니다.
 - **설치**: `install.ps1` 이 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js codex` (지우기: `--remove`). 설치되는 것:
-  - 키트 스킬을 Codex 스킬 폴더(`~/.agents/skills`)에 — 같은 이름의 내 스킬이 있으면 건드리지 않음
+  - 키트 스킬을 Codex 스킬 폴더(`~/.codex/skills`)에 — 같은 이름의 내 스킬이 있으면 건드리지 않음. Codex 는 이 폴더를 늘 읽으므로 `~/.codex/config.toml` 끝의 `# agent-kit:skills` 블록에서 꺼 두고, `ak codex` 가 그 세션에서만 켭니다 (`-c skills.config=…`)
   - 승인 훅(`~/.codex/hooks.json` 의 UserPromptSubmit) — **Codex 를 처음 열 때 `/hooks` 에서 한 번 신뢰**해야 동작
   - 안전 규칙(`~/.codex/rules/agent-kit.rules`) — 강제 push·`reset --hard`·`clean`·`--no-verify` 금지, push·브랜치 강제 삭제·git 설정은 확인 후
   - `ak` 명령 (PowerShell 에서도 키트 도구를 Git Bash 로 실행: `ak team show`, `ak delegate ...`)
-- **쓰는 법**: 프로젝트 폴더에서 **`ak codex`** 로 엽니다 (worktree 폴더 쓰기 허용과, 의존 서비스를 쓰는 프로젝트면 테스트용 네트워크를 켬. 그냥 `codex` 로 열면 worktree 작업 때 허락을 자주 묻습니다). 스킬은 `$` 로 부릅니다 — `$new-project`, `$spec 003 검색`, `$implement 003`. 승인은 사용자가 직접 **`$approve 003`**.
+- **쓰는 법**: 프로젝트 폴더에서 **`ak codex`** 로 엽니다. 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-codex.md`)을 그 세션의 지침(`-c developer_instructions`)으로 싣고, 키트 스킬을 켜고, worktree 폴더 쓰기를 허용하고, 의존 서비스를 쓰는 프로젝트면 테스트용 네트워크를 켭니다. 스킬은 `$` 로 부릅니다 — `$new-project`, `$spec 003 검색`, `$implement 003`. 승인은 사용자가 직접 **`$approve 003`**.
 - **승인 잠금**: 훅이 토큰에 Codex 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 직접 입력한 `$approve` 가 있는지(시각까지) 대조합니다. 에이전트가 토큰 파일을 만들어도 통과하지 못합니다.
 - **역할 배정은 지휘자별로**: Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 를 씁니다 (설치 때 프리셋 `codex-conductor` 로 만듦 — `claude -p` 는 같은 일에도 한도를 더 써서 짧은 일만). Claude Code 로 돌아오면 원래 배정. 바꾸기: `/team conductor` 또는 `ak team conductor codex <프리셋|off>`. `claude` 역할은 `claude -p` 로 따로 실행되고(Herdr 칸에도 보임), `codex` 역할도 지휘자와 별도 실행이라 테스트 작성자 ≠ 구현자 규칙이 유지됩니다.
 - **자리 비움**: `$autopilot 6h` (이 Codex 세션이 끝날 때까지) 또는 `$autopilot schedule 01:00 6h daily` (예약 실행이 `codex exec` 로 돌고, 도중에 끝나면 다시 켬). 오래 맡길 땐 예약 실행이 안정적입니다.
@@ -99,15 +99,14 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 - **다른 점**: Claude 의 서브에이전트 진행 보기·객관식 질문 창은 없습니다 (번호 목록으로 묻고, 진행은 `ak runs` / Herdr 칸). `/doctor` 가 Codex 지휘자 설정을 점검합니다.
 
 ## Antigravity(agy) 를 지휘자로 쓰기
-Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 Claude Code 처럼 `/` 로 부릅니다.
+Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 Claude Code 처럼 `/` 로 부릅니다. 키트 규칙·스킬은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
 - **설치**: `install.ps1` 이 "Also set up Antigravity (agy) as a conductor?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js agy` (지우기: `--remove`). 설치되는 것:
-  - 키트 스킬(`~/.agents/skills` — agy 도 이 폴더를 읽음, Codex 지휘자와 공용)
+  - 키트 에이전트(`~/.gemini/config/agents/agent-kit.md`): 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-agy.md`)과 키트 스킬(`~/.agent-kit/skills`)을 이 에이전트에만 싣습니다. `ak agy` 가 `--agent agent-kit` 로 고릅니다. 도구 목록(명령 실행·파일 수정·질문 등)을 직접 적어 두므로 agy 가 도구 이름을 바꾸면 `ak agy` 가 시작하지 못할 수 있습니다 → 키트를 갱신하세요
   - 승인 훅(`~/.gemini/config/hooks.json` 의 `agent-kit` → PreInvocation). 기존 훅(Herdr 등)은 그대로
   - 권한 규칙(`~/.gemini/antigravity-cli/settings.json` 의 `permissions`): 허용 `ak`·키트가 쓰는 git, 확인 push·브랜치 강제 삭제·git 설정, 금지 강제 push·`reset --hard`·`clean`·`--no-verify`·승인 토큰(`.agents/approvals`) 쓰기. 바꾸기 전 `.bak-<시각>` 백업
-  - 전역 규칙(`~/.gemini/GEMINI.md` 의 `<!-- agent-kit:start/end -->` 블록 = `WORKFLOW.md`)
   - 역할 배정 `~/.agent-kit/agents.agy.conf` (프리셋 `agy-conductor`)
-- **쓰는 법**: 프로젝트 폴더에서 **`ak agy`** 로 엽니다. `ak agy` 는 agy 를 **accept-edits 모드**로 열고 worktree 폴더(`../<저장소>.worktrees`)를 작업 공간에 더합니다. 스킬은 `/new-project`, `/spec 003 검색`, `/implement 003`, 승인은 사용자가 직접 **`/approve 003`**.
-  - **왜 `ak agy` 인가**: agy 1.5.7 부터 기본 모드(auto)가 터미널 샌드박스를 켭니다. 샌드박스 안에서는 Git Bash 가 돌지 않아 키트 도구(`ak`)가 "액세스가 거부되었습니다"로 실패하고, `.git` 에 쓸 수 없어 커밋도 실패합니다. accept-edits 모드는 샌드박스 없이 위 권한 규칙(허용·확인·금지)으로만 막습니다 — Claude Code 지휘자와 같은 방식입니다. 그냥 `agy` 로 열었다면 Shift+Tab 으로 accept-edits 로 바꿔도 됩니다.
+- **쓰는 법**: 프로젝트 폴더에서 **`ak agy`** 로 엽니다. `ak agy` 는 키트 에이전트를 고르고, agy 를 **accept-edits 모드**로 열고 worktree 폴더(`../<저장소>.worktrees`)를 작업 공간에 더합니다. 스킬은 `/new-project`, `/spec 003 검색`, `/implement 003`, 승인은 사용자가 직접 **`/approve 003`**.
+  - **왜 `ak agy` 인가**: agy 1.5.7 부터 기본 모드(auto)가 터미널 샌드박스를 켭니다. 샌드박스 안에서는 Git Bash 가 돌지 않아 키트 도구(`ak`)가 "액세스가 거부되었습니다"로 실패하고, `.git` 에 쓸 수 없어 커밋도 실패합니다. accept-edits 모드는 샌드박스 없이 위 권한 규칙(허용·확인·금지)으로만 막습니다 — Claude Code 지휘자와 같은 방식입니다.
 - **승인 잠금**: 사용자가 `/approve <id>` 를 입력하면 훅이 토큰에 agy 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 사용자가 직접 입력한 줄(`USER_EXPLICIT`)이 있는지(시각까지) 대조합니다. 세션 기록이 agy 자료 폴더(`~/.gemini/antigravity*`) 밖에 있으면 거부합니다. 권한 규칙이 토큰 폴더 쓰기도 막습니다. 예전 키트 버전의 프로젝트는 커밋 훅이 agy 토큰을 대조하지 않으므로 먼저 `/upgrade-project` 하세요.
 - **역할 배정은 지휘자별로**: agy 가 지휘할 때는 `agents.agy.conf` (기본 프리셋 `agy-conductor`: 구현·문서·정리 codex, 테스트·리뷰·설계 검토·되읽기 Claude — agy 한도는 지휘에). 바꾸기: `/team conductor` 또는 `ak team conductor agy <프리셋|off>`. `agy` 역할을 줘도 지휘자와 별도의 `agy -p` 로 실행됩니다 (agy 자체의 서브에이전트·`/swarm` 은 키트 역할에 쓰지 않음).
 - **자리 비움**: `/autopilot 6h` (이 agy 세션이 끝날 때까지) 또는 `/autopilot schedule 01:00 6h daily` (예약 실행이 `agy -p` accept-edits 모드로 돌고, 도중에 끝나면 다시 켬). 대화 없는 실행이라 허용 목록에 없는 명령은 거부되니, 시작 전 점검(`ak autopilot preflight --conductor agy`)이 빠진 규칙을 알려 줍니다.

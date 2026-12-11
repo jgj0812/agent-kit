@@ -21,8 +21,8 @@
 - 검토 역할(리뷰, 설계 검토)은 테스트·빌드를 다시 돌리지 않고 diff 와 관련 파일만 보며, Codex 추론 강도는 기본 `medium` 입니다 (`CODEX_EFFORT_<역할>` 로 변경).
 
 ## Herdr 와 같이 쓰기 (추천)
-[Herdr](https://herdr.dev) 칸 안에서 `claude` 를 실행하면, 외부 에이전트가 **옆 칸에 자동으로 떠서** 실제 작업 화면이 그대로 보입니다.
-1. Herdr 를 실행하고, 첫 칸에서 프로젝트 폴더로 이동해 `claude` 실행
+[Herdr](https://herdr.dev) 칸 안에서 `ak claude` 를 실행하면, 외부 에이전트가 **옆 칸에 자동으로 떠서** 실제 작업 화면이 그대로 보입니다.
+1. Herdr 를 실행하고, 첫 칸에서 프로젝트 폴더로 이동해 `ak claude` 실행
 2. Claude Code 에게 `bash ~/.agent-kit/bin/herdr-check.sh 실행해서 결과 보여줘` → 새 칸에 점검 메시지가 뜨면 준비 완료
 3. 이후 설계 검토·테스트 작성·리뷰 때마다 새 칸이 열리고, 끝나면 "종료 — 이 패널은 닫아도 됩니다"가 표시됩니다
 - Herdr 가 Claude Code 칸의 상태를 감지하므로 `/approve` 를 기다릴 때 사이드바에 "Needs you"로 표시됩니다.

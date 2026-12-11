@@ -9,12 +9,12 @@
 ## 구조
 | 경로 | 설치 위치 | 내용 |
 |---|---|---|
-| `kit/` | `~/.agent-kit/` | 스크립트(`bin/`), 역할 지침(`roles/`), 프리셋, 프로젝트 템플릿(`templates/project/`), `WORKFLOW.md`(매 대화에 실림 — 짧게 유지), `DELEGATE.md`(위임 세부), `CONDUCTOR-codex.md`, `VERSION`, `KIT_CHANGES.md` |
-| `claude/skills/` | `~/.claude/skills/` (+ `~/.agent-kit/skills/` → Codex 용 `~/.agents/skills/`) | 스킬 |
+| `kit/` | `~/.agent-kit/` | 스크립트(`bin/`), 역할 지침(`roles/`), 프리셋, 프로젝트 템플릿(`templates/project/`), `WORKFLOW.md`(ak 로 연 지휘자 세션마다 실림 — 짧게 유지), `DELEGATE.md`(위임 세부), `CONDUCTOR-codex.md`, `VERSION`, `KIT_CHANGES.md` |
+| `claude/skills/` | `~/.agent-kit/skills/` → `ak claude` 용 플러그인(`~/.agent-kit/claude-plugin`), Codex 용 `~/.codex/skills/`, agy 키트 에이전트가 읽음 | 스킬 (ak 로 연 세션에만 실림) |
 | `claude/agents/` | `~/.claude/agents/` | Claude 서브에이전트 |
 | `install.ps1`, `install.sh` | — | 설치. `agents.conf`·`agents.codex.conf`·`LOCAL.md` 는 사용자 것이라 보존 |
 
-설치된 곳(`~/.agent-kit`, `~/.claude/skills`)을 직접 고치지 않는다 — 다음 설치 때 덮어써진다. **이 저장소를 고치고 `pwsh .\install.ps1` 로 설치해서 시험**한다.
+설치된 곳(`~/.agent-kit`, `~/.claude/agents`)을 직접 고치지 않는다 — 다음 설치 때 덮어써진다. **이 저장소를 고치고 `pwsh .\install.ps1` 로 설치해서 시험**한다.
 
 ## 바꿀 때마다
 1. `kit/VERSION` 을 올린다 (기능 추가 = 둘째 자리, 고침 = 셋째 자리).
@@ -32,6 +32,7 @@
 - **함수 마지막 줄이 `[[ … ]] && …`** 이면 조건이 거짓일 때 함수가 1 로 끝난다 → `if … fi` 로 쓴다 (`team.sh show` 가 이걸로 1 을 냈었다).
 - **Codex 지휘자용 `ak` 명령 예시**는 Codex 의 PowerShell 해석기가 받아들이는 모양이어야 한다: 영문 단어·`--옵션` 외 인자는 작은따옴표로 (`'003-search'`, `'6h'`, `'a,b'`). 숫자로 시작·쉼표·`-` 하나가 따옴표 없이 있으면 Codex 가 매번 허락을 묻는다.
 - **Codex 에 넘어가는 환경변수**: 이름에 `KEY`·`SECRET`·`TOKEN` 이 든 변수는 Codex 가 지운다. 키트가 그런 이름의 변수에 기대면 Codex 지휘 때 깨진다.
+- **키트 규칙·스킬은 `ak <엔진>` 세션에만 싣는다** (`conductor-launch.js`). 전역 규칙 파일(`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`)이나 엔진이 늘 읽는 스킬 폴더(`~/.claude/skills`, `~/.agents/skills`)에 키트 것을 넣지 않는다. 승인 훅·안전 규칙(금지 명령)은 예외로 전역에 둔다.
 - **Herdr `HERDR_PANE_ID`** 는 바뀔 수 있다 (`delegate.sh` 의 `herdr_fix_pane`). Herdr 관련 코드는 이 함수를 거친다.
 - **승인 잠금은 사용자가 직접 입력한 `/approve`·`$approve` 로만.** 에이전트가 승인 토큰을 만들 수 있게 하는 변경, `--no-verify`, 테스트 수정 허용, 자동 머지·push 는 넣지 않는다. gitleaks 는 항상 `--redact`.
 - 사용자에게 보이는 메시지·문서는 **한국어**, 쉬운 말로.

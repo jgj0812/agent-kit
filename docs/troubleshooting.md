@@ -1,20 +1,23 @@
 # 처음 써볼 때 확인할 것과 문제 해결
 
-가장 빠른 확인은 Claude Code 에서 **`/doctor`** 입니다. 엔진마다 실제로 작은 일(파일 쓰기·한글·git 명령)을 맡겨 보고, 문제가 있으면 고치는 방법을 알려 줍니다.
+가장 빠른 확인은 **`ak claude`** 로 연 Claude Code 에서 **`/doctor`** 입니다. 엔진마다 실제로 작은 일(파일 쓰기·한글·git 명령)을 맡겨 보고, 문제가 있으면 고치는 방법을 알려 줍니다.
 
 ## 기본 확인
 - Git Bash 의 `bash` 가 PATH 에 있어야 합니다 (`bash --version`). Claude Code 도 Windows 에서 Git Bash 를 씁니다.
 - git 은 2.31 이상이어야 합니다 (`git --version`). 훅이 `--path-format` 옵션을 씁니다.
 - 수동 확인: `agy -p "say hi"` 와 `codex exec "say hi"` 가 각각 동작하는지.
-- 프로젝트를 만든 뒤 **Claude Code 를 한 번 다시 시작**하고 `/approve _check` 로 승인 훅을 확인하세요.
+- 프로젝트를 만든 뒤 **`ak claude` 로 한 번 다시 시작**하고 `/approve _check` 로 승인 훅을 확인하세요. 1.24 이전에 만든 프로젝트는 먼저 `/upgrade-project` (승인 훅 조건이 `ak claude` 의 플러그인 스킬 이름 `agent-kit:approve` 도 받도록 바뀜).
 - 긴 경로 오류가 나면 `git config --global core.longpaths true`.
 - worktree 마다 의존성·빌드 폴더가 따로 생깁니다. 디스크가 부족하면 동시 구현 개수를 줄이세요.
+
+## `/spec` 같은 키트 스킬이 안 보여요
+키트 규칙·스킬은 **`ak claude`**·`ak codex`·`ak agy` 로 연 세션에만 실립니다. 그냥 `claude`·`codex`·`agy` 로 열면 키트 없이 원래 동작입니다. 프로젝트 폴더에서 `ak`(엔진 고르기) 또는 `ak claude` 로 다시 여세요. `ak` 가 없다고 나오면 새 터미널을 열거나(설치가 PATH 에 추가함) `install.ps1` 을 다시 실행하세요. 준비가 덜 됐으면 `ak` 가 무엇을 실행할지(`conductor-setup.js …`) 알려 줍니다.
 
 ## Codex 샌드박스
 Codex 의 Windows 샌드박스 동작은 버전에 따라 다를 수 있습니다. `/write-tests` 첫 실행에서 샌드박스 관련 오류가 나면 Codex 설정 문서를 확인하고 `agents.conf` 의 `CODEX_EXTRA_ARGS` 로 조정하세요. 해결 전까지는 `/team test-writer claude` 로 바꿔 써도 됩니다.
 
 ## Antigravity 지휘 중 "액세스가 거부되었습니다" / `index.lock: Permission denied`
-agy 를 그냥 `agy` 로 열면 기본 auto 모드의 터미널 샌드박스 안에서 명령이 돕니다. 샌드박스에서는 Git Bash 가 돌지 않아 `ak` 가 "액세스가 거부되었습니다"(종료코드 1, 출력 없음)로 끝나고, `.git` 에 쓸 수 없어 `git commit` 이 `.git/index.lock: Permission denied` 로 실패합니다. 프로젝트 폴더에서 **`ak agy`** 로 다시 열거나, agy 안에서 Shift+Tab 으로 accept-edits 모드로 바꾸세요. ([Antigravity 를 지휘자로 쓰기](engines.md#antigravityagy-를-지휘자로-쓰기))
+agy 가 auto 모드(기본값)면 터미널 샌드박스 안에서 명령이 돕니다. 샌드박스에서는 Git Bash 가 돌지 않아 `ak` 가 "액세스가 거부되었습니다"(종료코드 1, 출력 없음)로 끝나고, `.git` 에 쓸 수 없어 `git commit` 이 `.git/index.lock: Permission denied` 로 실패합니다. 프로젝트 폴더에서 **`ak agy`** 로 열거나(accept-edits 모드로 엶), agy 안에서 Shift+Tab 으로 accept-edits 모드로 바꾸세요. ([Antigravity 를 지휘자로 쓰기](engines.md#antigravityagy-를-지휘자로-쓰기))
 
 ## fnm·nvm 으로 Node 를 설치한 경우
 버전 관리자가 창마다 임시 PATH 를 만들기 때문에, Herdr 칸이나 Claude Code 의 Git Bash 에서 `node`·`npm`·`codex` 가 안 보일 수 있습니다. 두 겹으로 대응합니다.

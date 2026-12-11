@@ -23,18 +23,13 @@ chmod +x "$KIT_DIR/bin/"*.sh "$KIT_DIR/templates/project/.githooks/"*
 info "Installed kit to $KIT_DIR"
 [[ -f "$KIT_DIR/LOCAL.md" ]] || { cp "$KIT_DIR/LOCAL.template.md" "$KIT_DIR/LOCAL.md"; info "Created $KIT_DIR/LOCAL.md (global lessons)"; }
 
-# 2. Claude Code skills + subagents
-mkdir -p "$CLAUDE_DIR/skills" "$CLAUDE_DIR/agents"
-cp -R "$SRC/claude/skills/." "$CLAUDE_DIR/skills/"
+# 2. Claude Code subagents (전역) + 키트 스킬 원본
+#    키트 규칙·스킬은 ak claude·ak codex·ak agy 로 연 세션에만 실린다 (conductor-launch.js). 그냥 claude·codex·agy 는 원래 동작 그대로.
+mkdir -p "$CLAUDE_DIR/agents"
 cp -R "$SRC/claude/agents/." "$CLAUDE_DIR/agents/"
-info "Installed skills and subagents to $CLAUDE_DIR"
-rm -rf "$KIT_DIR/skills"; mkdir -p "$KIT_DIR/skills"; cp -R "$SRC/claude/skills/." "$KIT_DIR/skills/"   # 다른 지휘자(Codex)용 원본
+info "Installed subagents to $CLAUDE_DIR/agents"
+rm -rf "$KIT_DIR/skills"; mkdir -p "$KIT_DIR/skills"; cp -R "$SRC/claude/skills/." "$KIT_DIR/skills/"
 chmod +x "$KIT_DIR/bin/ak" 2>/dev/null
-
-# 3. import workflow in user CLAUDE.md
-touch "$CLAUDE_DIR/CLAUDE.md"
-grep -qF '@~/.agent-kit/WORKFLOW.md' "$CLAUDE_DIR/CLAUDE.md" || { printf '\n# Agent Kit workflow\n@~/.agent-kit/WORKFLOW.md\n' >> "$CLAUDE_DIR/CLAUDE.md"; info "Added workflow import"; }
-grep -qF '@~/.agent-kit/LOCAL.md' "$CLAUDE_DIR/CLAUDE.md" || { printf '@~/.agent-kit/LOCAL.md\n' >> "$CLAUDE_DIR/CLAUDE.md"; info "Added LOCAL.md import"; }
 
 # 3-1. Claude Code status line (usage display + records Claude rate limits)
 SETTINGS="$CLAUDE_DIR/settings.json"; SL_CMD="bash \"$KIT_DIR/bin/statusline.sh\""
@@ -47,15 +42,11 @@ if [[ "${1:-}" != "--no-statusline" ]]; then
   elif ! grep -q 'agent-kit' "$SETTINGS"; then warn "Existing status line kept. To record Claude usage call: $SL_CMD"; fi
 fi
 
-# 4. Codex global AGENTS.md block
-mkdir -p "$CODEX_DIR"
-touch "$CODEX_DIR/AGENTS.md"
-START='<!-- agent-kit:start -->'; END='<!-- agent-kit:end -->'
-TMP="$(mktemp)"
-awk -v s="$START" -v e="$END" '$0==s{skip=1} !skip{print} $0==e{skip=0}' "$CODEX_DIR/AGENTS.md" > "$TMP"
-{ cat "$TMP"; [[ -s "$TMP" ]] && echo; echo "$START"; cat "$KIT_DIR/WORKFLOW.md"; echo "$END"; } > "$CODEX_DIR/AGENTS.md"
-rm -f "$TMP"
-info "Updated agent-kit block in $CODEX_DIR/AGENTS.md"
+# 4. ak claude 용 키트 스킬 플러그인 + 1.23 까지의 전역 설치 정리 (~/.claude/CLAUDE.md 줄, 전역 스킬, ~/.codex/AGENTS.md 블록 등)
+if command -v node >/dev/null 2>&1; then
+  node "$KIT_DIR/bin/conductor-setup.js" claude
+  node "$KIT_DIR/bin/conductor-setup.js" legacy
+else warn "node not found: 나중에 node ~/.agent-kit/bin/conductor-setup.js claude 와 legacy 를 실행하세요"; fi
 
 # 5. optional MCP
 if [[ "${1:-}" == "--register-codex-mcp" ]]; then
@@ -64,14 +55,14 @@ fi
 
 # 5-1. Codex 를 지휘자로도 (스킬·승인 훅·규칙)
 if [[ "${*:-}" != *--no-codex-conductor* ]] && command -v codex >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  ans=y; [[ -t 0 && ! -f "$HOME/.agents/skills/spec/.agent-kit-skill" ]] && read -r -p "Codex 로도 지휘할 수 있게 설정할까요 (스킬·승인 훅·안전 규칙)? [Y/n] " ans
+  ans=y; [[ -t 0 && ! -f "$HOME/.codex/skills/spec/.agent-kit-skill" ]] && read -r -p "Codex 로도 지휘할 수 있게 설정할까요 (ak codex 용 스킬·승인 훅·안전 규칙)? [Y/n] " ans
   if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" codex; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js codex"; fi
-  case ":$PATH:" in *":$KIT_DIR/bin:"*) ;; *) warn "ak 명령을 쓰려면 PATH 에 추가: export PATH=\"\$HOME/.agent-kit/bin:\$PATH\" (~/.bashrc)";; esac
 fi
+case ":$PATH:" in *":$KIT_DIR/bin:"*) ;; *) warn "ak 명령(키트 세션 시작: ak claude)을 쓰려면 PATH 에 추가: export PATH=\"\$HOME/.agent-kit/bin:\$PATH\" (~/.bashrc)";; esac
 
-# 5-2. Antigravity(agy) 를 지휘자로도 (승인 훅·권한 규칙·~/.gemini/GEMINI.md)
+# 5-2. Antigravity(agy) 를 지휘자로도 (ak agy 용 키트 에이전트·승인 훅·권한 규칙)
 if [[ "${*:-}" != *--no-agy-conductor* ]] && command -v agy >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  ans=y; [[ -t 0 ]] && ! grep -q 'agy-approve-hook.js' "$HOME/.gemini/config/hooks.json" 2>/dev/null && read -r -p "Antigravity(agy) 로도 지휘할 수 있게 설정할까요 (승인 훅·안전 규칙·전역 규칙, 시작은 ak agy)? [Y/n] " ans
+  ans=y; [[ -t 0 ]] && ! grep -q 'agy-approve-hook.js' "$HOME/.gemini/config/hooks.json" 2>/dev/null && read -r -p "Antigravity(agy) 로도 지휘할 수 있게 설정할까요 (ak agy 용 키트 에이전트·승인 훅·안전 규칙)? [Y/n] " ans
   if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" agy; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js agy"; fi
 fi
 
@@ -84,4 +75,4 @@ if [[ "${*:-}" != *--no-mcp* ]]; then
   fi
 fi
 
-info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with /doctor in Claude Code; existing projects: /upgrade-project; new: empty folder -> claude -> /new-project"
+info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with /doctor in Claude Code; existing projects: /upgrade-project; new: empty folder -> ak -> /new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy 로 시작 (그냥 claude 등은 키트 없이 원래대로)"

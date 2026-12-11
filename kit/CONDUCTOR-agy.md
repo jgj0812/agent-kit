@@ -1,10 +1,10 @@
 # Antigravity 가 지휘자일 때 (스킬 바꿔 읽기)
 
-키트 스킬(`~/.agents/skills/*`)은 Claude Code 기준으로 쓰여 있다. **Antigravity(agy)가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
+키트 스킬(원본 `~/.agent-kit/skills/*`)은 Claude Code 기준으로 쓰여 있다. **Antigravity(agy)가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
 
 ## 시작 방법
-- 사용자는 프로젝트 폴더에서 **`ak agy`** 로 agy 를 연다. `ak agy` 는 **accept-edits 모드**(터미널 샌드박스 없음 — 명령은 권한 목록의 허용·확인·금지로만 제한)로 열고, worktree 폴더 `../<저장소>.worktrees` 를 작업 공간에 더한다.
-- 그냥 `agy` 로 열면 기본 auto 모드의 **터미널 샌드박스** 안에서 명령이 돈다. 거기서는 `ak`(Git Bash)가 "액세스가 거부되었습니다"로, `git commit` 이 `.git/index.lock: Permission denied` 로 실패한다. 환경변수 `AK_CONDUCTOR` 가 `agy` 가 아니면 처음 키트 도구를 쓰기 전에 사용자에게 한 번 알린다: "`ak agy` 로 다시 열어 주세요 (또는 Shift+Tab 으로 accept-edits 모드로 바꾸기)."
+- 사용자는 프로젝트 폴더에서 **`ak agy`** 로 agy 를 연다. `ak agy` 는 키트 에이전트(`--agent agent-kit` — 이 문서·키트 작업 규칙·스킬을 싣는다)를 고르고, **accept-edits 모드**(터미널 샌드박스 없음 — 명령은 권한 목록의 허용·확인·금지로만 제한)로 열고, worktree 폴더 `../<저장소>.worktrees` 를 작업 공간에 더한다.
+- `ak agy` 세션에서 Shift+Tab 으로 auto 모드로 바꾸면 **터미널 샌드박스** 안에서 명령이 돈다. 거기서는 `ak`(Git Bash)가 "액세스가 거부되었습니다"로, `git commit` 이 `.git/index.lock: Permission denied` 로 실패한다 → accept-edits 모드로 되돌린다.
 - **`BypassSandbox`·`--dangerously-skip-permissions` 로 샌드박스나 권한 확인을 우회하지 않는다.**
 
 ## 명령 실행
@@ -32,7 +32,7 @@
 | **AskUserQuestion** 으로 묻는다 | **`ask_question`** 도구로 묻는다 (선택지 창이 뜨고 답을 기다린다). 질문마다 선택지 2~4개, 추천을 맨 앞에 "(Recommended)". 열린 질문(이름·설명 등 자유 입력)은 글로 묻고 그 턴을 끝내 답을 기다린다 |
 | `<역할>` 서브에이전트에게 맡긴다 / Agent 도구 | `ak bg delegate <역할> ...` (엔진이 claude·agy 여도 같다) |
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
-| "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agents/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
+| "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
 | 사용자가 `/approve <id>` 를 입력 | 같다 — 사용자가 **`/approve <id>`** 를 직접 입력한다. 키트의 agy 훅(PreInvocation)이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 권한 규칙이 막고, 커밋 훅이 agy 세션 기록과 대조해 가짜 토큰을 거부한다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `~/.gemini/antigravity-cli/settings.json` 의 `permissions` (키트가 설치: 허용 `ak`·git, 확인 push 등, 금지 강제 push·`--no-verify`·승인 토큰). 금지된 명령은 우회하지 않는다 |
 | Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | agy `/model`, `/usage`. 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |

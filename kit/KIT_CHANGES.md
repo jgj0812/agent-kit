@@ -2,6 +2,20 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.24.0 (2026-12-11)
+- **키트는 `ak` 로 연 세션에서만 동작**: `ak claude`·`ak codex`·`ak agy` 로 열면 키트 규칙·스킬을 그 세션에만 싣고, 그냥 `claude`·`codex`·`agy` 는 키트 없이 원래 동작 그대로
+  - `ak claude`(새): 키트 스킬 플러그인(`~/.agent-kit/claude-plugin`, `--plugin-dir` — 스킬은 지금처럼 `/spec`)과 작업 규칙(WORKFLOW·LOCAL, `--append-system-prompt-file`), worktree 폴더(`--add-dir`). 서브에이전트(`~/.claude/agents`)는 전역 그대로
+  - `ak codex`: 작업 규칙 + CONDUCTOR-codex.md 를 `-c developer_instructions` 로. 키트 스킬은 `~/.codex/skills` 로 옮기고 `config.toml` 끝의 `# agent-kit:skills` 블록에서 꺼 둔 뒤 `ak codex` 가 `-c skills.config=[…enabled=true]` 로 그 세션만 켬
+  - `ak agy`: 키트 에이전트 `~/.gemini/config/agents/agent-kit.md`(규칙 WORKFLOW·LOCAL·CONDUCTOR-agy, 스킬 `~/.agent-kit/skills`, 도구 목록)를 `--agent agent-kit` 로 고름
+  - 공통 인자는 `conductor-launch.js <엔진>` 이 만든다. 자리 비움 예약 실행도 같은 인자로 (`--run` — Windows PowerShell 5.1 이 따옴표가 든 인자를 못 넘겨서 node 가 실행)
+  - `ak` 만 입력하면 엔진 선택지 창(`ak-menu.js`): ↑↓ 이동·Enter 시작·숫자 바로 고르기·q 그만. 준비 안 된 엔진은 이유(`conductor-setup.js …`)와 함께 흐리게, 처음 위치는 지난번 고른 엔진. 키 입력 창이 아니면 번호 입력, 터미널이 아니면(에이전트가 부름) 지금처럼 도움말
+  - git 저장소 밖(빈 폴더에서 `/new-project`)에서도 `ak claude`·`ak codex`·`ak agy` 가 열림 (worktree 폴더 없이)
+  - 설치가 1.23 까지 전역에 넣던 것을 지움 (`conductor-setup.js legacy`, `.bak` 백업): `~/.claude/CLAUDE.md` 의 `@~/.agent-kit` 줄, `~/.claude/skills`·`~/.agents/skills` 의 키트 스킬, `~/.codex/AGENTS.md`·`~/.gemini/GEMINI.md` 의 키트 블록
+  - 승인 훅(Codex·agy)·안전 규칙(금지 명령)·프로젝트 git 훅은 `ak` 없이 연 세션에도 그대로
+  - `/doctor`: 키트 스킬 플러그인, 남은 예전 전역 설치, `ak claude` 로 열었는지 점검
+- [프로젝트] `.claude/settings.json` 승인 훅 조건 `"approve"` → `"^(agent-kit:)?approve$"` — `ak claude` 에서는 스킬이 플러그인이라 훅에 `agent-kit:approve` 로 온다. **1.24 이전 프로젝트를 `ak claude` 로 열면 `/upgrade-project` 전까지 `/approve` 토큰이 생기지 않음** (승인 커밋이 거부되는 쪽으로만 틀림). `/upgrade-project` 가 이미 있는 키트 훅의 조건도 맞춤
+- [프로젝트] `AGENTS.md` 의 "전역 작업 규칙은 WORKFLOW.md 를 따른다" 줄 → "키트 규칙은 ak 세션에만, 그냥 연 세션에서 키트 작업을 요청하면 ak 로 다시 열라고 알린다". 그 줄이 그대로 남아 있으면 `/upgrade-project` 가 바꿈
+
 ## 1.23.0 (2026-12-11)
 - Antigravity(agy) 지휘자: Claude Code·Codex 대신 agy 로 키트를 시작할 수 있음. 설치 `node ~/.agent-kit/bin/conductor-setup.js agy` (install.ps1·install.sh 가 물음, 지우기 `--remove`, 점검 `--check`·`/doctor`)
   - 프로젝트 폴더에서 `ak agy` 로 시작 — accept-edits 모드(터미널 샌드박스 없음)로 열고 worktree 폴더를 작업 공간에 더함. agy 기본 auto 모드의 샌드박스에서는 Git Bash(`ak`)와 `.git` 쓰기(커밋)가 막힘

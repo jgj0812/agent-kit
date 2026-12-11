@@ -39,6 +39,6 @@ U="bash $HOME/.agent-kit/bin/upgrade-project.sh"
 - 바뀐 파일을 보여 주고 `chore: agent-kit <버전> 으로 업그레이드` 로 커밋한다 (`.agents/kit-base/`, `kit-manifest`, `kit-version` 포함).
 - 알린다:
   - 진행 중인 기능 worktree(`impl/*`, `tests/*`)는 각자 브랜치의 옛 훅을 쓴다. 그 브랜치가 main 을 병합할 때(설계 변경 동기화, `/finish` 전) 새 훅을 받는다. 급하면 해당 worktree 에서 `git merge main` 을 제안한다.
-  - `.claude/settings.json` 이 바뀌었으면 Claude Code 를 다시 시작해야 적용된다.
+  - `.claude/settings.json` 이 바뀌었으면 Claude Code 를 다시 시작해야(`ak claude`) 적용된다.
   - agy 에 배정된 역할이 있으면 `/doctor` 로 권한을 확인할지 제안한다.
 - `bash ~/.agent-kit/bin/journal.sh - upgrade-project "완료: <버전>"`

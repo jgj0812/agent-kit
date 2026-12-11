@@ -46,7 +46,7 @@
   "hooks": {
     "UserPromptExpansion": [
       {
-        "matcher": "approve",
+        "matcher": "^(agent-kit:)?approve$",
         "hooks": [
           {
             "type": "command",

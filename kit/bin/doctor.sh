@@ -45,7 +45,14 @@ if out="$(bash "$BIN/team.sh" check 2>&1)"; then ok "역할 배정 규칙" "위�
 else rc=$?; [[ $rc == 3 ]] && bad "역할 배정 규칙" "$(echo "$out" | first)" "/team 으로 배정 수정" || warn "역할 배정 규칙" "$(echo "$out" | first)" "/team 으로 확인"; fi
 if [[ -f "$HOME/.claude/settings.json" ]] && grep -q 'statusline.sh' "$HOME/.claude/settings.json"; then ok "상태줄" "등록됨"
 else warn "상태줄" "agent-kit 상태줄이 등록돼 있지 않음" "이미 다른 상태줄을 쓰면 ~/.claude/settings.json 의 statusLine 을 지운 뒤 install.ps1 다시 실행"; fi
-for f in WORKFLOW.md LOCAL.md; do grep -qF "@~/.agent-kit/$f" "$HOME/.claude/CLAUDE.md" 2>/dev/null || warn "Claude 전역 지침" "~/.claude/CLAUDE.md 에 @~/.agent-kit/$f 가 없음" "install.ps1 다시 실행"; done
+# 키트 세션(ak claude): 키트 스킬 플러그인. 키트 규칙·스킬은 ak 로 연 세션에만 실린다
+while IFS= read -r l; do
+  case "$l" in "✔ ak 명령"*) ;; "✔ "*) ok "키트 세션 (ak claude)" "${l#✔ }";; "⚠ "*) warn "키트 세션 (ak claude)" "${l#⚠ }" "install.ps1 다시 실행";; "✖ "*) bad "키트 세션 (ak claude)" "${l#✖ }" "install.ps1 다시 실행";; esac
+done < <(node "$BIN/conductor-setup.js" claude --check 2>&1)
+while IFS= read -r l; do
+  case "$l" in "⚠ "*) warn "예전 전역 설치" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js legacy (또는 install.ps1 다시 실행)";; esac
+done < <(node "$BIN/conductor-setup.js" legacy --check 2>&1)
+if [[ "${CLAUDECODE:-}" == 1 && -z "${AK_CONDUCTOR:-}" ]]; then warn "키트 세션" "이 Claude Code 는 ak claude 로 열지 않은 것 같음 (AK_CONDUCTOR 없음)" "프로젝트 폴더에서 ak claude 로 다시 열기"; fi
 
 # ---------------------------------------------------------------------------
 sec "3. 엔진과 모델"
@@ -116,12 +123,11 @@ fi
 # ---------------------------------------------------------------------------
 sec "5-0. Codex 지휘자"
 if command -v codex >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which codex >/dev/null 2>&1; then
-  if [[ -f "$HOME/.agents/skills/spec/.agent-kit-skill" ]]; then
+  if [[ -f "${CODEX_HOME:-$HOME/.codex}/skills/spec/.agent-kit-skill" ]]; then
     while IFS= read -r l; do
       case "$l" in "✔ "*) ok "Codex 지휘자" "${l#✔ }";; "⚠ "*) warn "Codex 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; "✖ "*) bad "Codex 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; esac
     done < <(node "$BIN/conductor-setup.js" codex --check 2>&1)
-    [[ -f "$HOME/.agents/skills/spec/SKILL.md" ]] && ! grep -q "agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)" "$HOME/.agents/skills/spec/.agent-kit-skill" 2>/dev/null && \
-      warn "Codex 지휘자" "Codex 용 스킬이 이 키트 버전보다 오래됨" "node ~/.agent-kit/bin/conductor-setup.js codex"
+    ok "Codex 지휘자" "시작은 프로젝트 폴더에서 ak codex (키트 규칙·스킬은 이 세션에만)"
   else ok "Codex 지휘자" "설정 안 함 (Codex 로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js codex)"; fi
 fi
 
@@ -132,9 +138,7 @@ if command -v agy >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which agy >/dev/n
     while IFS= read -r l; do
       case "$l" in "✔ "*) ok "Antigravity 지휘자" "${l#✔ }";; "⚠ "*) warn "Antigravity 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; "✖ "*) bad "Antigravity 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; esac
     done < <(node "$BIN/conductor-setup.js" agy --check 2>&1)
-    [[ -f "$HOME/.agents/skills/spec/SKILL.md" ]] && ! grep -q "agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)" "$HOME/.agents/skills/spec/.agent-kit-skill" 2>/dev/null && \
-      warn "Antigravity 지휘자" "지휘자용 스킬이 이 키트 버전보다 오래됨" "node ~/.agent-kit/bin/conductor-setup.js agy"
-    ok "Antigravity 지휘자" "시작은 프로젝트 폴더에서 ak agy (accept-edits 모드 — 기본 auto 모드의 샌드박스에서는 ak·커밋이 막힘)"
+    ok "Antigravity 지휘자" "시작은 프로젝트 폴더에서 ak agy (키트 에이전트 agent-kit, accept-edits 모드 — auto 모드의 샌드박스에서는 ak·커밋이 막힘)"
   else ok "Antigravity 지휘자" "설정 안 함 (Antigravity 로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js agy)"; fi
 fi
 

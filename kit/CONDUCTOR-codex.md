@@ -1,10 +1,9 @@
 # Codex 가 지휘자일 때 (스킬 바꿔 읽기)
 
-키트 스킬(`~/.agents/skills/*`)은 Claude Code 기준으로 쓰여 있다. **Codex 가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
+키트 스킬(원본 `~/.agent-kit/skills/*`)은 Claude Code 기준으로 쓰여 있다. **Codex 가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
 
 ## 시작 방법
-- 사용자는 프로젝트 폴더에서 **`ak codex`** 로 Codex 를 연다 (그냥 `codex` 로 열어도 되지만, 그러면 worktree 폴더 `../<저장소>.worktrees` 에 쓸 수 없어 테스트·구현 검증 때 Codex 가 허락을 묻는다). `ak codex` 는 그 폴더를 쓰기 허용에 추가하고, 의존 서비스를 쓰는 프로젝트면 테스트용 네트워크(localhost)도 켠다.
-- 환경변수 `AK_CODEX_ADDDIR=1` 이 없으면(그냥 `codex` 로 연 경우) 처음 worktree 작업 전에 사용자에게 한 번 알린다: "`ak codex` 로 다시 열면 worktree 작업 때 허락을 덜 묻습니다."
+- 사용자는 프로젝트 폴더에서 **`ak codex`** 로 Codex 를 연다. `ak codex` 가 이 문서와 키트 작업 규칙(WORKFLOW·LOCAL)을 지침으로 싣고, 키트 스킬을 이 세션에서만 켜고(그냥 `codex` 로 열면 꺼져 있음), worktree 폴더 `../<저장소>.worktrees` 를 쓰기 허용에 추가하고, 의존 서비스를 쓰는 프로젝트면 테스트용 네트워크(localhost)도 켠다.
 
 ## 명령 실행
 - 키트 도구는 **`ak`** 로 부른다. PowerShell 에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
@@ -33,7 +32,7 @@
 | **AskUserQuestion** 으로 묻는다 | **기다리는 질문 도구 `request_user_input` 이 있으면 그것으로** 묻는다 — 선택지 창이 뜨고 답을 받을 때까지 기다린다. **`request_user_input_async`·`send_user_message_async` 는 쓰지 않는다** (버전에 따라 선택지가 글로만 보이고 기다리지도 않는다) (질문 1~3개, 질문마다 선택지 2~3개, 추천을 맨 앞에 "(Recommended)", "기타"는 Codex 가 자동으로 붙임 — 선택지가 4개 이상이면 둘로 나눠 묻는다). 기다리는 도구가 없으면(기본 모드에서 꺼져 있음 — `conductor-setup.js codex --choices` 로 켬) 선택지를 번호 목록(1. 2. 3.)으로 보여 주고, 그 턴을 끝내 사용자의 답을 기다린다 |
 | `<역할>` 서브에이전트에게 맡긴다 / Agent 도구 | `ak bg delegate <역할> ...` (엔진이 claude 여도 같다) |
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
-| "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agents/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
+| "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
 | 사용자가 `/approve <id>` 를 입력 | 사용자가 **`$approve <id>`** (또는 `/approve <id>`) 를 직접 입력. Codex 의 UserPromptSubmit 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 커밋 훅이 Codex 세션 기록과 대조해 가짜 토큰을 거부한다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `~/.codex/rules/agent-kit.rules` (키트가 설치). 금지된 git 명령은 우회하지 않는다 |
 | Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Codex `/model`. 상태줄은 키트 제공자(`node ~/.agent-kit/bin/conductor-setup.js codex --statusline`, Codex 의 `/statusline` 에서 선택)로 Claude·Codex·Agy 사용량을 보여 줄 수 있다. 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |

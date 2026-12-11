@@ -24,12 +24,18 @@ if ($Conductor -eq 'claude' -and -not $claude) { Log "claude 를 찾지 못했�
 if ($Conductor -eq 'codex' -and -not $codex) { Log "codex 를 찾지 못했습니다 (PATH)"; exit 2 }
 if ($Conductor -eq 'agy' -and -not $agy) { Log "agy 를 찾지 못했습니다 (PATH)"; exit 2 }
 $env:AK_CONDUCTOR = $Conductor
+# 키트 규칙·스킬을 이 실행에만 싣는다 (ak claude·ak codex·ak agy 와 같은 인자). 지침 문자열에 따옴표가 있어
+# Windows PowerShell 5.1 로는 그대로 넘길 수 없다 → conductor-launch.js --run 이 엔진을 실행한다 (@KIT@ 자리에 키트 인자)
+$kitHome = if ($env:AGENT_KIT_HOME) { $env:AGENT_KIT_HOME } else { Join-Path $env:USERPROFILE '.agent-kit' }
+$launch = Join-Path $kitHome 'bin\conductor-launch.js'
+& node $launch $Conductor *> $null
+if ($LASTEXITCODE -ne 0) { Log "키트 지휘자 준비가 안 됨 (conductor-launch.js $Conductor 종료코드 $LASTEXITCODE) — node ~/.agent-kit/bin/conductor-setup.js $Conductor"; exit 2 }
 if ($Conductor -eq 'codex') {
   # Codex 샌드박스: 프로젝트 폴더 + worktree 폴더(../<저장소>.worktrees)에 쓰기, 의존 서비스를 쓰면 localhost 네트워크
   $wtd = Join-Path (Split-Path $Project -Parent) ((Split-Path $Project -Leaf) + '.worktrees')
   New-Item -ItemType Directory -Force -Path $wtd | Out-Null
   $env:AK_CODEX_ADDDIR = '1'
-  $codexArgs = @('exec', '--json', '--sandbox', 'workspace-write', '--add-dir', $wtd, '-C', $Project, '-c', 'approval_policy=never')
+  $codexArgs = @('exec', '@KIT@', '--json', '--sandbox', 'workspace-write', '--add-dir', $wtd, '-C', $Project, '-c', 'approval_policy=never')
   $cxConf = Join-Path $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }) 'config.toml'
   if ((Test-Path $cxConf) -and (Select-String -Path $cxConf -SimpleMatch '[mcp_servers.agent-kit-statusline]' -Quiet)) { $codexArgs += @('-c', 'mcp_servers.agent-kit-statusline.enabled=false') }
   $conf = Join-Path $Project '.agents\project.conf'
@@ -40,7 +46,7 @@ if ($Conductor -eq 'agy') {
   # 허용 목록(conductor-setup.js agy·agy-perms.js)에 없는 명령은 거부된다. worktree 폴더를 작업 공간에 더한다
   $wtd = Join-Path (Split-Path $Project -Parent) ((Split-Path $Project -Leaf) + '.worktrees')
   New-Item -ItemType Directory -Force -Path $wtd | Out-Null
-  $agyArgs = @('--mode', 'accept-edits', '--add-dir', $wtd, '--output-format', 'stream-json')
+  $agyArgs = @('@KIT@', '--mode', 'accept-edits', '--add-dir', $wtd, '--output-format', 'stream-json')
 }
 $bash = @("$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 $env:CHERE_INVOKING = "1"                      # Git Bash 가 홈 폴더로 이동하지 않게
@@ -58,19 +64,19 @@ try {
     $argsTxt = if ($i -eq 0) { "$Duration --scheduled" } else { "--scheduled --resume" }
     $out = Join-Path $dir ("{0}-{1}.jsonl" -f $Conductor, (Get-Date -Format 'yyyyMMdd-HHmmss'))
     if ($Conductor -eq 'codex') {
-      $prompt = "`$autopilot $argsTxt`n`n(스킬 파일: ~/.agents/skills/autopilot/SKILL.md 와 ~/.agent-kit/CONDUCTOR-codex.md 를 읽고 따른다. 사용자는 자리에 없다.)"
+      $prompt = "`$autopilot $argsTxt`n`n(사용자는 자리에 없다.)"
       Log "Codex 실행 ($($i+1)회째): `$autopilot $argsTxt"
-      & $codex @codexArgs $prompt *> $out
+      & node $launch codex --run $codex @codexArgs $prompt *> $out
       Log "Codex 종료 (코드 $LASTEXITCODE)"
     } elseif ($Conductor -eq 'agy') {
-      $prompt = "/autopilot $argsTxt`n`n(스킬 파일: ~/.agents/skills/autopilot/SKILL.md 와 ~/.agent-kit/CONDUCTOR-agy.md 를 읽고 따른다. 사용자는 자리에 없다.)"
+      $prompt = "/autopilot $argsTxt`n`n(사용자는 자리에 없다.)"
       Log "Antigravity 실행 ($($i+1)회째): /autopilot $argsTxt"
-      & $agy @agyArgs -p $prompt *> $out
+      & node $launch agy --run $agy @agyArgs -p $prompt *> $out
       Log "Antigravity 종료 (코드 $LASTEXITCODE)"
     } else {
       $prompt = "/autopilot $argsTxt"
       Log "Claude Code 실행 ($($i+1)회째): $prompt"
-      & $claude -p $prompt --permission-mode acceptEdits --permission-prompts none --output-format stream-json --verbose *> $out
+      & node $launch claude --run $claude -p $prompt '@KIT@' --permission-mode acceptEdits --permission-prompts none --output-format stream-json --verbose *> $out
       Log "Claude Code 종료 (코드 $LASTEXITCODE)"
     }
     $state = (& $bash -c "bash ~/.agent-kit/bin/autopilot.sh status --json") | Select-Object -Last 1

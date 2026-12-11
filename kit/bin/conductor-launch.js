@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// 키트 지휘자 세션을 여는 인자 (ak claude·ak codex·ak agy 와 자리 비움 실행기가 쓴다).
+// 키트 규칙·스킬은 이 인자로 연 세션에만 실린다 — 그냥 claude·codex·agy 로 열면 원래 동작 그대로.
+//   conductor-launch.js <claude|codex|agy>     인자를 한 줄에 하나씩 출력 (값에 줄바꿈 없음)
+//     claude: --plugin-dir <키트 스킬 플러그인> --append-system-prompt-file <WORKFLOW.md + LOCAL.md>
+//     codex : -c developer_instructions=<WORKFLOW.md + LOCAL.md + CONDUCTOR-codex.md> -c skills.config=[{name=…,enabled=true}…]
+//     agy   : --agent agent-kit   (규칙·스킬은 키트 에이전트 정의가 싣는다: conductor-setup.js agy)
+//   conductor-launch.js <엔진> --run <실행 파일> [인자... @KIT@ ...]   키트 인자를 @KIT@ 자리(없으면 맨 앞)에 넣어 실행하고 그 종료코드로 끝난다.
+//     Windows PowerShell 5.1 은 따옴표가 든 인자(지침 문자열)를 네이티브 프로그램에 제대로 넘기지 못한다 → 자리 비움 실행기는 이것으로 실행.
+// 준비가 안 돼 있으면(설치·conductor-setup 전) 종료코드 3 과 안내.
+'use strict';
+const fs = require('fs'), path = require('path'), os = require('os');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const engine = process.argv[2];
+const read = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n'); } catch (_) { return ''; } };
+const fail = (m) => { console.error(m); process.exit(3); };
+// 지휘자 지침 = WORKFLOW.md + LOCAL.md (+ 지휘자별 바꿔 읽기)
+function instructions(extra) {
+  const wf = read(path.join(KIT, 'WORKFLOW.md'));
+  if (!wf) fail(`WORKFLOW.md 없음: ${path.join(KIT, 'WORKFLOW.md')} (키트를 다시 설치하세요)`);
+  const parts = ['# agent-kit 지휘자 세션\n이 세션은 `ak` 로 연 agent-kit 지휘자 세션이다. 아래 규칙을 따른다.', wf, read(path.join(KIT, 'LOCAL.md'))];
+  if (extra) parts.push(read(path.join(KIT, extra)));
+  return parts.filter((x) => x && x.trim()).join('\n\n');
+}
+const out = [];
+if (engine === 'claude') {
+  const plugin = path.join(KIT, 'claude-plugin');
+  if (!fs.existsSync(path.join(plugin, '.claude-plugin', 'plugin.json'))) fail(`키트 스킬 플러그인이 없음: ${plugin} — node ~/.agent-kit/bin/conductor-setup.js claude`);
+  const dir = path.join(KIT, 'state'); fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, 'conductor-claude.md'); fs.writeFileSync(f, instructions() + '\n');
+  out.push('--plugin-dir', plugin, '--append-system-prompt-file', f);
+} else if (engine === 'codex') {
+  // Codex 는 스킬 폴더(~/.codex/skills)를 늘 읽는다 → conductor-setup.js codex 가 config.toml 에서 키트 스킬을 꺼 두고,
+  // 여기서 이름마다 enabled=true 로 이 세션에서만 다시 켠다. 지침은 TOML 문자열(JSON 문자열과 같은 이스케이프)로 넘긴다.
+  // 한글은 그대로 둔다 (\\u 이스케이프하면 Windows 명령줄 길이 한도 약 3.2만 자를 넘음)
+  const dir = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'skills');
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /^[a-z0-9-]+$/.test(n) && fs.existsSync(path.join(dir, n, '.agent-kit-skill'))).sort() : [];
+  if (!names.length) fail(`Codex 용 키트 스킬이 없음: ${dir} — node ~/.agent-kit/bin/conductor-setup.js codex`);
+  out.push('-c', `developer_instructions=${JSON.stringify(instructions('CONDUCTOR-codex.md'))}`);
+  out.push('-c', `skills.config=[${names.map((n) => `{name="${n}",enabled=true}`).join(',')}]`);
+} else if (engine === 'agy') {
+  const agent = path.join(process.env.AGY_CONFIG_HOME || path.join(os.homedir(), '.gemini', 'config'), 'agents', 'agent-kit.md');
+  if (!fs.existsSync(agent)) fail(`키트 에이전트가 없음: ${agent} — node ~/.agent-kit/bin/conductor-setup.js agy`);
+  out.push('--agent', 'agent-kit');
+} else { console.error('사용법: conductor-launch.js <claude|codex|agy>'); process.exit(2); }
+const ri = process.argv.indexOf('--run');
+if (ri < 0) { process.stdout.write(out.join('\n') + '\n'); process.exit(0); }
+const exe = process.argv[ri + 1], rest = process.argv.slice(ri + 2);
+if (!exe) { console.error('--run 뒤에 실행 파일을 주세요'); process.exit(2); }
+const at = rest.indexOf('@KIT@');
+const argv = at < 0 ? [...out, ...rest] : [...rest.slice(0, at), ...out, ...rest.slice(at + 1)];
+const r = require('child_process').spawnSync(exe, argv, { stdio: 'inherit', windowsHide: true });
+if (r.error) { console.error(`실행 실패: ${exe} — ${r.error.message}`); process.exit(2); }
+process.exit(r.status === null ? 1 : r.status);

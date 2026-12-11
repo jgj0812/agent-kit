@@ -1,19 +1,26 @@
 #!/usr/bin/env node
-// 다른 에이전트를 지휘자로 쓸 수 있게 설치·점검한다 (codex, agy).
-//   conductor-setup.js codex            설치·갱신: 스킬(~/.agents/skills), 승인 훅(~/.codex/hooks.json), 규칙(~/.codex/rules/agent-kit.rules)
-//   conductor-setup.js codex --check    상태만 (doctor 용, 문제 있으면 종료코드 1)
-//   conductor-setup.js codex --remove   키트가 넣은 것만 지움
+// 키트 지휘자 세션(ak claude·ak codex·ak agy)에 필요한 것을 설치·점검한다.
+// 키트 규칙·스킬은 ak 로 연 세션에만 실린다 (conductor-launch.js). 그냥 claude·codex·agy 로 열면 원래 동작 그대로.
+//   conductor-setup.js claude [--check|--remove]   Claude Code: 키트 스킬 플러그인(~/.agent-kit/claude-plugin, ak claude 가 --plugin-dir 로 실음)
+//   conductor-setup.js codex [--check|--remove]    Codex: 스킬(~/.codex/skills — config.toml 에서 꺼 두고 ak codex 가 그 세션만 켬),
+//                                                  승인 훅(~/.codex/hooks.json), 안전 규칙(~/.codex/rules/agent-kit.rules), 역할 배정
 //   conductor-setup.js codex --statusline [--remove]   Codex 상태줄에 키트 사용량 표시 (codex-statusline.js 를 MCP 제공자로 등록)
 //   conductor-setup.js codex --choices [--remove]      기본 모드에서도 선택지 질문 창(request_user_input) 켜기 (Codex 개발 중 기능)
-//   conductor-setup.js agy [--check|--remove]          Antigravity: 스킬(~/.agents/skills, agy 도 읽음), 승인 훅(~/.gemini/config/hooks.json),
-//                                                      권한 규칙(~/.gemini/antigravity-cli/settings.json), 전역 규칙(~/.gemini/GEMINI.md), 역할 배정
+//   conductor-setup.js agy [--check|--remove]      Antigravity: 키트 에이전트(~/.gemini/config/agents/agent-kit.md — 규칙·스킬을 싣는다, ak agy 가 --agent 로 고름),
+//                                                  승인 훅(~/.gemini/config/hooks.json), 권한 규칙(~/.gemini/antigravity-cli/settings.json), 역할 배정
+//   conductor-setup.js legacy [--check]            1.23 까지 전역에 넣던 키트 규칙·스킬을 지운다 (~/.claude/CLAUDE.md 의 @~/.agent-kit 줄,
+//                                                  ~/.claude/skills·~/.agents/skills 의 키트 스킬, ~/.codex/AGENTS.md·~/.gemini/GEMINI.md 의 키트 블록)
+// 승인 훅·안전 규칙은 ak 없이 연 세션에도 남는다 (승인 잠금·금지 명령은 항상 켜 둔다).
 // 스킬 원본: ~/.agent-kit/skills (설치 스크립트가 claude/skills 를 복사해 둔 것)
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
 const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
 const CODEX = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
-const SKILLS_DST = path.join(os.homedir(), '.agents', 'skills');
+const CLAUDE_HOME = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+const SKILLS_DST = path.join(CODEX, 'skills');                          // Codex 전용 스킬 폴더 (agy 는 읽지 않음)
+const LEGACY_SKILLS = path.join(os.homedir(), '.agents', 'skills');     // 1.23 까지: Codex·agy 가 함께 읽는 폴더
 const SKILLS_SRC = path.join(KIT, 'skills');
+const PLUGIN = path.join(KIT, 'claude-plugin');
 const HOOKS = path.join(CODEX, 'hooks.json');
 const RULES = path.join(CODEX, 'rules', 'agent-kit.rules');
 const MARK = '.agent-kit-skill';   // 키트가 설치한 스킬 폴더 표시 (사용자 스킬은 건드리지 않는다)
@@ -23,11 +30,10 @@ const target = args.find((a) => !a.startsWith('--')) || 'codex';
 const CHECK = args.includes('--check'), REMOVE = args.includes('--remove'), STATUSLINE = args.includes('--statusline'), CHOICES = args.includes('--choices');
 const CONFIG = path.join(CODEX, 'config.toml');
 const SL_SERVER = 'agent-kit-statusline';
-if (target !== 'codex' && target !== 'agy') { console.error(`지원하지 않는 지휘자: ${target} (codex 또는 agy)`); process.exit(2); }
-const LABEL = target === 'agy' ? 'Antigravity' : 'Codex';
+if (!['claude', 'codex', 'agy', 'legacy'].includes(target)) { console.error(`지원하지 않는 대상: ${target} (claude, codex, agy, legacy)`); process.exit(2); }
+const LABEL = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', legacy: '' }[target];
 
-// 스킬 폴더(~/.agents/skills)는 Codex 와 Antigravity 가 함께 읽는다 → 안내도 둘 다
-const NOTE = '\n> **Codex·Antigravity 가 지휘자일 때**: 먼저 `~/.agent-kit/CONDUCTOR-codex.md`(Codex) 또는 `~/.agent-kit/CONDUCTOR-agy.md`(Antigravity)를 읽고, 이 문서의 Claude 전용 표현(AskUserQuestion, 서브에이전트, `bash ~/.agent-kit/bin/...` 등)을 거기 적힌 대로 바꿔 읽는다.\n';
+const NOTE = '\n> **Codex 가 지휘자일 때**: `~/.agent-kit/CONDUCTOR-codex.md`(ak codex 세션에 함께 실림)대로 이 문서의 Claude 전용 표현(AskUserQuestion, 서브에이전트, `bash ~/.agent-kit/bin/...` 등)을 바꿔 읽는다.\n';
 
 const RULES_TEXT = `# agent-kit — Codex 지휘자 규칙 (키트가 설치·갱신하는 파일. 직접 고치면 다음 설치 때 덮어씀)
 # 고칠 것은 ~/.codex/rules/default.rules 에 따로 두세요.
@@ -70,11 +76,14 @@ function copyDir(src, dst) {
     } else fs.copyFileSync(s, d);
   }
 }
-function skills() {
-  if (!fs.existsSync(SKILLS_SRC)) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
-  const names = fs.readdirSync(SKILLS_SRC, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(SKILLS_SRC, e.name, 'SKILL.md'))).map((e) => e.name);
-  let done = 0, skipped = [];
-  if (REMOVE && otherConductorSetUp()) { ok(`지휘자용 스킬은 남김 (${target === 'agy' ? 'Codex' : 'Antigravity'} 지휘자가 함께 씀)`); return; }
+function kitSkillNames() {
+  if (!fs.existsSync(SKILLS_SRC)) return null;
+  return fs.readdirSync(SKILLS_SRC, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(SKILLS_SRC, e.name, 'SKILL.md'))).map((e) => e.name).sort();
+}
+function skills() {   // Codex: ~/.codex/skills 에 키트 스킬 (같은 이름의 사용자 스킬은 건드리지 않음)
+  const names = kitSkillNames();
+  if (!names) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
+  let done = 0; const skipped = [];
   for (const n of names) {
     const d = path.join(SKILLS_DST, n);
     const ours = !fs.existsSync(d) || fs.existsSync(path.join(d, MARK));
@@ -86,13 +95,52 @@ function skills() {
   }
   if (CHECK) {
     const mine = skipped.filter((x) => x.endsWith('(사용자 것)')), miss = skipped.filter((x) => !x.endsWith('(사용자 것)'));
-    if (miss.length) bad(`지휘자용 스킬 빠짐: ${miss.join(', ')} — conductor-setup.js ${target}`); else ok(`지휘자용 스킬 ${names.length - mine.length}개 (${SKILLS_DST})`);
+    if (miss.length) bad(`Codex 용 키트 스킬 빠짐: ${miss.join(', ')} — conductor-setup.js codex`); else ok(`Codex 용 키트 스킬 ${names.length - mine.length}개 (${SKILLS_DST})`);
     if (mine.length) warn(`같은 이름의 사용자 스킬이 있어 키트 스킬 대신 쓰임: ${mine.join(', ')}`);
+    const stale = names.find((n) => { try { return !fs.readFileSync(path.join(SKILLS_DST, n, MARK), 'utf8').includes(`agent-kit ${readVersion()}`); } catch (_) { return false; } });
+    if (stale) warn('Codex 용 키트 스킬이 이 키트 버전보다 오래됨 — conductor-setup.js codex');
+  } else if (REMOVE) ok(`Codex 용 키트 스킬 ${done}개 지움`);
+  else { ok(`Codex 용 키트 스킬 ${done}개 설치 (${SKILLS_DST})`); if (skipped.length) warn(`같은 이름의 사용자 스킬이 있어 건너뜀: ${skipped.join(', ')}`); }
+  const userOwned = names.filter((n) => fs.existsSync(path.join(SKILLS_DST, n)) && !fs.existsSync(path.join(SKILLS_DST, n, MARK)));   // 같은 이름의 사용자 스킬: 끄지 않는다
+  codexSkillToggle(names.filter((n) => !userOwned.includes(n)));
+}
+// Codex 는 스킬 폴더를 늘 읽는다 → config.toml 에서 키트 스킬을 꺼 두고, ak codex 가 -c skills.config=[...enabled=true] 로 그 세션만 켠다
+const SK_START = '# agent-kit:skills:start — 키트 스킬은 ak codex 로 연 세션에서만 켠다 (conductor-setup.js codex 가 씀, 직접 고치지 마세요)';
+const SK_END = '# agent-kit:skills:end';
+function codexSkillToggle(names) {
+  let t = ''; try { t = fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, ''); } catch (_) {}
+  const re = /\n*# agent-kit:skills:start[^\n]*\n[\s\S]*?# agent-kit:skills:end[^\n]*\n?/;
+  const block = `${SK_START}\n${names.map((n) => `[[skills.config]]\nname = "${n}"\nenabled = false\n`).join('')}${SK_END}\n`;
+  if (CHECK) {
+    const m = t.match(re);
+    if (!m) bad(`Codex 설정(${CONFIG})에 키트 스킬 끄기 블록이 없음 — 그냥 codex 로 연 세션에도 키트 스킬이 보임. conductor-setup.js codex`);
+    else if (m[0].trim() !== block.trim()) warn('Codex 설정의 키트 스킬 끄기 블록이 이 키트 버전과 다름 — conductor-setup.js codex');
+    else ok('Codex 키트 스킬: 그냥 codex 에서는 꺼짐, ak codex 에서만 켜짐');
     return;
   }
-  if (REMOVE) { ok(`지휘자용 스킬 ${done}개 지움`); return; }
-  ok(`지휘자용 스킬 ${done}개 설치 (${SKILLS_DST}, Codex·Antigravity 공용)`);
-  if (skipped.length) warn(`같은 이름의 사용자 스킬이 있어 건너뜀: ${skipped.join(', ')}`);
+  if (REMOVE && !re.test(t)) return;
+  if (fs.existsSync(CONFIG)) fs.copyFileSync(CONFIG, CONFIG + '.bak');
+  t = t.replace(re, '\n');
+  if (!REMOVE && names.length) t = t.replace(/\s*$/, '') + '\n\n' + block;   // 맨 끝에 (표 머리로 시작하는 블록이라 앞 표를 건드리지 않음)
+  fs.mkdirSync(CODEX, { recursive: true }); fs.writeFileSync(CONFIG, t.replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n'));
+  ok(REMOVE ? 'Codex 설정에서 키트 스킬 끄기 블록 지움' : `Codex 설정(${CONFIG})에서 키트 스킬 ${names.length}개를 꺼 둠 — ak codex 로 연 세션에서만 켜짐`);
+}
+function claudePlugin() {   // Claude Code: 키트 스킬 플러그인 (ak claude 가 --plugin-dir 로 그 세션에만 싣는다. 스킬은 /spec 처럼 이름만으로 부름)
+  const pj = path.join(PLUGIN, '.claude-plugin', 'plugin.json'), names = kitSkillNames();
+  if (CHECK) {
+    let v = null; try { v = JSON.parse(fs.readFileSync(pj, 'utf8')).version; } catch (_) {}
+    if (!v) bad(`키트 스킬 플러그인이 없음 (${PLUGIN}) — conductor-setup.js claude`);
+    else if (v !== readVersion()) warn(`키트 스킬 플러그인(${v})이 이 키트 버전(${readVersion()})과 다름 — conductor-setup.js claude`);
+    else ok(`키트 스킬 플러그인 (${PLUGIN}, 스킬 ${fs.readdirSync(path.join(PLUGIN, 'skills')).length}개)`);
+    return;
+  }
+  fs.rmSync(PLUGIN, { recursive: true, force: true });
+  if (REMOVE) { ok('키트 스킬 플러그인 지움'); return; }
+  if (!names) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
+  fs.mkdirSync(path.dirname(pj), { recursive: true });
+  fs.writeFileSync(pj, JSON.stringify({ name: 'agent-kit', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak claude 로 연 세션에만 실림)' }, null, 2) + '\n');
+  for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(PLUGIN, 'skills', n), { recursive: true });
+  ok(`키트 스킬 플러그인 ${names.length}개 스킬 (${PLUGIN}) — ak claude 로 연 세션에만 실림`);
 }
 function readVersion() { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (e) { return '?'; } }
 function hookCmd() {
@@ -202,7 +250,6 @@ const GEMINI = path.join(os.homedir(), '.gemini');
 const AGY_CONFIG = process.env.AGY_CONFIG_HOME || path.join(GEMINI, 'config');                 // 전역 훅·스킬·MCP
 const AGY_HOOKS = path.join(AGY_CONFIG, 'hooks.json');
 const AGY_SETTINGS = process.env.AGY_SETTINGS || path.join(GEMINI, 'antigravity-cli', 'settings.json');   // 권한 (agy-perms.js 와 같은 파일)
-const AGY_RULES_MD = path.join(GEMINI, 'GEMINI.md');                                           // agy 가 매 대화에 읽는 전역 규칙
 const AGY_HOOK_NAME = 'agent-kit';
 const AGY_HOOK_JS = path.join(KIT, 'bin', 'agy-approve-hook.js');
 const MD_START = '<!-- agent-kit:start -->', MD_END = '<!-- agent-kit:end -->';
@@ -277,29 +324,73 @@ function agyPerms() {
   fs.writeFileSync(AGY_SETTINGS, JSON.stringify(j, null, 2) + '\n');
   ok(REMOVE ? `Antigravity 권한 규칙 ${changed}개 지움` : `Antigravity 권한 규칙 ${changed}개 추가 (허용: ak·git, 확인: push 등, 금지: 강제 push·승인 토큰 쓰기) — ${AGY_SETTINGS}`);
 }
-function agyRulesMd() {   // ~/.gemini/GEMINI.md 에 WORKFLOW.md 블록 (Codex 의 ~/.codex/AGENTS.md 와 같은 방식)
-  let t = ''; try { t = fs.readFileSync(AGY_RULES_MD, 'utf8').replace(/^﻿/, ''); } catch (_) {}
-  const re = new RegExp(`${MD_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${MD_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n?`);
-  let wf = ''; try { wf = fs.readFileSync(path.join(KIT, 'WORKFLOW.md'), 'utf8').replace(/^﻿/, ''); } catch (_) {}
-  const block = `${MD_START}\n${wf.replace(/\s*$/, '')}\n${MD_END}\n`;
+// 키트 에이전트: ak agy 가 --agent agent-kit 로 고른다. 규칙(WORKFLOW·LOCAL·CONDUCTOR-agy)과 스킬(~/.agent-kit/skills)을 이 에이전트에만 싣는다.
+// tools 를 빼면 기본 도구(명령 실행·파일 수정·질문)가 빠지므로 직접 적는다. 없는 도구 이름이 있으면 agy 가 시작하지 못한다.
+// 하위 에이전트·swarm·run_workflow 는 넣지 않는다 (위임은 ak delegate 로). MCP 도구(context7 등)는 따로 적지 않아도 붙는다.
+const AGY_AGENT = path.join(AGY_CONFIG, 'agents', 'agent-kit.md');
+const AGY_TOOLS = ['read_file', 'run_command', 'manage_task', 'update_steps', 'send_message', 'write_file', 'edit_file', 'search_web', 'ask_question'];
+function agyAgentText() {
+  // agy 는 에이전트 파일 기준 상대 경로만 읽는다 (절대 경로는 무시됨 — agy 1.5.28 에서 확인)
+  const rel = (p) => path.relative(path.dirname(AGY_AGENT), p).replace(/\\/g, '/');
+  if (path.isAbsolute(rel(KIT))) return null;   // 다른 드라이브
+  const rules = ['WORKFLOW.md', 'LOCAL.md', 'CONDUCTOR-agy.md'].filter((f) => fs.existsSync(path.join(KIT, f)));
+  return ['---', 'name: agent-kit', 'description: agent-kit 지휘자 (ak agy 로 시작). 키트 작업 규칙과 스킬을 싣는다.',
+    `tools: [${AGY_TOOLS.join(', ')}]`, 'skills:', `  - ${rel(SKILLS_SRC)}`, 'rules:', ...rules.map((f) => `  - ${rel(path.join(KIT, f))}`), '---',
+    '이 세션은 `ak agy` 로 연 agent-kit 지휘자 세션이다. rules 의 키트 작업 규칙(WORKFLOW.md)과 CONDUCTOR-agy.md 를 따른다.', ''].join('\n');
+}
+function agyAgent() {
+  let cur = null; try { cur = fs.readFileSync(AGY_AGENT, 'utf8'); } catch (_) {}
+  const want = agyAgentText();
   if (CHECK) {
-    const m = t.match(re);
-    if (!m) bad(`Antigravity 전역 규칙(${AGY_RULES_MD})에 키트 작업 규칙이 없음`);
-    else if (m[0].replace(/\r/g, '').trim() !== block.trim()) warn('Antigravity 전역 규칙의 키트 블록이 이 키트 버전과 다름 (conductor-setup.js agy 로 갱신)');
-    else ok(`Antigravity 전역 규칙 (${AGY_RULES_MD})`);
+    if (!cur) bad(`키트 에이전트 없음 (${AGY_AGENT}) — conductor-setup.js agy`);
+    else if (want && cur !== want) warn('키트 에이전트가 이 키트 버전과 다름 — conductor-setup.js agy');
+    else ok(`키트 에이전트 (${AGY_AGENT}) — ak agy 가 --agent agent-kit 로 고름`);
     return;
   }
-  if (REMOVE) { if (!re.test(t)) return; t = t.replace(re, '').replace(/\n{3,}/g, '\n\n'); if (t.trim()) fs.writeFileSync(AGY_RULES_MD, t); else fs.rmSync(AGY_RULES_MD, { force: true }); ok('Antigravity 전역 규칙에서 키트 블록 지움'); return; }
-  if (!wf) { bad(`WORKFLOW.md 없음: ${path.join(KIT, 'WORKFLOW.md')}`); return; }
-  t = re.test(t) ? t.replace(re, block) : (t.trim() ? t.replace(/\s*$/, '') + '\n\n' : '') + block;
-  fs.mkdirSync(GEMINI, { recursive: true }); fs.writeFileSync(AGY_RULES_MD, t);
-  ok(`Antigravity 전역 규칙 (${AGY_RULES_MD}) — 키트 작업 규칙 블록`);
+  if (REMOVE) { if (cur !== null) { fs.rmSync(AGY_AGENT, { force: true }); ok('키트 에이전트 지움'); } return; }
+  if (!want) { bad(`키트 폴더(${KIT})가 ${path.dirname(AGY_AGENT)} 와 다른 드라이브에 있어 agy 가 규칙·스킬을 읽지 못함 (agy 는 상대 경로만 읽음)`); return; }
+  fs.mkdirSync(path.dirname(AGY_AGENT), { recursive: true }); fs.writeFileSync(AGY_AGENT, want);
+  ok(`키트 에이전트 (${AGY_AGENT}) — 규칙·스킬은 ak agy 로 연 세션에만 실림`);
 }
-function otherConductorSetUp() {   // 스킬 폴더를 함께 쓰는 다른 지휘자가 설정돼 있는가 (지울 때 스킬을 남길지)
-  try {
-    if (target === 'agy') return JSON.stringify(readJson(HOOKS)).includes('codex-approve-hook.js');
-    return !!readJson(AGY_HOOKS)[AGY_HOOK_NAME];
-  } catch (_) { return true; }
+
+// ---- 1.23 까지의 전역 설치 정리: 키트 규칙·스킬이 ak 없이 연 세션에도 실리던 것 ----------------------
+const MD_RE = new RegExp(`\\n*${MD_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${MD_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n?`);
+function legacyItems() {   // [설명, 지우는 함수]
+  const items = [];
+  const names = kitSkillNames() || [];
+  const cm = path.join(CLAUDE_HOME, 'CLAUDE.md');
+  let t = null; try { t = fs.readFileSync(cm, 'utf8'); } catch (_) {}
+  const KIT_LINE = /^(# Agent Kit workflow|@~\/\.agent-kit\/(WORKFLOW|LOCAL)\.md)\s*$/;
+  if (t !== null && t.split(/\r?\n/).some((l) => KIT_LINE.test(l))) items.push([`${cm} 의 @~/.agent-kit 줄`, () => {
+    fs.copyFileSync(cm, cm + '.bak');
+    const rest = t.split(/\r?\n/).filter((l) => !KIT_LINE.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (rest) fs.writeFileSync(cm, rest + '\n'); else fs.rmSync(cm, { force: true });
+  }]);
+  // ~/.claude/skills: 표시가 없던 시절에 설치됨 → 키트 스킬 이름이고 내용이 키트를 가리키는 것만
+  const cs = path.join(CLAUDE_HOME, 'skills');
+  const oldClaude = names.filter((n) => { try { return /\.agent-kit/.test(fs.readFileSync(path.join(cs, n, 'SKILL.md'), 'utf8')); } catch (_) { return false; } });
+  if (oldClaude.length) items.push([`${cs} 의 키트 스킬 ${oldClaude.length}개`, () => oldClaude.forEach((n) => fs.rmSync(path.join(cs, n), { recursive: true, force: true }))]);
+  const oldShared = fs.existsSync(LEGACY_SKILLS) ? fs.readdirSync(LEGACY_SKILLS).filter((n) => fs.existsSync(path.join(LEGACY_SKILLS, n, MARK))) : [];
+  if (oldShared.length) items.push([`${LEGACY_SKILLS} 의 키트 스킬 ${oldShared.length}개 (Codex·agy 가 늘 읽던 곳)`, () => oldShared.forEach((n) => fs.rmSync(path.join(LEGACY_SKILLS, n), { recursive: true, force: true }))]);
+  for (const f of [path.join(CODEX, 'AGENTS.md'), path.join(GEMINI, 'GEMINI.md')]) {
+    let s = null; try { s = fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''); } catch (_) {}
+    if (s !== null && MD_RE.test(s)) items.push([`${f} 의 키트 블록`, () => {
+      fs.copyFileSync(f, f + '.bak');
+      const rest = s.replace(MD_RE, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (rest) fs.writeFileSync(f, rest + '\n'); else fs.rmSync(f, { force: true });
+    }]);
+  }
+  return items;
+}
+function legacy() {
+  const items = legacyItems();
+  if (CHECK) {
+    if (!items.length) ok('ak 없이 연 세션에 실리는 키트 규칙·스킬 없음');
+    else warn(`예전 방식으로 전역에 남은 키트 규칙·스킬 (ak 없이 연 세션에도 실림): ${items.map((i) => i[0]).join(', ')} — conductor-setup.js legacy`);
+    return;
+  }
+  for (const [what, fn] of items) { fn(); ok(`지움: ${what}`); }
+  if (!items.length) ok('정리할 예전 전역 설치 없음');
 }
 function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없으면 <지휘자>-conductor 프리셋으로 만든다 (있으면 그대로)
   const f = path.join(KIT, `agents.${target}.conf`), preset = `${target}-conductor`;
@@ -313,7 +404,9 @@ function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없
   } catch (_) { warn(`${LABEL} 지휘용 역할 배정을 만들지 못함 — ak team conductor ${target} ${preset}`); }
 }
 
-if (target === 'agy') { skills(); agyHooks(); agyPerms(); agyRulesMd(); team(); }
+if (target === 'legacy') legacy();
+else if (target === 'claude') claudePlugin();
+else if (target === 'agy') { agyAgent(); agyHooks(); agyPerms(); team(); }
 else { skills(); hooks(); rules(); team(); if (CHECK) { statusline(); choices(); } }
-if (!REMOVE) akOnPath();
+if (!REMOVE && target !== 'legacy') akOnPath();
 process.exit(CHECK && problems ? 1 : 0);

@@ -1,6 +1,7 @@
 # Agent Kit — 스펙 주도 + TDD + 교차 리뷰 + worktree 병렬 개발 세트
 
 Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigravity(agy)에게 테스트·구현·리뷰·문서를 나눠 맡기는 개발 환경 세트입니다. 세 회사의 모델이 서로의 작업을 검증합니다 (기본: 테스트·리뷰 Codex, 구현·문서 agy — `/team` 으로 변경).
+키트는 터미널에 **`ak`** 를 입력해 엔진(Claude Code·Codex·Antigravity)을 골라 연 세션에서만 동작합니다 (바로 열기: `ak claude`·`ak codex`·`ak agy`). 그냥 `claude`·`codex`·`agy` 로 열면 키트 없이 원래 동작 그대로입니다.
 특정 플랫폼이나 언어에 묶이지 않습니다. 웹, 모바일, 데스크톱, CLI, 서버, 게임, 확장 프로그램, 스크립트 등 어떤 프로젝트든 같은 흐름으로 진행합니다.
 
 ```
@@ -59,16 +60,18 @@ macOS/Linux/Git Bash: `bash install.sh`
 
 | 설치 위치 | 내용 |
 |---|---|
-| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
-| `%USERPROFILE%\.claude\skills\` | 키트 스킬 28개 (`/new-project`, `/spec`, `/team` …) |
+| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 28개(`skills/`, Claude Code 용 플러그인 `claude-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
 | `%USERPROFILE%\.claude\agents\` | 서브에이전트: test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier |
-| `%USERPROFILE%\.claude\CLAUDE.md` | `@~/.agent-kit/WORKFLOW.md`, `@~/.agent-kit/LOCAL.md` 줄 추가 (기존 내용 유지) |
-| `%USERPROFILE%\.codex\AGENTS.md` | `<!-- agent-kit:start/end -->` 블록으로 규칙 추가 (기존 내용 유지) |
+| 사용자 PATH | `%USERPROFILE%\.agent-kit\bin` (`ak` 명령) |
+
+- **키트 규칙·스킬은 전역에 넣지 않습니다.** `ak claude` 가 시작할 때 그 세션에만 싣습니다 (`--plugin-dir`, `--append-system-prompt-file`). 그래서 다른 일로 그냥 `claude` 를 열면 키트 없이 원래 Claude Code 입니다. 서브에이전트만 전역에 있고, 불릴 때만 쓰입니다.
+- 1.23 이전 키트가 전역에 넣었던 것(`~/.claude/CLAUDE.md` 의 `@~/.agent-kit` 줄, `~/.claude/skills`·`~/.agents/skills` 의 키트 스킬, `~/.codex/AGENTS.md`·`~/.gemini/GEMINI.md` 의 키트 블록)은 설치가 지웁니다 (`.bak` 백업).
+- 승인 잠금(프로젝트의 git 훅·승인 훅)과 안전 규칙은 `ak` 없이 연 세션에서도 그대로 동작합니다.
 
 - 다시 설치하면 규칙·스킬이 최신으로 갱신되고, `agents.conf`·`agents.codex.conf`·`agents.agy.conf`·`LOCAL.md` 는 그대로 남습니다.
 - 설치 중 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다 → [Codex 를 지휘자로 쓰기](docs/engines.md#codex-를-지휘자로-쓰기). agy 가 있으면 Antigravity 지휘자도 묻습니다 → [Antigravity(agy) 를 지휘자로 쓰기](docs/engines.md#antigravityagy-를-지휘자로-쓰기)
-- 설치(또는 Codex·agy 재설치) 뒤에는 Claude Code 에서 **`/doctor`** 로 한 번 점검하세요.
-- 규칙을 고치고 싶으면 이 폴더의 `kit/WORKFLOW.md` 를 고친 뒤 다시 설치하세요 (Codex 쪽 블록도 같이 갱신됩니다). 내 교훈만 더하려면 `~/.agent-kit/LOCAL.md` 에 쓰면 됩니다.
+- 설치(또는 Codex·agy 재설치) 뒤에는 **`ak claude`** 로 연 Claude Code 에서 **`/doctor`** 로 한 번 점검하세요.
+- 규칙을 고치고 싶으면 이 폴더의 `kit/WORKFLOW.md` 를 고친 뒤 다시 설치하세요. 내 교훈만 더하려면 `~/.agent-kit/LOCAL.md` 에 쓰면 됩니다.
 
 ### 키트 버전과 기존 프로젝트 올리기 (`/upgrade-project`)
 - 키트 버전은 `~/.agent-kit/VERSION`, 변경 이력은 `KIT_CHANGES.md` 에 있습니다. 프로젝트는 만들 때의 버전을 `.agents/kit-version` 에 기록하고, `/status` 가 둘이 다르면 알려 줍니다.
@@ -76,14 +79,14 @@ macOS/Linux/Git Bash: `bash install.sh`
   - 사용자가 안 고친 키트 파일 → 새 버전으로 교체
   - 사용자가 고친 키트 파일 → 사용자 수정과 키트 수정을 자동으로 합치고, 같은 곳을 둘 다 고쳤으면 합친 안을 보여 주고 물어봄
   - `.claude/settings.json` → 템플릿 규칙·훅을 **더하기만** (사용자 규칙은 지우지 않음), `.agents/project.conf` → 빠진 설정만 추가
-  - `AGENTS.md`·`PRODUCT.md`·설계·매뉴얼 같은 사용자 문서는 건드리지 않고, 템플릿에 새로 생긴 절만 알려 줌
+  - `AGENTS.md`·`PRODUCT.md`·설계·매뉴얼 같은 사용자 문서는 건드리지 않고, 템플릿에 새로 생긴 절만 알려 줌 (키트가 썼던 줄이 그대로 남아 있으면 그 줄만 새 문구로)
 - 기준점은 `.agents/kit-manifest` 와 `.agents/kit-base/`(마지막으로 적용한 템플릿 원본)에 저장되어 git 에 함께 올라갑니다.
 
 ## 2. 새 프로젝트 시작
 
 ```powershell
 mkdir D:\dev\my-new-app; cd D:\dev\my-new-app
-claude
+ak            # 엔진 선택지 (↑↓·Enter). 바로 열기: ak claude
 ```
 ```
 > /new-project 가족 일정 공유하는 앱
@@ -94,7 +97,7 @@ claude
 4. 공식 생성 도구로 스캐폴딩, 테스트 프레임워크 설정, 훅 설치, 첫 커밋.
 5. "첫 기능 스펙을 작성할까요?" → 이후 파이프라인으로 이어집니다.
 
-기존 프로젝트는 그 폴더에서 `/adopt`.
+기존 프로젝트는 그 폴더에서 `ak claude` → `/adopt`. 이미 키트를 쓰는 프로젝트도 이제 **`ak claude`** 로 엽니다 (그냥 `claude` 로 열면 `/spec` 같은 키트 스킬이 없습니다).
 
 ## 3. 기능 하나가 흐르는 방식
 
@@ -125,11 +128,11 @@ claude
 
 ## 5. 제거
 
-1. `%USERPROFILE%\.agent-kit` 폴더를 지웁니다.
-2. `%USERPROFILE%\.claude\skills\` 에서 이 저장소의 `claude/skills/` 에 있는 이름의 폴더들, `%USERPROFILE%\.claude\agents\` 에서 `claude/agents/` 에 있는 이름의 파일들을 지웁니다.
-3. `%USERPROFILE%\.claude\CLAUDE.md` 의 `# Agent Kit workflow` 와 `@~/.agent-kit/...` 줄, `%USERPROFILE%\.codex\AGENTS.md` 의 agent-kit 블록을 지웁니다.
+1. Codex·Antigravity 지휘자를 설정했다면 먼저 `node ~/.agent-kit/bin/conductor-setup.js codex --remove`, `node ~/.agent-kit/bin/conductor-setup.js agy --remove` (Codex 용 스킬·`config.toml` 의 키트 스킬 블록·훅·규칙, agy 키트 에이전트·훅·권한 규칙을 지움).
+2. `%USERPROFILE%\.agent-kit` 폴더를 지웁니다. 사용자 PATH 에서 `%USERPROFILE%\.agent-kit\bin` 을 뺍니다.
+3. `%USERPROFILE%\.claude\agents\` 에서 `claude/agents/` 에 있는 이름의 파일들을 지웁니다.
 4. 상태줄을 등록했다면 `%USERPROFILE%\.claude\settings.json` 의 `statusLine` 항목을 지웁니다.
-5. Codex·Antigravity 지휘자를 설정했다면 (1번 전에) `node ~/.agent-kit/bin/conductor-setup.js codex --remove`, `node ~/.agent-kit/bin/conductor-setup.js agy --remove`. `-RegisterCodexMcp` 를 썼다면 `claude mcp remove codex --scope user`.
+5. `-RegisterCodexMcp` 를 썼다면 `claude mcp remove codex --scope user`.
 
 ## 폴더 구조
 
@@ -139,10 +142,10 @@ agent-kit/
 ├─ README.md, docs/              사용 설명서 (이 파일과 자세한 문서)
 ├─ tests/selftest.sh             키트 자체 시험 (가짜 엔진으로)
 ├─ kit/                          → %USERPROFILE%\.agent-kit
-│  ├─ WORKFLOW.md                  전역 작업 규칙 (Claude·Codex·Antigravity 공통, 매 대화에 실림)
+│  ├─ WORKFLOW.md                  작업 규칙 (Claude·Codex·Antigravity 공통, ak 로 연 세션에 실림)
 │  ├─ DELEGATE.md                  위임 세부 절차 (호출·진행 보고·종료코드, 맡길 때 읽음)
-│  ├─ CONDUCTOR-codex.md           Codex 가 지휘할 때 스킬을 바꿔 읽는 법
-│  ├─ CONDUCTOR-agy.md             Antigravity 가 지휘할 때 스킬을 바꿔 읽는 법
+│  ├─ CONDUCTOR-codex.md           Codex 가 지휘할 때 스킬을 바꿔 읽는 법 (ak codex 가 함께 실음)
+│  ├─ CONDUCTOR-agy.md             Antigravity 가 지휘할 때 스킬을 바꿔 읽는 법 (ak agy 가 함께 실음)
 │  ├─ LOCAL.template.md            회고로 쌓는 전역 규칙(LOCAL.md)의 첫 모양
 │  ├─ VERSION, KIT_CHANGES.md      키트 버전과 변경 이력
 │  ├─ agents.conf                  역할 배정 (나머지 설정은 reference/agents-conf.md)
@@ -160,6 +163,6 @@ agent-kit/
 │     ├─ docs/design/, docs/manual/
 │     └─ CHANGELOG.md
 └─ claude/
-   ├─ skills/                    → %USERPROFILE%\.claude\skills (+ Codex·Antigravity 용 ~/.agents/skills)
+   ├─ skills/                    → %USERPROFILE%\.agent-kit\skills (ak claude 용 플러그인, ak codex 용 ~/.codex/skills, ak agy 키트 에이전트가 읽음)
    └─ agents/                    → %USERPROFILE%\.claude\agents
 ```

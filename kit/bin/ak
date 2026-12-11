@@ -2,14 +2,17 @@
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # ak — 키트 도구 실행기. 어느 지휘자(Claude Code·Codex·Antigravity)나 어느 셸(Git Bash·PowerShell)에서도 같은 모양으로 부른다.
+#   ak                           (터미널에서) 엔진 선택지 창(↑↓·Enter)으로 키트 시작 → ak claude·ak codex·ak agy
 #   ak <도구> [인자...]          = bash ~/.agent-kit/bin/<도구>.sh [인자...]  또는  node ~/.agent-kit/bin/<도구>.js [인자...]
 #   ak bg <도구> [인자...]       백그라운드로 시작하고 바로 돌아온다 (지휘자가 기다리는 동안 다른 일을 할 수 있게)
 #                                → "작업 번호" 출력. 기록: ~/.agent-kit/state/bg/<번호>.{log,rc}
 #   ak wait <번호|결과파일> [초]   끝날 때까지 최대 N초(기본 600) 기다리고 상태를 출력
 #                                종료코드: 끝났으면 그 작업의 종료코드, 아직이면 124 (다시 wait 하면 된다)
 #   ak which                     키트 위치·버전
-#   ak codex [--print]           Codex 를 지휘자로 시작 (worktree 폴더 쓰기 허용, 필요하면 네트워크)
-#   ak agy [--print]             Antigravity 를 지휘자로 시작 (accept-edits 모드, worktree 폴더를 작업 공간에)
+#   ak claude [--print]          Claude Code 를 키트 지휘자로 시작 (키트 규칙·스킬을 이 세션에만 싣는다)
+#   ak codex [--print]           Codex 를 키트 지휘자로 시작 (+ worktree 폴더 쓰기 허용, 필요하면 네트워크)
+#   ak agy [--print]             Antigravity 를 키트 지휘자로 시작 (+ accept-edits 모드, worktree 폴더를 작업 공간에)
+#   키트 규칙·스킬은 이렇게 연 세션에만 실린다. 그냥 claude·codex·agy 로 열면 키트 없이 원래 동작 그대로.
 # Windows PowerShell 에서는 같은 폴더의 ak.cmd 가 Git Bash 로 이 파일을 실행한다.
 set -u
 KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
@@ -26,43 +29,90 @@ run_tool() {   # $1 도구 이름
   else echo "ak: 그런 도구가 없습니다: $t  (ls ~/.agent-kit/bin)" >&2; return 2; fi
 }
 
+# 지휘자 시작 공통: 키트 규칙·스킬을 싣는 인자(conductor-launch.js), worktree 폴더, PowerShell 용 출력
+wp() { command -v cygpath >/dev/null 2>&1 && cygpath -w "$1" || echo "$1"; }
+conductor_prep() {   # $1 엔진 → main·wtd·WT(worktree 폴더 인자)·L(키트 인자) 설정
+  # git 저장소 밖(빈 폴더에서 /new-project)이면 worktree 폴더 없이 연다
+  WT=(); wtd=""; main=""
+  if git rev-parse --show-toplevel >/dev/null 2>&1; then
+    main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+    wtd="$(dirname "$main")/$(basename "$main").worktrees"; mkdir -p "$wtd"
+    WT=(--add-dir "$(wp "$wtd")")
+  fi
+  local o; o="$(node "$BIN/conductor-launch.js" "$1")" || exit 3
+  mapfile -t L <<<"$o"
+}
+ps_print() {   # $1 환경변수 설정문, $2 실행 파일, 나머지 인자 → PowerShell 에 붙여 넣을 한 줄
+  local pre="$1" exe="$2" a q="'"; shift 2
+  printf '%s & "%s"' "$pre" "$(wp "$exe")"; for a in "$@"; do printf " '%s'" "${a//$q/$q$q}"; done; echo
+}
+
+# ak 만 쳤을 때: 설치된 엔진을 선택지로 (ak-menu.js — 화살표·Enter). 준비 안 된 엔진은 이유와 함께 흐리게, 지난번 선택이 기본값
+pick_engine() {
+  local E=(claude codex agy) N=("Claude Code" "Codex" "Antigravity") items=() i e why last rc
+  last="$(tr -d '\r\n' 2>/dev/null < "$KIT_DIR/state/ak-last")"
+  for i in 0 1 2; do
+    e="${E[i]}"; why=""
+    if [[ $e == claude ]]; then command -v claude >/dev/null 2>&1 || why="설치 안 됨"
+    else bash "$BIN/delegate.sh" --which "$e" >/dev/null 2>&1 || command -v "$e" >/dev/null 2>&1 || why="설치 안 됨"; fi
+    [[ -z "$why" ]] && ! node "$BIN/conductor-launch.js" "$e" >/dev/null 2>&1 && why="준비 안 됨 — node ~/.agent-kit/bin/conductor-setup.js $e"
+    items+=("$e|${N[i]}|$why")
+  done
+  local n=0; for e in "${items[@]}"; do [[ "$e" == *"|" ]] && n=$((n+1)); done   # 이유가 빈 항목 = 고를 수 있음
+  (( n )) || { printf '  %s\n' "${items[@]}" >&2; echo "ak: 시작할 수 있는 엔진이 없습니다 — /doctor 또는 install.ps1 다시 실행" >&2; exit 3; }
+  PICK="$(node "$BIN/ak-menu.js" "agent-kit $(tr -d '\r\n' 2>/dev/null < "$KIT_DIR/VERSION") — 어느 엔진으로 키트를 시작할까요?" "$last" "${items[@]}")"; rc=$?
+  (( rc == 1 )) && exit 0
+  (( rc == 0 )) && [[ -n "$PICK" ]] || exit 2
+  mkdir -p "$KIT_DIR/state" && echo "$PICK" > "$KIT_DIR/state/ak-last"
+}
+
 case "$tool" in
-  ""|-h|--help|help) sed -n '4,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+  "") # 사람이 터미널에서 친 경우만 메뉴 (에이전트가 부르면 답할 사람이 없으니 도움말). AK_MENU=1 로 강제(시험용)
+    if [[ -t 0 || -n "${AK_MENU:-}" ]]; then pick_engine; exec bash "$0" "$PICK"; fi
+    sed -n '4,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+  -h|--help|help) sed -n '4,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
   which) echo "$KIT_DIR (버전 $(cat "$KIT_DIR/VERSION" 2>/dev/null || echo ?))"; exit 0;;
+  claude)
+    # Claude Code 를 키트 지휘자로 시작: 키트 스킬 플러그인(--plugin-dir)과 작업 규칙(--append-system-prompt-file)을 이 세션에만 싣고,
+    # 이 프로젝트의 worktree 폴더(../<저장소>.worktrees)를 작업 폴더에 더한다. 서브에이전트(~/.claude/agents)는 전역 그대로.
+    #   ak claude [--print] [claude 인자...]   --print: 실행하지 않고 PowerShell 에 붙여 넣을 명령만 출력
+    conductor_prep claude
+    CL="$(command -v claude)" || { echo "ak claude: claude 를 찾지 못함" >&2; exit 2; }
+    A=("${L[@]}" ${WT[@]+"${WT[@]}"})
+    if [[ "${1:-}" == --print ]]; then shift
+      ps_print '$env:AK_CONDUCTOR="claude";' "$CL" "${A[@]}" "$@"; exit 0
+    fi
+    export AK_CONDUCTOR=claude
+    echo "ak: Claude Code 키트 지휘자 시작 (키트 규칙·스킬 실음) — 작업 폴더 추가: ${wtd:-없음(git 저장소 밖)}" >&2
+    exec "$CL" "${A[@]}" "$@";;
   codex)
     # Codex 를 지휘자로 시작: 이 프로젝트의 worktree 폴더(../<저장소>.worktrees)를 쓰기 가능하게 열고,
     # 의존 서비스(SERVICES_UP)를 쓰는 프로젝트면 지휘자의 테스트 실행에 네트워크(localhost)를 켠다.
     #   ak codex [--print] [codex 인자...]   --print: 실행하지 않고 PowerShell 에 붙여 넣을 명령만 출력
-    top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "ak codex: 프로젝트(git 저장소) 폴더에서 실행하세요" >&2; exit 2; }
-    main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-    wtd="$(dirname "$main")/$(basename "$main").worktrees"; mkdir -p "$wtd"
+    conductor_prep codex
     CX="$(bash "$BIN/delegate.sh" --which codex 2>/dev/null)" || CX="$(command -v codex)" || { echo "ak codex: codex 를 찾지 못함" >&2; exit 2; }
-    wp() { command -v cygpath >/dev/null 2>&1 && cygpath -w "$1" || echo "$1"; }
-    A=(--add-dir "$(wp "$wtd")")
-    svc="$( [[ -f "$main/.agents/project.conf" ]] && tr -d '\r' < "$main/.agents/project.conf" | sed -n 's/^SERVICES_UP="\(.*\)"/\1/p' )"
+    A=("${L[@]}" ${WT[@]+"${WT[@]}"})
+    svc="$( [[ -n "$main" && -f "$main/.agents/project.conf" ]] && tr -d '\r' < "$main/.agents/project.conf" | sed -n 's/^SERVICES_UP="\(.*\)"/\1/p' )"
     [[ -n "$svc" ]] && A+=(-c 'sandbox_workspace_write.network_access=true')
     if [[ "${1:-}" == --print ]]; then shift
-      printf '$env:AK_CONDUCTOR="codex"; $env:AK_CODEX_ADDDIR="1"; & "%s"' "$(wp "$CX")"; printf " '%s'" "${A[@]}" "$@"; echo; exit 0
+      ps_print '$env:AK_CONDUCTOR="codex"; $env:AK_CODEX_ADDDIR="1";' "$CX" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=codex AK_CODEX_ADDDIR=1
-    echo "ak: Codex 지휘자 시작 — 쓰기 허용 추가: $wtd${svc:+, 네트워크 켬(의존 서비스)}" >&2
+    echo "ak: Codex 키트 지휘자 시작 (키트 규칙·스킬 실음) — 쓰기 허용 추가: ${wtd:-없음(git 저장소 밖)}${svc:+, 네트워크 켬(의존 서비스)}" >&2
     exec "$CX" "${A[@]}" "$@";;
   agy)
     # Antigravity 를 지휘자로 시작: accept-edits 모드(터미널 샌드박스 없음 — 기본 auto 모드의 샌드박스에서는 Git Bash 인 ak 와
     # .git 쓰기(커밋)가 막힌다), 명령은 권한 목록(허용·확인·금지, conductor-setup.js agy 가 넣음)으로만 제한.
     # 이 프로젝트의 worktree 폴더(../<저장소>.worktrees)를 작업 공간에 더한다.
     #   ak agy [--print] [agy 인자...]   --print: 실행하지 않고 PowerShell 에 붙여 넣을 명령만 출력
-    top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "ak agy: 프로젝트(git 저장소) 폴더에서 실행하세요" >&2; exit 2; }
-    main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-    wtd="$(dirname "$main")/$(basename "$main").worktrees"; mkdir -p "$wtd"
+    conductor_prep agy
     AG="$(bash "$BIN/delegate.sh" --which agy 2>/dev/null)" || AG="$(command -v agy)" || { echo "ak agy: agy 를 찾지 못함" >&2; exit 2; }
-    wp() { command -v cygpath >/dev/null 2>&1 && cygpath -w "$1" || echo "$1"; }
-    A=(--mode accept-edits --add-dir "$(wp "$wtd")")
+    A=("${L[@]}" --mode accept-edits ${WT[@]+"${WT[@]}"})
     if [[ "${1:-}" == --print ]]; then shift
-      printf '$env:AK_CONDUCTOR="agy"; & "%s"' "$(wp "$AG")"; printf " '%s'" "${A[@]}" "$@"; echo; exit 0
+      ps_print '$env:AK_CONDUCTOR="agy";' "$AG" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=agy
-    echo "ak: Antigravity 지휘자 시작 — accept-edits 모드(샌드박스 없음, 권한 목록으로 제한), 작업 공간 추가: $wtd" >&2
+    echo "ak: Antigravity 키트 지휘자 시작 (키트 에이전트 agent-kit) — accept-edits 모드(샌드박스 없음, 권한 목록으로 제한), 작업 공간 추가: ${wtd:-없음(git 저장소 밖)}" >&2
     exec "$AG" "${A[@]}" "$@";;
   bg)
     mkdir -p "$BG"

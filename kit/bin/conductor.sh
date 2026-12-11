@@ -1,5 +1,5 @@
 # 지금 지휘자 판별과 지휘자별 배정 파일 (team.sh·delegate.sh 가 source 한다)
-#   AK_CONDUCTOR(ak codex·ak agy·자리 비움 실행기가 정함) > Claude Code 셸(CLAUDECODE=1)
+#   AK_CONDUCTOR(ak claude·ak codex·ak agy·자리 비움 실행기가 정함) > Claude Code 셸(CLAUDECODE=1)
 #   > Antigravity 셸(ANTIGRAVITY_AGENT=1) > Codex 셸(CODEX_THREAD_ID) > claude
 ak_conductor() {
   if [[ -n "${AK_CONDUCTOR:-}" ]]; then echo "$AK_CONDUCTOR"

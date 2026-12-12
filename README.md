@@ -20,7 +20,8 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 | 진행 중인 기능의 설계·요구 변경 | `/design-change <id> <내용>` |
 | 만들기 전에 "정말 이게 맞는지" 따져 보기 | `/interview` (또는 "인터뷰해 줘") |
 | 승인 | `/approve <id>` |
-| 진행 상황 / 중단된 작업 이어 하기 | `/status` / `/resume` |
+| [실행 전 계획](docs/workflow.md#실행-전-계획) | `ak plan` · 특정 기능은 `ak plan '003-search'` |
+| 진행 상황 / 중단된 작업 이어 하기 | 세션에서 `/status` / `/resume` · 터미널에서 [`ak resume`](docs/autopilot.md#터미널에서-이어-하기) |
 | 자리를 비우는 동안 맡기기 / 돌아와서 확인 | `/autopilot [기간]` / `/endpilot` |
 | 자리 비움 실행 예약 (작업 스케줄러) | `/autopilot schedule 01:00 6h` |
 | 역할·모델 배정 보기와 바꾸기 | `/team` |

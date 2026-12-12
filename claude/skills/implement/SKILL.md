@@ -11,6 +11,7 @@ argument-hint: "<기능 id...> | ready"
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 너는 지휘자(오케스트레이터)다. 구현은 IMPLEMENTER 에게 맡긴다.
 
 ## 0. 대상 선정 (메인 체크아웃에서)
+- `ak plan` 또는 `ak plan '003-search' '004-list'`로 역할 배정·선행 기능·worktree와 병렬 후보를 확인한다. 계획만 요청받았으면 여기서 결과를 보고하고 끝낸다. 실행할 때는 아래 규칙에 따라 실제 수정 범위도 대조한다.
 - 각 기능의 `status` 가 `tests-approved` 인지 확인. 아니면 제외하고 이유를 알린다.
 - `depends_on` 이 `done` 이 아닌 기능은 제외(또는 순서를 뒤로).
 - **병렬 계획**: `parallel_safe: false` 이거나 서로 같은 모듈을 크게 바꿀 것 같은 기능은 같은 묶음에 넣지 않는다.

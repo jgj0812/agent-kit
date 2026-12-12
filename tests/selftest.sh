@@ -10,6 +10,8 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 # 묶음
 #   install   임시 홈에 설치·재설치·업그레이드, 설치 실패, 상태줄 진단
 #   repair    ak doctor --fix 미리보기·복구·충돌 보존
+#   resume    중단 지점·승인 대기·결과 재사용·세션 연결
+#   plan      실행 전 계획·배정·의존성·병렬 후보
 #   rules     꼭 지킬 규칙: 문법 검사, PATH 보충 줄, .cmd CRLF, .ps1 BOM, install.ps1 ASCII, 문서 연결·설정 목록
 #   roles     역할 배정 (team.sh): 규칙 거부·확인, 모델 줄임말, 프리셋, 끄기·켜기, 대체 후보, Codex·Antigravity 지휘자 배정
 #   delegate  위임 (delegate.sh): 엔진별 실행(copilot 허용 목록·승인 토큰 감시 포함), 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
@@ -30,7 +32,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules install repair roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules install repair resume plan roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -788,6 +790,143 @@ g_approval() {
 }
 
 # ==========================================================================================
+g_plan() {
+  section "ak plan — 상태별 남은 작업과 병렬 후보"
+  fresh_kit
+  local start="$PWD" p="$T/plan project" id st deps safe
+  local -a plan=(bash "$KIT/bin/ak" plan)
+  mkdir -p "$p/.agents"; cd "$p" || return
+  git init -q
+  for id in a b c d solo blocked missing draft bug done docs; do
+    mkdir -p "specs/$id"
+    st=tests-approved; deps='[]'; safe=true
+    case "$id" in
+      a) deps="['done']";;
+      solo) safe=false;;
+      blocked) deps='[a]';;
+      missing) deps='[unknown]';;
+      draft|bug) st=draft;;
+      done) st=done;;
+      docs) st=review-passed;;
+    esac
+    printf -- '---\nid: %s\nstatus: %s # 상태\ndepends_on: %s\nparallel_safe: %s\n' "$id" "$st" "$deps" "$safe" > "specs/$id/spec.md"
+    if [[ $id == bug ]]; then echo 'type: bug' >> "specs/$id/spec.md"; fi
+    echo '---' >> "specs/$id/spec.md"
+  done
+  git add specs && git commit -qm fixture
+  for id in a b c d solo blocked missing; do
+    git worktree add -qb "tests/$id" "$p.worktrees/$id" HEAD || { bad "worktree 준비"; cd "$start"; return; }
+  done
+  run "${plan[@]}" draft; expect_rc 0 "일반 기능 계획"
+  has "설계 검토 포함" design-reviewer -
+  has "일반 기능 남은 위임" '예상 위임 6회 · worktree 생성 1개' -
+  has "스펙 승인 표시" '스펙 승인' -
+  run "${plan[@]}" bug; expect_rc 0 "버그 계획"
+  has "버그 승인 한 번" '버그·재현 테스트 승인' -
+  hasnt "버그 설계 생략" 'design-reviewer|스펙 승인' -
+  has "버그 위임 수" '예상 위임 4회' -
+  run "${plan[@]}" docs; has "문서 단계만 남음" '예상 위임 1회' -
+  run "${plan[@]}" --json; expect_rc 0 "전체 계획 JSON"
+  node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
+    const groups=p.groups.map(g=>g.ids.join(",")).join("/");
+    if(groups!=="a,b,c/d/solo" || p.features.some(f=>f.id==="done") || p.newWorktrees!==2 ||
+       !p.features.find(f=>f.id==="missing").blockers.length || !p.features.find(f=>f.id==="blocked").blockers.length)
+      throw Error(groups)' "$(winp "$LAST_OUT")" && ok "병렬 3개·단독·의존 대기·완료 제외" || bad "전체 계획 구성" "$(lastlog)"
+  printf 'IMPLEMENTER=claude\nCLAUDE_MODEL_IMPLEMENTER=opus\n' > "$KIT/agents.codex.conf"
+  cd "$p.worktrees/a" || return
+  run "${plan[@]}" --engine codex a a; expect_rc 0 "worktree에서 지휘자 지정"
+  has "지휘자별 엔진·모델" 'implementer · claude · opus' -
+  has "중복 ID 한 번만 계산" '예상 위임 3회 .*재사용 1개' -
+  cd "$p" || return
+  [[ ! -e "$p.worktrees/draft" && ! -e .agents/runs && -z "$(git status --porcelain)" ]] && ok "파일·worktree 생성 없음" || bad "계획 중 프로젝트 변경"
+  echo '미완료' > "$p.worktrees/b/untracked"
+  git -C "$p.worktrees/c" switch -qc impl/c
+  run "${plan[@]}" b c
+  has "변경 남은 worktree 확인" 'worktree 미커밋' -
+  has "예상 브랜치와 실제 브랜치 비교" '예상 브랜치 tests/c · 현재 impl/c' -
+  hasnt "확인할 worktree는 구현 후보 제외" '병렬 후보|단독  ' -
+  echo '수정' >> specs/a/spec.md
+  run "${plan[@]}" a; has "미커밋 상태 경고" '스펙 미커밋' -
+  hasnt "미커밋 기능은 구현 후보에서 제외" '단독  a' -
+  run "${plan[@]}" absent; expect_rc 1 "없는 기능 거부"
+  run "${plan[@]}" ../bad; expect_rc 2 "경로 거부"
+  conf TEST_WRITER agy; conf IMPLEMENTER agy
+  run "${plan[@]}" b; expect_rc 3 "금지된 역할 배정 감지"
+  cd "$start" || return
+}
+
+g_resume() {
+  section "ak resume — 진단과 새 세션 연결"
+  fresh_kit; new_project || return
+  local start="$PWD" b=.agents/runs/001-x-implementer.out.md wt="$PROJ.worktrees/001-x"
+  local -a resume=(bash "$KIT/bin/ak" resume)
+  cd "$PROJ" || return
+  mkdir -p .agents/runs .agents/approvals
+  echo '오늘 | 001-x | spec | 마지막 기록' > .agents/journal.md
+  echo '오늘 | 001-xx | spec | 다른 기록' >> .agents/journal.md
+  echo expired > .agents/approvals/001-x
+  touch -t 200001010000 .agents/approvals/001-x
+  run "${resume[@]}"; expect_rc 0 "중단 지점 확인"
+  has "저널 기능 일치" "마지막 기록" -
+  hasnt "다른 기능 제외" "다른 기록" -
+  has "승인 대기" "사용자 승인 대기" -
+  has "만료 기록 확인" "승인 기록 만료" -
+  has "승인 토큰 미소비" expired .agents/approvals/001-x
+  run "${resume[@]}" ../bad; expect_rc 2 "경로 거부"
+  run "${resume[@]}" 999-none; expect_rc 1 "없는 기능 거부"
+  write_spec "$PROJ" implementing
+  run "${resume[@]}" --engine claude; expect_rc 10 "미커밋 스펙은 시작 보류"
+  commit_spec implementing; expect_rc 0 "구현 중 스펙 준비"
+  git worktree add -qb impl/001-x "$wt" HEAD || { bad "worktree 준비"; cd "$start"; return; }
+  echo work > "$wt/incomplete.txt"
+  echo '[01:00] 종료 (코드 0, 소요 1초)' > "$b.log"
+  echo result > "$b"
+  cd "$wt" || return
+  run "${resume[@]}" 001-x; expect_rc 0 "worktree 에서 메인 기록 확인"
+  has "결과 검증 먼저" "결과 검증부터" -
+  has "미커밋 변경 보존" "미커밋 변경 보존" -
+  cd "$PROJ" || return
+  echo '[01:02] 종료 (코드 124, 소요 2초)' >> "$b.log"
+  run "${resume[@]}"; has "실패했다면 이전 결과 무시" "실패.*124" -
+  echo interrupted > "$b.log"; rm "$b"
+  run "${resume[@]}"; has "중단된 위임" "중단 추정" -
+  echo $$ > "$b.pid"
+  run "${resume[@]}" --engine codex; expect_rc 10 "진행 중 중복 실행 차단"
+  has "기다릴 작업 표시" "implementer 실행 중" -
+  rm "$b.pid"
+  mkdir -p specs/002-y; cp specs/001-x/spec.md specs/002-y/spec.md
+  sed -i 's/001-x/002-y/g' specs/002-y/spec.md
+  commit_spec second; expect_rc 0 "두 번째 기능 준비"
+  run "${resume[@]}" --engine claude; expect_rc 2 "여러 기능이면 선택 필요"
+  cp -R "$SRC/claude/skills" "$KIT/skills"
+  node "$KIT/bin/conductor-setup.js" claude >/dev/null
+  mkdir -p "$T/resume-bin"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "$AK_CONDUCTOR ${@: -1}"' > "$T/resume-bin/claude"
+  chmod +x "$T/resume-bin/claude"
+  PATH="$T/resume-bin:$PATH" run "${resume[@]}" 001-x --engine claude; expect_rc 0 "지정한 기능 세션 실행"
+  has "선택한 기능만 전달" 'claude .*resume 스킬로 기능 001-x' -
+  hasnt "다른 기능 전달 안 함" '002-y' -
+  local eng
+  for eng in codex agy; do
+    cp "$T/resume-bin/claude" "$T/resume-bin/$eng"
+    conf "${eng^^}_BIN" "$T/resume-bin/$eng"
+    run env CODEX_HOME="$T/resume-cx" AGY_CONFIG_HOME="$T/resume-ag" AGY_SETTINGS="$T/resume-ag/settings.json" node "$KIT/bin/conductor-setup.js" "$eng"
+    expect_rc 0 "$eng 세션 준비"
+    run env CODEX_HOME="$T/resume-cx" AGY_CONFIG_HOME="$T/resume-ag" PATH="$T/resume-bin:$PATH" "${resume[@]}" --engine "$eng" 001-x
+    expect_rc 0 "$eng 세션 시작"
+    has "$eng 기능 지정" "$eng .*resume 스킬로 기능 001-x" -
+  done
+  git rev-parse HEAD > .git/MERGE_HEAD
+  run "${resume[@]}" 001-x --engine claude; expect_rc 10 "병합 중 새 세션 보류"
+  rm .git/MERGE_HEAD
+  sed -i 's/status: implementing/status: done/' specs/002-y/spec.md
+  commit_spec done; expect_rc 0 "완료 기능 준비"
+  run "${resume[@]}"; hasnt "정리 끝난 기능 제외" "002-y" -
+  run "${resume[@]}" 002-y --engine claude; has "완료 기능 다시 시작 안 함" "남은 정리 없음" -
+  has "기존 작업 보존" work "$wt/incomplete.txt"
+  cd "$start" || return
+}
+
 g_repair() {
   section "ak doctor --fix — 미리보기·복구·충돌 보존"
   fresh_kit

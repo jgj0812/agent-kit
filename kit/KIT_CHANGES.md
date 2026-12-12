@@ -2,6 +2,9 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.36.2 (2026-12-13)
+- **Windows `ak agy` 멈춤(MSYS2 메모리 폭주) 긴급 수정**: `ak.cmd` 가 넘긴 Windows 형식 `AGENT_KIT_HOME` 경로를 Git Bash `PATH` 에 그대로 앞붙여 `exec "$AG"` 시 MSYS2 가 멈추던 버그를 `cygpath -u` 로 POSIX 경로 변환 후 추가하도록 수정.
+
 ## 1.36.1 (2026-12-13)
 - **`ak codex` 처음 여는 프로젝트에서 `--add-dir` 시작 오류 수정**: Codex CLI 가 미신뢰 프로젝트의 기본 샌드박스를 `read-only` 로 잡아 `--add-dir` 에서 즉시 실패하던 문제를 해결하기 위해 `ak codex` 가 기본으로 `--sandbox workspace-write` 를 전달(사용자가 `-s`/`--sandbox` 를 직접 넘기면 그대로 존중, `read-only` 지정 시 `--add-dir` 생략).
 

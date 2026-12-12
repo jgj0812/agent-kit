@@ -138,7 +138,8 @@ case "$tool" in
       ps_print '$env:AK_CONDUCTOR="agy";' "$AG" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=agy
-    case ":$PATH:" in *":$BIN:"*) ;; *) PATH="$BIN:$PATH"; export PATH ;; esac
+    bin_u="$(command -v cygpath >/dev/null 2>&1 && cygpath -u "$BIN" || echo "$BIN")"
+    case ":$PATH:" in *":$bin_u:"*) ;; *) PATH="$bin_u:$PATH"; export PATH ;; esac
     echo "ak: Antigravity 키트 지휘자 시작 (키트 에이전트 agent-kit · /ak: 스킬) — accept-edits 모드(샌드박스 없음, 권한 목록으로 제한), 작업 공간 추가: ${wtd:-없음(git 저장소 밖)}" >&2
     exec "$AG" "${A[@]}" "$@";;
   bg)

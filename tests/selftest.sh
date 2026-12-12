@@ -1369,6 +1369,10 @@ EOF
   run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' codex --print --sandbox read-only"; expect_rc 0 "ak codex --sandbox read-only 존중"
   hasnt "read-only 지정 시 --add-dir 생략" "'--add-dir'" -
   node "$KIT/bin/conductor-setup.js" codex --remove >/dev/null
+  # Windows AGENT_KIT_HOME 으로 ak agy 실행 시 POSIX PATH 오염 없이 즉시 실행되는지 확인
+  node "$KIT/bin/conductor-setup.js" agy >/dev/null
+  run bash -c "cd '$PROJ' && AGENT_KIT_HOME='$(winp "$KIT")' bash '$KIT/bin/ak' agy --version"; expect_rc 0 "Windows AGENT_KIT_HOME 으로 ak agy 실행 (PATH 오염 없음)"
+  node "$KIT/bin/conductor-setup.js" agy --remove >/dev/null
   run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' < /dev/null"; expect_rc 0 "ak 만: 사람이 없으면(터미널 아님) 메뉴 대신 도움말"
   has "도움말 출력" "ak claude \\[--print\\]" -
   : > "$FAKE_LOG"

@@ -1,6 +1,6 @@
 # 설계안: GitHub 연동 (`/push`·`/merge`, github 역할) — 1.25.1 ~ 1.27.0 예정 (15절)
 
-> 상태: **1.25.1·1.26.0·1.27.0 구현됨, team 모드 push·머지는 1.28.0 예정** (15절). 대화에서 정한 내용을 정리한 것. 결정이 끝나면 구현하고, 사용자 문서는 `docs/workflow.md`·`docs/engines.md` 로 옮긴다.
+> 상태: **1.25.1·1.26.0·1.27.0·1.38.0 구현 완료** (team 모드 기능별 `/ak:push <id>`·`/ak:merge <id>`·`PUSH_SYNC` 포함). 사용자 문서는 `kit/GITHUB.md`·`docs/workflow.md`·`docs/engines.md` 참고.
 
 ## 1. 목표와 범위
 
@@ -216,7 +216,7 @@ PUSH_SYNC="auto"
 | **1.25.1** ✅ | subagent 훅 "키트가 있을 때만" (11절 첫 줄) | GitHub 기능과 무관한 버그 고침. [프로젝트] settings.json |
 | **1.26.0** ✅ | `GITHUB_FLOW`, 작업 전 동기화(3.1), 설계 확인(4절), `/github` 스킬(모드 보기·바꾸기·전환) | push·머지 없이 읽기·동기화만. `PUSH_BRANCH_PREFIX`·`PUSH_SYNC` 는 쓰는 곳이 생기는 1.27 에 넣음 |
 | **1.27.0** ✅ | github 역할(8절), push·merge 토큰과 pre-push 훅(7절), **solo 모드** `/push`·`/merge`(5·6절), `gh` 쓰기 금지 규칙, `PUSH_BRANCH_PREFIX` | 바뀐 점 아래 |
-| **1.28.0** | team 모드 `/push`·`/merge`(기능별 PR, `PUSH_SYNC`), 키트 안 쓰는 팀원 대응 나머지(11절) | team 모드의 스펙·설계 커밋 위치(아래) 결정 필요 |
+| **1.38.0** ✅ | team 모드 `/ak:finish`(ready)·`/ak:push <id>`·`/ak:ci <id>`·`/ak:merge <id>`·`PUSH_SYNC=auto|merge|rebase`·기능별 PR 관리 | `impl/<id>` → `push/<id>` 기능별 PR, force push 없이 안전 동기화 |
 
 1.27.0 에서 설계안과 달라진 점:
 - **github 역할은 GitHub 에 직접 닿지 않는다.** 지휘자가 `ak github gather|plan|ci` 로 정해진 `gh` 읽기 명령만 써서 `.agents/runs/github/` 에 자료를 받고, 역할은 그 파일만 읽어 초안·분석을 글로 낸다 (읽기 전용). 엔진마다 다른 네트워크·인증·`gh` 권한 문제가 없어지고, Copilot 의 GitHub MCP 도 쓰지 않는다.

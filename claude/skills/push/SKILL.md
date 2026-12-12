@@ -1,7 +1,7 @@
 ---
 name: push
-description: 사용자가 로컬 main 에 쌓인 작업을 GitHub 에 올리고 PR 을 만들 때 직접 입력하는 명령. 에이전트는 호출할 수 없다.
-argument-hint: "(인자 없음)"
+description: 사용자가 작업 결과를 GitHub 에 올리고 PR 을 만들 때 직접 입력하는 명령(solo: 로컬 main, team: 기능 id 별 브랜치 PR). 에이전트는 호출할 수 없다.
+argument-hint: "[기능 id (team 모드 필수)]"
 disable-model-invocation: true
 ---
 
@@ -16,45 +16,51 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 ```
 
 ## 0. 확인
-- `$G status` 로 모드를 본다. `off` 면 "GitHub 연동이 꺼져 있어요. `/github` 로 켤 수 있어요." 하고 멈춘다. `team` 이면 "팀 모드의 /push 는 다음 버전에서 됩니다. 지금은 직접 `git push` 하고 GitHub 에서 PR 을 만들어 주세요." 하고 멈춘다.
-- 메인 체크아웃(main 브랜치)이고 커밋 안 된 변경이 없어야 한다. 진행 중인 기능(worktree)은 올라가지 않는다 — 로컬 main 에 머지된 것만 올라간다고 알린다.
+- `$G status` 로 모드를 본다. `off` 면 "GitHub 연동이 꺼져 있어요. `/ak:github` 로 켤 수 있어요." 하고 멈춘다.
+- **solo 모드**: 메인 체크아웃(main 브랜치)이고 커밋 안 된 변경이 없어야 한다. 진행 중인 기능(worktree)은 올라가지 않는다 — 로컬 main 에 머지된 것만 올라간다고 알린다.
+- **team 모드**: 인자로 **기능 id**(`<id>`)가 필요하다 (없으면 `$G status` 의 `ready` 기능·`impl/*` 브랜치 목록을 보여 주고 `/ak:push <id>` 입력을 안내). 기능 브랜치 `impl/<id>`(worktree 포함)에 커밋 안 된 변경이 없어야 한다.
 - `$G ci-setup` → `AK_CI_SETUP=ask`(CI 가 없고 아직 안 정함)면 `~/.agent-kit/GITHUB.md` 8절대로 CI 를 만들지 묻는다. **만들기**면 CI 파일을 커밋한 뒤 이어 간다 (이번 PR 에 같이 올라가 바로 돈다). **CI 없이**·**나중에**면 그대로 이어 간다. `present`·`off` 면 묻지 않는다.
 
 ## 1. 올라갈 것 정리
-`$G plan` → `AK_PLAN=`:
+- solo: `$G plan` / team: `$G plan <id>` → `AK_PLAN=`:
 - `nothing` → "올릴 것이 없어요." 끝.
-- `ready`·`diverged` → 계속. `diverged` 면 "원격에 새 커밋이 있어 올리기 전에 합치고 전체 테스트를 돌립니다"라고 알린다.
+- `ready`·`diverged` → 계속. `diverged` 면:
+  - solo: "원격에 새 커밋이 있어 올리기 전에 merge 로 합치고 전체 테스트를 돌립니다"
+  - team: `AK_PUSH_SYNC` 값을 본다 — `rebase` 면 "원격 최신 위로 rebase 후 테스트", `merge` 면 "원격을 merge 후 테스트", `blocked` 면 "이미 원격에 올라간 브랜치라 force push 없이 rebase 할 수 없어요 (선형 기록 강제 또는 `PUSH_SYNC=rebase`). 직접 처리하거나 새 브랜치로 올려야 합니다" 하고 멈춘다.
 
 ## 2. PR 초안
 - 열린 키트 PR 이 있으면(`plan` 출력에 "이어서 올립니다") 초안 없이 3단계로 — 같은 PR 에 커밋이 더해진다.
-- 없으면 github 역할에 초안을 맡긴다. 엔진: `bash ~/.agent-kit/bin/team.sh get github`.
-  - `claude` → `github` 서브에이전트에 `작업: pr-draft` 와 읽을 파일(`.agents/runs/github/plan.md`) 경로만 넘긴다.
-  - 그 외 → 프롬프트 파일 `.agents/runs/github/pr-draft.prompt.md` 에 `ROLE: github`, `작업: pr-draft`, 읽을 파일을 적고 `bash ~/.agent-kit/bin/delegate.sh github <메인 체크아웃> .agents/runs/github/pr-draft.prompt.md .agents/runs/github/pr-draft.out.md`. 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절.
+- 없으면 github 역할에 초안을 맡긴다 (`AK_PLAN_FILE` 경로를 넘김: solo 는 `.agents/runs/github/plan.md`, team 은 `.agents/runs/github/plan-<id>.md`). 엔진: `bash ~/.agent-kit/bin/team.sh get github`.
+  - `claude` → `github` 서브에이전트에 `작업: pr-draft` 와 `AK_PLAN_FILE` 경로만 넘긴다.
+  - 그 외 → 프롬프트 파일 `.agents/runs/github/pr-draft.prompt.md` 에 `ROLE: github`, `작업: pr-draft`, `AK_PLAN_FILE` 을 적고 `bash ~/.agent-kit/bin/delegate.sh github <메인 체크아웃> .agents/runs/github/pr-draft.prompt.md .agents/runs/github/pr-draft.out.md`. 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절.
 - 결과의 제목·본문을 사용자에게 **그대로** 보여 주고 AskUserQuestion 으로 묻는다: **올리기** / **고치기** (무엇을 고칠지 받아 고친 뒤 다시 묻는다) / **취소**.
 - 확인된 본문을 `.agents/runs/github/pr-body.md` 에 쓴다.
 
 ## 3. 올리기
-토큰은 30분 동안만 유효하다. 2단계가 길어졌으면 `$G token push` 로 확인하고, 없으면 "`/push` 를 다시 입력해 주세요"라고 하고 멈춘다 (초안은 남아 있으니 다시 쓰지 않는다).
+토큰은 30분 동안만 유효하다. 2단계가 길어졌으면 `$G token push` 로 확인하고, 없으면 "`/ak:push` 를 다시 입력해 주세요"라고 하고 멈춘다 (초안은 남아 있으니 다시 쓰지 않는다).
 ```bash
+# solo:
 $G push --title '<제목>' --body .agents/runs/github/pr-body.md
+# team:
+$G push <id> --title '<제목>' --body .agents/runs/github/pr-body.md
 ```
 종료코드:
 | 코드 | 뜻 | 할 일 |
 |---|---|---|
-| 0 | 올라감 (`AK_PR=<번호>`, `AK_PR_URL=`) | 4단계 |
-| 5 | main 이 아니거나 커밋 안 된 변경 | 보여 주고 멈춤 |
-| 6 | 원격과 합치다 충돌 (합치기는 취소됨) | 충돌 파일을 보여 주고, 사용자 동의를 받아 메인 체크아웃에서 `git merge origin/main` 후 해결·커밋 → 사용자에게 `/push` 재입력 요청 |
-| 7 | 합친 뒤 테스트 실패 (합친 커밋은 로컬에 남음) | 실패를 보여 주고 `/bugfix` 를 제안 |
+| 0 | 올라감 (`AK_PR=<번호>`, `AK_PR_URL=`) | team 이면 메인 체크아웃에서 `specs/<id>/spec.md` 상태를 `pushed` 로 갱신·커밋 후 4단계 |
+| 5 | main/worktree 에 커밋 안 된 변경 | 보여 주고 멈춤 |
+| 6 | 원격과 합치기·rebase 충돌 또는 `blocked`(이미 올라간 브랜치 rebase 불가) | 충돌 파일이나 차단 이유를 보여 주고 해결 방법 안내 → 해결 뒤 `/ak:push` 재입력 요청 |
+| 7 | 맞춘 뒤 테스트 실패 | 실패를 보여 주고 `/ak:bugfix` 를 제안 |
 | 8 | push·PR 실패 | 오류를 그대로 보여 줌 (권한·네트워크) |
-| 9 | 토큰 없음·만료 | `/push` 재입력 요청 |
+| 9 | 토큰 없음·만료 | `/ak:push` 재입력 요청 |
 | 4 | gh 없음·로그인 안 됨 | 안내를 그대로 보여 줌 (로그인은 사용자가 직접) |
 
 ## 4. CI
-- CI 없이 쓰기로 했으면(`AK_CI_SETUP=off`) 이 단계를 건너뛰고 "PR #N 이 준비됐어요. 머지하려면 `/merge` 를 입력해 주세요." + URL 만 알린다 (`$G ci` 도 `AK_CI=skipped` 를 바로 낸다).
-- `$G ci --wait 20` → `AK_CI=`:
-  - `pass`·`none`·`skipped` → "PR #N 이 준비됐어요. 머지하려면 `/merge` 를 입력해 주세요." + URL
-  - `pending` → "CI 가 아직 진행 중이에요. 나중에 `/merge` 를 입력하면 그때 확인합니다."
-  - `fail` → github 역할에 `작업: ci` 와 `.agents/runs/github/ci.md` 를 넘겨 분석을 받고 보여 준다. 코드 문제면 `/bugfix` 를 제안한다 — 고친 뒤 다시 `/push` 하면 같은 PR 에 더해진다.
+- CI 없이 쓰기로 했으면(`AK_CI_SETUP=off`) 이 단계를 건너뛰고 PR URL 과 머지 안내만 전한다 (`$G ci` 도 `AK_CI=skipped` 를 바로 낸다).
+- solo: `$G ci --wait 20` / team: `$G ci <id> --wait 20` → `AK_CI=`:
+  - `pass`·`none`·`skipped` → solo 는 "PR #N 이 준비됐어요. 머지하려면 `/ak:merge` 를 입력해 주세요." / team 은 "PR #N 이 준비됐어요. 팀 리뷰 후 GitHub 에서 머지하거나 필요하면 `/ak:merge <id>` 를 입력해 주세요." + URL
+  - `pending` → "CI 가 아직 진행 중이에요. 나중에 다시 확인하세요."
+  - `fail` → github 역할에 `작업: ci` 와 `AK_CI_FILE` 을 넘겨 분석을 받고 보여 준다. 코드 문제면 `/ak:bugfix` 를 제안한다 — 고친 뒤 다시 `/ak:push` 하면 같은 PR 에 더해진다.
 - 끝으로 저널: `bash ~/.agent-kit/bin/journal.sh - push "PR #<번호> <URL>"`.
 
 ## 하지 않는 것

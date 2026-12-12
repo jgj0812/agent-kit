@@ -15,7 +15,15 @@ disable-model-invocation: true
   - 그 밖의 상태면 이유를 말하고, 사용자가 명시적으로 강행을 원할 때만 진행.
 - 메인 체크아웃에 커밋 안 된 변경이 없는지 확인.
 
-## 2. 시험 머지 → 전체 테스트
+## 1-1. 팀 모드(`GITHUB_FLOW=team`)일 때 — main 에 머지하지 않고 PR 준비만
+`.agents/project.conf` 의 `GITHUB_FLOW` 가 `team` 이면 2~3단계(로컬 main 머지·worktree 삭제)를 **하지 않는다**:
+1. 기능 worktree(`../<저장소>.worktrees/<id>`, `impl/<id>`)에 커밋 안 된 변경이 없는지 확인하고, 그 worktree 에서 전체 테스트·lint·빌드를 실행한다.
+   - 실패 → 실패 내용을 보고하고 멈춘다.
+2. 메인 체크아웃에서 `specs/<id>/spec.md` 상태를 `ready` 로 바꾸고 커밋한다 (`spec(<id>): ready for PR`).
+3. worktree 와 `impl/<id>` 브랜치는 PR 머지 전까지 유지한다 (지우지 않는다).
+4. 사용자에게 보고하고, PR 을 올리려면 **`/ak:push <id>`** (Codex 는 `$ak:push <id>`) 를 직접 입력하라고 안내한다. 여기서 끝낸다.
+
+## 2. 시험 머지 → 전체 테스트 (off·solo 모드)
 ```bash
 git switch main
 git merge --no-ff --no-commit "impl/$ID"

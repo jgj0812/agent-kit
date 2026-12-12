@@ -617,7 +617,7 @@ g_approval() {
 
   write_spec "$PROJ" approved; commit_spec "승인 시도"
   expect_fail "토큰 없이 approved 커밋 거부"
-  has "거부 안내에 /approve 방법" "/approve 001-x" -
+  has "거부 안내에 /ak:approve 방법" "/ak:approve 001-x" -
   has "훅 거부가 저널에 기록" "훅 거부" "$PROJ/.agents/journal.md"
   write_spec "$PROJ" '"approved"'; commit_spec "큰따옴표 승인"
   expect_fail "큰따옴표 승인에도 토큰 필요"
@@ -1423,6 +1423,44 @@ EOF
   run bash -c "cd '$PROJ' && AK_CONDUCTOR=agy bash '$KIT/bin/autopilot.sh' preflight"; expect_rc 10 "autopilot preflight: AK_CONDUCTOR=agy 자동 판별"
   has "Antigravity preflight 항목 실행" "Antigravity" -
 
+  section "P0/P2 보완 — 비-키트 저장소 worktree 미생성 · mcp.sh 실패 경로 · POSIX 예약 autopilot"
+  local nonkit="$T/nonkit-repo"; mkdir -p "$nonkit"; git -C "$nonkit" init -q
+  run bash -c "cd '$nonkit' && PATH='$T/fakepath:$PATH' bash '$KIT/bin/ak' claude --print"
+  expect_rc 0 "비-키트 git 저장소에서 ak claude --print"
+  [[ ! -d "$nonkit.worktrees" ]] && ok "비-키트 저장소에서 빈 .worktrees 폴더를 만들지 않음" || bad "비-키트 저장소에 .worktrees 폴더 생성됨"
+  hasnt "비-키트 저장소에서 --add-dir 생략" "--add-dir" -
+  local mcpbin="$T/fakemcp"; mkdir -p "$mcpbin"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$mcpbin/claude"; chmod +x "$mcpbin/claude"
+  run env PATH="$mcpbin:$PATH" CONTEXT7_API_KEY="my-super-secret-999" bash "$KIT/bin/mcp.sh" setup context7 --engines claude --key
+  expect_rc 1 "mcp.sh setup 실패 시 종료코드 1"
+  hasnt "mcp.sh 실패 경로에 top-level local 오류 없음" "can only be used in a function" -
+  hasnt "mcp.sh 실패 출력에서 API 키 마스킹" "my-super-secret-999" -
+  has "mcp.sh 실패 출력에 마스킹 표시" '\*\*\*' -
+  bash -n "$KIT/bin/autopilot-run.sh" && bash -n "$KIT/bin/autopilot-task.sh" && ok "autopilot-run.sh·autopilot-task.sh 문법 정상" || bad "POSIX autopilot 스크립트 문법 오류"
+  local ladir="$T/launchagents" cfile="$T/crontab.txt"
+  printf '0 9 * * * echo keep-user-job\n' > "$cfile"
+  run env AGENT_KIT_HOME="$KIT" AK_LAUNCHAGENTS_DIR="$ladir" bash "$KIT/bin/autopilot-task.sh" --backend launchd --project "$PROJ" --at 01:30 --duration 4h --weekdays --conductor codex
+  expect_rc 0 "autopilot-task.sh launchd 등록"
+  local plist; plist="$(ls "$ladir"/com.agent-kit.autopilot-*.plist 2>/dev/null | head -1)"
+  [[ -f "$plist" ]] && ok "launchd plist 생성" || bad "launchd plist 없음"
+  has "launchd plist 에 평일 요일(Weekday 5)" "<key>Weekday</key><integer>5</integer>" "$plist"
+  has "launchd plist 에 지휘자 codex" "--conductor 'codex'" "$plist"
+  run env AGENT_KIT_HOME="$KIT" AK_LAUNCHAGENTS_DIR="$ladir" bash "$KIT/bin/autopilot-task.sh" --backend launchd --list
+  has "launchd --list 출력" "com\.agent-kit\.autopilot-" -
+  run env AGENT_KIT_HOME="$KIT" AK_LAUNCHAGENTS_DIR="$ladir" bash "$KIT/bin/autopilot-task.sh" --backend launchd --project "$PROJ" --remove
+  expect_rc 0 "autopilot-task.sh launchd 해제"
+  [[ ! -f "$plist" ]] && ok "launchd plist 삭제됨" || bad "launchd plist 가 남음"
+  run env AGENT_KIT_HOME="$KIT" AK_CRONTAB_FILE="$cfile" bash "$KIT/bin/autopilot-task.sh" --backend cron --project "$PROJ" --at 02:15 --duration 3h --daily --conductor agy
+  expect_rc 0 "autopilot-task.sh cron 등록"
+  has "cron 기존 사용자 줄 보존" "keep-user-job" "$cfile"
+  has "cron 예약 줄 등록" "^15 2 \* \* \* .*--conductor 'agy'.*# agent-kit:autopilot-" "$cfile"
+  run env AGENT_KIT_HOME="$KIT" AK_CRONTAB_FILE="$cfile" bash "$KIT/bin/autopilot-task.sh" --backend cron --list
+  has "cron --list 출력" "# agent-kit:autopilot-" -
+  run env AGENT_KIT_HOME="$KIT" AK_CRONTAB_FILE="$cfile" bash "$KIT/bin/autopilot-task.sh" --backend cron --project "$PROJ" --remove
+  expect_rc 0 "autopilot-task.sh cron 해제"
+  has "cron 해제 뒤에도 사용자 줄 보존" "keep-user-job" "$cfile"
+  hasnt "cron 해제 뒤 키트 줄 제거" "# agent-kit:autopilot-" "$cfile"
+
   section "예전 전역 설치 정리 (conductor-setup.js legacy)"
   rm -rf "$HOME/.claude" "$HOME/.agents" "$HOME/.codex" "$HOME/.gemini"
   mkdir -p "$HOME/.claude/skills/spec" "$HOME/.claude/skills/mine" "$HOME/.agents/skills/spec" "$HOME/.agents/skills/theirs" "$HOME/.codex" "$HOME/.gemini"
@@ -1502,6 +1540,31 @@ g_hooks() {
   run git -C "$PROJ" commit -qm "quick 테스트 수정"; expect_fail "quick/ 에서도 테스트 수정 거부"
   git -C "$PROJ" reset -q --hard; git -C "$PROJ" switch -q main
   has "저널 기능 id" "\| 001-x \| 훅 거부" "$PROJ/.agents/journal.md"
+
+  section "품질 바닥 감시 (floor-guard.sh) — 최신 시크릿 패턴 · pipefail 안전성"
+  git -C "$PROJ" switch -qc floor-test
+  printf 'const g = "ghp_1234567890abcdef1234567890abcdef1234";\n' > "$PROJ/src/leak.js"
+  printf 'const a = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz123456";\n' >> "$PROJ/src/leak.js"
+  printf 'const s = "xoxb-1234567890-abcdefghijkl";\n' >> "$PROJ/src/leak.js"
+  printf 'const ok = "ghp_example_test_1234567890abcdef1234567890";\n' >> "$PROJ/src/leak.js"
+  git -C "$PROJ" add -A && git -C "$PROJ" commit -qm "leak test" >/dev/null 2>&1
+  run bash -c "cd '$PROJ' && bash '$KIT/bin/floor-guard.sh' --base main --head HEAD"
+  expect_rc 1 "floor-guard.sh 신규 시크릿 패턴 탐지 (exit 1)"
+  has "GitHub PAT 탐지" "ghp_1234567890" -
+  has "Anthropic 키 탐지" "sk-ant-api03" -
+  has "Slack 토큰 탐지" "xoxb-1234567890" -
+  hasnt "example/test 더미 토큰 오탐 제외" "ghp_example_test" -
+  rm -f "$PROJ/src/leak.js"
+  printf '{"compilerOptions":{"strict":true}}\n' > "$PROJ/tsconfig.json"
+  git -C "$PROJ" switch -q main && git -C "$PROJ" branch -qD floor-test >/dev/null 2>&1
+  git -C "$PROJ" add tsconfig.json && git -C "$PROJ" commit -qm "add tsconfig" >/dev/null 2>&1
+  git -C "$PROJ" switch -qc floor-bar
+  printf '{"compilerOptions":{"strict":false}}\n' > "$PROJ/tsconfig.json"
+  git -C "$PROJ" add tsconfig.json && git -C "$PROJ" commit -qm "relax strict" >/dev/null 2>&1
+  run bash -c "cd '$PROJ' && bash '$KIT/bin/floor-guard.sh' --base main --head HEAD"
+  expect_rc 10 "floor-guard.sh 기준 파일 완화 감지 (pipefail 안전, exit 10)"
+  has "기준 파일 변경 표시" "tsconfig\.json" -
+  git -C "$PROJ" switch -q main && git -C "$PROJ" branch -qD floor-bar >/dev/null 2>&1
 }
 
 # ==========================================================================================
@@ -1614,7 +1677,7 @@ g_upgrade() {
   run "${UP[@]}"; has "계획: 승인 훅 조건 갱신" "hook UserPromptExpansion 조건: approve → [^ ]*agent-kit:[^ ]*approve" -
   has "계획: AGENTS.md 키트 줄 갱신" "\[병합\] AGENTS.md — 키트가 쓴 줄 갱신" -
   run "${UP[@]}" --apply; expect_rc 0 "--apply"
-  node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const g=s.hooks.UserPromptExpansion;process.exit(g.length===1&&g[0].matcher==="^(agent-kit:)?(approve|push|merge)$"&&g[0].hooks.length===1?0:1)' "$(winp "$PROJ/.claude/settings.json")" \
+  node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const g=s.hooks.UserPromptExpansion;process.exit(g.length===1&&g[0].matcher==="^(ak:|agent-kit:)?(approve|push|merge)$"&&g[0].hooks.length===1?0:1)' "$(winp "$PROJ/.claude/settings.json")" \
     && ok "기존 훅의 조건만 바뀜 (훅이 겹치지 않음)" || bad "승인 훅 조건 갱신" "$(cat "$PROJ/.claude/settings.json" | head -60 | tail -15)"
   hasnt "AGENTS.md 예전 줄 사라짐" "^전역 작업 규칙\(스펙" "$PROJ/AGENTS.md"
   has "AGENTS.md 새 줄" "ak claude.*ak codex.*ak agy" "$PROJ/AGENTS.md"
@@ -1769,16 +1832,23 @@ st="$FAKE_DIR/gh-pr"
 case "$1 $2" in
   "auth status") [[ "${FAKE_GH:-ok}" == nologin ]] && exit 1; exit 0;;
   "pr create") br=""; while (( $# )); do [[ "$1" == --head ]] && br="$2"; shift; done
-    echo OPEN > "$st-state"; echo "$br" > "$st-branch"; echo "https://github.com/me/proj/pull/7";;
-  "pr view") case "$*" in *mergeable*) echo "${FAKE_GH_MERGEABLE:-MERGEABLE}";; *state*) cat "$st-state" 2>/dev/null || echo OPEN;; *) echo '{"number":7}';; esac;;
+    num=$(( $(cat "$st-seq" 2>/dev/null || echo 6) + 1 )); echo "$num" > "$st-seq"
+    echo OPEN > "$st-$num-state"; echo "$br" > "$st-$num-branch"; echo OPEN > "$st-state"; echo "$br" > "$st-branch"
+    echo "https://github.com/me/proj/pull/$num";;
+  "pr view") pnum="$3"; case "$*" in *mergeable*) echo "${FAKE_GH_MERGEABLE:-MERGEABLE}";; *state*) cat "$st-$pnum-state" 2>/dev/null || cat "$st-state" 2>/dev/null || echo OPEN;; *) echo "{\"number\":${pnum:-7}}";; esac;;
   "pr checks") case "${FAKE_GH_CHECKS:-pass}" in pass) echo "test	pass	1m"; exit 0;; pending) echo "test	pending"; exit 8;;
                  none) echo "no checks reported on the 'x' branch" >&2; exit 1;; *) echo "test	fail	1m"; exit 1;; esac;;
-  "pr merge") br="$(cat "$st-branch")"; w="$FAKE_DIR/gh-merge-$RANDOM"
+  "pr merge") pnum="$3"; br="$(cat "$st-$pnum-branch" 2>/dev/null || cat "$st-branch")"; w="$FAKE_DIR/gh-merge-$RANDOM"
     git clone -q "$FAKE_GH_ORIGIN" "$w" && git -C "$w" fetch -q origin "$br" \
-      && case "$*" in *--squash*) git -C "$w" merge -q --squash FETCH_HEAD >/dev/null && git -C "$w" commit -qm "squash PR #7";;
-                      *) git -C "$w" merge -q --no-ff -m "Merge pull request #7" FETCH_HEAD;; esac \
+      && case "$*" in *--squash*) git -C "$w" merge -q --squash FETCH_HEAD >/dev/null && git -C "$w" commit -qm "squash PR #$pnum";;
+                      *) git -C "$w" merge -q --no-ff -m "Merge pull request #$pnum" FETCH_HEAD;; esac \
       && git -C "$w" push -q origin main || exit 1
-    echo MERGED > "$st-state";;
+    echo MERGED > "$st-$pnum-state"; echo MERGED > "$st-state";;
+  "api repos/"*) if [[ "${FAKE_GH_LINEAR:-0}" == 1 ]]; then
+      case "$*" in *--jq*) echo "true";; *) echo '{"required_linear_history":{"enabled":true}}';; esac
+    else
+      case "$*" in *--jq*) echo "false";; *) echo '{"required_linear_history":{"enabled":false}}';; esac
+    fi;;
   "run list"|"run view") ;;
   *) echo '{}';;
 esac
@@ -1818,7 +1888,7 @@ EOF
   run git -C "$PROJ" push origin main:refs/heads/push/hand; expect_rc 0 "사람의 터미널 push 는 훅이 막지 않음"
   git -C "$PROJ" push -q origin :refs/heads/push/hand 2>/dev/null
   run env CLAUDECODE=1 git -C "$PROJ" push origin main:refs/heads/push/t1; expect_fail "에이전트 셸에서 토큰 없이 push 거부"
-  has "거부 안내에 /push" "/push 를 입력" -
+  has "거부 안내에 /ak:push" "/ak:push" -
   claude_approve slash_command push ""
   run env CLAUDECODE=1 git -C "$PROJ" push origin main; expect_fail "토큰이 있어도 main 직접 push 거부"
   has "push/ 브랜치만 안내" "push/' 브랜치에만" -
@@ -1840,10 +1910,6 @@ EOF
   has "올릴 것이 있음" "^AK_PLAN=ready" -
   has "plan.md 에 커밋 목록" "feat: pp" "$PROJ/.agents/runs/github/plan.md"
   run bash "$KIT/bin/github.sh" push --title "시험" --body "$BODY"; expect_rc 9 "토큰 없이 ak github push 거부 (9)"
-  sed -i 's/^GITHUB_FLOW=.*/GITHUB_FLOW="team"/' "$PROJ/.agents/project.conf"
-  run bash "$KIT/bin/github.sh" push; expect_rc 3 "team 모드는 다음 버전 안내 (3)"
-  has "team 안내" "다음 버전" -
-  sed -i 's/^GITHUB_FLOW=.*/GITHUB_FLOW="solo"/' "$PROJ/.agents/project.conf"
   claude_approve slash_command push ""
   echo dirty >> "$PROJ/src/a.js"
   run bash "$KIT/bin/github.sh" push --title "시험" --body "$BODY"; expect_rc 5 "커밋 안 된 변경이 있으면 멈춤 (5)"
@@ -1895,6 +1961,60 @@ EOF
   run bash "$KIT/bin/github.sh" merge --method squash; expect_rc 0 "squash 머지"
   is "squash 뒤에도 로컬 main = 원격 main" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
   run bash "$KIT/bin/github.sh" plan; has "squash 뒤 올릴 것 없음" "^AK_PLAN=nothing" -
+
+  section "GitHub 연동 — /push·/merge 흐름 (team)"
+  sed -i 's/^GITHUB_FLOW=.*/GITHUB_FLOW="team"/' "$PROJ/.agents/project.conf"
+  git -C "$PROJ" commit -qam "chore: team 모드 전환" >/dev/null 2>&1
+  git -C "$PROJ" push -q origin main 2>/dev/null
+  # team 상태 전이 검사: draft → ready 차단은 유지, documented → ready → pushed 허용
+  write_spec "$PROJ" ready
+  commit_spec "jump to ready"; expect_fail "pre-commit: draft 에서 바로 ready 점프 차단"
+  git -C "$PROJ" checkout -q HEAD -- specs/001-x/spec.md
+  # 기능 001-x 브랜치 및 worktree 준비
+  local TWT="$PROJ.worktrees/001-x"
+  git -C "$PROJ" worktree add -qb impl/001-x "$TWT" main >/dev/null 2>&1
+  echo "team-feat-1" > "$TWT/src/team1.js"
+  git -C "$TWT" add -A && git -C "$TWT" commit -qm "feat(001-x): team feature" >/dev/null 2>&1
+  run bash "$KIT/bin/github.sh" plan; expect_rc 2 "team plan 은 기능 id 필수 (2)"
+  run bash "$KIT/bin/github.sh" plan 001-x; expect_rc 0 "team plan 001-x"
+  has "team plan 준비됨" "^AK_PLAN=ready" -
+  has "team push 브랜치" "^AK_PUSH_BRANCH=push/001-x" -
+  has "team plan 파일 생성" "team feature" "$PROJ/.agents/runs/github/plan-001-x.md"
+  # 동료가 원격 main 에 커밋 → 첫 push 는 PUSH_SYNC=auto 로 rebase!
+  mate pull -q; mate_commit "동료: 팀원 커밋 1" "src/mate-t1.js=m1"; mate push -q origin main
+  run bash "$KIT/bin/github.sh" plan 001-x; has "원격 새 커밋 + 첫 push → auto=rebase" "^AK_PUSH_SYNC=rebase" -
+  claude_approve slash_command push "001-x"; : > "$FAKE_LOG"
+  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push 001-x --title "001-x 팀 기능" --body "$BODY"
+  expect_rc 0 "team 첫 push: auto rebase 후 push/001-x PR 생성"
+  has "team 첫 push rebase 안내" "다시 쌓았습니다 \(rebase\)" -
+  has "team PR 생성 로그" "gh pr create --base main --head push/001-x" "$FAKE_LOG"
+  has "AK_FEATURE 출력" "^AK_FEATURE=001-x" -
+  local TPR; TPR="$(sed -n 's/^AK_PR=//p' "$LAST_OUT" | tail -1)"
+  run bash "$KIT/bin/github.sh" status; has "status 에 팀 열린 PR 표시" "열린 키트 PR \(001-x\): #$TPR" -
+  # 이미 PR 이 열린 뒤 원격 main 에 새 커밋 → PUSH_SYNC=auto 는 force push 없이 merge!
+  mate pull -q; mate_commit "동료: 팀원 커밋 2" "src/mate-t2.js=m2"; mate push -q origin main
+  echo "team-feat-2" >> "$TWT/src/team1.js"; git -C "$TWT" commit -qam "fix(001-x): review feedback" >/dev/null 2>&1
+  claude_approve slash_command push "001-x"
+  run env CLAUDECODE=1 FAKE_GH_LINEAR=1 bash "$KIT/bin/github.sh" push 001-x
+  expect_rc 6 "선형 기록 강제 + 이미 열린 PR 은 force push 대신 차단 (6)"
+  has "차단 안내" "force push 없이 rebase 할 수 없습니다" -
+  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push 001-x
+  expect_rc 0 "이미 열린 PR 재push: auto=merge 로 안전하게 이어 올림"
+  has "열린 PR merge 안내" "합쳤습니다 \(merge\)" -
+  has "이어서 올림" "이어서 올렸습니다" -
+  run bash "$KIT/bin/github.sh" ci 001-x; has "team ci 001-x 통과" "^AK_CI=pass" -
+  run bash "$KIT/bin/github.sh" gather pr 001-x; expect_rc 0 "team gather pr <id> 자동 번호 해석"
+  has "PR 자료 파일 생성" "pr-$TPR\.md" -
+  claude_approve slash_command merge "001-x"
+  run bash "$KIT/bin/github.sh" merge 001-x; expect_rc 0 "team merge 001-x"
+  has "team merge 안내" "팀 모드: 보통 리뷰어가" -
+  has "team merge 완료" "^AK_MERGE=done" -
+  has "team merge 기능 id" "^AK_FEATURE=001-x" -
+  is "team merge 뒤 로컬 main = 원격 main" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
+  run bash "$KIT/bin/github.sh" status; hasnt "team merge 뒤 열린 PR 정리됨" "열린 키트 PR \(001-x\)" -
+  git -C "$PROJ" worktree remove --force "$TWT" >/dev/null 2>&1; git -C "$PROJ" branch -qD impl/001-x >/dev/null 2>&1
+  sed -i 's/^GITHUB_FLOW=.*/GITHUB_FLOW="solo"/' "$PROJ/.agents/project.conf"
+  git -C "$PROJ" commit -qam "chore: solo 복원" >/dev/null 2>&1; git -C "$PROJ" push -q origin main 2>/dev/null
 
   section "GitHub 연동 — CI 없을 때 묻기·생략"
   run bash "$KIT/bin/github.sh" ci-setup; has "CI 파일 없고 안 정함 → ask" "^AK_CI_SETUP=ask" -

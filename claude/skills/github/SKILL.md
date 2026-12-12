@@ -18,8 +18,8 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 2. 모드별로 무엇이 되는지 한 줄씩:
    - `off`: 지금처럼 로컬만. 원격을 보지 않는다.
    - `solo`·`team`: 작업 시작 전에 원격을 가져와 로컬 main 을 따라가고(fast-forward 만), 키트를 거치지 않은 코드 변경이 들어왔으면 설계 문서와 맞는지 확인한다.
-   - `solo`: 여기에 더해 사용자가 `/push` 를 입력하면 로컬 main 을 올려 PR 을 만들고, `/merge` 로 머지한다.
-   - `team`: 이번 버전에서는 동기화·설계 확인만 (팀 모드의 `/push`·`/merge` 는 다음 버전 — 그때까지 push·PR 은 사용자가 직접).
+   - `solo`: 여기에 더해 사용자가 `/ak:push` 를 입력하면 로컬 main 을 올려 PR 을 만들고, `/ak:merge` 로 머지한다.
+   - `team`: `/ak:finish <id>` 가 로컬 main 에 머지하지 않고 `ready` 상태로 두며, `/ak:push <id>` 로 기능별 PR (`push/<id>`)을 올린다. 머지는 GitHub 리뷰어 또는 `/ak:merge <id>`.
 3. 바꿀지 **AskUserQuestion** 으로 묻는다 (지금 모드 제외한 선택지 + "그대로").
 
 ## `/github mode <off|solo|team>` — 모드 바꾸기
@@ -39,8 +39,8 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 ## `/github check` — 설계 확인만 (fetch 없이)
 `$G design-check` → `AK_DESIGN=check` 면 `GITHUB.md` 3절.
 
-## `/github pr [번호]`·`/github issue <번호>`·`/github ci` — 읽어서 정리
-1. 자료 받기: `$G gather pr <번호>`(번호 없으면 열린 키트 PR) · `$G gather issue <번호>` · `$G ci` (실패면 `AK_CI_FILE`).
+## `/github pr [번호|id]`·`/github issue <번호>`·`/github ci [id]` — 읽어서 정리
+1. 자료 받기: `$G gather pr <번호|id>`(생략하면 열린 키트 PR) · `$G gather issue <번호>` · `$G ci [id]` (실패면 `AK_CI_FILE`).
 2. github 역할에 맡긴다 (`~/.agent-kit/GITHUB.md` 7절): 엔진 `bash ~/.agent-kit/bin/team.sh get github` — `claude` 면 `github` 서브에이전트, 그 외는 `delegate.sh github <메인 체크아웃> <프롬프트> .agents/runs/github/<작업>.out.md`. 프롬프트에는 `작업: pr|issue|ci` 와 자료 파일 경로만.
 3. 결과를 보여 준다. 코드 변경이 필요한 항목은 맞는 키트 작업(/spec·/bugfix·/quick·/design-change)을 제안한다. 답글·댓글은 사용자가 직접 올린다 (키트는 GitHub 에 쓰지 않음).
 

@@ -127,7 +127,14 @@ elif ! command -v node >/dev/null 2>&1; then warn "agy 권한" "node 가 없어 
 else
   node "$BIN/agy-perms.js" show --json >/dev/null 2>&1 || bad "agy 설정 파일" "$AGY_SET 이 올바른 JSON 이 아님" "파일을 열어 고치거나 백업(.bak-*)으로 되돌리기"
   STALE="$(node "$BIN/agy-perms.js" stale 2>/dev/null)"
-  [[ -n "$STALE" ]] && warn "agy 예전 키트 규칙" "$(grep -c . <<<"$STALE")개 — 1.6.0 이 만든 규칙은 자리표시자가 낱말 중간에 있으면(예: ./<패키지>) 실제 명령을 못 통과시키고, 명령 뒤에 && 로 다른 명령을 이어도 통과시킴" "/doctor 가 새 규칙으로 바꿀지 묻습니다 (직접: node ~/.agent-kit/bin/agy-perms.js add --missing --project <프로젝트>)"
+  if [[ -n "$STALE" ]]; then
+    if [[ -n "$PROJ" && -f "$PROJ/AGENTS.md" ]]; then
+      stale_fix="프로젝트 안에서 교체: ak agy-perms add --missing --project \"$PROJ\"  (단독 정리: ak agy-perms remove --stale)"
+    else
+      stale_fix="단독 정리: ak agy-perms remove --stale  (또는 프로젝트 폴더에서 ak agy-perms add --missing)"
+    fi
+    warn "agy 예전 키트 규칙" "$(grep -c . <<<"$STALE")개 — 1.6.0 이 만든 규칙은 자리표시자가 낱말 중간에 있으면(예: ./<패키지>) 실제 명령을 못 통과시키고, 명령 뒤에 && 로 다른 명령을 이어도 통과시킴" "$stale_fix"
+  fi
   if [[ -n "$PROJ" && -f "$PROJ/AGENTS.md" ]]; then
     MISS="$(node "$BIN/agy-perms.js" missing --project "$PROJ" 2>/dev/null)"
     if [[ -z "$MISS" ]]; then ok "agy 권한 ($(basename "$PROJ"))" "프로젝트 명령과 git 명령 모두 허용됨"

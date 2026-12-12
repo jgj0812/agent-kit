@@ -83,7 +83,7 @@ check_intent() {
 
 # ---------- 1) 승인 잠금 ----------------------------------------------------
 is_post_approval() {
-  case "$1" in implementing|in-review|review-passed|documented|done) return 0;; *) return 1;; esac
+  case "$1" in implementing|in-review|review-passed|documented|ready|pushed|done) return 0;; *) return 1;; esac
 }
 is_bug_spec() {
   git show ":$1" 2>/dev/null | tr -d '\r' | awk 'NR > 1 && /^---[ \t]*$/ { exit } /^type:[ \t]*bug([ \t#]|$)/ { f=1; exit } END { exit !f }'
@@ -96,8 +96,8 @@ while IFS= read -r f; do
   if [[ "$NEW" != "$OLD" && ( "$NEW" == "approved" || "$NEW" == "tests-approved" ) ]]; then
     TOKEN_WHY=""
     has_token "$ID" || fail "'$ID' 를 $NEW 로 바꾸려면 사용자 승인이 필요합니다.${TOKEN_WHY:+ ($TOKEN_WHY)}" \
-      "사용자가 직접 입력해야 합니다 — Claude Code: /approve $ID   ·   Codex·Antigravity: \$approve $ID" \
-      "(에이전트는 승인 상태를 스스로 바꿀 수 없습니다.)"
+      "사용자가 직접 입력해야 합니다 — Claude·Antigravity: /ak:approve $ID   ·   Codex: \$ak:approve $ID" \
+      "(에이전트는 승인 상태를 스스로 바꿀 수 없습니다. 기존 /approve·\$approve 도 호환)"
     echo "$ID" >> "$CONSUME_FILE"
     [[ "$NEW" == "approved" ]] && check_intent "$f" "$ID"
   elif [[ "$NEW" != "$OLD" ]]; then
@@ -107,7 +107,7 @@ while IFS= read -r f; do
     fi
     if [[ "$NEW" == "tests-draft" && ( -z "$OLD" || "$OLD" == "draft" ) ]] && ! is_bug_spec "$f"; then
       fail "스펙 승인을 건너뛰어 '$ID' 상태를 '${OLD:-새 파일}' 에서 'tests-draft' 로 바꿀 수 없습니다." \
-        "먼저 스펙 승인(/approve $ID 또는 \$approve $ID)을 받으세요. (버그는 type: bug)"
+        "먼저 스펙 승인(/ak:approve $ID 또는 \$ak:approve $ID)을 받으세요. (버그는 type: bug)"
     fi
   fi
 done < <(git diff --cached --name-only --diff-filter=AM)

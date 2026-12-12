@@ -2,6 +2,21 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.38.0 (2026-12-13)
+- **GitHub 팀 모드(`GITHUB_FLOW=team`) 기능별 PR 흐름 완성**:
+  - [프로젝트] `.agents/project.conf`: `PUSH_SYNC="auto"` (`auto | merge | rebase`) 추가 및 `GITHUB_FLOW=team` 안내 갱신.
+  - [프로젝트] `.githooks/pre-commit`: 팀 모드 상태(`ready`, `pushed`)를 승인 후 상태(`is_post_approval`)에 추가해 `documented → ready → pushed → done` 전이를 허용하면서 승인 건너뛰기는 그대로 차단.
+  - `github.sh`·`feature-state.js`·`resume.sh`·`/ak:finish`·`/ak:push`·`/ak:merge`·`/ak:github`·`GITHUB.md`: `team` 모드에서 `/ak:finish <id>` 는 로컬 main 머지 없이 `ready` 로 표시하고, `/ak:push <id>` 로 `impl/<id> → push/<id>` 기능별 PR 을 생성·갱신. 원격 main 변경 시 `PUSH_SYNC=auto` 가 저장소 선형 기록 강제·첫 push 여부에 따라 `rebase`/`merge` 를 고르며, 이미 올라간 브랜치는 force push 대신 중단(exit 6). `ci <id>`·`gather pr <id>`·`merge <id>`·다중 PR `status` 지원.
+- **macOS (`launchd`) · Linux (`cron`) 예약 자리 비움 실행 추가**:
+  - `autopilot-run.sh` (Claude·Codex·Antigravity 3지휘자 POSIX 실행기) 및 `autopilot-task.sh` (`launchd` plist·`crontab` 관리, `--daily`/`--weekdays`/`--once`/`--list`/`--remove`) 추가.
+  - `/ak:autopilot schedule`·`docs/autopilot.md` 가 OS 에 맞춰 Windows(`autopilot-task.ps1`)와 macOS·Linux(`autopilot-task.sh`)를 자동 안내. `autopilot-run.ps1` 의 `agy` 프롬프트도 `/ak:autopilot` 으로 통일.
+- **버그 수정 · 보안 보강 · `ak:<스킬>` 후속 정리**:
+  - `mcp.sh`: `setup` 실패 경로에서 함수 밖 `local` 선언으로 bash 오류가 나던 버그 수정.
+  - `floor-guard.sh`: `set -uo pipefail` 하에서 `grep | head` SIGPIPE 위험을 `awk` 단일 패스로 제거하고, 비밀값(`secret`) 탐지에 GitHub(`ghp_`/`gho_`/`github_pat_`), AI API(`sk-ant-`/`sk-proj-`/`sk-`), Slack(`xox*-`), Google(`AIza*`), Stripe(`sk_live_*`) 토큰 패턴 추가.
+  - `ak`: `.agents/project.conf` 가 있는 키트 프로젝트에서만 `../<저장소>.worktrees` 생성 및 `--add-dir` 전달 (비-키트 저장소에서 불필요한 빈 폴더 생성·Claude 디렉터리 신뢰 프롬프트 방지).
+  - `doctor.sh`: 1.6.0 예전 `agy` 규칙 경고 시 프로젝트 밖에서도 쓸 수 있는 `ak agy-perms remove --stale` 안내 추가.
+  - [프로젝트] `.githooks/pre-commit`·`.githooks/pre-push`·`.agents/hooks/record-approval.sh`, `approve/SKILL.md`, `docs/troubleshooting.md`·`docs/workflow.md`·`docs/engines.md`, `README.md`: `1.37.0` 이전 구 문구(`agent-kit:approve`, `agy` `/` 미지원 안내 등) 일괄 최신화.
+
 ## 1.37.0 (2026-12-13)
 - **세 지휘자 스킬 이름을 `ak:<스킬>` 로 완전 통일**:
   - `ak claude`: 플러그인 이름을 `agent-kit` → `ak` 로 변경해 **`/ak:<스킬>`** 로 자동완성. 플러그인 `hooks.json` 에 `UserPromptExpansion` 승인 훅(`claude-approve-hook.js`)을 내장해 기존 프로젝트도 `/upgrade-project` 없이 `/ak:approve`·`/ak:push`·`/ak:merge` 가 즉시 동작.

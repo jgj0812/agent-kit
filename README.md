@@ -157,7 +157,7 @@ agent-kit/
 │  ├─ agents.conf                  역할 배정 (나머지 설정은 reference/agents-conf.md)
 │  ├─ presets/                     배정 프리셋
 │  ├─ bin/                         delegate.sh(위임), team.sh(배정), doctor.sh(점검), state.sh(상태 진단), progress.sh·runs.sh(진행 보기),
-│  │                               usage.sh·statusline.sh(사용량), autopilot.sh(자리 비움), upgrade-project.sh, journal.sh, shots.sh, mcp.sh …
+│  │                               usage.sh·usage-bar.js·statusline-toggle.js(사용량·상태줄), autopilot.sh·autopilot-run.{ps1,sh}·autopilot-task.{ps1,sh}(자리 비움·예약), upgrade-project.sh, journal.sh, shots.sh, mcp.sh …
 │  ├─ roles/                       역할 지침 (test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier, github, doctor)
 │  ├─ reference/                   설정 목록, 스택 선택 가이드, 와이어프레임 규칙, agent-skills 체크리스트
 │  └─ templates/project/           새 프로젝트에 깔리는 파일

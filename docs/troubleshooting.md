@@ -6,16 +6,17 @@
 - Git Bash 의 `bash` 가 PATH 에 있어야 합니다 (`bash --version`). Claude Code 도 Windows 에서 Git Bash 를 씁니다.
 - git 은 2.31 이상이어야 합니다 (`git --version`). 훅이 `--path-format` 옵션을 씁니다.
 - 수동 확인: `agy -p "say hi"` 와 `codex exec "say hi"` 가 각각 동작하는지.
-- 프로젝트를 만든 뒤 **`ak claude` 로 한 번 다시 시작**하고 `/approve _check` 로 승인 훅을 확인하세요. 1.24 이전에 만든 프로젝트는 먼저 `/upgrade-project` (승인 훅 조건이 `ak claude` 의 플러그인 스킬 이름 `agent-kit:approve` 도 받도록 바뀜).
+- 프로젝트를 만든 뒤 **`ak claude` 로 한 번 다시 시작**하고 `/ak:approve _check` 로 승인 훅을 확인하세요. 1.24 이전에 만든 프로젝트는 먼저 `/ak:upgrade-project` (1.37.0부터 `ak claude` 플러그인 자체에도 `ak:approve` 훅이 포함되며, 프로젝트 설정도 `^(ak:|agent-kit:)?(approve|push|merge)$` 로 갱신됨).
 - 긴 경로 오류가 나면 `git config --global core.longpaths true`.
 - worktree 마다 의존성·빌드 폴더가 따로 생깁니다. 디스크가 부족하면 동시 구현 개수를 줄이세요.
 
 ## `/spec` 같은 키트 스킬이 안 보여요
 키트 규칙·스킬은 **`ak claude`**·`ak codex`·`ak agy` 로 연 세션에만 실립니다. 그냥 `claude`·`codex`·`agy` 로 열면 키트 없이 원래 동작입니다. 프로젝트 폴더에서 `ak`(엔진 고르기) 또는 `ak claude` 로 다시 여세요. `ak` 가 없다고 나오면 새 터미널을 열거나(설치가 PATH 에 추가함) `install.ps1` 을 다시 실행하세요. 준비가 덜 됐으면 `ak` 가 무엇을 실행할지(`conductor-setup.js …`) 알려 줍니다.
 
-## agy 에서 `/doctor` 가 `Unknown command` 로 나와요
-agy 대화 창은 키트 에이전트의 스킬을 `/` 명령으로 알아보지 못합니다 (`/skills` 목록에도 안 나옵니다). 스킬은 실려 있으니 **`$doctor`**, `$spec 003 검색`, `$approve 003` 처럼 `$` 로 부르세요. 문서에 `/스킬` 로 적힌 것은 agy 에서 모두 `$스킬` 로 입력합니다.
-- `$` 는 자동 완성이 없습니다 (agy 는 `/`·`@` 만 자동 완성). 키트 에이전트에 플러그인으로 붙여도 `/` 목록에는 안 나옵니다 (agy 1.5.29 에서 확인). 전역 스킬 폴더에 넣으면 나오지만, 그러면 그냥 `agy` 에도 키트가 실려서 하지 않습니다.
+## agy 에서 `/ak:doctor` 같은 키트 스킬이 안 보여요
+- `ak agy` 로 연 세션에서는 키트 스킬 플러그인(`~/.agent-kit/agy-plugin`)이 함께 실려 **`/ak:doctor`**, `/ak:spec 003 검색`, `/ak:approve 003` 처럼 `/` 자동완성(`Tab` 완성 포함)으로 부를 수 있습니다 (`agy` 내장 `/plan`·`/resume`·`/status` 와 충돌하지 않게 `ak:` 접두사 사용, 기존 `$doctor`·`$approve` 도 호환).
+- 그냥 `agy` 로 열면 키트 플러그인이 실리지 않으므로 `Unknown command` 가 납니다 → 프로젝트 폴더에서 **`ak agy`** 로 다시 여세요.
+- `ak agy` 로 열었는데도 `/ak:` 가 안 보이면 `node ~/.agent-kit/bin/conductor-setup.js agy` 또는 `ak doctor --fix` 로 플러그인을 다시 만들고 새 창을 여세요.
 
 ## Codex 샌드박스
 Codex 의 Windows 샌드박스 동작은 버전에 따라 다를 수 있습니다. `/write-tests` 첫 실행에서 샌드박스 관련 오류가 나면 Codex 설정 문서를 확인하고 `agents.conf` 의 `CODEX_EXTRA_ARGS` 로 조정하세요. 해결 전까지는 `/team test-writer claude` 로 바꿔 써도 됩니다.

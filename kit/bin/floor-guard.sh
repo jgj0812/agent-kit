@@ -66,7 +66,7 @@ while IFS=$'\t' read -r f n line; do
   if   grep -qE '@ts-(ignore|nocheck|expect-error)|eslint-disable|biome-ignore|#[[:space:]]*noqa|#[[:space:]]*type:[[:space:]]*ignore|#[[:space:]]*pylint:[[:space:]]*disable|#!?\[allow\(|//[[:space:]]*nolint|@SuppressWarnings|#pragma warning disable|// ?NOSONAR|swiftlint:disable|rubocop:disable' <<<"$line"; then kind=suppress
   elif grep -qiE "throw new Error\(['\"\`](not implemented|todo)|\btodo!\(|\bunimplemented!\(|raise NotImplementedError|panic\(\"(todo|not implemented)|catch[[:space:]]*(\([^)]*\))?[[:space:]]*\{[[:space:]]*\}|except[^:]*:[[:space:]]*pass[[:space:]]*$|NotImplementedException" <<<"$line"; then kind=stub
   elif grep -qE '\b(it|test|describe|context|suite)\.(skip|only|todo)\(|\b(xit|xdescribe|fit|fdescribe)\(|@Disabled|@Ignore\b|#\[ignore\]|@pytest\.mark\.(skip|xfail)|\bt\.Skip(Now|f)?\(|\.skip\(\)|test\.fixme\(' <<<"$line"; then kind=skip
-  elif grep -qE -- '-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|(password|passwd|secret|api[_-]?key|token)[[:space:]]*[:=][[:space:]]*['"'"'"][^'"'"'"$ {]{8,}['"'"'"]' <<<"$line" \
+  elif grep -qE -- '-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|([^A-Za-z0-9_]|^)(gh[pou]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(ant|proj)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|sk_live_[0-9A-Za-z]{24,})|(password|passwd|secret|api[_-]?key|token)[[:space:]]*[:=][[:space:]]*['"'"'"][^'"'"'"$ {]{8,}['"'"'"]' <<<"$line" \
        && ! grep -qiE 'example|dummy|test|fake|changeme|xxx' <<<"$line"; then kind=secret
   fi
   [[ -z "$kind" ]] && continue
@@ -81,8 +81,8 @@ while IFS= read -r f; do
     CONSTRAINTS.md|.eslintrc*|eslint.config.*|biome.json*|tsconfig*.json|.ruff.toml|ruff.toml|pyproject.toml|setup.cfg|mypy.ini|.flake8|clippy.toml|.clippy.toml|rustfmt.toml|.golangci*|vitest.config.*|jest.config.*|.nycrc*|codecov.yml|.coveragerc|phpstan.neon*|.rubocop.yml|Cargo.toml|package.json) ;;
     *) continue;;
   esac
-  rem="$(git -c core.quotePath=false "${DIFF[@]}" -U0 --no-color -- "$f" | grep -E '^-[^-]' | sed 's/^-//' | grep -iE 'strict|lint|warn|error|deny|coverage|threshold|ignore|noImplicit|rules|allow|level|max|min|clippy' | head -3 | tr '\n' ' ')"
-  added_rules="$(git -c core.quotePath=false "${DIFF[@]}" -U0 --no-color -- "$f" | grep -E '^\+[^+]' | sed 's/^+//' | grep -iE '"off"|: *0\b|false|allow|ignore|warn"' | head -3 | tr '\n' ' ')"
+  rem="$(git -c core.quotePath=false "${DIFF[@]}" -U0 --no-color -- "$f" 2>/dev/null | awk '/^-[^-]/{s=substr($0,2); if(tolower(s) ~ /strict|lint|warn|error|deny|coverage|threshold|ignore|noimplicit|rules|allow|level|max|min|clippy/ && n<3){printf "%s ", s; n++}}')"
+  added_rules="$(git -c core.quotePath=false "${DIFF[@]}" -U0 --no-color -- "$f" 2>/dev/null | awk '/^\+[^+]/{s=substr($0,2); if(tolower(s) ~ /"off"|: *0([^0-9]|$)|false|allow|ignore|warn"/ && n<3){printf "%s ", s; n++}}')"
   [[ -z "$rem$added_rules" ]] && continue
   excepted bar "$f" && continue
   add bar "$f" "-" "기준 설정이 바뀜: ${rem:+삭제[$rem] }${added_rules:+추가[$added_rules]}"

@@ -95,11 +95,11 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
   - 안전 규칙(`~/.codex/rules/agent-kit.rules`) — 강제 push·`reset --hard`·`clean`·`--no-verify` 금지, push·브랜치 강제 삭제·git 설정은 확인 후
   - `ak` 명령 (PowerShell 에서도 키트 도구를 Git Bash 로 실행: `ak team show`, `ak delegate ...`)
 - **쓰는 법**: 프로젝트 폴더에서 **`ak codex`** 로 엽니다. 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-codex.md`)을 그 세션의 지침(`-c developer_instructions`)으로 싣고, 키트 스킬(`ak:*`)을 켜고, `--sandbox workspace-write` 와 worktree 폴더 쓰기를 허용하고, 의존 서비스를 쓰거나 GitHub 연동(`/ak:github`)을 켠 프로젝트면 네트워크를 켭니다 (테스트용 localhost, 작업 전 `git fetch`). 스킬은 **`$ak:<스킬>`** 로 부릅니다 (`$ak:new-project`, `$ak:spec 003 검색`, `$ak:implement 003`, `$ak:` 자동완성 지원). 승인은 사용자가 직접 **`$ak:approve 003`** (기존 `$approve 003` 호환).
-- **승인 잠금**: 훅이 토큰에 Codex 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 직접 입력한 `$approve` 가 있는지(시각까지) 대조합니다. 에이전트가 토큰 파일을 만들어도 통과하지 못합니다.
+- **승인 잠금**: 훅이 토큰에 Codex 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 직접 입력한 `$ak:approve` (기존 `$approve` 호환) 가 있는지(시각까지) 대조합니다. 에이전트가 토큰 파일을 만들어도 통과하지 못합니다.
 - **역할 배정은 지휘자별로**: Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 를 씁니다 (설치 때 프리셋 `codex-conductor` 로 만듦 — `claude -p` 는 같은 일에도 한도를 더 써서 짧은 일만). Claude Code 로 돌아오면 원래 배정. 바꾸기: `/team conductor` 또는 `ak team conductor codex <프리셋|off>`. `claude` 역할은 `claude -p` 로 따로 실행되고(Herdr 칸에도 보임), `codex` 역할도 지휘자와 별도 실행이라 테스트 작성자 ≠ 구현자 규칙이 유지됩니다.
 - **자리 비움**: `$autopilot 6h` (이 Codex 세션이 끝날 때까지) 또는 `$autopilot schedule 01:00 6h daily` (예약 실행이 `codex exec` 로 돌고, 도중에 끝나면 다시 켬). 오래 맡길 땐 예약 실행이 안정적입니다.
 - **`ak codex` 상태줄**에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. 켜기·끄기: `ak statusline off codex` / `ak statusline on codex` (또는 `conductor-setup.js codex --statusline [--remove]`).
-- **다른 점**: Claude 의 서브에이전트 진행 보기는 없습니다(진행은 `ak runs` / Herdr 칸). 기본 모드에서 선택지 질문 창은 꺼져 있어 번호 목록으로 묻지만, `node ~/.agent-kit/bin/conductor-setup.js codex --choices` 로 `request_user_input` 선택지 창을 켤 수 있습니다(Codex 개발 중 기능). `$doctor` 가 Codex 지휘자 설정을 점검합니다.
+- **다른 점**: Claude 의 서브에이전트 진행 보기는 없습니다(진행은 `ak runs` / Herdr 칸). 기본 모드에서 선택지 질문 창은 꺼져 있어 번호 목록으로 묻지만, `node ~/.agent-kit/bin/conductor-setup.js codex --choices` 로 `request_user_input` 선택지 창을 켤 수 있습니다(Codex 개발 중 기능). `$ak:doctor` 가 Codex 지휘자 설정을 점검합니다.
 
 ## Antigravity(agy) 를 지휘자로 쓰기
 Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 **`/ak:<스킬>`** 로 부르며 TUI `/` 자동완성과 `Tab` 완성을 지원합니다 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:plan` — `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌 없음; 기존 `$doctor`, `$spec` 도 호환 유지). 키트 규칙·스킬·상태줄은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.

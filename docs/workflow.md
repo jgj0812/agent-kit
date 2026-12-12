@@ -35,7 +35,7 @@ ak plan --json
 
 ## 승인 잠금 (`/approve`)
 "좋아요"라는 대화 답변은 승인으로 처리되지 않습니다.
-1. 입력창에 `/approve 003` 을 **직접 입력**하면 Claude Code 의 `UserPromptExpansion` 훅(조건 `^(agent-kit:)?approve$` — `ak claude` 세션에서는 스킬 이름이 `agent-kit:approve`)이 `.agents/approvals/003` 토큰을 만듭니다. 이 훅은 사용자가 입력한 명령에만 실행되고, 에이전트가 스킬을 호출할 때는 실행되지 않습니다.
+1. 입력창에 `/ak:approve 003` 을 **직접 입력**하면 Claude Code 의 `UserPromptExpansion` 훅(조건 `^(ak:|agent-kit:)?(approve|push|merge)$` — `ak claude` 세션에서는 플러그인 자체 승인 훅과 프로젝트 훅이 `ak:approve` 를 받음, 기존 `/approve`·`agent-kit:approve` 호환)이 `.agents/approvals/003` 토큰을 만듭니다. 이 훅은 사용자가 입력한 명령에만 실행되고, 에이전트가 스킬을 호출할 때는 실행되지 않습니다.
 2. spec 상태를 `approved`/`tests-approved` 로 바꾸는 커밋은 git pre-commit 훅이 토큰을 확인합니다. 없거나 24시간이 지났으면 거부합니다. 또한 승인 단계를 건너뛰고 `draft`/`tests-draft` 에서 바로 `implementing`·`done` 등으로 점프하는 커밋도 거부합니다.
 3. 커밋이 성공하면 토큰은 지워집니다 (한 번 승인 = 한 번 사용).
 4. 에이전트가 토큰을 직접 만들지 못하도록 Claude Code 권한에서 해당 폴더 쓰기와 관련 명령을 막고, Codex·Antigravity 지휘자 환경에서는 토큰의 `engine=` 과 각 엔진 자료 폴더 안의 세션 기록을 대조합니다.

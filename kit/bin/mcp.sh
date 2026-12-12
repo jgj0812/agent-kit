@@ -96,7 +96,7 @@ setup)
       esac
       if "$b" "${args[@]}" >/dev/null 2>&1; then echo "✔ $eng: 연결함"
       else
-        local disp=() a; for a in "${args[@]}"; do [[ -n "$KEY" && "$a" == *"$KEY"* ]] && a="${a//"$KEY"/***}"; disp+=("$a"); done
+        disp=(); for a in "${args[@]}"; do [[ -n "$KEY" && "$a" == *"$KEY"* ]] && a="${a//"$KEY"/***}"; disp+=("$a"); done
         echo "✖ $eng: 연결 실패 — 직접: $(basename "$b") ${disp[*]}"; fail=1
       fi
     fi

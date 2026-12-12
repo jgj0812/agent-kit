@@ -37,11 +37,11 @@ pre-commit 훅이 **"의도가 파일로 확정돼야 합니다"** 로 거부하
 
 pre-commit 훅이 "사용자 승인이 필요합니다"로 거부하면 승인 토큰이 없는 것이다. 원인과 안내:
 - 이 프로젝트의 `.claude/settings.json` 에 승인 훅이 없거나, 설정 변경 후 Claude Code 를 다시 시작하지 않았음 → `ak claude` 로 다시 시작 후 `/approve <id>` 재입력.
-- 키트 1.24 이전에 만든 프로젝트를 `ak claude` 로 연 경우: 키트 스킬이 플러그인이라 훅에 `agent-kit:approve` 로 전달되는데, 예전 훅 조건(`"matcher": "approve"`)은 이 이름을 받지 못한다 → `/upgrade-project` 후 Claude Code 를 다시 시작하고 `/approve <id>` 재입력.
+- 키트 1.37.0부터 `ak claude` 플러그인 자체에 `ak:approve` 승인 훅이 포함돼 있어 예전 프로젝트에서도 동작한다. 그래도 1.24 이전에 만든 프로젝트는 설정을 최신으로 맞추기 위해 `/ak:upgrade-project` 후 `ak claude` 를 다시 시작하고 `/ak:approve <id>` 를 재입력하는 것을 권장한다.
 - 마지막 `/approve` 후 24시간이 지났음 → 재입력.
 - 훅을 쓸 수 없는 환경이면, 사용자가 **직접 터미널에서** 토큰을 만들 수 있다고 안내한다 (에이전트가 대신 만들지 않는다):
   ```
-  mkdir .agents\approvals 2>nul & echo approved > .agents\approvals\<id>
+  mkdir .agents\approvals 2>nul & echo approved-by=user > .agents\approvals\<id>
   ```
 
 ## 3. 메모

@@ -1,7 +1,7 @@
 ---
 name: merge
 description: 사용자가 /push 로 만든 PR 을 GitHub 에서 머지할 때 직접 입력하는 명령. 에이전트는 호출할 수 없다.
-argument-hint: "[merge|squash|rebase]"
+argument-hint: "[기능 id (team)] [merge|squash|rebase]"
 disable-model-invocation: true
 ---
 
@@ -15,18 +15,22 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 ```
 
 ## 0. 확인
-- `$G status`: `off` 면 `/github` 안내, `team` 이면 "팀 모드의 /merge 는 다음 버전에서 됩니다 (GitHub 에서 직접 머지해 주세요)" 하고 멈춘다. "열린 키트 PR" 줄이 없으면 "머지할 PR 이 없어요. 먼저 `/push`" 하고 멈춘다.
-- 머지 방식: 인자(`merge`·`squash`·`rebase`)가 있으면 그것, 없으면 `merge`(머지 커밋 — 로컬 main 과 기록이 그대로 이어진다). 저장소 설정이 그 방식을 막아 두었으면 "머지 실패" 오류(10)가 난다 → 사용자에게 방식을 묻고 `/merge squash` 처럼 다시 입력해 달라고 한다.
+- `$G status`: `off` 면 `/ak:github` 안내. "열린 키트 PR" 줄이 없으면 "머지할 PR 이 없어요. 먼저 `/ak:push`" 하고 멈춘다.
+- **team 모드**: 인자에 기능 id 가 있으면 그 PR 을, 없으면 열린 팀 PR 이 하나일 때 자동 선택(여러 개면 id 지정 안내). 머지 전에 "팀 모드에서는 보통 리뷰어가 GitHub 에서 머지합니다. 이 PR 을 지금 머지할까요?" 를 한 번 확인한다 (브랜치 보호가 있으면 GitHub 가 리뷰 승인 여부를 검사한다).
+- 머지 방식: 인자(`merge`·`squash`·`rebase`)가 있으면 그것, 없으면 `merge`(머지 커밋 — 로컬 main 과 기록이 그대로 이어진다). 저장소 설정이 그 방식을 막아 두었으면 "머지 실패" 오류(10)가 난다 → 사용자에게 방식을 묻고 `/ak:merge squash` 처럼 다시 입력해 달라고 한다.
 
 ## 1. 머지
 ```bash
+# solo:
 $G merge --method <방식>
+# team:
+$G merge <id> --method <방식>
 ```
 | 코드 | 뜻 | 할 일 |
 |---|---|---|
-| 0 | 머지됨 (`AK_MERGE=done`), 로컬 main 도 맞춤 | 출력 그대로 + "다음 작업 전 동기화는 자동으로 돼요" |
-| 9 | 토큰 없음·만료 | `/merge` 재입력 요청 |
-| 10 | PR 이 닫힘·CI 미통과·충돌 | 이유를 보여 줌. CI 실패면 `$G ci` 로 로그를 받아 github 역할(`작업: ci`)에 분석을 맡기고 `/bugfix` 제안. 충돌이면 `/push` 로 합쳐 다시 올리기 |
+| 0 | 머지됨 (`AK_MERGE=done`), 로컬 main 도 맞춤 | 출력 그대로 + team 이면 `specs/<id>/spec.md` 상태를 `done` 으로 갱신·커밋, `retro` 실행 후 `wt-clean.sh <id>` 및 `git branch -d impl/<id> tests/<id>` 로 정리 |
+| 9 | 토큰 없음·만료 | `/ak:merge` 재입력 요청 |
+| 10 | PR 이 닫힘·CI 미통과·충돌·리뷰 승인 필요 | 이유를 보여 줌. CI 실패면 `$G ci` 로 로그를 받아 github 역할(`작업: ci`)에 분석을 맡기고 `/ak:bugfix` 제안. 충돌이면 `/ak:push` 로 합쳐 다시 올리기 |
 | 4 | gh 없음·로그인 안 됨 | 안내 그대로 |
 
 - "⚠ 로컬 main 에 원격에 없는 변경이 있어 그대로 두었습니다" 가 나오면: PR 이후 로컬 main 에 커밋이 더 있다는 뜻 — 다음 `/push` 때 올라간다고 알린다.

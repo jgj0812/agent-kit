@@ -3,7 +3,7 @@
 키트 스킬(원본 `~/.agent-kit/skills/*`)은 Claude Code 기준으로 쓰여 있다. **Codex 가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
 
 ## 시작 방법
-- 사용자는 프로젝트 폴더에서 **`ak codex`** 로 Codex 를 연다. `ak codex` 가 이 문서와 키트 작업 규칙(WORKFLOW·LOCAL)을 지침으로 싣고, 키트 스킬을 이 세션에서만 켜고(그냥 `codex` 로 열면 꺼져 있음), worktree 폴더 `../<저장소>.worktrees` 를 쓰기 허용에 추가하고, 의존 서비스를 쓰는 프로젝트면 테스트용 네트워크(localhost)도 켠다.
+- 사용자는 프로젝트 폴더에서 **`ak codex`** 로 Codex 를 연다. `ak codex` 가 이 문서와 키트 작업 규칙(WORKFLOW·LOCAL)을 지침으로 싣고, 키트 스킬(`ak:*`)을 이 세션에서만 켜고(그냥 `codex` 로 열면 꺼져 있음), `--sandbox workspace-write` 와 키트 프로젝트의 worktree 폴더 `../<저장소>.worktrees` 쓰기 허용을 추가하고, 의존 서비스나 GitHub 연동(`GITHUB_FLOW=solo|team`)을 쓰는 프로젝트면 네트워크도 켠다.
 
 ## 명령 실행
 - 키트 도구는 **`ak`** 로 부른다. PowerShell 에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
@@ -40,11 +40,11 @@
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
 | "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
 | 사용자가 `/approve <id>` 를 입력 | 사용자가 **`$ak:approve <id>`** (또는 `$approve <id>`·`/ak:approve <id>`) 를 직접 입력. Codex 의 UserPromptSubmit 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 커밋 훅이 Codex 세션 기록과 대조해 가짜 토큰을 거부한다 |
-| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`$ak:push`**·**`$ak:merge [방식]`** (또는 `$push`·`$merge`) 를 직접 입력. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다. 토큰을 만들거나 고치지 않는다 |
+| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`$ak:push [id]`**·**`$ak:merge [id] [방식]`** (또는 `$push`·`$merge`) 를 직접 입력. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다. 토큰을 만들거나 고치지 않는다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `~/.codex/rules/agent-kit.rules` (키트가 설치). 금지된 git 명령은 우회하지 않는다 |
 | Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Codex `/model`. `ak codex` 상태줄에 Codex·Claude·Agy 사용량과 외부 위임(`⚙`)이 나온다 (`ak statusline` 으로 켜기·끄기, 출력 오류는 `$ak:doctor`). 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
 | TaskCreate·할 일 목록 위젯 | 쓰지 않는다. 단계가 바뀔 때 한 줄로 알린다 |
-| 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start`·`preflight` 는 `AK_CONDUCTOR=codex` 를 자동 판별한다 (`--conductor codex` 생략 가능). 예약(`schedule`)은 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agent-kit\bin\autopilot-task.ps1" -Project "<프로젝트>" -At <HH:MM> -Duration <기간> -Daily -Conductor codex` (예약 실행은 `codex exec` 로 돈다). 대화 중 시작(`$ak:autopilot 6h`)은 이 Codex 세션이 끝날 때까지만 진행되므로, 오래 맡길 때는 예약 실행(`schedule <몇 분 뒤> <기간> once`)을 권한다 |
+| 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start`·`preflight` 는 `AK_CONDUCTOR=codex` 를 자동 판별한다 (`--conductor codex` 생략 가능). 예약(`schedule`)은 Windows 에서 `autopilot-task.ps1 ... -Conductor codex`, macOS·Linux 에서 `bash ~/.agent-kit/bin/autopilot-task.sh --project '<프로젝트>' --at '<HH:MM>' --duration '<기간>' --daily --conductor codex` (예약 실행은 `codex exec` 로 돈다). 대화 중 시작(`$ak:autopilot 6h`)은 이 Codex 세션이 끝날 때까지만 진행되므로, 오래 맡길 때는 예약 실행(`schedule <몇 분 뒤> <기간> once`)을 권한다 |
 
 ## 지키는 것 (Claude 와 같음)
 - 승인은 사용자가 직접 입력한 `$ak:approve` (또는 `$approve`) 로만, push·PR·머지는 `$ak:push`·`$ak:merge` (또는 `$push`·`$merge`) 로만. 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.

@@ -48,8 +48,8 @@ done
 (( n > 0 )) || exit 0
 
 [[ -f "$TOKEN" && -n "$(find "$TOKEN" -mmin -30 2>/dev/null)" ]] \
-  || fail "push 하려면 사용자가 직접 /push 를 입력해야 합니다 (토큰이 없거나 30분이 지남)." "Codex·Antigravity 에서는 \$push"
-grep -q '^approved-by=user$' "$TOKEN" || fail "push 토큰 형식이 올바르지 않습니다." "사용자가 직접 /push 또는 \$push 를 입력해 주세요."
+  || fail "push 하려면 사용자가 직접 /ak:push (기존 /push 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남)." "Codex 에서는 \$ak:push (기존 \$push 호환)"
+grep -q '^approved-by=user$' "$TOKEN" || fail "push 토큰 형식이 올바르지 않습니다." "사용자가 직접 /ak:push 또는 \$ak:push 를 입력해 주세요."
 EXP_ENG="$(current_verified_engine)"
 if [[ -n "$EXP_ENG" ]] || grep -qE '^engine=(codex|agy)' "$TOKEN"; then
   why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$TOKEN" main push "$EXP_ENG" 2>&1)" \

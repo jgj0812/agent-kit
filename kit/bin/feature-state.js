@@ -6,7 +6,7 @@ const { execFileSync } = require('child_process');
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const start = new Map(Object.entries({
   draft: 0, approved: 3, 'tests-draft': 4, 'tests-approved': 5,
-  implementing: 5, 'in-review': 6, 'review-passed': 7, documented: 8, done: 9
+  implementing: 5, 'in-review': 6, 'review-passed': 7, documented: 8, ready: 8, pushed: 8, done: 9
 }));
 const read = f => fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 const git = (...args) => execFileSync('git', ['--no-optional-locks', ...args], { windowsHide: true, encoding: 'utf8' });
@@ -111,7 +111,7 @@ function inspect(requested = [], mode = 'plan') {
     let worktree = '없음', changes = 0;
     if (branch && fs.existsSync(path.join(wt, '.git'))) {
       changes = git('-C', wt, 'status', '--porcelain').split('\n').filter(Boolean).length;
-      const expected = ['implementing', 'in-review', 'review-passed', 'documented'].includes(f.status) ? 'impl/' : 'tests/';
+      const expected = ['implementing', 'in-review', 'review-passed', 'documented', 'ready', 'pushed'].includes(f.status) ? 'impl/' : 'tests/';
       if (f.status !== 'done' && branch !== expected + id) {
         worktree = '브랜치 확인'; blockers.push('예상 브랜치 ' + expected + id + ' · 현재 ' + branch);
       } else worktree = '재사용';

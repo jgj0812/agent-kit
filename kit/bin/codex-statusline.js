@@ -32,6 +32,7 @@ function render(state) {
     if (seg.note) nodes.push(T(seg.note, 'status-metadata'));
     groups.push(nodes);
   }
+  if (data.delegate) groups.push([T(data.delegate.text, data.delegate.stale ? 'yellow' : 'cyan')]);
   const children = [];
   groups.forEach((g, i) => { if (i) children.push(SEP); children.push(...g); });
   return { type: 'row', props: { gap: 1, rowGap: 0, wrap: 'wrap' }, children };

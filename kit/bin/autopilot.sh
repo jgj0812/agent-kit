@@ -104,6 +104,7 @@ start)
 preflight)
   load; R="$(report)"; issues=()
   [[ "${1:-}" == --conductor ]] && CONDUCTOR="${2:-claude}"
+  CONDUCTOR="${CONDUCTOR:-${AK_CONDUCTOR:-claude}}"
   if [[ "${CONDUCTOR:-claude}" == codex ]]; then
     # Codex 지휘자: 키트 규칙·스킬이 설치돼 있는가, worktree 폴더가 샌드박스에서 쓰기 가능하게 열려 있는가(ak codex / --add-dir)
     out="$(node "$KIT_DIR/bin/conductor-setup.js" codex --check 2>&1)" || issues+=("codex-setup:$(grep -m1 '^✖' <<<"$out" | sed 's/^✖ //' | tr ' ' '_')")

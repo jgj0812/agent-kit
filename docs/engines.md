@@ -82,7 +82,7 @@ AGY_TIMEOUT="45m"
 ■ Antigravity (agy)
    ...
 ```
-- **세 지휘자(`ak claude`·`ak codex`·`ak agy`) 상태줄**에 같은 형식으로 표시(자기 엔진 우선): 예 `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8%`. 자기 엔진은 실시간 수집하고 캐시에 저장하며, 다른 엔진은 Codex 10분·agy 15분마다 뒤에서 다시 조회(`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN`). 켜기·끄기·확인: `ak statusline [status|on|off] [claude|codex|agy|all]` (설치 시 `-NoStatusLine` 으로 세 지휘자 모두 끈 상태로 시작 가능).
+- **세 지휘자(`ak claude`·`ak codex`·`ak agy`) 상태줄**에 같은 형식으로 표시(자기 엔진 우선): 예 `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8% │ ⚙ 구현(codex) 18초 전`. 자기 엔진은 실시간 수집하고 캐시에 저장하며, 다른 엔진은 Codex 10분·agy 15분마다 뒤에서 다시 조회(`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN`). 진행 중인 외부 위임(`⚙`)도 세 지휘자 모두에 표시됩니다. 켜기·끄기·확인: `ak statusline [status|on|off] [claude|codex|agy|all]` (설치 시 `-NoStatusLine` 으로 세 지휘자 모두 끈 상태로 시작 가능).
 - 출처: Claude 는 상태줄이 받는 사용량(Pro/Max, 대화에서 응답이 한 번 와야 기록), Codex 는 상태줄 실시간 snapshot 및 `~/.codex/sessions` 기록, agy 는 상태줄 실시간 `quota` 및 `agy usage --json`.
 - **맡기기 전 자동 확인**: 외부 엔진에 넘기기 전에 사용량을 보고, 90% 넘은 창이 있으면 경고합니다. `USAGE_BLOCK="yes"` 면 멈추고 다른 엔진으로 바꿀지 묻습니다.
 - `/status` 에도 한 줄 요약이 나옵니다. 직접: `bash ~/.agent-kit/bin/usage.sh`

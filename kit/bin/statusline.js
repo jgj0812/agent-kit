@@ -27,6 +27,7 @@ process.stdin.on('end', () => {
     const items = seg.items.map((it) => `${ANSI[levelOf(it.pct, data.warn)]}${it.text}\x1b[0m`).join(' · ');
     out.push(`${seg.label} ${items}${seg.note ? ` \x1b[2m${seg.note}\x1b[0m` : ''}`);
   }
+  if (data.delegate) out.push(`${data.delegate.stale ? '\x1b[33m' : '\x1b[36m'}${data.delegate.text}\x1b[0m`);
   if (data.subagent) out.push(`${data.subagent.stale ? '\x1b[33m' : '\x1b[36m'}${data.subagent.text}\x1b[0m`);
   process.stdout.write(out.join(' \x1b[2m│\x1b[0m '));
 });

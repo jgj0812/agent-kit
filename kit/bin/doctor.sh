@@ -63,7 +63,11 @@ done < <(node "$BIN/conductor-setup.js" claude --check 2>&1)
 while IFS= read -r l; do
   case "$l" in "⚠ "*) warn "예전 전역 설치" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js legacy (또는 install.ps1 다시 실행)";; esac
 done < <(node "$BIN/conductor-setup.js" legacy --check 2>&1)
-if [[ "${CLAUDECODE:-}" == 1 && -z "${AK_CONDUCTOR:-}" ]]; then warn "키트 세션" "이 Claude Code 는 ak claude 로 열지 않은 것 같음 (AK_CONDUCTOR 없음)" "프로젝트 폴더에서 ak claude 로 다시 열기"; fi
+if [[ -z "${AK_CONDUCTOR:-}" ]]; then
+  if [[ "${CLAUDECODE:-}" == 1 ]]; then warn "키트 세션" "이 Claude Code 는 ak claude 로 열지 않은 것 같음 (AK_CONDUCTOR 없음)" "프로젝트 폴더에서 ak claude 로 다시 열기"
+  elif [[ "${ANTIGRAVITY_AGENT:-}" == 1 ]]; then warn "키트 세션" "이 Antigravity 는 ak agy 로 열지 않은 것 같음 (AK_CONDUCTOR 없음)" "프로젝트 폴더에서 ak agy 로 다시 열기"
+  elif [[ -n "${CODEX_THREAD_ID:-}" ]]; then warn "키트 세션" "이 Codex 는 ak codex 로 열지 않은 것 같음 (AK_CONDUCTOR 없음)" "프로젝트 폴더에서 ak codex 로 다시 열기"; fi
+fi
 
 # ---------------------------------------------------------------------------
 sec "3. 엔진과 모델"
@@ -116,7 +120,9 @@ else warn "사용량" "node 가 없어 건너뜀"; fi
 # ---------------------------------------------------------------------------
 sec "5. agy 권한"
 AGY_SET="${AGY_SETTINGS:-$HOME/.gemini/antigravity-cli/settings.json}"
-if [[ " $used_engines " != *" agy "* ]]; then ok "agy 권한" "agy 에 배정된 역할이 없어 건너뜀"
+AGY_COND_ACTIVE=0
+[[ "${AK_CONDUCTOR:-}" == agy || "${ANTIGRAVITY_AGENT:-}" == 1 || -f "${AGY_CONFIG_HOME:-$HOME/.gemini/config}/agents/agent-kit.md" ]] && AGY_COND_ACTIVE=1
+if [[ " $used_engines " != *" agy "* && $AGY_COND_ACTIVE == 0 ]]; then ok "agy 권한" "agy 에 배정된 역할과 지휘자 설정이 없어 건너뜀"
 elif ! command -v node >/dev/null 2>&1; then warn "agy 권한" "node 가 없어 확인 못 함"
 else
   node "$BIN/agy-perms.js" show --json >/dev/null 2>&1 || bad "agy 설정 파일" "$AGY_SET 이 올바른 JSON 이 아님" "파일을 열어 고치거나 백업(.bak-*)으로 되돌리기"
@@ -224,15 +230,17 @@ if [[ $QUICK == 1 ]]; then echo "  --quick: 건너뜀"
 else
   # 배정에 쓰인 (엔진, 모델) 조합마다 한 번씩
   declare -A SEEN=()
+  CLAUDE_SUB_MODE=0
+  if [[ ( "${CLAUDECODE:-}" == 1 || "${AK_CONDUCTOR:-}" == claude ) && "${AK_CONDUCTOR:-}" != codex && "${AK_CONDUCTOR:-}" != agy ]]; then CLAUDE_SUB_MODE=1; fi
   for row in "${ROWS[@]}"; do
     IFS=$'\t' read -r role eng model <<<"$row"
-    # claude: Claude Code 가 지휘자면 서브에이전트라 여기서 시험하지 않는다. 다른 지휘자(Codex)면 claude -p 외부 실행을 시험한다
-    if [[ $eng == claude ]]; then [[ "${CLAUDECODE:-}" == 1 ]] && continue; [[ "$model" == inherit ]] && model=""
+    # claude: Claude Code 가 지휘자면 서브에이전트라 여기서 시험하지 않는다. 다른 지휘자(Codex·Antigravity)면 claude -p 외부 실행을 시험한다
+    if [[ $eng == claude ]]; then [[ $CLAUDE_SUB_MODE == 1 ]] && continue; [[ "$model" == inherit ]] && model=""
     elif [[ $eng != codex && $eng != agy && $eng != copilot ]]; then continue; fi
     k="$eng|$model"; [[ -n "${SEEN[$k]:-}" ]] && { SEEN[$k]+=", $role"; continue; }; SEEN[$k]="$role"
   done
   [[ ${#SEEN[@]} -eq 0 ]] && echo "  외부 엔진에 배정된 역할이 없음"
-  [[ "${CLAUDECODE:-}" != 1 ]] && grep -q $'\tclaude\t' <<<"$(printf '%s\n' "${ROWS[@]}")" && echo "  (지휘자가 Claude Code 가 아니라서 claude 역할은 claude -p 로 시험)"
+  [[ $CLAUDE_SUB_MODE == 0 ]] && grep -q $'\tclaude\t' <<<"$(printf '%s\n' "${ROWS[@]}")" && echo "  (지휘자가 Claude Code 가 아니라서 claude 역할은 claude -p 로 시험)"
   for k in "${!SEEN[@]}"; do
     eng="${k%%|*}"; model="${k#*|}"; who="${SEEN[$k]}"
     name="$eng${model:+ ($model)}"

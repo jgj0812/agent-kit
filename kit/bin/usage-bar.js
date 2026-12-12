@@ -277,6 +277,89 @@ function readAgySubagents(payload) {
   return { text: `🧩 ${names}${active.length > 1 ? ' ' + active.length + '개' : ''}`, stale: false };
 }
 
+const ROLE_LABEL = {
+  'test-writer': '테스트', implementer: '구현', reviewer: '리뷰',
+  'doc-writer': '문서', 'design-reviewer': '설계검토', 'spec-reader': '되읽기',
+  simplifier: '정리', github: 'GitHub', doctor: '점검',
+};
+
+function isPidAlive(pid) {
+  const n = Number(pid);
+  if (!Number.isInteger(n) || n <= 0) return false;
+  try { process.kill(n, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); }
+}
+
+function readHeadTail(file) {
+  const st = fs.statSync(file);
+  const fd = fs.openSync(file, 'r');
+  try {
+    const headLen = Math.min(st.size, 256);
+    const headBuf = Buffer.alloc(headLen);
+    if (headLen) fs.readSync(fd, headBuf, 0, headLen, 0);
+    const tailLen = Math.min(st.size, 512);
+    const tailBuf = Buffer.alloc(tailLen);
+    if (tailLen) fs.readSync(fd, tailBuf, 0, tailLen, Math.max(0, st.size - tailLen));
+    return { head: headBuf.toString('utf8'), tail: tailBuf.toString('utf8'), mtimeMs: st.mtimeMs };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function readActiveDelegates(cwd) {
+  const now = Date.now();
+  let d = cwd;
+  for (let i = 0; i < 6 && d; i++) {
+    const dir = path.join(d, '.agents', 'runs');
+    if (fs.existsSync(dir)) {
+      let logs;
+      try {
+        logs = fs.readdirSync(dir)
+          .filter((f) => f.endsWith('.out.md.log') && !f.startsWith('sub-'))
+          .map((f) => {
+            const p = path.join(dir, f);
+            try { return { p, mtimeMs: fs.statSync(p).mtimeMs }; } catch (_) { return null; }
+          })
+          .filter((x) => x && now - x.mtimeMs < 60 * 60e3)
+          .sort((a, b) => b.mtimeMs - a.mtimeMs)
+          .slice(0, 10);
+      } catch (_) { return null; }
+      const run = [];
+      for (const item of logs) {
+        const base = item.p.slice(0, -4); // remove .log
+        if (fs.existsSync(`${base}.done`)) continue;
+        let alive = false;
+        for (const pf of [`${base}.pid`, `${base}.runner.pid`]) {
+          try {
+            const pid = fs.readFileSync(pf, 'utf8').trim();
+            if (isPidAlive(pid)) { alive = true; break; }
+          } catch (_) {}
+        }
+        if (!alive) continue;
+        let info;
+        try { info = readHeadTail(item.p); } catch (_) { continue; }
+        if (/\] 종료 \(코드/.test(info.tail)) continue;
+        const firstLine = info.head.split(/\r?\n/)[0] || '';
+        const role = (firstLine.match(/\brole=([^\s]+)/) || [])[1] || '';
+        const eng = (firstLine.match(/\bengine=([^\s]+)/) || [])[1] || '';
+        run.push({ label: ROLE_LABEL[role] || role || '위임', engine: eng, last: info.mtimeMs });
+      }
+      if (!run.length) return null;
+      const last = Math.max(...run.map((r) => r.last));
+      const s = Math.max(0, Math.round((now - last) / 1000));
+      const agoTxt = s < 60 ? `${s}초 전` : `${Math.floor(s / 60)}분 전`;
+      const stale = s > 300;
+      const text = run.length === 1
+        ? `⚙ ${run[0].label}${run[0].engine ? `(${run[0].engine})` : ''} ${agoTxt}${stale ? ' ⚠' : ''}`
+        : `⚙ ${[...new Set(run.map((r) => r.label))].join('·')} ${run.length}개 ${agoTxt}${stale ? ' ⚠' : ''}`;
+      return { text, stale };
+    }
+    const up = path.dirname(d);
+    if (up === d) break;
+    d = up;
+  }
+  return null;
+}
+
 function buildStatusData(engine, payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
   const warn = getWarn();
@@ -330,11 +413,13 @@ function buildStatusData(engine, payload) {
 
   let autopilot = null;
   try { autopilot = readAutopilot(cwd); } catch (_) {}
+  let delegate = null;
+  try { delegate = readActiveDelegates(cwd); } catch (_) {}
   const resolvedUsages = [];
   for (const fn of usages) {
     try { const seg = fn(); if (seg) resolvedUsages.push(seg); } catch (_) {}
   }
-  return { engine, warn, autopilot, head, usages: resolvedUsages, subagent };
+  return { engine, warn, autopilot, head, usages: resolvedUsages, delegate, subagent };
 }
 
 module.exports = {

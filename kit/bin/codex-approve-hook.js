@@ -15,12 +15,12 @@ setTimeout(() => process.exit(0), 5000).unref();
 function main() {
   const h = JSON.parse(buf.replace(/^\uFEFF/, '') || '{}');
   const prompt = String(h.prompt || '');
-  const m = prompt.match(/^\s*[/$](approve|push|merge)(?:\s+(\S+))?(.*)$/m);
+  // 첫 줄에서만 인정 (붙여 넣은 긴 글 중간의 "$approve"·오탐 명령 "$pushfoo" 는 무시)
+  const first = prompt.trimStart().split(/\r?\n/)[0].trim();
+  const m = first.match(/^[/$](approve|push|merge)(?:$|\s+(?:(\S+)(.*))?)$/);
   if (!m) return;
   const cmd = m[1];
   if (cmd === 'approve' && !m[2]) return;
-  // 첫 줄에서만 인정 (붙여 넣은 긴 글 중간의 "$approve" 는 무시)
-  if (prompt.trimStart().split('\n')[0].trim() !== m[0].trim()) return;
   const id = cmd === 'approve' ? m[2] : 'main';
   if (!/^[A-Za-z0-9._-]+$/.test(id) || id === '.' || id === '..') return;
   const cwd = h.cwd || process.cwd();

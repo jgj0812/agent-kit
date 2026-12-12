@@ -2,6 +2,16 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.36.0 (2026-12-13)
+- **세 지휘자 상태줄에 외부 위임(`delegate.sh`) 진행 표시 통일**:
+  - `usage-bar.js`·`statusline.js`·`codex-statusline.js`: `ak claude`·`ak codex`·`ak agy` 모두 진행 중인 외부 위임(`.agents/runs/*.out.md.log` + PID 생존 확인)을 `⚙ 구현(codex) 18초 전` / `⚙ 구현·리뷰 2개 12초 전` (5분 무응답 시 노란색 `⚠`)으로 표시.
+- **지휘자 진단·사전 점검·승인 훅·실행 인자 일관성 보완**:
+  - `autopilot.sh preflight`: `--conductor` 생략·`current.env` 부재 시에도 `AK_CONDUCTOR` 환경변수로 현재 지휘자(`codex`·`agy`·`claude`)를 자동 판별.
+  - `doctor.sh`: `ak` 미경유 세션 경고를 `CLAUDECODE` 뿐 아니라 `CODEX_THREAD_ID`·`ANTIGRAVITY_AGENT` 로 확대, `agy` 지휘자 설정 시에도 `5. agy 권한` 점검 실행, `8. 실제 실행` 의 Claude 서브에이전트 판별을 `delegate.sh` 와 통일.
+  - `codex-approve-hook.js`: `agy-approve-hook.js` 와 동일한 명령 이름 경계 정규식과 `\r?\n` 줄 분리 적용 (`$pushfoo`·`$approvex` 오탐 차단).
+  - `conductor-launch.js`: `ak claude` 도 `--settings <state/claude-settings.json>` 파일 경로로 통일(PowerShell 5.1 `--print` 따옴표 깨짐 해소), `ak codex` Windows 지침 길이 28,000자 초과 시 사전 경고.
+  - `conductor-setup.js agy`: `AGENT_KIT_HOME` 과 `AGY_CONFIG_HOME` 이 다른 드라이브여도 `agy-plugin/.agents/plugins/ak/rules/` 로 규칙을 싣는 폴백 지원.
+
 ## 1.35.0 (2026-12-13)
 - **`ak agy` 스킬 `/` 자동완성 지원 (`/ak:<스킬>`)**:
   - `conductor-setup.js agy` 가 세션 전용 플러그인(`~/.agent-kit/agy-plugin/.agents/plugins/ak/`)을 만들고 `ak agy` 가 `--add-dir` 로 싣는다. 33개 키트 스킬 전체가 `/ak:spec`, `/ak:doctor`, `/ak:plan`, `/ak:approve` 등으로 자동완성·`Tab` 완성되며 `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌하지 않는다 (일반 `agy` 세션에는 실리지 않음, 기존 `$<스킬>` 도 호환 유지).

@@ -31,9 +31,13 @@ if (engine === 'claude') {
   const dir = path.join(KIT, 'state'); fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'conductor-claude.md'); fs.writeFileSync(f, instructions() + '\n');
   out.push('--plugin-dir', plugin, '--append-system-prompt-file', f);
-  if (showUsage) out.push('--settings', JSON.stringify({
-    statusLine: { type: 'command', command: 'bash "' + script('statusline.sh') + '"' }
-  }));
+  if (showUsage) {
+    const sf = path.join(dir, 'claude-settings.json');
+    fs.writeFileSync(sf, JSON.stringify({
+      statusLine: { type: 'command', command: 'bash "' + script('statusline.sh') + '"' },
+    }, null, 2) + '\n');
+    out.push('--settings', sf);
+  }
 } else if (engine === 'codex') {
   // Codex 는 스킬 폴더(~/.codex/skills)를 늘 읽는다 → conductor-setup.js codex 가 config.toml 에서 키트 스킬을 꺼 두고,
   // 여기서 이름마다 enabled=true 로 이 세션에서만 다시 켠다. 지침은 TOML 문자열(JSON 문자열과 같은 이스케이프)로 넘긴다.
@@ -41,7 +45,11 @@ if (engine === 'claude') {
   const dir = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'skills');
   const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /^[a-z0-9-]+$/.test(n) && fs.existsSync(path.join(dir, n, '.agent-kit-skill'))).sort() : [];
   if (!names.length) fail(`Codex 용 키트 스킬이 없음: ${dir} — node ~/.agent-kit/bin/conductor-setup.js codex`);
-  out.push('-c', `developer_instructions=${JSON.stringify(instructions('CONDUCTOR-codex.md'))}`);
+  const devInstr = JSON.stringify(instructions('CONDUCTOR-codex.md'));
+  if (process.platform === 'win32' && devInstr.length > 28000) {
+    console.error(`⚠ Codex 지침 길이(${devInstr.length}자)가 Windows 명령줄 한도(약 32,767자)에 가깝습니다 — ~/.agent-kit/LOCAL.md 를 줄이세요`);
+  }
+  out.push('-c', `developer_instructions=${devInstr}`);
   out.push('-c', `skills.config=[${names.map((n) => `{name="${n}",enabled=true}`).join(',')}]`);
   if (showUsage) out.push('-c', 'features.tui_extensions_statusline=true',
     '-c', 'mcp_servers.agent-kit-statusline={command="node",args=[' + JSON.stringify(script('codex-statusline.js')) + '],startup_timeout_sec=10}',

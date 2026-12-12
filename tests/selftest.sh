@@ -681,6 +681,9 @@ g_approval() {
   codex_line user 'ㅇㅋ' "$(iso_now)" > "$TR"
   codex_approve '설명\n$approve 001-x' "$TR"
   [[ ! -f "$TOK" ]] && ok "첫 줄이 아닌 \$approve 는 무시" || { bad "붙여 넣은 글 중간의 \$approve 로 토큰 생성"; rm -f "$TOK"; }
+  codex_approve '$approvex 001-x' "$TR"
+  codex_approve '$pushfoo' "$TR"
+  [[ ! -f "$TOK" && ! -f "$PROJ/.agents/approvals/push/main" ]] && ok "Codex 훅이 잘못된 명령(\$approvex·\$pushfoo)은 무시" || { bad "Codex 훅이 잘못된 명령에 토큰 생성"; rm -f "$TOK" "$PROJ/.agents/approvals/push/main"; }
   codex_approve '$approve 001-x' "$TR"
   [[ -f "$TOK" ]] && grep -q '^engine=codex' "$TOK" && ok "Codex 훅이 engine=codex 토큰 생성" || bad "Codex 토큰 없음"
   write_spec "$PROJ" approved; commit_spec "codex 승인"
@@ -1222,9 +1225,11 @@ g_session() {
   mapfile -t LA < "$LAST_OUT"
   is "인자 순서: --plugin-dir <플러그인> --append-system-prompt-file <파일>" "${LA[0]} ${LA[2]}" "--plugin-dir --append-system-prompt-file"
   is "Claude 세션 설정" "${LA[4]}" "--settings"
-  has "키트 상태줄 명령" 'statusLine.*statusline.sh' -
+  local SF; SF="$(cygpath -u "${LA[5]}" 2>/dev/null || echo "${LA[5]}")"
+  has "Claude 세션 설정 파일 경로" 'claude-settings\.json$' -
+  has "키트 상태줄 명령" 'statusline\.sh' "$SF"
   mkdir -p "$HOME/.claude"
-  echo "${LA[5]}" > "$HOME/.claude/settings.json"
+  cp "$SF" "$HOME/.claude/settings.json"
   local SPF; SPF="$(cygpath -u "${LA[3]}" 2>/dev/null || echo "${LA[3]}")"
   has "지침 파일: 지휘자 세션 머리말" "^# agent-kit 지휘자 세션" "$SPF"
   has "지침 파일: WORKFLOW.md 내용" "^## 1\. 파이프라인" "$SPF"
@@ -1320,7 +1325,31 @@ EOF
   expect_rc 0 "statusline.js --engine agy 실행"
   has "agy 상태줄 자기 엔진(Agy) 우선 + Claude 표시" "Gemini 4 Neon high · ctx 18%.*Agy .*5h 20%.*7d 10%.*Claude .*5h 40%" -
   [[ -f "$KIT/cache/agy-usage.json" ]] && has "agy 상태줄 실시간 quota 캐시 저장" '"source":"agy-statusline"' "$KIT/cache/agy-usage.json" || bad "agy-usage.json 미생성"
-  rm -rf "$HOME/.gemini" "$KIT/agy-plugin" "$KIT/state" "$KIT/cache"
+  # 세 지휘자 상태줄 공통: 진행 중인 외부 위임(⚙) 표시 및 종료 후 숨김
+  local dp="$T/del-status-proj"; mkdir -p "$dp/.agents/runs"
+  printf '# role=implementer engine=codex start_epoch=%s workdir=%s\n[00:00:01] ▶ 명령 실행\n' "$(date +%s)" "$dp" > "$dp/.agents/runs/001-x-implementer.out.md.log"
+  node -e '
+    const fs=require("fs"), path=require("path"), { execFileSync } = require("child_process");
+    const dp=process.argv[1], kit=process.argv[2];
+    fs.writeFileSync(path.join(dp,".agents","runs","001-x-implementer.out.md.pid"), String(process.pid));
+    const agyOut = execFileSync(process.execPath, [path.join(kit,"bin","statusline.js"), "--engine", "agy"], {
+      windowsHide: true, encoding: "utf8", input: JSON.stringify({ cwd: dp, model: { display_name: "G" } }),
+      env: { ...process.env, AGENT_KIT_HOME: kit, AK_STATUSLINE_CHECK: "1" }
+    });
+    const cx = require(path.join(kit,"bin","codex-statusline.js"));
+    process.env.AGENT_KIT_HOME = kit; process.env.AK_STATUSLINE_CHECK = "1";
+    const cxTxt = JSON.stringify(cx.render({ thread: { workspace: { cwd: dp } } }));
+    if (!agyOut.includes("⚙ 구현(codex)")) { console.error("agy 상태줄에 위임 없음:", agyOut); process.exit(1); }
+    if (!cxTxt.includes("⚙ 구현(codex)")) { console.error("codex 상태줄에 위임 없음:", cxTxt); process.exit(1); }
+    fs.appendFileSync(path.join(dp,".agents","runs","001-x-implementer.out.md.log"), "[00:00:10] 종료 (코드 0)\n");
+    const after = execFileSync(process.execPath, [path.join(kit,"bin","statusline.js"), "--engine", "agy"], {
+      windowsHide: true, encoding: "utf8", input: JSON.stringify({ cwd: dp, model: { display_name: "G" } }),
+      env: { ...process.env, AGENT_KIT_HOME: kit, AK_STATUSLINE_CHECK: "1" }
+    });
+    if (after.includes("⚙ 구현")) { console.error("종료된 위임이 상태줄에 남음:", after); process.exit(1); }
+  ' "$(winp "$dp")" "$(winp "$KIT")" > "$LAST_OUT" 2>&1
+  [[ $? == 0 ]] && ok "상태줄 외부 위임 진행 표시(⚙ 구현(codex)) · 종료 후 숨김 (agy·codex 공통)" || bad "상태줄 외부 위임 표시" "$(cat "$LAST_OUT")"
+  rm -rf "$dp" "$HOME/.gemini" "$KIT/agy-plugin" "$KIT/state" "$KIT/cache"
 
   section "키트 세션 — ak 시작 명령과 --run"
   fresh_kit; cp -R "$SRC/claude/skills" "$KIT/skills"; node "$KIT/bin/conductor-setup.js" claude >/dev/null; new_project
@@ -1368,6 +1397,10 @@ EOF
   has "자리 비움 실행기는 --run 으로 (PowerShell 5.1 따옴표 문제)" "conductor-launch.js" "$SRC/kit/bin/autopilot-run.ps1"
   is "자리 비움 실행기: 세 엔진 모두 @KIT@ 자리" "$(grep -o "'@KIT@'" "$SRC/kit/bin/autopilot-run.ps1" | wc -l | tr -d ' ')" 3
   has "자리 비움 Codex 실행기: GITHUB_FLOW 도 네트워크 허용" 'GITHUB_FLOW=' "$SRC/kit/bin/autopilot-run.ps1"
+  run bash -c "cd '$PROJ' && AK_CONDUCTOR=codex bash '$KIT/bin/autopilot.sh' preflight"; expect_rc 10 "autopilot preflight: AK_CONDUCTOR=codex 자동 판별"
+  has "Codex preflight 항목 실행" "Codex" -
+  run bash -c "cd '$PROJ' && AK_CONDUCTOR=agy bash '$KIT/bin/autopilot.sh' preflight"; expect_rc 10 "autopilot preflight: AK_CONDUCTOR=agy 자동 판별"
+  has "Antigravity preflight 항목 실행" "Antigravity" -
 
   section "예전 전역 설치 정리 (conductor-setup.js legacy)"
   rm -rf "$HOME/.claude" "$HOME/.agents" "$HOME/.codex" "$HOME/.gemini"

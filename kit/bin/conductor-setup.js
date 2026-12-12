@@ -426,14 +426,24 @@ function agyPerms() {
 // 하위 에이전트·swarm·run_workflow 는 넣지 않는다 (위임은 ak delegate 로). MCP 도구(context7 등)는 따로 적지 않아도 붙는다.
 const AGY_AGENT = path.join(AGY_CONFIG, 'agents', 'agent-kit.md');
 const AGY_TOOLS = ['read_file', 'run_command', 'manage_task', 'update_steps', 'send_message', 'write_file', 'edit_file', 'search_web', 'ask_question'];
+const AGY_RULE_FILES = ['WORKFLOW.md', 'LOCAL.md', 'CONDUCTOR-agy.md'];
+function agyCrossDrive() {
+  return path.isAbsolute(path.relative(path.dirname(AGY_AGENT), KIT));
+}
+function agyPluginRuleText(file) {
+  const txt = fs.readFileSync(path.join(KIT, file), 'utf8').replace(/^\uFEFF/, '');
+  return /^---\r?\n/.test(txt) ? txt : `---\ntrigger: always_on\n---\n\n${txt}`;
+}
 function agyPlugin() {
   const pj = path.join(AGY_PLUGIN, 'plugin.json'), names = kitSkillNames();
+  const cross = agyCrossDrive();
   if (CHECK) {
     let v = null; try { v = JSON.parse(fs.readFileSync(pj, 'utf8')).version; } catch (_) {}
     if (!v) bad(`agy 키트 스킬 플러그인이 없음 (${AGY_PLUGIN}) — conductor-setup.js agy`);
     else if (v !== readVersion()) warn(`agy 키트 스킬 플러그인(${v})이 이 키트 버전(${readVersion()})과 다름 — conductor-setup.js agy`);
     else if (!names?.length || names.some((n) => !fs.existsSync(path.join(AGY_PLUGIN, 'skills', n, 'SKILL.md')))) bad('agy 키트 플러그인 스킬 누락 — ak doctor --fix');
-    else ok(`agy 키트 스킬 플러그인 (${AGY_PLUGIN}, /ak:* 스킬 ${names.length}개)`);
+    else if (cross && !fs.existsSync(path.join(AGY_PLUGIN, 'rules', 'WORKFLOW.md'))) bad('agy 플러그인 규칙 파일 누락(다른 드라이브 폴백) — conductor-setup.js agy');
+    else ok(`agy 키트 스킬 플러그인 (${AGY_PLUGIN}, /ak:* 스킬 ${names.length}개${cross ? ', 규칙 포함' : ''})`);
     return;
   }
   fs.rmSync(AGY_PLUGIN_WS, { recursive: true, force: true });
@@ -442,13 +452,25 @@ function agyPlugin() {
   fs.mkdirSync(path.dirname(pj), { recursive: true });
   fs.writeFileSync(pj, JSON.stringify(agyPluginMeta(), null, 2) + '\n');
   for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(AGY_PLUGIN, 'skills', n), { recursive: true });
-  ok(`agy 키트 스킬 플러그인 ${names.length}개 스킬 (${AGY_PLUGIN}) — ak agy 에서 /ak:<스킬> 자동완성`);
+  if (cross) {
+    // AGENT_KIT_HOME 과 AGY_CONFIG_HOME 이 다른 드라이브면 agent-kit.md 상대 경로를 못 쓰므로 플러그인 rules/ 로 폴백
+    const rdir = path.join(AGY_PLUGIN, 'rules');
+    fs.mkdirSync(rdir, { recursive: true });
+    for (const f of AGY_RULE_FILES) {
+      if (fs.existsSync(path.join(KIT, f))) fs.writeFileSync(path.join(rdir, f), agyPluginRuleText(f));
+    }
+  }
+  ok(`agy 키트 스킬 플러그인 ${names.length}개 스킬${cross ? ' + 규칙(다른 드라이브 폴백)' : ''} (${AGY_PLUGIN}) — ak agy 에서 /ak:<스킬> 자동완성`);
 }
 function agyAgentText() {
   // agy 는 에이전트 파일 기준 상대 경로만 읽는다 (절대 경로는 무시됨 — agy 1.5.28 에서 확인)
   const rel = (p) => path.relative(path.dirname(AGY_AGENT), p).replace(/\\/g, '/');
-  if (path.isAbsolute(rel(KIT))) return null;   // 다른 드라이브
-  const rules = ['WORKFLOW.md', 'LOCAL.md', 'CONDUCTOR-agy.md'].filter((f) => fs.existsSync(path.join(KIT, f)));
+  if (agyCrossDrive()) {
+    return ['---', 'name: agent-kit', 'description: agent-kit 지휘자 (ak agy 로 시작). 키트 도구 제한을 싣는다 (규칙·스킬은 ak 플러그인이 싣는다).',
+      `tools: [${AGY_TOOLS.join(', ')}]`, '---',
+      '이 세션은 `ak agy` 로 연 agent-kit 지휘자 세션이다. ak 플러그인의 규칙(WORKFLOW.md·CONDUCTOR-agy.md)을 따른다.', ''].join('\n');
+  }
+  const rules = AGY_RULE_FILES.filter((f) => fs.existsSync(path.join(KIT, f)));
   return ['---', 'name: agent-kit', 'description: agent-kit 지휘자 (ak agy 로 시작). 키트 작업 규칙과 도구 제한을 싣는다.',
     `tools: [${AGY_TOOLS.join(', ')}]`, 'rules:', ...rules.map((f) => `  - ${rel(path.join(KIT, f))}`), '---',
     '이 세션은 `ak agy` 로 연 agent-kit 지휘자 세션이다. rules 의 키트 작업 규칙(WORKFLOW.md)과 CONDUCTOR-agy.md 를 따른다.', ''].join('\n');

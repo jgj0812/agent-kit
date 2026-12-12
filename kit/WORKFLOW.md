@@ -1,5 +1,7 @@
 # Agent Kit 공통 작업 규칙 (전역)
 
+키트 사용량 상태줄은 `ak claude`와 `ak codex`에서만 표시한다. 출력 오류는 `/doctor`로 확인한다.
+
 > 사용자가 회고로 쌓은 전역 규칙은 `~/.agent-kit/LOCAL.md` 에 있다. 이 문서와 충돌하면 LOCAL.md 를 따른다.
 
 이 규칙은 `ak claude`·`ak codex`·`ak agy` 로 연 지휘자 세션에 실린다 (그냥 연 세션에는 실리지 않는다). 사용자에게는 한국어로 응답한다.

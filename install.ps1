@@ -2,8 +2,9 @@
 # Usage:  powershell -ExecutionPolicy Bypass -File .\install.ps1 [-RegisterCodexMcp] [-NoNodePath]
 param(
   [switch]$RegisterCodexMcp,
-  [switch]$NoStatusLine,   # don't register the agent-kit status line (usage display) in Claude Code
+  [switch]$NoStatusLine,   # disable the usage display in ak claude
   [switch]$NoNodePath,     # skip adding the fnm default Node folder to the user PATH
+  [switch]$NoUserPath,     # leave the user PATH unchanged
   [switch]$NoMcp,          # don't offer to connect the Context7 MCP
   [switch]$NoCodexConductor, # don't offer to set up Codex as a conductor
   [switch]$NoAgyConductor    # don't offer to set up Antigravity (agy) as a conductor
@@ -15,7 +16,6 @@ $Home_   = $env:USERPROFILE
 $KitDir  = Join-Path $Home_ '.agent-kit'
 $Claude  = Join-Path $Home_ '.claude'
 $Codex   = Join-Path $Home_ '.codex'
-$Utf8    = New-Object System.Text.UTF8Encoding($false)   # UTF-8 without BOM
 
 function Info($m) { Write-Host "[agent-kit] $m" -ForegroundColor Cyan }
 function Warn($m) { Write-Host "[agent-kit] $m" -ForegroundColor Yellow }
@@ -30,15 +30,9 @@ foreach ($cmd in 'git','bash','claude','codex') {
 # --- 2. Kit files -> ~/.agent-kit -------------------------------------------
 New-Item -ItemType Directory -Force -Path $KitDir | Out-Null
 $confPath = Join-Path $KitDir 'agents.conf'
-$keepConf = Test-Path $confPath
-if ($keepConf) { $savedConf = [IO.File]::ReadAllText($confPath) }
-
-Copy-Item -Path (Join-Path $Src 'kit\*') -Destination $KitDir -Recurse -Force
-
-if ($keepConf) {
-  [IO.File]::WriteAllText($confPath, $savedConf, $Utf8)
-  Info "Kept your existing agents.conf"
-}
+Get-ChildItem -LiteralPath (Join-Path $Src 'kit') -Force | Where-Object {
+  $_.Name -ne 'agents.conf' -or -not (Test-Path -LiteralPath $confPath)
+} | Copy-Item -Destination $KitDir -Recurse -Force
 Info "Installed kit to $KitDir"
 
 # user-owned global lessons file: create once, never overwrite
@@ -61,27 +55,11 @@ New-Item -ItemType Directory -Force -Path $kitSkills | Out-Null
 Copy-Item -Path (Join-Path $Src 'claude\skills\*') -Destination $kitSkills -Recurse -Force
 Info "Kit skills: $kitSkills (loaded by ak sessions only)"
 
-# --- 4-1. Claude Code status line: shows usage and records Claude's rate limits for usage.sh --------
-if (-not $NoStatusLine) {
-  $userSettings = Join-Path $Claude 'settings.json'
-  $cmd = 'bash "' + ((Join-Path $KitDir 'bin\statusline.sh') -replace '\\','/') + '"'
-  $obj = if (Test-Path $userSettings) { Get-Content $userSettings -Raw -Encoding UTF8 | ConvertFrom-Json } else { [pscustomobject]@{} }
-  if (-not $obj.PSObject.Properties['statusLine']) {
-    $obj | Add-Member -NotePropertyName statusLine -NotePropertyValue ([pscustomobject]@{ type = 'command'; command = $cmd })
-    [IO.File]::WriteAllText($userSettings, ($obj | ConvertTo-Json -Depth 32), $Utf8)
-    Info "Registered status line (usage display) in $userSettings"
-  } elseif ($obj.statusLine.command -like '*agent-kit*') {
-    Info "agent-kit status line already registered"
-  } else {
-    Warn "You already have a Claude Code status line. To record Claude usage, call this from it (pipe the same JSON): $cmd"
-  }
-}
-
 # --- 5-1. Node.js on a stable PATH (fnm / nvm-windows) ----------------------
 # fnm adds node to PATH per shell session (fnm_multishells\...), so tools started outside your
 # PowerShell profile (Claude Code's Git Bash, Herdr panes, git hooks) may not see node/npm/codex.
 # Add the fnm "default" alias folder to the *user* PATH, at the end, so fnm sessions still take priority.
-if (-not $NoNodePath) {
+if (-not $NoNodePath -and -not $NoUserPath) {
   $aliasDir = $null
   foreach ($d in @($env:FNM_DIR, (Join-Path $env:APPDATA 'fnm'), (Join-Path $env:LOCALAPPDATA 'fnm'))) {
     if (-not $d) { continue }
@@ -110,24 +88,33 @@ if (-not $NoNodePath) {
 
 # --- 5-2. ak (kit tool runner) on the user PATH: lets Codex / PowerShell call kit tools -------
 $akDir = Join-Path $KitDir 'bin'
-$envKey = 'HKCU:\Environment'
-$rawPath = (Get-Item $envKey).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-$pathParts = @($rawPath -split ';' | Where-Object { $_ -ne '' })
-if ($pathParts -notcontains $akDir) {
-  Set-ItemProperty -Path $envKey -Name 'Path' -Value ((@($pathParts) + @($akDir)) -join ';') -Type ExpandString
-  [Environment]::SetEnvironmentVariable('AGENT_KIT_ENV_REFRESH', '1', 'User')
-  [Environment]::SetEnvironmentVariable('AGENT_KIT_ENV_REFRESH', $null, 'User')
-  Info "Added $akDir to user PATH (ak command; open new terminals to use it)"
+if (-not $NoUserPath) {
+  $envKey = 'HKCU:\Environment'
+  $rawPath = (Get-Item $envKey).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+  $pathParts = @($rawPath -split ';' | Where-Object { $_ -ne '' })
+  if ($pathParts -notcontains $akDir) {
+    Set-ItemProperty -Path $envKey -Name 'Path' -Value ((@($pathParts) + @($akDir)) -join ';') -Type ExpandString
+    [Environment]::SetEnvironmentVariable('AGENT_KIT_ENV_REFRESH', '1', 'User')
+    [Environment]::SetEnvironmentVariable('AGENT_KIT_ENV_REFRESH', $null, 'User')
+    Info "Added $akDir to user PATH (ak command; open new terminals to use it)"
+  }
 }
 $env:Path = "$env:Path;$akDir"
+
+function Invoke-KitSetup {
+  $prevEnc = [Console]::OutputEncoding
+  try {
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    node $setup @args
+    if ($LASTEXITCODE -ne 0) { throw "conductor-setup.js $args failed (exit $LASTEXITCODE)" }
+  } finally { [Console]::OutputEncoding = $prevEnc }
+}
 
 # --- 5-3. Claude Code kit session (ak claude) + remove the old global install (<= 1.23) ---------
 if (Get-Command node -ErrorAction SilentlyContinue) {
   $setup = Join-Path $KitDir 'bin\conductor-setup.js'
-  $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8
-  node $setup claude
-  node $setup legacy
-  [Console]::OutputEncoding = $prevEnc
+  Invoke-KitSetup claude
+  if ($NoStatusLine) { Invoke-KitSetup legacy --no-statusline } else { Invoke-KitSetup legacy }
 } else { Warn "node not found: run later  node ~/.agent-kit/bin/conductor-setup.js claude  and  ... legacy" }
 
 # --- 5-1. Where is codex? (standalone installer, npm, or not found) --------
@@ -167,20 +154,13 @@ if (-not $NoCodexConductor -and (Get-Command codex -ErrorAction SilentlyContinue
     $ans = Read-Host "Also set up Codex as a conductor (kit skills for ak codex sessions, approval hook, safety rules)? [Y/n]"
   }
   if ($ans -notmatch '^[nN]') {
-    $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8
-    node $setup codex
+    Invoke-KitSetup codex
     $cxCfg = Join-Path $HOME '.codex\config.toml'
-    $hasSl = (Test-Path $cxCfg) -and (Select-String -Path $cxCfg -SimpleMatch '[mcp_servers.agent-kit-statusline]' -Quiet)
-    if (-not $hasSl -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-      $ans2 = Read-Host "Show kit usage (Claude/Codex/Agy) in the Codex status line? (experimental Codex feature) [y/N]"
-      if ($ans2 -match '^[yY]') { node $setup codex --statusline }
-    } elseif ($hasSl) { node $setup codex --statusline | Out-Null }   # refresh path after reinstall
     $hasCh = (Test-Path $cxCfg) -and (Select-String -Path $cxCfg -Pattern 'default_mode_request_user_input\s*=\s*true' -Quiet)
     if (-not $hasCh -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
       $ans3 = Read-Host "Let Codex ask with clickable choices (request_user_input in default mode; Codex in-development feature)? [y/N]"
-      if ($ans3 -match '^[yY]') { node $setup codex --choices }
+      if ($ans3 -match '^[yY]') { Invoke-KitSetup codex --choices }
     }
-    [Console]::OutputEncoding = $prevEnc
   } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js codex" }
 }
 
@@ -195,9 +175,7 @@ if (-not $NoAgyConductor -and ((Get-Command agy -ErrorAction SilentlyContinue) -
     $ans = Read-Host "Also set up Antigravity (agy) as a conductor (kit agent for ak agy sessions, approval hook, safety rules)? [Y/n]"
   }
   if ($ans -notmatch '^[nN]') {
-    $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8
-    node $setup agy
-    [Console]::OutputEncoding = $prevEnc
+    Invoke-KitSetup agy
   } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js agy" }
 }
 

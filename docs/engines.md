@@ -80,7 +80,7 @@ AGY_TIMEOUT="45m"
 ■ Antigravity (agy)
    ...
 ```
-- **상태줄**에 상시 표시: `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8%`. Codex 는 10분, agy 는 15분마다 다시 조회 (`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN` 환경 변수). agy 는 모델 그룹별 한도 중 가장 많이 쓴 값. 설치 때 상태줄이 없으면 자동 등록하고, 이미 쓰는 상태줄이 있으면 그대로 두고 안내만 합니다 (`-NoStatusLine` 으로 건너뛰기).
+- **`ak claude` 상태줄**에 표시: `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8%`. Codex 는 10분, agy 는 15분마다 다시 조회 (`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN` 환경 변수). agy 는 모델 그룹별 한도 중 가장 많이 쓴 값. 설치 시 `-NoStatusLine`으로 `ak claude` 상태줄을 끌 수 있습니다.
 - 출처: Claude 는 상태줄이 받는 사용량(Pro/Max, 대화에서 응답이 한 번 와야 기록), Codex 는 `~/.codex/sessions` 의 마지막 실행 기록, agy 는 `agy usage --json`.
 - **맡기기 전 자동 확인**: 외부 엔진에 넘기기 전에 사용량을 보고, 90% 넘은 창이 있으면 경고합니다. `USAGE_BLOCK="yes"` 면 멈추고 다른 엔진으로 바꿀지 묻습니다.
 - `/status` 에도 한 줄 요약이 나옵니다. 직접: `bash ~/.agent-kit/bin/usage.sh`
@@ -96,7 +96,7 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 - **승인 잠금**: 훅이 토큰에 Codex 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 직접 입력한 `$approve` 가 있는지(시각까지) 대조합니다. 에이전트가 토큰 파일을 만들어도 통과하지 못합니다.
 - **역할 배정은 지휘자별로**: Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 를 씁니다 (설치 때 프리셋 `codex-conductor` 로 만듦 — `claude -p` 는 같은 일에도 한도를 더 써서 짧은 일만). Claude Code 로 돌아오면 원래 배정. 바꾸기: `/team conductor` 또는 `ak team conductor codex <프리셋|off>`. `claude` 역할은 `claude -p` 로 따로 실행되고(Herdr 칸에도 보임), `codex` 역할도 지휘자와 별도 실행이라 테스트 작성자 ≠ 구현자 규칙이 유지됩니다.
 - **자리 비움**: `$autopilot 6h` (이 Codex 세션이 끝날 때까지) 또는 `$autopilot schedule 01:00 6h daily` (예약 실행이 `codex exec` 로 돌고, 도중에 끝나면 다시 켬). 오래 맡길 땐 예약 실행이 안정적입니다.
-- **상태줄 (실험)**: `node ~/.agent-kit/bin/conductor-setup.js codex --statusline` (설치 때도 물음) — Codex 하단에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. 끄기: `--statusline --remove` 또는 Codex `/statusline` 에서 기본 상태줄 선택.
+- **`ak codex` 상태줄**에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. `node ~/.agent-kit/bin/conductor-setup.js codex --statusline --remove`로 끄고 `--remove`를 빼면 다시 켭니다.
 - **다른 점**: Claude 의 서브에이전트 진행 보기·객관식 질문 창은 없습니다 (번호 목록으로 묻고, 진행은 `ak runs` / Herdr 칸). `/doctor` 가 Codex 지휘자 설정을 점검합니다.
 
 ## Antigravity(agy) 를 지휘자로 쓰기

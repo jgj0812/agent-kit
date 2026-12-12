@@ -4,7 +4,7 @@
 //   conductor-setup.js claude [--check|--remove]   Claude Code: 키트 스킬 플러그인(~/.agent-kit/claude-plugin, ak claude 가 --plugin-dir 로 실음)
 //   conductor-setup.js codex [--check|--remove]    Codex: 스킬(~/.codex/skills — config.toml 에서 꺼 두고 ak codex 가 그 세션만 켬),
 //                                                  승인 훅(~/.codex/hooks.json), 안전 규칙(~/.codex/rules/agent-kit.rules), 역할 배정
-//   conductor-setup.js codex --statusline [--remove]   Codex 상태줄에 키트 사용량 표시 (codex-statusline.js 를 MCP 제공자로 등록)
+//   conductor-setup.js codex --statusline [--remove]   Codex 상태줄에 키트 사용량 표시 (ak codex 세션만)
 //   conductor-setup.js codex --choices [--remove]      기본 모드에서도 선택지 질문 창(request_user_input) 켜기 (Codex 개발 중 기능)
 //   conductor-setup.js agy [--check|--remove]      Antigravity: 키트 에이전트(~/.gemini/config/agents/agent-kit.md — 규칙·스킬을 싣는다, ak agy 가 --agent 로 고름),
 //                                                  승인 훅(~/.gemini/config/hooks.json), 권한 규칙(~/.gemini/antigravity-cli/settings.json), 역할 배정
@@ -29,7 +29,6 @@ const args = process.argv.slice(2);
 const target = args.find((a) => !a.startsWith('--')) || 'codex';
 const CHECK = args.includes('--check'), REMOVE = args.includes('--remove'), STATUSLINE = args.includes('--statusline'), CHOICES = args.includes('--choices');
 const CONFIG = path.join(CODEX, 'config.toml');
-const SL_SERVER = 'agent-kit-statusline';
 if (!['claude', 'codex', 'agy', 'legacy'].includes(target)) { console.error(`지원하지 않는 대상: ${target} (claude, codex, agy, legacy)`); process.exit(2); }
 const LABEL = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', legacy: '' }[target];
 
@@ -115,7 +114,7 @@ function skills() {   // Codex: ~/.codex/skills 에 키트 스킬 (같은 이름
 const SK_START = '# agent-kit:skills:start — 키트 스킬은 ak codex 로 연 세션에서만 켠다 (conductor-setup.js codex 가 씀, 직접 고치지 마세요)';
 const SK_END = '# agent-kit:skills:end';
 function codexSkillToggle(names) {
-  let t = ''; try { t = fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, ''); } catch (_) {}
+  let t = fs.existsSync(CONFIG) ? fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '') : '';
   const re = /\n*# agent-kit:skills:start[^\n]*\n[\s\S]*?# agent-kit:skills:end[^\n]*\n?/;
   const block = `${SK_START}\n${names.map((n) => `[[skills.config]]\nname = "${n}"\nenabled = false\n`).join('')}${SK_END}\n`;
   if (CHECK) {
@@ -126,10 +125,10 @@ function codexSkillToggle(names) {
     return;
   }
   if (REMOVE && !re.test(t)) return;
-  if (fs.existsSync(CONFIG)) fs.copyFileSync(CONFIG, CONFIG + '.bak');
+
   t = t.replace(re, '\n');
   if (!REMOVE && names.length) t = t.replace(/\s*$/, '') + '\n\n' + block;   // 맨 끝에 (표 머리로 시작하는 블록이라 앞 표를 건드리지 않음)
-  fs.mkdirSync(CODEX, { recursive: true }); fs.writeFileSync(CONFIG, t.replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n'));
+  fs.mkdirSync(CODEX, { recursive: true }); writeConfig(CONFIG, t.replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n'));
   ok(REMOVE ? 'Codex 설정에서 키트 스킬 끄기 블록 지움' : `Codex 설정(${CONFIG})에서 키트 스킬 ${names.length}개를 꺼 둠 — ak codex 로 연 세션에서만 켜짐`);
 }
 function claudePlugin() {   // Claude Code: 키트 스킬 플러그인 (ak claude 가 --plugin-dir 로 그 세션에만 싣는다. 스킬은 /spec 처럼 이름만으로 부름)
@@ -172,8 +171,8 @@ function hooks() {
   j.hooks.UserPromptSubmit = rest;
   if (!rest.length) delete j.hooks.UserPromptSubmit;
   fs.mkdirSync(path.dirname(HOOKS), { recursive: true });
-  if (fs.existsSync(HOOKS)) fs.copyFileSync(HOOKS, HOOKS + '.bak');
-  fs.writeFileSync(HOOKS, JSON.stringify(j, null, 2) + '\n');
+
+  writeConfig(HOOKS, JSON.stringify(j, null, 2) + '\n');
   ok(REMOVE ? 'Codex 승인 훅 지움' : `Codex 승인 훅 등록 (${HOOKS}) — Codex 를 열고 /hooks 에서 한 번 신뢰해 주세요`);
 }
 function rules() {
@@ -217,39 +216,69 @@ function tomlDel(text, table, key) {
   return lines.filter((l) => { const h = l.match(/^\s*\[([^\]]+)\]\s*$/); if (h) cur = h[1].trim();
     return !(cur === table && new RegExp(`^\\s*${key}\\s*=`).test(l)) && !new RegExp(`^\\s*${table}\\.${key}\\s*=`).test(l); }).join('\n');
 }
-function tomlDropTable(text, table) {
-  const lines = text.split(/\r?\n/); let skip = false;
-  return lines.filter((l) => { const h = l.match(/^\s*\[([^\]]+)\]\s*$/); if (h) skip = h[1].trim() === table; return !skip; }).join('\n');
+function setStatusline(engine, enabled) {
+  const file = path.join(KIT, 'state', engine + '-statusline.off');
+  if (enabled) fs.rmSync(file, { force: true });
+  else { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, ''); }
 }
 function statusline() {
-  let t = ''; try { t = fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, ''); } catch (_) {}
-  const has = t.includes(`[mcp_servers.${SL_SERVER}]`), sel = /status_line_provider\s*=.*agent-kit-statusline/.test(t);
-  if (CHECK) {
-    if (!has) { ok('Codex 상태줄: 키트 제공자 등록 안 함 (원하면 conductor-setup.js codex --statusline)'); return; }
-    sel ? ok('Codex 상태줄: 키트 제공자 사용 중 (Claude·Codex·Agy 사용량)') : warn('Codex 상태줄: 키트 제공자가 등록됐지만 선택 안 됨 — Codex 의 /statusline 에서 고르세요');
+  if (!CHECK) setStatusline('codex', !REMOVE);
+  const off = fs.existsSync(path.join(KIT, 'state', 'codex-statusline.off'));
+  ok('ak codex 상태줄 ' + (off ? '꺼짐' : '켜짐'));
+}
+
+// 이전 설치 프로그램이 만든 항목만 제거한다.
+function migrateStatuslines() {
+  const file = path.join(CLAUDE_HOME, 'settings.json');
+  if (fs.existsSync(file)) {
+    let settings;
+    try { settings = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); }
+    catch { warn('Claude 설정을 읽지 못해 기존 상태줄 유지: ' + file); }
+    const sl = settings?.statusLine;
+    if (sl?.type === 'command' && Object.keys(sl).length === 2 &&
+        sl.command === 'bash "' + path.join(KIT, 'bin', 'statusline.sh').replace(/\\/g, '/') + '"') {
+      delete settings.statusLine;
+      writeConfig(file, JSON.stringify(settings, null, 2) + '\n');
+    }
+  }
+  if (!fs.existsSync(CONFIG)) return;
+  const before = fs.readFileSync(CONFIG, 'utf8');
+  if (!before.includes('agent-kit-statusline')) return;
+  // 설치기가 쓴 두 항목을 한 쌍으로만 제거한다. 주석은 그대로 둔다.
+  const lines = before.match(/[^\n]*\n|[^\n]+$/g);
+  let table = '';
+  const server = [], provider = [];
+  let custom = /"""|'''/.test(before);
+  lines.forEach((line, i) => {
+    const s = line.trim();
+    if (!s || s.startsWith('#')) return;
+    if (s.startsWith('[')) {
+      table = s;
+      if (s.includes('agent-kit-statusline') && s !== '[mcp_servers.agent-kit-statusline]') custom = true;
+    }
+    if (table === '[mcp_servers.agent-kit-statusline]') server.push(i);
+    else if ((table === '[tui]' && s.startsWith('status_line_provider')) ||
+             (!table && s.startsWith('tui.status_line_provider'))) {
+      if (/^(?:tui\.)?status_line_provider *= *\{ *server *= *"agent-kit-statusline", *tool *= *"statusline" *\}$/.test(s)) provider.push(i);
+    }
+  });
+  const block = server.map(i => lines[i].trim()).join('\n');
+  if (custom || provider.length !== 1 ||
+      !/^\[mcp_servers\.agent-kit-statusline\]\ncommand = "node"\nargs = \["[^"\n]*\/codex-statusline\.js"\]\nstartup_timeout_sec = 10$/.test(block)) {
+    warn('수정된 Codex 상태줄 설정을 유지했습니다: ' + CONFIG);
     return;
   }
-  if (fs.existsSync(CONFIG)) fs.copyFileSync(CONFIG, CONFIG + '.bak');
-  if (REMOVE) {
-    t = tomlDropTable(t, `mcp_servers.${SL_SERVER}`);
-    if (sel) t = tomlDel(t, 'tui', 'status_line_provider');
-    fs.writeFileSync(CONFIG, t.replace(/\n{3,}/g, '\n\n')); ok('Codex 상태줄 제공자 지움 (기본 상태줄로)'); return;
-  }
-  const js = path.join(KIT, 'bin', 'codex-statusline.js').replace(/\\/g, '/');
-  if (!has) t = t.replace(/\s*$/, '') + `\n\n[mcp_servers.${SL_SERVER}]\ncommand = "node"\nargs = ["${js}"]\nstartup_timeout_sec = 10\n`;
-  t = tomlSet(t, 'features', 'tui_extensions_statusline', 'true');   // 0.171~ 미리보기에서 필요 (정식 버전은 기본으로 켜짐)
-  t = tomlSet(t, 'tui', 'status_line_provider', `{ server = "${SL_SERVER}", tool = "statusline" }`);
-  fs.mkdirSync(CODEX, { recursive: true }); fs.writeFileSync(CONFIG, t.replace(/^\n+/, ''));
-  ok(`Codex 상태줄 제공자 등록·선택 (${CONFIG}) — Codex 를 다시 열고 새 대화를 시작하면 적용`);
+  for (const i of [...server, ...provider]) lines[i] = '';
+  writeConfig(CONFIG, lines.join(''));
 }
 
 function choices() {
-  let t = ''; try { t = fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, ''); } catch (_) {}
+  let t = fs.existsSync(CONFIG) ? fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '') : '';
   const on = /^\s*(features\.)?default_mode_request_user_input\s*=\s*true/m.test(t);
   if (CHECK) { on ? ok('Codex 선택지 질문 창: 켜짐') : ok('Codex 선택지 질문 창: 꺼짐 (번호 목록으로 물음 — 켜려면 conductor-setup.js codex --choices)'); return; }
-  if (fs.existsSync(CONFIG)) fs.copyFileSync(CONFIG, CONFIG + '.bak');
+
   t = REMOVE ? tomlDel(t, 'features', 'default_mode_request_user_input') : tomlSet(t, 'features', 'default_mode_request_user_input', 'true');
-  fs.mkdirSync(CODEX, { recursive: true }); fs.writeFileSync(CONFIG, t.replace(/^\n+/, ''));
+  fs.mkdirSync(CODEX, { recursive: true }); writeConfig(CONFIG, t.replace(/^\n+/, ''));
   ok(REMOVE ? 'Codex 선택지 질문 창 끔' : 'Codex 선택지 질문 창 켬 (기본 모드에서 request_user_input) — Codex 를 다시 열면 적용. Codex 가 "개발 중 기능" 경고를 띄울 수 있음');
 }
 
@@ -305,7 +334,20 @@ function readJson(f) {
   if (!raw.trim()) return {};
   return JSON.parse(raw);
 }
-function backup(f) { if (fs.existsSync(f)) fs.copyFileSync(f, `${f}.bak-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`); }
+function backup(f) {
+  if (!fs.existsSync(f)) return;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  for (let i = 0; ; i++) {
+    const dest = f + '.bak' + (i ? '-' + stamp + '-' + i : '');
+    try { fs.copyFileSync(f, dest, fs.constants.COPYFILE_EXCL); return; }
+    catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+}
+function writeConfig(f, text) {
+  if (fs.existsSync(f) && fs.readFileSync(f, 'utf8') === text) return;
+  backup(f);
+  fs.writeFileSync(f, text);
+}
 
 function agyHooks() {
   let j; try { j = readJson(AGY_HOOKS); } catch (e) { bad(`${AGY_HOOKS} 가 올바른 JSON 이 아님 — 직접 확인하세요`); return; }
@@ -314,8 +356,8 @@ function agyHooks() {
   if (CHECK) { has ? ok(`Antigravity 승인 훅 (PreInvocation, ${AGY_HOOKS})`) : bad('Antigravity 승인 훅 없음'); return; }
   if (REMOVE) { if (!h) return; delete j[AGY_HOOK_NAME]; }
   else j[AGY_HOOK_NAME] = { PreInvocation: [{ type: 'command', command: `node "${AGY_HOOK_JS.replace(/\\/g, '/')}"`, timeout: 10 }] };
-  fs.mkdirSync(AGY_CONFIG, { recursive: true }); backup(AGY_HOOKS);
-  fs.writeFileSync(AGY_HOOKS, JSON.stringify(j, null, 2) + '\n');
+  fs.mkdirSync(AGY_CONFIG, { recursive: true });
+  writeConfig(AGY_HOOKS, JSON.stringify(j, null, 2) + '\n');
   ok(REMOVE ? 'Antigravity 승인 훅 지움' : `Antigravity 승인 훅 등록 (${AGY_HOOKS}) — agy 를 다시 열면 적용`);
 }
 function agyPerms() {
@@ -338,8 +380,8 @@ function agyPerms() {
   }
   if (!REMOVE && !(p.allow || []).includes(AGY_KIT_RULE)) { p.allow.push(AGY_KIT_RULE); changed++; }
   if (!changed) { ok(REMOVE ? 'Antigravity 권한 규칙: 지울 것 없음' : `Antigravity 권한 규칙: 이미 있음 (${AGY_SETTINGS})`); return; }
-  fs.mkdirSync(path.dirname(AGY_SETTINGS), { recursive: true }); backup(AGY_SETTINGS);
-  fs.writeFileSync(AGY_SETTINGS, JSON.stringify(j, null, 2) + '\n');
+  fs.mkdirSync(path.dirname(AGY_SETTINGS), { recursive: true });
+  writeConfig(AGY_SETTINGS, JSON.stringify(j, null, 2) + '\n');
   ok(REMOVE ? `Antigravity 권한 규칙 ${changed}개 지움` : `Antigravity 권한 규칙 ${changed}개 추가 (허용: ak·git, 확인: push 등, 금지: 강제 push·승인 토큰 쓰기) — ${AGY_SETTINGS}`);
 }
 // 키트 에이전트: ak agy 가 --agent agent-kit 로 고른다. 규칙(WORKFLOW·LOCAL·CONDUCTOR-agy)과 스킬(~/.agent-kit/skills)을 이 에이전트에만 싣는다.
@@ -380,7 +422,7 @@ function legacyItems() {   // [설명, 지우는 함수]
   let t = null; try { t = fs.readFileSync(cm, 'utf8'); } catch (_) {}
   const KIT_LINE = /^(# Agent Kit workflow|@~\/\.agent-kit\/(WORKFLOW|LOCAL)\.md)\s*$/;
   if (t !== null && t.split(/\r?\n/).some((l) => KIT_LINE.test(l))) items.push([`${cm} 의 @~/.agent-kit 줄`, () => {
-    fs.copyFileSync(cm, cm + '.bak');
+    backup(cm);
     const rest = t.split(/\r?\n/).filter((l) => !KIT_LINE.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
     if (rest) fs.writeFileSync(cm, rest + '\n'); else fs.rmSync(cm, { force: true });
   }]);
@@ -398,7 +440,7 @@ function legacyItems() {   // [설명, 지우는 함수]
   for (const f of [path.join(CODEX, 'AGENTS.md'), path.join(GEMINI, 'GEMINI.md')]) {
     let s = null; try { s = fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''); } catch (_) {}
     if (s !== null && MD_RE.test(s)) items.push([`${f} 의 키트 블록`, () => {
-      fs.copyFileSync(f, f + '.bak');
+      backup(f);
       const rest = s.replace(MD_RE, '\n').replace(/\n{3,}/g, '\n\n').trim();
       if (rest) fs.writeFileSync(f, rest + '\n'); else fs.rmSync(f, { force: true });
     }]);
@@ -427,7 +469,13 @@ function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없
   } catch (_) { warn(`${LABEL} 지휘용 역할 배정을 만들지 못함 — ak team conductor ${target} ${preset}`); }
 }
 
-if (target === 'legacy') legacy();
+if (target === 'legacy') {
+  if (!CHECK && !REMOVE) {
+    migrateStatuslines();
+    setStatusline('claude', !args.includes('--no-statusline'));
+  }
+  legacy();
+}
 else if (target === 'claude') claudePlugin();
 else if (target === 'agy') { agyAgent(); agyHooks(); agyPerms(); team(); }
 else { skills(); hooks(); rules(); team(); if (CHECK) { statusline(); choices(); } }

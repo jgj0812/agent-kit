@@ -23,12 +23,17 @@ function instructions(extra) {
   return parts.filter((x) => x && x.trim()).join('\n\n');
 }
 const out = [];
+const showUsage = !process.argv.includes('--run') && !fs.existsSync(path.join(KIT, 'state', engine + '-statusline.off'));
+const script = name => path.join(KIT, 'bin', name).replace(/\\/g, '/');
 if (engine === 'claude') {
   const plugin = path.join(KIT, 'claude-plugin');
   if (!fs.existsSync(path.join(plugin, '.claude-plugin', 'plugin.json'))) fail(`키트 스킬 플러그인이 없음: ${plugin} — node ~/.agent-kit/bin/conductor-setup.js claude`);
   const dir = path.join(KIT, 'state'); fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'conductor-claude.md'); fs.writeFileSync(f, instructions() + '\n');
   out.push('--plugin-dir', plugin, '--append-system-prompt-file', f);
+  if (showUsage) out.push('--settings', JSON.stringify({
+    statusLine: { type: 'command', command: 'bash "' + script('statusline.sh') + '"' }
+  }));
 } else if (engine === 'codex') {
   // Codex 는 스킬 폴더(~/.codex/skills)를 늘 읽는다 → conductor-setup.js codex 가 config.toml 에서 키트 스킬을 꺼 두고,
   // 여기서 이름마다 enabled=true 로 이 세션에서만 다시 켠다. 지침은 TOML 문자열(JSON 문자열과 같은 이스케이프)로 넘긴다.
@@ -38,6 +43,9 @@ if (engine === 'claude') {
   if (!names.length) fail(`Codex 용 키트 스킬이 없음: ${dir} — node ~/.agent-kit/bin/conductor-setup.js codex`);
   out.push('-c', `developer_instructions=${JSON.stringify(instructions('CONDUCTOR-codex.md'))}`);
   out.push('-c', `skills.config=[${names.map((n) => `{name="${n}",enabled=true}`).join(',')}]`);
+  if (showUsage) out.push('-c', 'features.tui_extensions_statusline=true',
+    '-c', 'mcp_servers.agent-kit-statusline={command="node",args=[' + JSON.stringify(script('codex-statusline.js')) + '],startup_timeout_sec=10}',
+    '-c', 'tui.status_line_provider={server="agent-kit-statusline",tool="statusline"}');
 } else if (engine === 'agy') {
   const agent = path.join(process.env.AGY_CONFIG_HOME || path.join(os.homedir(), '.gemini', 'config'), 'agents', 'agent-kit.md');
   if (!fs.existsSync(agent)) fail(`키트 에이전트가 없음: ${agent} — node ~/.agent-kit/bin/conductor-setup.js agy`);

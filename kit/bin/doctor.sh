@@ -43,8 +43,12 @@ ok "설치 버전" "$KV ($KIT_DIR)"
 [[ -f "$KIT_DIR/agents.conf" ]] && ok "agents.conf" "있음" || bad "agents.conf" "없음" "install.ps1 다시 실행"
 if out="$(bash "$BIN/team.sh" check 2>&1)"; then ok "역할 배정 규칙" "위반 없음"
 else rc=$?; [[ $rc == 3 ]] && bad "역할 배정 규칙" "$(echo "$out" | first)" "/team 으로 배정 수정" || warn "역할 배정 규칙" "$(echo "$out" | first)" "/team 으로 확인"; fi
-if [[ -f "$HOME/.claude/settings.json" ]] && grep -q 'statusline.sh' "$HOME/.claude/settings.json"; then ok "상태줄" "등록됨"
-else warn "상태줄" "agent-kit 상태줄이 등록돼 있지 않음" "이미 다른 상태줄을 쓰면 ~/.claude/settings.json 의 statusLine 을 지운 뒤 install.ps1 다시 실행"; fi
+check_statusline() {
+  if [[ -f "$KIT_DIR/state/$1-statusline.off" ]]; then ok "ak $1 상태줄" "꺼짐"
+  elif node "$BIN/check-statusline.js" "$1" >/dev/null 2>&1; then ok "ak $1 상태줄" "켜짐 · 출력 정상"
+  else warn "ak $1 상태줄" "실행 실패 또는 출력 형식 오류" "node ~/.agent-kit/bin/check-statusline.js $1 로 확인 후 키트를 다시 설치하세요"; fi
+}
+check_statusline claude
 # 키트 세션(ak claude): 키트 스킬 플러그인. 키트 규칙·스킬은 ak 로 연 세션에만 실린다
 while IFS= read -r l; do
   case "$l" in "✔ ak 명령"*) ;; "✔ "*) ok "키트 세션 (ak claude)" "${l#✔ }";; "⚠ "*) warn "키트 세션 (ak claude)" "${l#⚠ }" "install.ps1 다시 실행";; "✖ "*) bad "키트 세션 (ak claude)" "${l#✖ }" "install.ps1 다시 실행";; esac
@@ -124,8 +128,9 @@ fi
 sec "5-0. Codex 지휘자"
 if command -v codex >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which codex >/dev/null 2>&1; then
   if [[ -f "${CODEX_HOME:-$HOME/.codex}/skills/spec/.agent-kit-skill" ]]; then
+    check_statusline codex
     while IFS= read -r l; do
-      case "$l" in "✔ "*) ok "Codex 지휘자" "${l#✔ }";; "⚠ "*) warn "Codex 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; "✖ "*) bad "Codex 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; esac
+      case "$l" in "✔ ak codex 상태줄 "*) ;; "✔ "*) ok "Codex 지휘자" "${l#✔ }";; "⚠ "*) warn "Codex 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; "✖ "*) bad "Codex 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; esac
     done < <(node "$BIN/conductor-setup.js" codex --check 2>&1)
     ok "Codex 지휘자" "시작은 프로젝트 폴더에서 ak codex (키트 규칙·스킬은 이 세션에만)"
   else ok "Codex 지휘자" "설정 안 함 (Codex 로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js codex)"; fi

@@ -32,6 +32,7 @@ process.stdin.on('end', () => {
   // Codex·Antigravity: usage.js 가 남긴 캐시를 읽고, 오래됐으면 뒤에서 다시 조회해 둔다 (상태줄은 기다리지 않음)
   const readCache = (k) => { try { return JSON.parse(fs.readFileSync(path.join(CACHE, `${k}-usage.json`), 'utf8')); } catch (_) { return null; } };
   const refreshIfStale = (k, x, maxMin) => {
+    if (process.env.AK_STATUSLINE_CHECK) return;
     const lock = path.join(CACHE, `${k}-refresh.lock`);
     try {
       if (x && Date.now() - x.saved_ms < maxMin * 60e3) return;

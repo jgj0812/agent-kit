@@ -15,10 +15,15 @@ for c in git claude codex; do command -v "$c" >/dev/null 2>&1 || warn "'$c' not 
 
 # 1. kit
 mkdir -p "$KIT_DIR"
-SAVED=""
-[[ -f "$KIT_DIR/agents.conf" ]] && SAVED="$(cat "$KIT_DIR/agents.conf")"
-cp -R "$SRC/kit/." "$KIT_DIR/"
-[[ -n "$SAVED" ]] && printf '%s\n' "$SAVED" > "$KIT_DIR/agents.conf" && info "Kept your existing agents.conf"
+if [[ -f "$KIT_DIR/agents.conf" ]]; then
+  for item in "$SRC/kit/"* "$SRC/kit/".[!.]* "$SRC/kit/"..?*; do
+    [[ -e "$item" ]] || continue
+    [[ "$item" == */agents.conf ]] || cp -R "$item" "$KIT_DIR/"
+  done
+  info "Kept your existing agents.conf"
+else
+  cp -R "$SRC/kit/." "$KIT_DIR/"
+fi
 chmod +x "$KIT_DIR/bin/"*.sh "$KIT_DIR/templates/project/.githooks/"*
 info "Installed kit to $KIT_DIR"
 [[ -f "$KIT_DIR/LOCAL.md" ]] || { cp "$KIT_DIR/LOCAL.template.md" "$KIT_DIR/LOCAL.md"; info "Created $KIT_DIR/LOCAL.md (global lessons)"; }
@@ -31,21 +36,11 @@ info "Installed subagents to $CLAUDE_DIR/agents"
 rm -rf "$KIT_DIR/skills"; mkdir -p "$KIT_DIR/skills"; cp -R "$SRC/claude/skills/." "$KIT_DIR/skills/"
 chmod +x "$KIT_DIR/bin/ak" 2>/dev/null
 
-# 3-1. Claude Code status line (usage display + records Claude rate limits)
-SETTINGS="$CLAUDE_DIR/settings.json"; SL_CMD="bash \"$KIT_DIR/bin/statusline.sh\""
-if [[ "${1:-}" != "--no-statusline" ]]; then
-  if [[ ! -f "$SETTINGS" ]] || ! grep -q '"statusLine"' "$SETTINGS"; then
-    if command -v node >/dev/null 2>&1; then
-      SL_CMD="$SL_CMD" SETTINGS="$SETTINGS" node -e 'const fs=require("fs");const p=process.env.SETTINGS;let o={};try{o=JSON.parse(fs.readFileSync(p,"utf8"))}catch(e){};o.statusLine={type:"command",command:process.env.SL_CMD};fs.writeFileSync(p,JSON.stringify(o,null,2))'
-      info "Registered status line in $SETTINGS"
-    else warn "node not found; status line not registered"; fi
-  elif ! grep -q 'agent-kit' "$SETTINGS"; then warn "Existing status line kept. To record Claude usage call: $SL_CMD"; fi
-fi
-
 # 4. ak claude 용 키트 스킬 플러그인 + 1.23 까지의 전역 설치 정리 (~/.claude/CLAUDE.md 줄, 전역 스킬, ~/.codex/AGENTS.md 블록 등)
 if command -v node >/dev/null 2>&1; then
   node "$KIT_DIR/bin/conductor-setup.js" claude
-  node "$KIT_DIR/bin/conductor-setup.js" legacy
+  opts=(); if [[ " $* " == *" --no-statusline "* ]]; then opts+=(--no-statusline); fi
+  node "$KIT_DIR/bin/conductor-setup.js" legacy "${opts[@]}"
 else warn "node not found: 나중에 node ~/.agent-kit/bin/conductor-setup.js claude 와 legacy 를 실행하세요"; fi
 
 # 5. optional MCP

@@ -128,13 +128,16 @@ ak            # 엔진 선택지 (↑↓·Enter). 바로 열기: ak claude
 
 처음 쓸 때 문제가 생기면 → [docs/troubleshooting.md](docs/troubleshooting.md)
 
+키트 사용량 상태줄은 `ak claude`와 `ak codex`에서만 보입니다. `claude`나 `codex`를 직접 열면 각 CLI의 기존 상태줄 설정을 따릅니다.
+
+`/doctor`는 켜진 키트 상태줄에 예시 입력을 보내 출력을 확인합니다. 설치 중 지휘자 설정에 실패하면 해당 단계에서 중단됩니다. [설정 백업과 복구 방법](docs/troubleshooting.md#설정-백업과-복구)을 참고하세요.
+
 ## 5. 제거
 
 1. Codex·Antigravity 지휘자를 설정했다면 먼저 `node ~/.agent-kit/bin/conductor-setup.js codex --remove`, `node ~/.agent-kit/bin/conductor-setup.js agy --remove` (Codex 용 스킬·`config.toml` 의 키트 스킬 블록·훅·규칙, agy 키트 에이전트·훅·권한 규칙을 지움).
 2. `%USERPROFILE%\.agent-kit` 폴더를 지웁니다. 사용자 PATH 에서 `%USERPROFILE%\.agent-kit\bin` 을 뺍니다.
 3. `%USERPROFILE%\.claude\agents\` 에서 `claude/agents/` 에 있는 이름의 파일들을 지웁니다.
-4. 상태줄을 등록했다면 `%USERPROFILE%\.claude\settings.json` 의 `statusLine` 항목을 지웁니다.
-5. `-RegisterCodexMcp` 를 썼다면 `claude mcp remove codex --scope user`.
+4. `-RegisterCodexMcp` 를 썼다면 `claude mcp remove codex --scope user`.
 
 ## 폴더 구조
 

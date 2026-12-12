@@ -2,6 +2,13 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.28.2 (2026-12-12)
+- PowerShell 설치 중 지휘자 설정이 실패하면 중단한다. 재설치 때 기존 agents.conf와 이전 설정 백업을 보존한다.
+- 사용자가 수정한 Codex 상태줄 설정은 유지한다. /doctor는 켜진 키트 상태줄에 예시 입력을 보내 출력 형식을 확인한다.
+
+## 1.28.1 (2026-12-12)
+- 키트 사용량 상태줄은 `ak claude`와 `ak codex`에서만 표시한다. 다시 설치하면 이전 버전이 전역에 등록한 키트 상태줄을 정리한다.
+
 ## 1.28.0 (2026-12-12)
 - **GitHub CI 가 없으면 만들지 묻기**: `/github` 로 연동을 켤 때와 `/push` 를 시작할 때 `.github/workflows` 가 비어 있고 아직 안 정했으면 묻는다 — **CI 만들기**(AGENTS.md 명령표로 `.github/workflows/ci.yml` 초안 → 확인 후 커밋) / **CI 없이 쓰기**(`/push` 의 CI 대기 단계를 건너뛰고 다시 묻지 않음) / **나중에**. 다시 정하기: `/github ci-setup` (`GITHUB.md` 8절)
   - `github.sh ci-setup [on|off]` (`AK_CI_SETUP=present|off|ask`), `github.sh ci` 는 CI 없이 쓰기면 `AK_CI=skipped` 를 바로 냄, `status` 에 CI 줄

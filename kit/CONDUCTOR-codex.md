@@ -36,7 +36,7 @@
 | 사용자가 `/approve <id>` 를 입력 | 사용자가 **`$approve <id>`** (또는 `/approve <id>`) 를 직접 입력. Codex 의 UserPromptSubmit 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 커밋 훅이 Codex 세션 기록과 대조해 가짜 토큰을 거부한다 |
 | 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`$push`**·**`$merge [방식]`** 을 직접 입력. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다. 토큰을 만들거나 고치지 않는다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `~/.codex/rules/agent-kit.rules` (키트가 설치). 금지된 git 명령은 우회하지 않는다 |
-| Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Codex `/model`. 상태줄은 키트 제공자(`node ~/.agent-kit/bin/conductor-setup.js codex --statusline`, Codex 의 `/statusline` 에서 선택)로 Claude·Codex·Agy 사용량을 보여 줄 수 있다. 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
+| Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Codex `/model`. `ak codex` 상태줄에 Claude·Codex·Agy 사용량이 나온다. 출력 오류는 `$doctor`로 확인한다. 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
 | TaskCreate·할 일 목록 위젯 | 쓰지 않는다. 단계가 바뀔 때 한 줄로 알린다 |
 | 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start` 에 **`--conductor codex`** 를 붙이고, 점검은 `ak autopilot preflight --conductor codex`. 예약(`schedule`)은 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agent-kit\bin\autopilot-task.ps1" -Project "<프로젝트>" -At <HH:MM> -Duration <기간> -Daily -Conductor codex` (예약 실행은 `codex exec` 로 돈다). 대화 중 시작(`$autopilot 6h`)은 이 Codex 세션이 끝날 때까지만 진행되므로, 오래 맡길 때는 예약 실행(`schedule <몇 분 뒤> <기간> once`)을 권한다 |
 

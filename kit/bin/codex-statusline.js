@@ -68,7 +68,7 @@ function claudeFromCache() {
 let agyRefreshTried = 0;
 function agyFromCache() {
   const x = readJson(path.join(CACHE, 'agy-usage.json'));
-  if ((!x || Date.now() - x.saved_ms > 15 * 60e3) && Date.now() - agyRefreshTried > 3 * 60e3) {   // 뒤에서 갱신 (기다리지 않음)
+  if (!process.env.AK_STATUSLINE_CHECK && (!x || Date.now() - x.saved_ms > 15 * 60e3) && Date.now() - agyRefreshTried > 3 * 60e3) {   // 뒤에서 갱신 (기다리지 않음)
     agyRefreshTried = Date.now();
     try { const { spawn } = require('child_process'); spawn(process.execPath, [path.join(__dirname, 'usage.js'), '--engine', 'agy', '--json'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (_) {}
   }

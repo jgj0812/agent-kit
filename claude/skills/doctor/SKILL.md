@@ -17,7 +17,7 @@ description: agent-kit 종합 점검. 기본 도구, 키트 설치, 엔진 실�
 
 ## 2. 보고
 - 결과를 **표 하나**로 요약한다: 항목 | 상태(✔ ⚠ ✖) | 내용 | 조치. 정상 항목이 많으면 "정상 N개" 한 줄로 묶고 ⚠ ✖ 만 행으로 보여 준다.
-- 표 아래에 **켜고 끄는 선택 기능**은 정상이어도 한 줄로 켜짐/꺼짐을 보여 준다 (묶어서 감추지 않는다): Codex 지휘자의 상태줄·선택지 질문 창, 매뉴얼 스크린샷 자동 캡처, 꺼진 엔진, 엔진 장애 대체(AUTO_FALLBACK). 예: `선택 기능: Codex 상태줄 켜짐 · 선택지 질문 창 꺼짐(conductor-setup.js codex --choices) · 스크린샷 자동 캡처 꺼짐 · 장애 대체 autopilot`
+- 표 아래에 **켜고 끄는 선택 기능**은 정상이어도 한 줄로 켜짐/꺼짐을 보여 준다 (묶어서 감추지 않는다): `ak claude`·`ak codex` 상태줄과 Codex 선택지 질문 창, 매뉴얼 스크린샷 자동 캡처, 꺼진 엔진, 엔진 장애 대체(AUTO_FALLBACK). 예: `선택 기능: Codex 상태줄 켜짐 · 선택지 질문 창 꺼짐(conductor-setup.js codex --choices) · 스크린샷 자동 캡처 꺼짐 · 장애 대체 autopilot`
 - 종료코드: 0 모두 정상 / 10 경고만 / 1 실패 있음.
 - ✖ 마다 원인 추정을 한 줄 덧붙인다. 실제 실행 실패면 `<기록 파일>` 의 `.log`·`.err` 끝부분을 읽고 판단한다 (예: "agy 가 git status 실행을 승인 없이 거부함 → 권한 문제").
 
@@ -31,7 +31,7 @@ description: agent-kit 종합 점검. 기본 도구, 키트 설치, 엔진 실�
 | git 훅 꺼짐 | `git config core.hooksPath .githooks` |
 | 역할 배정 규칙 위반, 없는 모델 | `/team` 으로 안내 (어떻게 바꾸면 되는지 한 가지 제안) |
 | 실행 파일 못 찾음 | 설치 명령 또는 `agents.conf` 의 `*_BIN` 경로 지정을 안내 (`(Get-Command <이름>).Source` 로 경로 확인) |
-| 상태줄·전역 지침 누락 | `install.ps1` 재실행 안내 |
+| 키트 상태줄 실행 실패 또는 출력 형식 오류 | 해당 엔진의 `node ~/.agent-kit/bin/check-statusline.js claude` 또는 `node ~/.agent-kit/bin/check-statusline.js codex` 결과 확인 후 재설치 안내 |
 | 실제 실행에서 한글 깨짐 | Windows "Beta: 세계 언어 지원을 위해 Unicode UTF-8 사용" 설정을 안내 (키트 저장소 docs/troubleshooting.md) |
 
 고친 뒤에는 해당 부분만 다시 확인한다 (권한이면 `doctor.sh` 를 다시 돌려 8번 항목 확인).

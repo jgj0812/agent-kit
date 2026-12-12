@@ -8,6 +8,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   bash tests/selftest.sh --keep          끝난 뒤 임시 폴더를 지우지 않음 (실패 조사용)
 #
 # 묶음
+#   install   임시 홈에 설치·재설치·업그레이드, 설치 실패, 상태줄 진단
 #   rules     꼭 지킬 규칙: 문법 검사, PATH 보충 줄, .cmd CRLF, .ps1 BOM, install.ps1 ASCII, 문서 연결·설정 목록
 #   roles     역할 배정 (team.sh): 규칙 거부·확인, 모델 줄임말, 프리셋, 끄기·켜기, 대체 후보, Codex·Antigravity 지휘자 배정
 #   delegate  위임 (delegate.sh): 엔진별 실행(copilot 허용 목록·승인 토큰 감시 포함), 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
@@ -28,7 +29,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules install roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -51,7 +52,7 @@ export PATH="$FAKEBIN:$REAL_PATH"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$T/gitconfig"
 printf '[user]\n\tname = selftest\n\temail = selftest@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tsafecrlf = false\n[advice]\n\tdetachedHead = false\n' > "$GIT_CONFIG_GLOBAL"
 # 지휘자·Herdr·이전 실행에서 물려받은 값 지우기 (이 시험을 Claude Code 안에서 돌려도 CLAUDECODE=1 이 새지 않게)
-unset CLAUDECODE CODEX_THREAD_ID CODEX_HOME HERDR_ENV HERDR_PANE_ID HC_TERMINAL_ID HC_BIN AK_CONDUCTOR AK_ENGINE AK_MODEL \
+unset CLAUDE_CONFIG_DIR AGY_CONFIG_HOME CLAUDECODE CODEX_THREAD_ID CODEX_HOME HERDR_ENV HERDR_PANE_ID HC_TERMINAL_ID HC_BIN AK_CONDUCTOR AK_ENGINE AK_MODEL \
       AK_FB_CHILD AK_CLAUDE_CLI AK_NO_HERDR CLAUDE_PROJECT_DIR FNM_DIR NVM_SYMLINK AGENT_KIT_HOME HERDR_BIN_PATH 2>/dev/null
 
 # ---- 가짜 엔진 ----------------------------------------------------------------------------
@@ -726,7 +727,7 @@ g_approval() {
   printf '{ "herdr": { "PreInvocation": [ { "type": "command", "command": "x" } ] } }\n' > "$HOME/.gemini/config/hooks.json"
   printf '\xef\xbb\xbf{"permissions":{"allow":["mcp(context7/*)"]},"trustedWorkspaces":["C:\\\\a"]}' > "$HOME/.gemini/antigravity-cli/settings.json"
   run node "$KIT/bin/conductor-setup.js" agy; expect_rc 0 "설치"
-  run node "$KIT/bin/conductor-setup.js" agy --check; expect_rc 0 "설치 뒤 점검 통과"
+  PATH="$KIT/bin:$PATH" run node "$KIT/bin/conductor-setup.js" agy --check; expect_rc 0 "설치 뒤 점검 통과"
   node -e '
     const fs=require("fs"),h=process.argv[1];const rd=(f)=>JSON.parse(fs.readFileSync(f,"utf8").replace(/^\uFEFF/,""));
     const hk=rd(h+"/.gemini/config/hooks.json"), st=rd(h+"/.gemini/antigravity-cli/settings.json"), p=st.permissions, miss=[];
@@ -786,6 +787,65 @@ g_approval() {
 }
 
 # ==========================================================================================
+g_install() {
+  section "설치·재설치·업그레이드"
+  local mode root cfg bin engine script
+  local -a installer isolated
+  for mode in bash powershell.exe pwsh; do
+    root="$T/install $mode"
+    if [[ $mode != bash ]]; then
+      command -v cygpath >/dev/null || continue
+      "$mode" -NoProfile -Command 'exit 0' >/dev/null 2>&1 || { echo "$mode 실행 불가로 건너뜀"; continue; }
+      installer=("$mode" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(winp "$SRC/install.ps1")" -NoUserPath -NoMcp -NoCodexConductor -NoAgyConductor)
+    else
+      installer=(bash "$SRC/install.sh" --no-mcp --no-codex-conductor --no-agy-conductor)
+    fi
+    mkdir -p "$root"
+    isolated=(env -u AGENT_KIT_HOME -u CODEX_HOME HOME="$root" USERPROFILE="$(winp "$root")")
+    run "${isolated[@]}" "${installer[@]}"; expect_rc 0 "$mode 새 설치"
+    bin="$root/.agent-kit/bin"
+    [[ -f "$bin/ak" && -f "$root/.agent-kit/claude-plugin/.claude-plugin/plugin.json" ]] || { bad "$mode 설치 결과 누락"; continue; }
+    printf '# custom' > "$root/.agent-kit/agents.conf"
+    echo lesson > "$root/.agent-kit/LOCAL.md"
+    echo 1.23.0 > "$root/.agent-kit/VERSION"
+    mkdir -p "$root/.codex"
+    cfg="$root/.codex/config.toml"
+    cat > "$cfg" <<'EOF'
+[tui]
+status_line_provider = { server = "agent-kit-statusline", tool = "statusline" }
+[mcp_servers.agent-kit-statusline]
+command = "node"
+args = ["/test/bin/codex-statusline.js"]
+startup_timeout_sec = 10
+# custom
+enabled = false
+EOF
+    cp "$cfg" "$root/original"
+    run "${isolated[@]}" "${installer[@]}"; expect_rc 0 "$mode 업그레이드"
+    cmp -s "$cfg" "$root/original" && ok "$mode 사용자 설정 전체 보존" || bad "$mode 사용자 설정 변경"
+    cmp -s "$SRC/kit/VERSION" "$root/.agent-kit/VERSION" && ok "$mode 버전 갱신" || bad "$mode 버전 미갱신"
+    sed '/^# custom/,$d' "$root/original" > "$cfg"
+    cp "$cfg" "$root/old"
+    run "${isolated[@]}" "${installer[@]}"; expect_rc 0 "$mode 재설치"
+    hasnt "$mode 전역 상태줄 제거" 'agent-kit-statusline' "$cfg"
+    run "${isolated[@]}" node "$bin/conductor-setup.js" codex --choices; expect_rc 0 "$mode 추가 설정"
+    cmp -s "$cfg.bak" "$root/old" && ok "$mode 설치 전 원본 보존" || bad "$mode 원본 백업 변경"
+    is "$mode 사용자 설정 크기 유지" "$(wc -c < "$root/.agent-kit/agents.conf" | tr -d ' ')" 8
+    has "$mode 교훈 유지" lesson "$root/.agent-kit/LOCAL.md"
+    for engine in claude codex; do
+      run "${isolated[@]}" node "$bin/check-statusline.js" "$engine"; expect_rc 0 "$mode $engine 상태줄 출력"
+      script="$bin/statusline.js"
+      if [[ $engine == codex ]]; then script="$bin/codex-statusline.js"; fi
+      echo 'console.log("invalid")' > "$script"
+      run "${isolated[@]}" node "$bin/check-statusline.js" "$engine"; expect_rc 1 "$mode $engine 잘못된 출력 감지"
+    done
+    mkdir -p "$root/.agent-kit/state/claude-statusline.off"
+    run "${isolated[@]}" "${installer[@]}"
+    [[ $RC != 0 ]] && ok "$mode 설정 실패 시 중단" || bad "$mode 설정 오류 무시"
+    hasnt "$mode 실패 시 완료 메시지 없음" 'Done .*agent-kit' -
+  done
+}
+
 g_session() {
   section "키트 세션 — ak claude (플러그인·작업 규칙을 그 세션에만)"
   fresh_kit; rm -rf "$HOME/.claude" "$HOME/.codex" "$HOME/.agents" "$HOME/.gemini"
@@ -799,11 +859,15 @@ g_session() {
   has "plugin.json 이름 agent-kit·키트 버전" "\"name\": \"agent-kit\"[[:space:]\\S]*$(tr -d '\r\n' < "$KIT/VERSION")|\"version\": \"$(tr -d '\r\n' < "$KIT/VERSION")\"" "$KIT/claude-plugin/.claude-plugin/plugin.json"
   node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).hooks||{};const ok=e=>(j[e]||[]).some(g=>g.hooks.some(h=>/subagent-hook\.js"$/.test(h.command)));process.exit(ok("SubagentStart")&&ok("SubagentStop")?0:1)' "$(winp "$KIT/claude-plugin/hooks/hooks.json")" \
     && ok "플러그인 hooks.json 에 서브에이전트 기록 훅 (SubagentStart·SubagentStop)" || bad "플러그인에 서브에이전트 훅 없음" "$(cat "$KIT/claude-plugin/hooks/hooks.json" 2>&1)"
-  run node "$KIT/bin/conductor-setup.js" claude --check; expect_rc 0 "--check 통과"
+  PATH="$KIT/bin:$PATH" run node "$KIT/bin/conductor-setup.js" claude --check; expect_rc 0 "--check 통과"
   [[ ! -e "$HOME/.claude/skills" && ! -e "$HOME/.claude/CLAUDE.md" ]] && ok "~/.claude 의 스킬 폴더·CLAUDE.md 는 안 건드림" || bad "~/.claude 에 키트 것을 넣음"
   run node "$KIT/bin/conductor-launch.js" claude; expect_rc 0 "conductor-launch.js claude"
   mapfile -t LA < "$LAST_OUT"
   is "인자 순서: --plugin-dir <플러그인> --append-system-prompt-file <파일>" "${LA[0]} ${LA[2]}" "--plugin-dir --append-system-prompt-file"
+  is "Claude 세션 설정" "${LA[4]}" "--settings"
+  has "키트 상태줄 명령" 'statusLine.*statusline.sh' -
+  mkdir -p "$HOME/.claude"
+  echo "${LA[5]}" > "$HOME/.claude/settings.json"
   local SPF; SPF="$(cygpath -u "${LA[3]}" 2>/dev/null || echo "${LA[3]}")"
   has "지침 파일: 지휘자 세션 머리말" "^# agent-kit 지휘자 세션" "$SPF"
   has "지침 파일: WORKFLOW.md 내용" "^## 1\. 파이프라인" "$SPF"
@@ -835,7 +899,27 @@ g_session() {
   run node "$KIT/bin/conductor-setup.js" codex --check; has "--check: 키트 스킬은 ak codex 에서만" "ak codex 로 연 세션에서만 켜짐|ak codex 에서만 켜짐" -
   run node "$KIT/bin/conductor-launch.js" codex; expect_rc 0 "conductor-launch.js codex"
   mapfile -t LA < "$LAST_OUT"
-  is "인자 4개 (-c 지침, -c 스킬)" "${#LA[@]} ${LA[0]} ${LA[2]}" "4 -c -c"
+  is "Codex 세션 인자" "${#LA[@]} ${LA[0]} ${LA[2]}" "10 -c -c"
+  has "Codex 세션 상태줄" '^tui.status_line_provider=.*agent-kit-statusline' -
+  has "세션 MCP" '^mcp_servers.agent-kit-statusline=.*codex-statusline.js' -
+  cat >> "$CH/config.toml" <<'EOF'
+
+[tui]
+status_line_provider = { server = "agent-kit-statusline", tool = "statusline" }
+[mcp_servers.agent-kit-statusline]
+command = "node"
+args = ["/test/bin/codex-statusline.js"]
+startup_timeout_sec = 10
+[other]
+keep = true
+EOF
+  run node "$KIT/bin/conductor-setup.js" legacy
+  hasnt "Codex 전역 상태줄 정리" 'agent-kit-statusline' "$CH/config.toml"
+  has "다음 표 보존" '^keep = true' "$CH/config.toml"
+  hasnt "Claude 전역 상태줄 정리" 'statusLine' "$HOME/.claude/settings.json"
+  echo '{"statusLine":{"type":"command","command":"custom"}}' > "$HOME/.claude/settings.json"
+  run node "$KIT/bin/conductor-setup.js" legacy
+  has "사용자 상태줄 보존" 'custom' "$HOME/.claude/settings.json"
   node -e '
     const a=process.argv.slice(1), miss=[];
     if(!a[0].startsWith("developer_instructions=")) miss.push("developer_instructions 아님");
@@ -933,7 +1017,7 @@ g_session() {
   hasnt "install.ps1 이 ~/.claude/skills 에 복사하지 않음" "Join-Path \\\$Claude 'skills'" "$SRC/install.ps1"
   hasnt "install.ps1 이 CLAUDE.md·AGENTS.md 에 쓰지 않음" "@~/.agent-kit/WORKFLOW.md'|agent-kit:start" "$SRC/install.ps1"
   hasnt "install.sh 가 ~/.claude/skills·CLAUDE.md·AGENTS.md 에 쓰지 않음" 'CLAUDE_DIR/skills|CLAUDE_DIR/CLAUDE.md|CODEX_DIR/AGENTS.md' "$SRC/install.sh"
-  has "install.ps1 이 claude·legacy 설정 실행" "node \\\$setup legacy" "$SRC/install.ps1"
+  has "install.ps1 이 claude·legacy 설정 실행" "Invoke-KitSetup legacy" "$SRC/install.ps1"
 }
 
 # ==========================================================================================

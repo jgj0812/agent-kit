@@ -29,7 +29,7 @@ const args = process.argv.slice(2);
 const target = args.find((a) => !a.startsWith('--')) || 'codex';
 const CHECK = args.includes('--check'), REMOVE = args.includes('--remove'), STATUSLINE = args.includes('--statusline'), CHOICES = args.includes('--choices');
 const CONFIG = path.join(CODEX, 'config.toml');
-if (!['claude', 'codex', 'agy', 'legacy'].includes(target)) { console.error(`지원하지 않는 대상: ${target} (claude, codex, agy, legacy)`); process.exit(2); }
+if (!['claude', 'codex', 'agy', 'legacy', 'repair'].includes(target)) { console.error(`지원하지 않는 대상: ${target} (claude, codex, agy, legacy)`); process.exit(2); }
 const LABEL = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', legacy: '' }[target];
 
 const NOTE = '\n> **Codex 가 지휘자일 때**: `~/.agent-kit/CONDUCTOR-codex.md`(ak codex 세션에 함께 실림)대로 이 문서의 Claude 전용 표현(AskUserQuestion, 서브에이전트, `bash ~/.agent-kit/bin/...` 등)을 바꿔 읽는다.\n';
@@ -69,16 +69,17 @@ const ok = (m) => console.log(`✔ ${m}`), warn = (m) => console.log(`⚠ ${m}`)
 let problems = 0;
 const bad = (m) => { problems++; console.log(`✖ ${m}`); };
 
+function codexSkill(t) {
+  const m = t.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/);
+  return m ? t.slice(0, m[0].length) + NOTE + t.slice(m[0].length) : NOTE + t;
+}
 function copyDir(src, dst) {
   fs.mkdirSync(dst, { recursive: true });
   for (const e of fs.readdirSync(src, { withFileTypes: true })) {
     const s = path.join(src, e.name), d = path.join(dst, e.name);
     if (e.isDirectory()) copyDir(s, d);
     else if (e.name === 'SKILL.md') {
-      let t = fs.readFileSync(s, 'utf8');
-      const m = t.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/);
-      t = m ? t.slice(0, m[0].length) + NOTE + t.slice(m[0].length) : NOTE + t;
-      fs.writeFileSync(d, t);
+      fs.writeFileSync(d, codexSkill(fs.readFileSync(s, 'utf8')));
     } else fs.copyFileSync(s, d);
   }
 }
@@ -116,7 +117,7 @@ const SK_END = '# agent-kit:skills:end';
 function codexSkillToggle(names) {
   let t = fs.existsSync(CONFIG) ? fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '') : '';
   const re = /\n*# agent-kit:skills:start[^\n]*\n[\s\S]*?# agent-kit:skills:end[^\n]*\n?/;
-  const block = `${SK_START}\n${names.map((n) => `[[skills.config]]\nname = "${n}"\nenabled = false\n`).join('')}${SK_END}\n`;
+  const block = skillBlock(names);
   if (CHECK) {
     const m = t.match(re);
     if (!m) bad(`Codex 설정(${CONFIG})에 키트 스킬 끄기 블록이 없음 — 그냥 codex 로 연 세션에도 키트 스킬이 보임. conductor-setup.js codex`);
@@ -131,6 +132,19 @@ function codexSkillToggle(names) {
   fs.mkdirSync(CODEX, { recursive: true }); writeConfig(CONFIG, t.replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n'));
   ok(REMOVE ? 'Codex 설정에서 키트 스킬 끄기 블록 지움' : `Codex 설정(${CONFIG})에서 키트 스킬 ${names.length}개를 꺼 둠 — ak codex 로 연 세션에서만 켜짐`);
 }
+function pluginMeta() {
+  return { name: 'agent-kit', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak claude 로 연 세션에만 실림)' };
+}
+function commandHook(script) {
+  return { type: 'command', command: `node "${script.replace(/\\/g, '/')}"`, timeout: 10 };
+}
+function pluginHooks() {
+  const sub = { hooks: [commandHook(path.join(KIT, 'bin', 'subagent-hook.js'))] };
+  return { hooks: { SubagentStart: [sub], SubagentStop: [sub] } };
+}
+function codexHook() {
+  return { hooks: [{ ...commandHook(HOOK_JS), statusMessage: 'agent-kit 승인 확인' }] };
+}
 function claudePlugin() {   // Claude Code: 키트 스킬 플러그인 (ak claude 가 --plugin-dir 로 그 세션에만 싣는다. 스킬은 /spec 처럼 이름만으로 부름)
   const pj = path.join(PLUGIN, '.claude-plugin', 'plugin.json'), names = kitSkillNames();
   if (CHECK) {
@@ -138,25 +152,24 @@ function claudePlugin() {   // Claude Code: 키트 스킬 플러그인 (ak claud
     if (!v) bad(`키트 스킬 플러그인이 없음 (${PLUGIN}) — conductor-setup.js claude`);
     else if (v !== readVersion()) warn(`키트 스킬 플러그인(${v})이 이 키트 버전(${readVersion()})과 다름 — conductor-setup.js claude`);
     else if (!fs.existsSync(path.join(PLUGIN, 'hooks', 'hooks.json'))) warn(`키트 스킬 플러그인에 서브에이전트 기록 훅이 없음 — conductor-setup.js claude`);
-    else ok(`키트 스킬 플러그인 (${PLUGIN}, 스킬 ${fs.readdirSync(path.join(PLUGIN, 'skills')).length}개)`);
+    else if (!names?.length || names.some(n => !fs.existsSync(path.join(PLUGIN, 'skills', n, 'SKILL.md')))) bad('키트 플러그인 스킬 누락 — ak doctor --fix');
+    else ok(`키트 스킬 플러그인 (${PLUGIN}, 스킬 ${names.length}개)`);
     return;
   }
   fs.rmSync(PLUGIN, { recursive: true, force: true });
   if (REMOVE) { ok('키트 스킬 플러그인 지움'); return; }
   if (!names) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
   fs.mkdirSync(path.dirname(pj), { recursive: true });
-  fs.writeFileSync(pj, JSON.stringify({ name: 'agent-kit', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak claude 로 연 세션에만 실림)' }, null, 2) + '\n');
+  fs.writeFileSync(pj, JSON.stringify(pluginMeta(), null, 2) + '\n');
   for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(PLUGIN, 'skills', n), { recursive: true });
   // 서브에이전트 기록 훅도 플러그인에 (1.25.0 까지는 프로젝트 settings.json 에 있어, 키트 없는 팀원 PC 에서 매번 훅 오류가 났음)
-  const sub = { hooks: [{ type: 'command', command: `node "${path.join(KIT, 'bin', 'subagent-hook.js').replace(/\\/g, '/')}"`, timeout: 10 }] };
   fs.mkdirSync(path.join(PLUGIN, 'hooks'), { recursive: true });
-  fs.writeFileSync(path.join(PLUGIN, 'hooks', 'hooks.json'), JSON.stringify({ hooks: { SubagentStart: [sub], SubagentStop: [sub] } }, null, 2) + '\n');
+  fs.writeFileSync(path.join(PLUGIN, 'hooks', 'hooks.json'), JSON.stringify(pluginHooks(), null, 2) + '\n');
   ok(`키트 스킬 플러그인 ${names.length}개 스킬 + 서브에이전트 기록 훅 (${PLUGIN}) — ak claude 로 연 세션에만 실림`);
 }
 function readVersion() { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (e) { return '?'; } }
-function hookCmd() {
-  const p = HOOK_JS.replace(/\\/g, '/');
-  return `node "${p}"`;
+function skillBlock(names) {
+  return `${SK_START}\n${names.map((n) => `[[skills.config]]\nname = "${n}"\nenabled = false\n`).join('')}${SK_END}\n`;
 }
 function hooks() {
   let j = {};
@@ -167,7 +180,7 @@ function hooks() {
   const has = list.some(isOurs);
   if (CHECK) { has ? ok('Codex 승인 훅 (UserPromptSubmit) — 처음 한 번 Codex 에서 /hooks 로 신뢰 필요') : bad('Codex 승인 훅 없음'); return; }
   const rest = list.filter((g) => !isOurs(g));
-  if (!REMOVE) rest.push({ hooks: [{ type: 'command', command: hookCmd(), timeout: 10, statusMessage: 'agent-kit 승인 확인' }] });
+  if (!REMOVE) rest.push(codexHook());
   j.hooks.UserPromptSubmit = rest;
   if (!rest.length) delete j.hooks.UserPromptSubmit;
   fs.mkdirSync(path.dirname(HOOKS), { recursive: true });
@@ -339,7 +352,7 @@ function backup(f) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   for (let i = 0; ; i++) {
     const dest = f + '.bak' + (i ? '-' + stamp + '-' + i : '');
-    try { fs.copyFileSync(f, dest, fs.constants.COPYFILE_EXCL); return; }
+    try { fs.copyFileSync(f, dest, fs.constants.COPYFILE_EXCL); return dest; }
     catch (e) { if (e.code !== 'EEXIST') throw e; }
   }
 }
@@ -355,7 +368,7 @@ function agyHooks() {
   const has = !!(h && h.enabled !== false && (h.PreInvocation || []).some((x) => String(x.command || '').includes('agy-approve-hook.js')));
   if (CHECK) { has ? ok(`Antigravity 승인 훅 (PreInvocation, ${AGY_HOOKS})`) : bad('Antigravity 승인 훅 없음'); return; }
   if (REMOVE) { if (!h) return; delete j[AGY_HOOK_NAME]; }
-  else j[AGY_HOOK_NAME] = { PreInvocation: [{ type: 'command', command: `node "${AGY_HOOK_JS.replace(/\\/g, '/')}"`, timeout: 10 }] };
+  else j[AGY_HOOK_NAME] = { PreInvocation: [commandHook(AGY_HOOK_JS)] };
   fs.mkdirSync(AGY_CONFIG, { recursive: true });
   writeConfig(AGY_HOOKS, JSON.stringify(j, null, 2) + '\n');
   ok(REMOVE ? 'Antigravity 승인 훅 지움' : `Antigravity 승인 훅 등록 (${AGY_HOOKS}) — agy 를 다시 열면 적용`);
@@ -469,7 +482,14 @@ function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없
   } catch (_) { warn(`${LABEL} 지휘용 역할 배정을 만들지 못함 — ak team conductor ${target} ${preset}`); }
 }
 
-if (target === 'legacy') {
+if (target === 'repair') {
+  if (args.length !== 2 || !['0', '1'].includes(args[1])) { console.error('사용법: ak doctor --fix [--dry-run]'); process.exit(2); }
+  process.exitCode = require('./doctor-repair')({
+    KIT, PLUGIN, SKILLS_SRC, CLAUDE_HOME, CONFIG, HOOKS, RULES, RULES_TEXT, SKILLS_DST, MARK,
+    AGY_HOOKS, AGY_HOOK_NAME, AGY_HOOK_JS, AGY_AGENT, HOOK_JS, skillBlock, codexSkill,
+    pluginMeta, pluginHooks, kitSkillNames, codexHook, commandHook, agyAgentText, backup
+  }, args[1] === '1');
+} else if (target === 'legacy') {
   if (!CHECK && !REMOVE) {
     migrateStatuslines();
     setStatusline('claude', !args.includes('--no-statusline'));
@@ -479,5 +499,7 @@ if (target === 'legacy') {
 else if (target === 'claude') claudePlugin();
 else if (target === 'agy') { agyAgent(); agyHooks(); agyPerms(); team(); }
 else { skills(); hooks(); rules(); team(); if (CHECK) { statusline(); choices(); } }
-if (!REMOVE && target !== 'legacy') akOnPath();
-process.exit(CHECK && problems ? 1 : 0);
+if (target !== 'repair') {
+  if (!REMOVE && target !== 'legacy') akOnPath();
+  process.exitCode = problems ? 1 : 0;
+}

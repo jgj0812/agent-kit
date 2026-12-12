@@ -9,6 +9,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #
 # 묶음
 #   install   임시 홈에 설치·재설치·업그레이드, 설치 실패, 상태줄 진단
+#   repair    ak doctor --fix 미리보기·복구·충돌 보존
 #   rules     꼭 지킬 규칙: 문법 검사, PATH 보충 줄, .cmd CRLF, .ps1 BOM, install.ps1 ASCII, 문서 연결·설정 목록
 #   roles     역할 배정 (team.sh): 규칙 거부·확인, 모델 줄임말, 프리셋, 끄기·켜기, 대체 후보, Codex·Antigravity 지휘자 배정
 #   delegate  위임 (delegate.sh): 엔진별 실행(copilot 허용 목록·승인 토큰 감시 포함), 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
@@ -29,7 +30,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules install roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules install repair roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -787,6 +788,69 @@ g_approval() {
 }
 
 # ==========================================================================================
+g_repair() {
+  section "ak doctor --fix — 미리보기·복구·충돌 보존"
+  fresh_kit
+  cp -R "$SRC/claude/skills" "$KIT/skills"
+  local cx="$T/repair-codex" cl="$T/repair-claude" ag="$T/repair-agy" eng
+  local -a isolated=(env CODEX_HOME="$cx" CLAUDE_CONFIG_DIR="$cl" AGY_CONFIG_HOME="$ag" AGY_SETTINGS="$ag/settings.json")
+  local -a fix=("${isolated[@]}" bash "$KIT/bin/ak" doctor --fix)
+  run "${fix[@]}" --dry-run; expect_rc 0 "미리보기"
+  has "복구 대상 출력" "Claude 기록 훅" -
+  [[ ! -e "$KIT/claude-plugin" && ! -e "$cx" && ! -e "$ag" ]] && ok "미리보기 쓰기 없음" || bad "미리보기에서 파일 생성"
+  run "${fix[@]}"; expect_rc 0 "Claude 플러그인 복구"
+  [[ ! -e "$cx" && ! -e "$ag" ]] && ok "미설정 엔진 유지" || bad "엔진 임의 등록"
+  for eng in codex agy; do
+    run "${isolated[@]}" node "$KIT/bin/conductor-setup.js" "$eng"; expect_rc 0 "$eng 시험 준비"
+  done
+  mkdir -p "$cl"
+  printf '내 지침\n@~/.agent-kit/WORKFLOW.md\n' > "$cl/CLAUDE.md"
+  echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"mine"}]}]}}' > "$cx/hooks.json"
+  echo '{"mine":true}' > "$ag/hooks.json"
+  rm "$KIT/claude-plugin/skills/doctor/SKILL.md" "$cx/skills/spec/SKILL.md"
+  run "${fix[@]}" --dry-run; expect_rc 0 "기존 설정 미리보기"
+  [[ ! -e "$cx/hooks.json.bak" && ! -e "$cx/skills/spec/SKILL.md" ]] && ok "미리보기 백업·복원 없음" || bad "미리보기 부작용"
+  run "${fix[@]}"; expect_rc 0 "누락된 훅·스킬 복구"
+  has "Codex 사용자 훅 보존" mine "$cx/hooks.json"
+  has "Codex 훅 복구" codex-approve-hook "$cx/hooks.json"
+  has "agy 훅 복구" agy-approve-hook "$ag/hooks.json"
+  has "agy 원본 백업" mine "$ag/hooks.json.bak"
+  has "이전 참조 백업" WORKFLOW "$cl/CLAUDE.md.bak"
+  hasnt "이전 참조 제거" WORKFLOW "$cl/CLAUDE.md"
+  has "사용자 지침 유지" "내 지침" "$cl/CLAUDE.md"
+  has "Codex 스킬 복구" "name: spec" "$cx/skills/spec/SKILL.md"
+  has "Claude 스킬 복구" "name: doctor" "$KIT/claude-plugin/skills/doctor/SKILL.md"
+  run "${fix[@]}"; expect_rc 0 "다시 실행"
+  has "두 번째 변경 없음" "완료 0건" -
+  echo 'model = "user-model"' > "$cx/config.toml"
+  run "${fix[@]}"; expect_rc 0 "누락된 Codex 스킬 설정 복구"
+  has "세션 전용 설정 복원" 'agent-kit:skills:start' "$cx/config.toml"
+  has "사용자 모델 유지" 'user-model' "$cx/config.toml"
+  rm "$ag/agents/agent-kit.md"
+  run "${fix[@]}"; expect_rc 0 "기존 승인 훅으로 agy 에이전트 복원"
+  has "agy 에이전트 내용" "name: agent-kit" "$ag/agents/agent-kit.md"
+  echo '# custom' > "$cx/rules/agent-kit.rules"
+  run "${fix[@]}"; expect_rc 10 "변경된 권한 규칙은 직접 확인"
+  has "권한 규칙 유지" "custom" "$cx/rules/agent-kit.rules"
+  run "${isolated[@]}" node "$KIT/bin/conductor-setup.js" codex; expect_rc 0 "Codex 시험 설정 초기화"
+  rm "$cx/skills/spec/.agent-kit-skill"
+  echo mine > "$cx/skills/spec/SKILL.md"
+  run "${fix[@]}"; expect_rc 10 "같은 이름의 사용자 스킬 충돌 안내"
+  has "사용자 스킬 유지" mine "$cx/skills/spec/SKILL.md"
+  echo "agent-kit $(cat "$KIT/VERSION")" > "$cx/skills/spec/.agent-kit-skill"
+  echo '{"agent-kit":{"enabled":false}}' > "$ag/hooks.json"
+  run "${fix[@]}"; expect_rc 10 "꺼진 훅은 경고만"
+  has "꺼진 훅 안내" 'agy 승인 훅 설정' -
+  has "꺼진 훅 보존" false "$ag/hooks.json"
+  echo '{broken' > "$cx/hooks.json"
+  rm "$KIT/claude-plugin/hooks/hooks.json"
+  run "${fix[@]}"; expect_rc 1 "손상 JSON 실패 보고"
+  has "손상 파일 유지" broken "$cx/hooks.json"
+  [[ ! -e "$KIT/claude-plugin/hooks/hooks.json" ]] && ok "사전 검사 실패 시 쓰기 중단" || bad "실패 후 다른 파일 변경"
+  run "${fix[@]}" --herdr; expect_rc 2 "복구와 외부 실행 조합 거부"
+  run "${isolated[@]}" bash "$KIT/bin/ak" doctor --dry-run; expect_rc 2 "복구 없는 미리보기 옵션 거부"
+}
+
 g_install() {
   section "설치·재설치·업그레이드"
   local mode root cfg bin engine script
@@ -805,6 +869,13 @@ g_install() {
     run "${isolated[@]}" "${installer[@]}"; expect_rc 0 "$mode 새 설치"
     bin="$root/.agent-kit/bin"
     [[ -f "$bin/ak" && -f "$root/.agent-kit/claude-plugin/.claude-plugin/plugin.json" ]] || { bad "$mode 설치 결과 누락"; continue; }
+    if [[ $mode == bash ]]; then
+      run "${isolated[@]}" bash "$bin/ak" doctor --fix --dry-run
+    else
+      run "${isolated[@]}" "$bin/ak.cmd" doctor --fix --dry-run
+    fi
+    expect_rc 0 "$mode 설치본 복구 미리보기"
+    has "$mode 새 설치 직후 복구할 항목 없음" '복구 예정 0건' -
     printf '# custom' > "$root/.agent-kit/agents.conf"
     echo lesson > "$root/.agent-kit/LOCAL.md"
     echo 1.23.0 > "$root/.agent-kit/VERSION"

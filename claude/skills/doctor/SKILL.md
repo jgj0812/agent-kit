@@ -8,6 +8,7 @@ description: agent-kit 종합 점검. 기본 도구, 키트 설치, 엔진 실�
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.
 
 ## 1. 실행
+- 사용자가 `--fix --dry-run`을 요청하면 `ak doctor --fix --dry-run`으로 복구 예정 항목만 보여 준다. `--fix`를 요청하면 `ak doctor --fix`를 실행하고 복구·재검사 건수, 백업 경로, 직접 확인할 항목과 실패를 보고한다. 두 경우 모두 여기서 끝낸다. 다른 옵션을 함께 받으면 자동 복구를 실행하지 말고 사용법을 안내한다.
 - 인자 `quick` 이면 실제 실행 없이: `bash ~/.agent-kit/bin/doctor.sh --quick`
 - 그 외: 실제 실행까지 한다. 1~3분 걸리고 엔진마다 사용량을 조금 쓴다고 한 줄 알린 뒤 실행한다.
   ```bash
@@ -26,6 +27,7 @@ description: agent-kit 종합 점검. 기본 도구, 키트 설치, 엔진 실�
 
 | 문제 | 조치 |
 |---|---|
+| 키트 플러그인·스킬·승인 훅 누락 | `ak doctor --fix --dry-run`으로 변경할 파일을 보여 주고 승낙하면 `ak doctor --fix` 실행 |
 | agy 권한 부족 또는 예전 키트 규칙 (5번 항목) | `node ~/.agent-kit/bin/agy-perms.js missing --project "<프로젝트>" --why` 로 추가될 규칙과 이유를 보여 주고, 예전 키트 규칙이 있으면 `agy-perms.js stale` 로 함께 보여 준다. 승낙하면 `node ~/.agent-kit/bin/agy-perms.js add --missing --project "<프로젝트>"` (빠진 규칙 추가 + 예전 키트 규칙 교체, 설정 파일은 자동 백업됨) |
 | 프로젝트 키트 버전 낡음/없음 | `/upgrade-project` 실행 제안 |
 | git 훅 꺼짐 | `git config core.hooksPath .githooks` |

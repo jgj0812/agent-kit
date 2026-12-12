@@ -44,3 +44,4 @@
 - 승인은 사용자가 직접 입력한 `$approve` 로만, push·PR·머지는 `$push`·`$merge` 로만. 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
 - 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Codex 라도 `codex` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
+- 키트 스킬·승인 훅 누락은 `ak doctor --fix --dry-run`으로 미리 본다. 사용자가 복구를 요청하면 `ak doctor --fix`를 실행한다.

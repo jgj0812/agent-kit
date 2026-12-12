@@ -30,6 +30,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 | 매뉴얼 스크린샷 / MCP 연결 | `/shots` / `/mcp-setup` |
 | 닫힌 Herdr 칸 내용 다시 보기 | `/runs [기능id] [역할]` |
 | 키트 점검 (설치·엔진·권한·실제 실행) | `/doctor` |
+| 누락된 스킬·플러그인·승인 훅 [복구](docs/troubleshooting.md#키트-자동-복구) | 터미널에서 `ak doctor --fix --dry-run`으로 미리 보고 `ak doctor --fix` 실행 |
 | 기존 프로젝트를 새 키트로 올리기 | `/upgrade-project` |
 | GitHub 연동 켜기·끄기, 원격 동기화, CI 만들기·CI 없이 쓰기 | `/github` / `/github mode solo` / `/github ci-setup` |
 | GitHub 에 올리기(PR)·머지 (solo) | `/push` → `/merge` (사용자가 직접 입력할 때만) |

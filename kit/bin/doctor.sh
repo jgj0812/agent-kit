@@ -4,16 +4,23 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 # agent-kit 종합 점검. /doctor 스킬이 쓴다.
 #   bash ~/.agent-kit/bin/doctor.sh            전체 점검 (외부 엔진마다 실제로 작은 일을 맡겨 본다: 1~3분, 사용량 조금 씀)
 #   bash ~/.agent-kit/bin/doctor.sh --quick    실제 실행 없이 설치·설정만 확인
+#   ak doctor --fix [--dry-run]               로컬 복구·재검사 (미리보기)
 #   bash ~/.agent-kit/bin/doctor.sh --herdr    실제 실행을 Herdr 탭/터미널로 띄워서 (Herdr 안에서 실행할 때)
 #   --project <dir>  권한·버전을 확인할 프로젝트 (기본: 현재 폴더의 git 저장소)
 # 종료코드: 0 문제 없음, 10 경고만, 1 실패 있음
 set -u
 KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
 BIN="$KIT_DIR/bin"
-QUICK=0; VIA_HERDR=0; PROJ=""
+QUICK=0; VIA_HERDR=0; PROJ=""; FIX=0; PREVIEW=0
 while [[ $# -gt 0 ]]; do case "$1" in
-  --quick) QUICK=1;; --herdr) VIA_HERDR=1;; --project) PROJ="${2:-}"; shift;;
+  --fix) FIX=1;; --dry-run) PREVIEW=1;;
+  --quick) QUICK=1;; --herdr) VIA_HERDR=1;; --project) [[ $# -ge 2 && $2 != --* ]] || { echo "--project 뒤에 경로가 필요합니다" >&2; exit 2; }; PROJ="$2"; shift;;
   *) echo "알 수 없는 옵션: $1" >&2; exit 2;; esac; shift; done
+if (( FIX || PREVIEW )); then
+  if (( !FIX || VIA_HERDR )) || [[ -n "$PROJ" ]]; then echo "사용법: ak doctor --fix [--dry-run]" >&2; exit 2; fi
+  command -v node >/dev/null || { echo "복구하려면 Node.js가 필요합니다" >&2; exit 1; }
+  exec node "$BIN/conductor-setup.js" repair "$PREVIEW"
+fi
 [[ -z "$PROJ" ]] && PROJ="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 
 [[ -f "$KIT_DIR/agents.conf" ]] && source <(tr -d '\r' < "$KIT_DIR/agents.conf")
@@ -127,7 +134,8 @@ fi
 # ---------------------------------------------------------------------------
 sec "5-0. Codex 지휘자"
 if command -v codex >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which codex >/dev/null 2>&1; then
-  if [[ -f "${CODEX_HOME:-$HOME/.codex}/skills/spec/.agent-kit-skill" ]]; then
+  if [[ -f "${CODEX_HOME:-$HOME/.codex}/skills/spec/.agent-kit-skill" ]] ||
+     grep -q '^# agent-kit:skills:start' "${CODEX_HOME:-$HOME/.codex}/config.toml" 2>/dev/null; then
     check_statusline codex
     while IFS= read -r l; do
       case "$l" in "✔ ak codex 상태줄 "*) ;; "✔ "*) ok "Codex 지휘자" "${l#✔ }";; "⚠ "*) warn "Codex 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; "✖ "*) bad "Codex 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; esac
@@ -139,7 +147,8 @@ fi
 # ---------------------------------------------------------------------------
 sec "5-0b. Antigravity 지휘자"
 if command -v agy >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which agy >/dev/null 2>&1; then
-  if grep -q 'agy-approve-hook.js' "$HOME/.gemini/config/hooks.json" 2>/dev/null; then
+  if [[ -f "${AGY_CONFIG_HOME:-$HOME/.gemini/config}/agents/agent-kit.md" ]] ||
+     grep -q 'agy-approve-hook.js' "${AGY_CONFIG_HOME:-$HOME/.gemini/config}/hooks.json" 2>/dev/null; then
     while IFS= read -r l; do
       case "$l" in "✔ "*) ok "Antigravity 지휘자" "${l#✔ }";; "⚠ "*) warn "Antigravity 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; "✖ "*) bad "Antigravity 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; esac
     done < <(node "$BIN/conductor-setup.js" agy --check 2>&1)

@@ -12,9 +12,10 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   ak stats [id] [--days N] [--engine 이름] [--json] [--export 파일.json|파일.csv]   프로젝트별 위임 사용량·성과 통계
 #   ak resume [id] [--engine claude|codex|agy]   중단 지점 확인, 엔진을 지정하면 새 세션에서 이어 하기
 #   ak plan [id ...] [--engine claude|codex|agy] [--json]   역할·승인·병렬 구현 후보 미리보기
+#   ak statusline [status|on|off] [claude|codex|agy|all]    지휘자 상태줄 켜기·끄기·확인
 #   ak claude [--print]          Claude Code 를 키트 지휘자로 시작 (키트 규칙·스킬을 이 세션에만 싣는다)
 #   ak codex [--print]           Codex 를 키트 지휘자로 시작 (+ worktree 폴더 쓰기 허용, 필요하면 네트워크)
-#   ak agy [--print]             Antigravity 를 키트 지휘자로 시작 (+ accept-edits 모드, worktree 폴더를 작업 공간에)
+#   ak agy [--print]             Antigravity 를 키트 지휘자로 시작 (+ accept-edits 모드, /ak: 스킬 플러그인, 상태줄, worktree)
 #   키트 규칙·스킬은 이렇게 연 세션에만 실린다. 그냥 claude·codex·agy 로 열면 키트 없이 원래 동작 그대로.
 # Windows PowerShell 에서는 같은 폴더의 ak.cmd 가 Git Bash 로 이 파일을 실행한다.
 set -u
@@ -75,6 +76,7 @@ case "$tool" in
     sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
   -h|--help|help) sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
   which) echo "$KIT_DIR (버전 $(cat "$KIT_DIR/VERSION" 2>/dev/null || echo ?))"; exit 0;;
+  statusline) exec node "$BIN/statusline-toggle.js" "$@";;
   claude)
     # Claude Code 를 키트 지휘자로 시작: 키트 스킬 플러그인(--plugin-dir)과 작업 규칙(--append-system-prompt-file)을 이 세션에만 싣고,
     # 이 프로젝트의 worktree 폴더(../<저장소>.worktrees)를 작업 폴더에 더한다. 서브에이전트(~/.claude/agents)는 전역 그대로.
@@ -98,12 +100,19 @@ case "$tool" in
     svc="$( [[ -n "$main" && -f "$main/.agents/project.conf" ]] && tr -d '\r' < "$main/.agents/project.conf" | sed -n 's/^SERVICES_UP="\(.*\)"/\1/p' )"
     # GitHub 연동(GITHUB_FLOW=solo·team)이면 작업 전 동기화(git fetch)에도 네트워크가 필요하다
     ghf="$( [[ -n "$main" && -f "$main/.agents/project.conf" ]] && tr -d '\r' < "$main/.agents/project.conf" | sed -n 's/^GITHUB_FLOW="\{0,1\}\([a-z]*\)"\{0,1\}.*/\1/p' | head -1 )"
-    [[ -n "$svc" || "$ghf" == solo || "$ghf" == team ]] && A+=(-c 'sandbox_workspace_write.network_access=true')
+    net_why=()
+    [[ -n "$svc" ]] && net_why+=("의존 서비스")
+    [[ "$ghf" == solo || "$ghf" == team ]] && net_why+=("GitHub 연동")
+    net_msg=""
+    if (( ${#net_why[@]} )); then
+      A+=(-c 'sandbox_workspace_write.network_access=true')
+      net_msg=", 네트워크 켬($(IFS='·'; echo "${net_why[*]}"))"
+    fi
     if [[ "${1:-}" == --print ]]; then shift
       ps_print '$env:AK_CONDUCTOR="codex"; $env:AK_CODEX_ADDDIR="1";' "$CX" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=codex AK_CODEX_ADDDIR=1
-    echo "ak: Codex 키트 지휘자 시작 (키트 규칙·스킬 실음) — 쓰기 허용 추가: ${wtd:-없음(git 저장소 밖)}${svc:+, 네트워크 켬(의존 서비스)}" >&2
+    echo "ak: Codex 키트 지휘자 시작 (키트 규칙·스킬 실음) — 쓰기 허용 추가: ${wtd:-없음(git 저장소 밖)}${net_msg}" >&2
     exec "$CX" "${A[@]}" "$@";;
   agy)
     # Antigravity 를 지휘자로 시작: accept-edits 모드(터미널 샌드박스 없음 — 기본 auto 모드의 샌드박스에서는 Git Bash 인 ak 와
@@ -117,7 +126,8 @@ case "$tool" in
       ps_print '$env:AK_CONDUCTOR="agy";' "$AG" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=agy
-    echo "ak: Antigravity 키트 지휘자 시작 (키트 에이전트 agent-kit) — accept-edits 모드(샌드박스 없음, 권한 목록으로 제한), 작업 공간 추가: ${wtd:-없음(git 저장소 밖)}" >&2
+    case ":$PATH:" in *":$BIN:"*) ;; *) PATH="$BIN:$PATH"; export PATH ;; esac
+    echo "ak: Antigravity 키트 지휘자 시작 (키트 에이전트 agent-kit · /ak: 스킬) — accept-edits 모드(샌드박스 없음, 권한 목록으로 제한), 작업 공간 추가: ${wtd:-없음(git 저장소 밖)}" >&2
     exec "$AG" "${A[@]}" "$@";;
   bg)
     mkdir -p "$BG"

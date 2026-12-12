@@ -2,6 +2,21 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.35.0 (2026-12-13)
+- **`ak agy` 스킬 `/` 자동완성 지원 (`/ak:<스킬>`)**:
+  - `conductor-setup.js agy` 가 세션 전용 플러그인(`~/.agent-kit/agy-plugin/.agents/plugins/ak/`)을 만들고 `ak agy` 가 `--add-dir` 로 싣는다. 33개 키트 스킬 전체가 `/ak:spec`, `/ak:doctor`, `/ak:plan`, `/ak:approve` 등으로 자동완성·`Tab` 완성되며 `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌하지 않는다 (일반 `agy` 세션에는 실리지 않음, 기존 `$<스킬>` 도 호환 유지).
+  - `agy-approve-hook.js`·`approval-verify.js` 가 `/ak:approve`·`/ak:push`·`/ak:merge` 와 기존 `$approve`·`$push`·`$merge` 를 동일하게 세션 기록 대조 검증하고, 명령 이름 경계 검사를 강화.
+  - `ak doctor --fix` 가 누락된 `agy-plugin` 파일도 자동 복구.
+- **세 지휘자(`ak claude`·`ak codex`·`ak agy`) 사용량 상태줄 완전 통일**:
+  - 공통 코어(`kit/bin/usage-bar.js`)를 도입해 Claude·Codex·Antigravity 상태줄이 동일한 색상 기준, 만료 창 `0%` 보정, 3분 크로스-프로세스 갱신 락, `AGY_BIN` 탐색, 자기 엔진 우선 순서로 동작.
+  - `ak agy` 에 `--settings <state/agy-settings.json>` 기반 세션 전용 사용량 상태줄 추가 (`stack_with_default: false`, 전역 `settings.json` 미변경, `agy` 실시간 `quota` 를 `cache/agy-usage.json` 에도 저장).
+  - `ak statusline [status|on|off] [claude|codex|agy|all]` 명령과 `check-statusline.js agy`·`doctor.sh` 진단 추가, `install.ps1 -NoStatusLine` / `install.sh --no-statusline` 을 세 지휘자 모두에 일관 적용.
+- **지휘자 미세 격차 보완**:
+  - `autopilot-run.ps1`: Codex 예약 실행도 `GITHUB_FLOW=solo|team` 프로젝트에서 `sandbox_workspace_write.network_access=true` 를 켜도록 `ak codex` 와 일치시킴.
+  - `ak codex`: `GITHUB_FLOW` 로 네트워크를 켠 경우에도 시작 안내 문구에 이유(`GitHub 연동`)를 표시.
+  - `delegate.sh`: 지휘자 환경변수가 없는 일반 터미널/스크립트에서 `claude` 역할 위임 시 서브에이전트 전환(종료코드 3)으로 오판하지 않고 `claude -p` 로 실행하도록 수정.
+  - `conductor-setup.js agy`: `agy` 가 저장 시 제거하는 비표준 `edit_file(.agents/approvals)` 규칙을 빼고 공식 `write_file(.agents/approvals)` 만 유지해 `/doctor` 오탐 제거.
+
 ## 1.34.0 (2026-12-12)
 - **Windows `wt-clean.sh` 활성 worktree 보호**: Windows 경로 형식(`C:/` vs `/c/`) 불일치로 활성 worktree 가 미등록 찌꺼기로 오판돼 `--stale --yes` 때 커밋 안 된 변경까지 삭제되던 치명적 버그를 고침.
 - **승인 잠금·권한 규칙 강화**:

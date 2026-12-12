@@ -2,7 +2,7 @@
 # Usage:  powershell -ExecutionPolicy Bypass -File .\install.ps1 [-RegisterCodexMcp] [-NoStatusLine] [-NoNodePath] [-NoUserPath] [-NoMcp] [-NoCodexConductor] [-NoAgyConductor]
 param(
   [switch]$RegisterCodexMcp,
-  [switch]$NoStatusLine,   # disable the usage display in ak claude
+  [switch]$NoStatusLine,   # disable the usage display in ak claude / ak codex / ak agy
   [switch]$NoNodePath,     # skip adding the fnm default Node folder to the user PATH
   [switch]$NoUserPath,     # leave the user PATH unchanged
   [switch]$NoMcp,          # don't offer to connect the Context7 MCP
@@ -201,7 +201,7 @@ if (-not $NoMcp) {
 
 Write-Host ""
 Info "Done (agent-kit $((Get-Content (Join-Path $KitDir 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1)))."
-Info "  Check everything:     run  ak claude  and type /doctor (or ak codex / ak agy -> `$doctor)"
+Info "  Check everything:     run  ak claude  and type /doctor (ak codex -> `$doctor, ak agy -> /ak:doctor)"
 Info "  Existing projects:    /upgrade-project inside each project"
 Info "  Kit sessions:         type  ak  in a project folder and pick an engine (or: ak claude / ak codex / ak agy)"
 Info "                        plain claude / codex / agy work as before, without the kit"

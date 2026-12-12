@@ -737,12 +737,23 @@ g_approval() {
   agy_approve '/approve 001-x 좋아요' "$ATR"
   commit_spec "agy 승인"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 /approve 가 있으면 허용"
   [[ ! -f "$TOK" ]] && ok "agy 토큰도 커밋 뒤 소비" || bad "agy 토큰이 남음"
-  # agy 대화 창은 키트 에이전트의 스킬을 / 명령으로 알아보지 못한다 (Unknown command) → 사용자는 $approve 로 입력
+  # agy 는 /ak:<스킬> 슬래시 자동완성과 기존 $스킬 모두 지원
+  write_spec "$PROJ" draft; commit_spec "agy 재초안" >/dev/null
   agy_line USER_EXPLICIT USER_INPUT "$(iso_now)" '$approve 001-x' >> "$ATR"
   agy_approve '$approve 001-x' "$ATR"
   [[ -f "$TOK" ]] && ok "agy 훅이 \$approve 로도 토큰 생성" || bad "agy \$approve 로 토큰 없음"
-  printf -- '- **AC-2**: Given … When … Then …\n' >> "$PROJ/specs/001-x/spec.md"
+  write_spec "$PROJ" approved
   commit_spec "agy 승인 2"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 \$approve 가 있으면 허용"
+  [[ ! -f "$TOK" ]] && ok "agy \$approve 토큰도 커밋 뒤 소비" || bad "agy \$approve 토큰이 남음"
+  agy_approve '/ak:approvex 001-x' "$ATR"
+  [[ ! -f "$TOK" ]] && ok "agy 훅이 잘못된 명령(/ak:approvex)은 무시" || bad "agy 훅이 잘못된 명령에 토큰 생성"
+  write_spec "$PROJ" draft; commit_spec "agy 재초안 2" >/dev/null
+  agy_line USER_EXPLICIT USER_INPUT "$(iso_now)" '/ak:approve 001-x 좋아요' >> "$ATR"
+  agy_approve '/ak:approve 001-x 좋아요' "$ATR"
+  [[ -f "$TOK" ]] && ok "agy 훅이 /ak:approve 로 토큰 생성" || bad "agy /ak:approve 로 토큰 없음"
+  write_spec "$PROJ" approved
+  commit_spec "agy 승인 3"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 /ak:approve 가 있으면 허용"
+  [[ ! -f "$TOK" ]] && ok "agy /ak:approve 토큰도 커밋 뒤 소비" || bad "agy /ak:approve 토큰이 남음"
 
   section "Antigravity 지휘자 설정 (conductor-setup.js agy)"
   rm -rf "$HOME/.agents" "$HOME/.gemini"; mkdir -p "$HOME/.gemini/config" "$HOME/.gemini/antigravity-cli"
@@ -758,7 +769,7 @@ g_approval() {
     if(!/agy-approve-hook\.js/.test(JSON.stringify(hk["agent-kit"]||{}))) miss.push("agent-kit PreInvocation 훅 없음");
     if(!(st.trustedWorkspaces||[]).length) miss.push("다른 설정(trustedWorkspaces)이 사라짐");
     if(!p.allow.includes("mcp(context7/*)")) miss.push("기존 허용 규칙이 사라짐");
-    for(const r of ["write_file(.agents/approvals)","edit_file(.agents/approvals)"]) if(!p.deny.includes(r)) miss.push("deny "+r);
+    if(!p.deny.includes("write_file(.agents/approvals)")) miss.push("deny write_file(.agents/approvals)");
     if(!p.deny.some(r=>/git push/.test(r))) miss.push("deny 강제 push");
     if(!p.deny.some(r=>/no-verify/.test(r))) miss.push("deny --no-verify");
     if(!p.ask.some(r=>/git push/.test(r))) miss.push("ask push");
@@ -771,11 +782,15 @@ g_approval() {
       const path=require("path"), base=path.dirname(ag);
       const paths=[...a.matchAll(/^  - (.+)$/mg)].map(m=>m[1]);
       if(paths.some(p=>path.isAbsolute(p))) miss.push("절대 경로 (agy 는 상대 경로만 읽음)");
-      for(const want of ["skills","WORKFLOW.md","CONDUCTOR-agy.md"]) { const p=paths.find(p=>p.endsWith("/"+want)); if(!p||!fs.existsSync(path.resolve(base,p))) miss.push("경로가 가리키는 곳 없음: "+want); } }
+      for(const want of ["WORKFLOW.md","CONDUCTOR-agy.md"]) { const p=paths.find(p=>p.endsWith("/"+want)); if(!p||!fs.existsSync(path.resolve(base,p))) miss.push("경로가 가리키는 곳 없음: "+want); } }
+    const kit=process.argv[2];
+    const pj=kit+"/agy-plugin/.agents/plugins/ak/plugin.json";
+    if(!fs.existsSync(pj)) miss.push("agy 키트 스킬 플러그인(plugin.json) 없음");
+    else if(!fs.existsSync(kit+"/agy-plugin/.agents/plugins/ak/skills/plan/SKILL.md")) miss.push("agy 키트 스킬 플러그인에 plan 스킬 없음");
     if(fs.existsSync(h+"/.gemini/GEMINI.md")) miss.push("전역 GEMINI.md 에 키트 블록을 넣음 (ak 없이 연 agy 에도 실림)");
     if(fs.existsSync(h+"/.agents/skills/spec")) miss.push("~/.agents/skills 에 키트 스킬을 넣음 (ak 없이 연 agy·codex 에도 보임)");
-    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$HOME")" > "$LAST_OUT" 2>&1
-  [[ $? == 0 ]] && ok "훅·권한(허용·확인·금지)·키트 에이전트(도구·상대 경로 규칙·스킬), 전역 규칙·스킬 폴더는 안 건드림, 기존 설정 보존" || bad "agy 지휘자 설정 내용" "$(cat "$LAST_OUT")"
+    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$HOME")" "$(winp "$KIT")" > "$LAST_OUT" 2>&1
+  [[ $? == 0 ]] && ok "훅·권한(허용·확인·금지)·키트 에이전트(도구·상대 경로 규칙)·세션 전용 agy-plugin(/ak:*), 전역 규칙·스킬 폴더는 안 건드림, 기존 설정 보존" || bad "agy 지휘자 설정 내용" "$(cat "$LAST_OUT")"
   [[ -f "$KIT/agents.agy.conf" ]] && grep -q '^IMPLEMENTER=codex' "$KIT/agents.agy.conf" && ok "Antigravity 지휘용 배정 생성 (agy-conductor)" || bad "agents.agy.conf 없음"
   run node -e '
     const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).permissions; const rx=(k)=>r[k].filter(x=>x.startsWith("command(regex:")).map(x=>new RegExp("^(?:"+x.slice(14,-1)+")$"));
@@ -791,7 +806,8 @@ g_approval() {
     if(hk["agent-kit"]) miss.push("agent-kit 훅이 남음"); if(!hk.herdr) miss.push("herdr 훅이 사라짐");
     if((p.deny||[]).length) miss.push("금지 규칙이 남음"); if(!p.allow.includes("mcp(context7/*)")) miss.push("사용자 허용 규칙이 사라짐");
     if(fs.existsSync(h+"/.gemini/config/agents/agent-kit.md")) miss.push("키트 에이전트가 남음");
-    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$HOME")" > "$LAST_OUT" 2>&1
+    if(fs.existsSync(process.argv[2]+"/agy-plugin")) miss.push("agy-plugin 이 남음");
+    if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$HOME")" "$(winp "$KIT")" > "$LAST_OUT" 2>&1
   [[ $? == 0 ]] && ok "키트가 넣은 것만 지움 (다른 훅·사용자 규칙 보존)" || bad "agy 지휘자 지우기" "$(cat "$LAST_OUT")"
 
   section "승인 잠금 — 프로젝트 설정 보호"
@@ -1074,7 +1090,7 @@ g_repair() {
   printf '내 지침\n@~/.agent-kit/WORKFLOW.md\n' > "$cl/CLAUDE.md"
   echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"mine"}]}]}}' > "$cx/hooks.json"
   echo '{"mine":true}' > "$ag/hooks.json"
-  rm "$KIT/claude-plugin/skills/doctor/SKILL.md" "$cx/skills/spec/SKILL.md"
+  rm "$KIT/claude-plugin/skills/doctor/SKILL.md" "$KIT/agy-plugin/.agents/plugins/ak/skills/plan/SKILL.md" "$cx/skills/spec/SKILL.md"
   run "${fix[@]}" --dry-run; expect_rc 0 "기존 설정 미리보기"
   [[ ! -e "$cx/hooks.json.bak" && ! -e "$cx/skills/spec/SKILL.md" ]] && ok "미리보기 백업·복원 없음" || bad "미리보기 부작용"
   run "${fix[@]}"; expect_rc 0 "누락된 훅·스킬 복구"
@@ -1087,6 +1103,7 @@ g_repair() {
   has "사용자 지침 유지" "내 지침" "$cl/CLAUDE.md"
   has "Codex 스킬 복구" "name: spec" "$cx/skills/spec/SKILL.md"
   has "Claude 스킬 복구" "name: doctor" "$KIT/claude-plugin/skills/doctor/SKILL.md"
+  has "agy 스킬 복구" "name: plan" "$KIT/agy-plugin/.agents/plugins/ak/skills/plan/SKILL.md"
   run "${fix[@]}"; expect_rc 0 "다시 실행"
   has "두 번째 변경 없음" "완료 0건" -
   echo 'model = "user-model"' > "$cx/config.toml"
@@ -1170,12 +1187,14 @@ EOF
     cmp -s "$cfg.bak" "$root/old" && ok "$mode 설치 전 원본 보존" || bad "$mode 원본 백업 변경"
     is "$mode 사용자 설정 크기 유지" "$(wc -c < "$root/.agent-kit/agents.conf" | tr -d ' ')" 8
     has "$mode 교훈 유지" lesson "$root/.agent-kit/LOCAL.md"
-    for engine in claude codex; do
+    for engine in claude agy codex; do
       run "${isolated[@]}" node "$bin/check-statusline.js" "$engine"; expect_rc 0 "$mode $engine 상태줄 출력"
       script="$bin/statusline.js"
       if [[ $engine == codex ]]; then script="$bin/codex-statusline.js"; fi
+      cp "$script" "$script.orig"
       echo 'console.log("invalid")' > "$script"
       run "${isolated[@]}" node "$bin/check-statusline.js" "$engine"; expect_rc 1 "$mode $engine 잘못된 출력 감지"
+      mv "$script.orig" "$script"
     done
     mkdir -p "$root/.agent-kit/state/claude-statusline.off"
     run "${isolated[@]}" "${installer[@]}"
@@ -1275,12 +1294,33 @@ EOF
   [[ ! -e "$CH/skills/review" && -f "$CH/skills/spec/SKILL.md" && -d "$CH/skills/.system" ]] && ok "키트 스킬만 지움 (사용자·.system 스킬 보존)" || bad "Codex 스킬 지우기" "$(ls -A "$CH/skills")"
   unset CODEX_HOME
 
-  section "키트 세션 — ak agy (키트 에이전트)"
+  section "키트 세션 — ak agy (키트 에이전트 · /ak: 플러그인 · 세션 전용 상태줄)"
   run node "$KIT/bin/conductor-launch.js" agy; expect_rc 3 "키트 에이전트가 없으면 종료코드 3"
   mkdir -p "$HOME/.gemini/config/agents"; echo x > "$HOME/.gemini/config/agents/agent-kit.md"
-  run node "$KIT/bin/conductor-launch.js" agy; expect_rc 0 "키트 에이전트가 있으면 0"
-  is "agy 인자" "$(tr '\n' ' ' < "$LAST_OUT")" "--agent agent-kit "
-  rm -rf "$HOME/.gemini"
+  run node "$KIT/bin/conductor-launch.js" agy; expect_rc 3 "agy-plugin 이 없으면 종료코드 3"
+  mkdir -p "$KIT/agy-plugin/.agents/plugins/ak"; echo '{"name":"ak","version":"1.0.0"}' > "$KIT/agy-plugin/.agents/plugins/ak/plugin.json"
+  run node "$KIT/bin/conductor-launch.js" agy; expect_rc 0 "에이전트·플러그인이 있으면 0"
+  has "agy --agent 포함" "^--agent$" -
+  has "agy --add-dir 플러그인 포함" "agy-plugin$" -
+  has "agy --settings 상태줄 파일 포함" "agy-settings\.json$" -
+  has "agy-settings.json 에 statusLine(stack_with_default=false)" '"stack_with_default": false' "$KIT/state/agy-settings.json"
+  if command -v cygpath >/dev/null 2>&1; then
+    node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).statusLine.command; if(c.includes("\"")) process.exit(1)' "$(winp "$KIT/state/agy-settings.json")" \
+      && ok "Windows agy statusLine.command 에 큰따옴표 없음 (Go cmd /c 이스케이프 회피)" || bad "Windows agy statusLine.command 에 큰따옴표 포함"
+  fi
+  run bash "$KIT/bin/ak" statusline off agy; expect_rc 0 "ak statusline off agy"
+  has "agy 상태줄 꺼짐 표시" "ak agy 상태줄: 꺼짐" -
+  run node "$KIT/bin/conductor-launch.js" agy; expect_rc 0 "상태줄 꺼둔 agy launch"
+  hasnt "상태줄 꺼두면 --settings 생략" "^--settings$" -
+  run bash "$KIT/bin/ak" statusline on agy; expect_rc 0 "ak statusline on agy"
+  # statusline.js --engine agy 실시간 quota 캐시 저장 및 자기 엔진 우선 순서 확인
+  mkdir -p "$KIT/cache"
+  printf '{"five_hour":{"used_percentage":40,"resets_at":%s},"saved_ms":%s}\n' "$(($(date +%s) + 3600))" "$(($(date +%s) * 1000))" > "$KIT/cache/claude-usage.json"
+  run bash -c 'printf "%s\n" '\''{"model":{"display_name":"Gemini 4 Neon","effort":"high"},"context_window":{"used_percentage":18},"quota":{"gemini-5h":{"remaining_fraction":0.8,"reset_in_seconds":3600},"gemini-weekly":{"remaining_fraction":0.9,"reset_in_seconds":86400}}}'\'' | node "'"$KIT"'/bin/statusline.js" --engine agy'
+  expect_rc 0 "statusline.js --engine agy 실행"
+  has "agy 상태줄 자기 엔진(Agy) 우선 + Claude 표시" "Gemini 4 Neon high · ctx 18%.*Agy .*5h 20%.*7d 10%.*Claude .*5h 40%" -
+  [[ -f "$KIT/cache/agy-usage.json" ]] && has "agy 상태줄 실시간 quota 캐시 저장" '"source":"agy-statusline"' "$KIT/cache/agy-usage.json" || bad "agy-usage.json 미생성"
+  rm -rf "$HOME/.gemini" "$KIT/agy-plugin" "$KIT/state" "$KIT/cache"
 
   section "키트 세션 — ak 시작 명령과 --run"
   fresh_kit; cp -R "$SRC/claude/skills" "$KIT/skills"; node "$KIT/bin/conductor-setup.js" claude >/dev/null; new_project
@@ -1327,6 +1367,7 @@ EOF
   rm -rf "$KIT/state"
   has "자리 비움 실행기는 --run 으로 (PowerShell 5.1 따옴표 문제)" "conductor-launch.js" "$SRC/kit/bin/autopilot-run.ps1"
   is "자리 비움 실행기: 세 엔진 모두 @KIT@ 자리" "$(grep -o "'@KIT@'" "$SRC/kit/bin/autopilot-run.ps1" | wc -l | tr -d ' ')" 3
+  has "자리 비움 Codex 실행기: GITHUB_FLOW 도 네트워크 허용" 'GITHUB_FLOW=' "$SRC/kit/bin/autopilot-run.ps1"
 
   section "예전 전역 설치 정리 (conductor-setup.js legacy)"
   rm -rf "$HOME/.claude" "$HOME/.agents" "$HOME/.codex" "$HOME/.gemini"

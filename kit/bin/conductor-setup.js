@@ -4,9 +4,10 @@
 //   conductor-setup.js claude [--check|--remove]   Claude Code: 키트 스킬 플러그인(~/.agent-kit/claude-plugin, ak claude 가 --plugin-dir 로 실음)
 //   conductor-setup.js codex [--check|--remove]    Codex: 스킬(~/.codex/skills — config.toml 에서 꺼 두고 ak codex 가 그 세션만 켬),
 //                                                  승인 훅(~/.codex/hooks.json), 안전 규칙(~/.codex/rules/agent-kit.rules), 역할 배정
-//   conductor-setup.js codex --statusline [--remove]   Codex 상태줄에 키트 사용량 표시 (ak codex 세션만)
+//   conductor-setup.js <claude|codex|agy> --statusline [--remove]   해당 지휘자 상태줄 켜기·끄기 (ak <엔진> 세션만)
 //   conductor-setup.js codex --choices [--remove]      기본 모드에서도 선택지 질문 창(request_user_input) 켜기 (Codex 개발 중 기능)
-//   conductor-setup.js agy [--check|--remove]      Antigravity: 키트 에이전트(~/.gemini/config/agents/agent-kit.md — 규칙·스킬을 싣는다, ak agy 가 --agent 로 고름),
+//   conductor-setup.js agy [--check|--remove]      Antigravity: 스킬 플러그인(~/.agent-kit/agy-plugin, ak agy 가 --add-dir 로 실음 → /ak:<스킬>),
+//                                                  키트 에이전트(~/.gemini/config/agents/agent-kit.md — 규칙·도구 제한),
 //                                                  승인 훅(~/.gemini/config/hooks.json), 권한 규칙(~/.gemini/antigravity-cli/settings.json), 역할 배정
 //   conductor-setup.js legacy [--check]            1.23 까지 전역에 넣던 키트 규칙·스킬을 지운다 (~/.claude/CLAUDE.md 의 @~/.agent-kit 줄,
 //                                                  ~/.claude/skills·~/.agents/skills 의 키트 스킬, ~/.codex/AGENTS.md·~/.gemini/GEMINI.md 의 키트 블록)
@@ -21,6 +22,8 @@ const SKILLS_DST = path.join(CODEX, 'skills');                          // Codex
 const LEGACY_SKILLS = path.join(os.homedir(), '.agents', 'skills');     // 1.23 까지: Codex·agy 가 함께 읽는 폴더
 const SKILLS_SRC = path.join(KIT, 'skills');
 const PLUGIN = path.join(KIT, 'claude-plugin');
+const AGY_PLUGIN_WS = path.join(KIT, 'agy-plugin');
+const AGY_PLUGIN = path.join(AGY_PLUGIN_WS, '.agents', 'plugins', 'ak');
 const HOOKS = path.join(CODEX, 'hooks.json');
 const RULES = path.join(CODEX, 'rules', 'agent-kit.rules');
 const MARK = '.agent-kit-skill';   // 키트가 설치한 스킬 폴더 표시 (사용자 스킬은 건드리지 않는다)
@@ -135,6 +138,9 @@ function codexSkillToggle(names) {
 function pluginMeta() {
   return { name: 'agent-kit', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak claude 로 연 세션에만 실림)' };
 }
+function agyPluginMeta() {
+  return { name: 'ak', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak agy 로 연 세션에만 실림 — /ak:<스킬>)' };
+}
 function commandHook(script) {
   return { type: 'command', command: `node "${script.replace(/\\/g, '/')}"`, timeout: 10 };
 }
@@ -238,10 +244,10 @@ function setStatusline(engine, enabled) {
   if (enabled) fs.rmSync(file, { force: true });
   else { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, ''); }
 }
-function statusline() {
-  if (!CHECK) setStatusline('codex', !REMOVE);
-  const off = fs.existsSync(path.join(KIT, 'state', 'codex-statusline.off'));
-  ok('ak codex 상태줄 ' + (off ? '꺼짐' : '켜짐'));
+function statusline(engine = target) {
+  if (!CHECK) setStatusline(engine, !REMOVE);
+  const off = fs.existsSync(path.join(KIT, 'state', engine + '-statusline.off'));
+  ok(`ak ${engine} 상태줄 ` + (off ? '꺼짐' : '켜짐'));
 }
 
 // 이전 설치 프로그램이 만든 항목만 제거한다.
@@ -300,8 +306,8 @@ function choices() {
 }
 
 if (CHOICES && target !== 'codex') { console.error('--choices 는 codex 지휘자용입니다'); process.exit(2); }
-if (STATUSLINE && target !== 'codex' && target !== 'legacy') { console.error('--statusline 은 codex·legacy 용입니다'); process.exit(2); }
-if (STATUSLINE && target === 'codex') { statusline(); process.exit(problems ? 1 : 0); }
+if (STATUSLINE && !['claude', 'codex', 'agy', 'legacy'].includes(target)) { console.error('--statusline 은 claude·codex·agy·legacy 용입니다'); process.exit(2); }
+if (STATUSLINE && target !== 'legacy') { statusline(target); process.exit(problems ? 1 : 0); }
 if (CHOICES) { choices(); process.exit(problems ? 1 : 0); }
 
 // ---- Antigravity(agy) 지휘자 ---------------------------------------------------------------
@@ -335,9 +341,8 @@ const AGY_PERMS = {
     'command(regex:git clean(\\s.*)?)',
     'command(regex:git commit (--no-verify|-n)(\\s.*)?)',
     'command(regex:git commit .*\\s(--no-verify|-[a-zA-Z]*n)(\\s.*)?)',
-    'command(regex:.*\\.agents[/\\\\]approvals.*)',                                            // 승인 토큰은 사용자 입력(/approve)으로만
-    'write_file(.agents/approvals)',
-    'edit_file(.agents/approvals)',
+    'command(regex:.*\\.agents[/\\\\]approvals.*)',                                            // 승인 토큰은 사용자 입력(/ak:approve·$approve)으로만
+    'write_file(.agents/approvals)',                                                           // agy 권한 규칙은 write_file 이 쓰기·수정 모두 막음
     // GitHub 에 쓰는 gh 명령 (push·PR·머지는 사용자가 입력한 /push·/merge 뒤 ak github 이, 읽기는 ak github gather)
     'command(regex:gh api(\\s.*)?)',
     'command(regex:gh pr (create|merge|close|reopen|edit|comment|review|ready)(\\s.*)?)',
@@ -415,18 +420,37 @@ function agyPerms() {
   writeConfig(AGY_SETTINGS, JSON.stringify(j, null, 2) + '\n');
   ok(REMOVE ? `Antigravity 권한 규칙 ${changed}개 지움` : `Antigravity 권한 규칙 ${changed}개 추가 (허용: ak·git, 확인: push 등, 금지: 강제 push·승인 토큰 쓰기) — ${AGY_SETTINGS}`);
 }
-// 키트 에이전트: ak agy 가 --agent agent-kit 로 고른다. 규칙(WORKFLOW·LOCAL·CONDUCTOR-agy)과 스킬(~/.agent-kit/skills)을 이 에이전트에만 싣는다.
+// 키트 에이전트: ak agy 가 --agent agent-kit 로 고른다. 규칙(WORKFLOW·LOCAL·CONDUCTOR-agy)과 도구 제한을 이 에이전트에만 싣는다.
+// 스킬은 ak agy 가 --add-dir ~/.agent-kit/agy-plugin 으로 실어 /ak:<스킬> 슬래시 자동완성을 제공한다.
 // tools 를 빼면 기본 도구(명령 실행·파일 수정·질문)가 빠지므로 직접 적는다. 없는 도구 이름이 있으면 agy 가 시작하지 못한다.
 // 하위 에이전트·swarm·run_workflow 는 넣지 않는다 (위임은 ak delegate 로). MCP 도구(context7 등)는 따로 적지 않아도 붙는다.
 const AGY_AGENT = path.join(AGY_CONFIG, 'agents', 'agent-kit.md');
 const AGY_TOOLS = ['read_file', 'run_command', 'manage_task', 'update_steps', 'send_message', 'write_file', 'edit_file', 'search_web', 'ask_question'];
+function agyPlugin() {
+  const pj = path.join(AGY_PLUGIN, 'plugin.json'), names = kitSkillNames();
+  if (CHECK) {
+    let v = null; try { v = JSON.parse(fs.readFileSync(pj, 'utf8')).version; } catch (_) {}
+    if (!v) bad(`agy 키트 스킬 플러그인이 없음 (${AGY_PLUGIN}) — conductor-setup.js agy`);
+    else if (v !== readVersion()) warn(`agy 키트 스킬 플러그인(${v})이 이 키트 버전(${readVersion()})과 다름 — conductor-setup.js agy`);
+    else if (!names?.length || names.some((n) => !fs.existsSync(path.join(AGY_PLUGIN, 'skills', n, 'SKILL.md')))) bad('agy 키트 플러그인 스킬 누락 — ak doctor --fix');
+    else ok(`agy 키트 스킬 플러그인 (${AGY_PLUGIN}, /ak:* 스킬 ${names.length}개)`);
+    return;
+  }
+  fs.rmSync(AGY_PLUGIN_WS, { recursive: true, force: true });
+  if (REMOVE) { ok('agy 키트 스킬 플러그인 지움'); return; }
+  if (!names) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
+  fs.mkdirSync(path.dirname(pj), { recursive: true });
+  fs.writeFileSync(pj, JSON.stringify(agyPluginMeta(), null, 2) + '\n');
+  for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(AGY_PLUGIN, 'skills', n), { recursive: true });
+  ok(`agy 키트 스킬 플러그인 ${names.length}개 스킬 (${AGY_PLUGIN}) — ak agy 에서 /ak:<스킬> 자동완성`);
+}
 function agyAgentText() {
   // agy 는 에이전트 파일 기준 상대 경로만 읽는다 (절대 경로는 무시됨 — agy 1.5.28 에서 확인)
   const rel = (p) => path.relative(path.dirname(AGY_AGENT), p).replace(/\\/g, '/');
   if (path.isAbsolute(rel(KIT))) return null;   // 다른 드라이브
   const rules = ['WORKFLOW.md', 'LOCAL.md', 'CONDUCTOR-agy.md'].filter((f) => fs.existsSync(path.join(KIT, f)));
-  return ['---', 'name: agent-kit', 'description: agent-kit 지휘자 (ak agy 로 시작). 키트 작업 규칙과 스킬을 싣는다.',
-    `tools: [${AGY_TOOLS.join(', ')}]`, 'skills:', `  - ${rel(SKILLS_SRC)}`, 'rules:', ...rules.map((f) => `  - ${rel(path.join(KIT, f))}`), '---',
+  return ['---', 'name: agent-kit', 'description: agent-kit 지휘자 (ak agy 로 시작). 키트 작업 규칙과 도구 제한을 싣는다.',
+    `tools: [${AGY_TOOLS.join(', ')}]`, 'rules:', ...rules.map((f) => `  - ${rel(path.join(KIT, f))}`), '---',
     '이 세션은 `ak agy` 로 연 agent-kit 지휘자 세션이다. rules 의 키트 작업 규칙(WORKFLOW.md)과 CONDUCTOR-agy.md 를 따른다.', ''].join('\n');
 }
 function agyAgent() {
@@ -503,21 +527,21 @@ function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없
 if (target === 'repair') {
   if (args.length !== 2 || !['0', '1'].includes(args[1])) { console.error('사용법: ak doctor --fix [--dry-run]'); process.exit(2); }
   process.exitCode = require('./doctor-repair')({
-    KIT, PLUGIN, SKILLS_SRC, CLAUDE_HOME, CONFIG, HOOKS, RULES, RULES_TEXT, SKILLS_DST, MARK,
+    KIT, PLUGIN, AGY_PLUGIN_WS, AGY_PLUGIN, SKILLS_SRC, CLAUDE_HOME, CONFIG, HOOKS, RULES, RULES_TEXT, SKILLS_DST, MARK,
     AGY_HOOKS, AGY_HOOK_NAME, AGY_HOOK_JS, AGY_AGENT, HOOK_JS, skillBlock, codexSkill,
-    pluginMeta, pluginHooks, kitSkillNames, codexHook, commandHook, agyAgentText, backup
+    pluginMeta, agyPluginMeta, pluginHooks, kitSkillNames, codexHook, commandHook, agyAgentText, backup
   }, args[1] === '1');
 } else if (target === 'legacy') {
   if (!CHECK && !REMOVE) {
     migrateStatuslines();
-    if (args.includes('--no-statusline')) setStatusline('claude', false);
-    else if (args.includes('--statusline')) setStatusline('claude', true);
+    if (args.includes('--no-statusline')) for (const e of ['claude', 'codex', 'agy']) setStatusline(e, false);
+    else if (args.includes('--statusline')) for (const e of ['claude', 'codex', 'agy']) setStatusline(e, true);
   }
   legacy();
 }
-else if (target === 'claude') claudePlugin();
-else if (target === 'agy') { agyAgent(); agyHooks(); agyPerms(); team(); }
-else { skills(); hooks(); rules(); team(); if (CHECK) { statusline(); choices(); } }
+else if (target === 'claude') { claudePlugin(); if (CHECK) statusline('claude'); }
+else if (target === 'agy') { agyPlugin(); agyAgent(); agyHooks(); agyPerms(); team(); if (CHECK) statusline('agy'); }
+else { skills(); hooks(); rules(); team(); if (CHECK) { statusline('codex'); choices(); } }
 if (target !== 'repair') {
   if (!REMOVE && target !== 'legacy') akOnPath();
   process.exitCode = problems ? 1 : 0;

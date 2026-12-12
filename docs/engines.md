@@ -82,8 +82,8 @@ AGY_TIMEOUT="45m"
 ■ Antigravity (agy)
    ...
 ```
-- **`ak claude` 상태줄**에 표시: `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8%`. Codex 는 10분, agy 는 15분마다 다시 조회 (`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN` 환경 변수). agy 는 모델 그룹별 한도 중 가장 많이 쓴 값. 설치 시 `-NoStatusLine`으로 `ak claude` 상태줄을 끌 수 있습니다.
-- 출처: Claude 는 상태줄이 받는 사용량(Pro/Max, 대화에서 응답이 한 번 와야 기록), Codex 는 `~/.codex/sessions` 의 마지막 실행 기록, agy 는 `agy usage --json`.
+- **세 지휘자(`ak claude`·`ak codex`·`ak agy`) 상태줄**에 같은 형식으로 표시(자기 엔진 우선): 예 `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8%`. 자기 엔진은 실시간 수집하고 캐시에 저장하며, 다른 엔진은 Codex 10분·agy 15분마다 뒤에서 다시 조회(`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN`). 켜기·끄기·확인: `ak statusline [status|on|off] [claude|codex|agy|all]` (설치 시 `-NoStatusLine` 으로 세 지휘자 모두 끈 상태로 시작 가능).
+- 출처: Claude 는 상태줄이 받는 사용량(Pro/Max, 대화에서 응답이 한 번 와야 기록), Codex 는 상태줄 실시간 snapshot 및 `~/.codex/sessions` 기록, agy 는 상태줄 실시간 `quota` 및 `agy usage --json`.
 - **맡기기 전 자동 확인**: 외부 엔진에 넘기기 전에 사용량을 보고, 90% 넘은 창이 있으면 경고합니다. `USAGE_BLOCK="yes"` 면 멈추고 다른 엔진으로 바꿀지 묻습니다.
 - `/status` 에도 한 줄 요약이 나옵니다. 직접: `bash ~/.agent-kit/bin/usage.sh`
 
@@ -98,22 +98,24 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 - **승인 잠금**: 훅이 토큰에 Codex 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 직접 입력한 `$approve` 가 있는지(시각까지) 대조합니다. 에이전트가 토큰 파일을 만들어도 통과하지 못합니다.
 - **역할 배정은 지휘자별로**: Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 를 씁니다 (설치 때 프리셋 `codex-conductor` 로 만듦 — `claude -p` 는 같은 일에도 한도를 더 써서 짧은 일만). Claude Code 로 돌아오면 원래 배정. 바꾸기: `/team conductor` 또는 `ak team conductor codex <프리셋|off>`. `claude` 역할은 `claude -p` 로 따로 실행되고(Herdr 칸에도 보임), `codex` 역할도 지휘자와 별도 실행이라 테스트 작성자 ≠ 구현자 규칙이 유지됩니다.
 - **자리 비움**: `$autopilot 6h` (이 Codex 세션이 끝날 때까지) 또는 `$autopilot schedule 01:00 6h daily` (예약 실행이 `codex exec` 로 돌고, 도중에 끝나면 다시 켬). 오래 맡길 땐 예약 실행이 안정적입니다.
-- **`ak codex` 상태줄**에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. `node ~/.agent-kit/bin/conductor-setup.js codex --statusline --remove`로 끄고 `--remove`를 빼면 다시 켭니다.
+- **`ak codex` 상태줄**에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. 켜기·끄기: `ak statusline off codex` / `ak statusline on codex` (또는 `conductor-setup.js codex --statusline [--remove]`).
 - **다른 점**: Claude 의 서브에이전트 진행 보기는 없습니다(진행은 `ak runs` / Herdr 칸). 기본 모드에서 선택지 질문 창은 꺼져 있어 번호 목록으로 묻지만, `node ~/.agent-kit/bin/conductor-setup.js codex --choices` 로 `request_user_input` 선택지 창을 켤 수 있습니다(Codex 개발 중 기능). `$doctor` 가 Codex 지휘자 설정을 점검합니다.
 
 ## Antigravity(agy) 를 지휘자로 쓰기
-Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 Codex 처럼 **`$`** 로 부릅니다 (`$doctor`, `$spec 003 검색`). agy 대화 창은 키트 스킬을 `/` 명령으로 알아보지 못해 `/doctor` 라고 치면 `Unknown command` 가 나옵니다. 키트 규칙·스킬은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
+Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 **`/ak:<스킬>`** 로 부르며 TUI `/` 자동완성과 `Tab` 완성을 지원합니다 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:plan` — `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌 없음; 기존 `$doctor`, `$spec` 도 호환 유지). 키트 규칙·스킬·상태줄은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
 - **설치**: `install.ps1` 이 "Also set up Antigravity (agy) as a conductor?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js agy` (지우기: `--remove`). 설치되는 것:
-  - 키트 에이전트(`~/.gemini/config/agents/agent-kit.md`): 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-agy.md`)과 키트 스킬(`~/.agent-kit/skills`)을 이 에이전트에만 싣습니다. `ak agy` 가 `--agent agent-kit` 로 고릅니다. 도구 목록(명령 실행·파일 수정·질문 등)을 직접 적어 두므로 agy 가 도구 이름을 바꾸면 `ak agy` 가 시작하지 못할 수 있습니다 → 키트를 갱신하세요
+  - 세션 전용 키트 스킬 플러그인(`~/.agent-kit/agy-plugin/.agents/plugins/ak/`): `ak agy` 가 `--add-dir` 로 이 세션에만 실어 33개 키트 스킬을 `/ak:<스킬>` 로 노출
+  - 키트 에이전트(`~/.gemini/config/agents/agent-kit.md`): 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-agy.md`)과 도구 제한을 이 에이전트에만 싣습니다. `ak agy` 가 `--agent agent-kit` 로 고릅니다. 도구 목록(명령 실행·파일 수정·질문 등)을 직접 적어 두므로 agy 가 도구 이름을 바꾸면 `ak agy` 가 시작하지 못할 수 있습니다 → 키트를 갱신하세요
   - 승인 훅(`~/.gemini/config/hooks.json` 의 `agent-kit` → PreInvocation). 기존 훅(Herdr 등)은 그대로
   - 권한 규칙(`~/.gemini/antigravity-cli/settings.json` 의 `permissions`): 허용 `ak`·키트가 쓰는 git, 확인 push·브랜치 강제 삭제·git 설정, 금지 강제 push·`reset --hard`·`clean`·`--no-verify`·승인 토큰(`.agents/approvals`) 쓰기. 바꾸기 전 `.bak-<시각>` 백업
   - 역할 배정 `~/.agent-kit/agents.agy.conf` (프리셋 `agy-conductor`)
-- **쓰는 법**: 프로젝트 폴더에서 **`ak agy`** 로 엽니다. `ak agy` 는 키트 에이전트를 고르고, agy 를 **accept-edits 모드**로 열고 worktree 폴더(`../<저장소>.worktrees`)를 작업 공간에 더합니다. 스킬은 `$new-project`, `$spec 003 검색`, `$implement 003`, 승인은 사용자가 직접 **`$approve 003`**, push·머지는 **`$push`**·**`$merge`**. 이 문서의 다른 곳에 `/스킬` 로 적힌 것도 agy 에서는 `$스킬` 로 입력합니다.
+- **쓰는 법**: 프로젝트 폴더에서 **`ak agy`** 로 엽니다. `ak agy` 는 키트 에이전트·스킬 플러그인·세션 전용 상태줄(`--settings`)을 싣고, agy 를 **accept-edits 모드**로 열고 worktree 폴더(`../<저장소>.worktrees`)를 작업 공간에 더합니다. 스킬은 `/ak:new-project`, `/ak:spec 003 검색`, `/ak:implement 003`, 승인은 사용자가 직접 **`/ak:approve 003`** (또는 `$approve 003`), push·머지는 **`/ak:push`**·**`/ak:merge`**.
   - **왜 `ak agy` 인가**: agy 1.5.7 부터 기본 모드(auto)가 터미널 샌드박스를 켭니다. 샌드박스 안에서는 Git Bash 가 돌지 않아 키트 도구(`ak`)가 "액세스가 거부되었습니다"로 실패하고, `.git` 에 쓸 수 없어 커밋도 실패합니다. accept-edits 모드는 샌드박스 없이 위 권한 규칙(허용·확인·금지)으로만 막습니다 — Claude Code 지휘자와 같은 방식입니다.
-- **승인 잠금**: 사용자가 `$approve <id>` 를 입력하면 훅이 토큰에 agy 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 사용자가 직접 입력한 줄(`USER_EXPLICIT`)이 있는지(시각까지) 대조합니다. 세션 기록이 agy 자료 폴더(`~/.gemini/antigravity*`) 밖에 있으면 거부합니다. 권한 규칙이 토큰 폴더 쓰기도 막습니다. 예전 키트 버전의 프로젝트는 커밋 훅이 agy 토큰을 대조하지 않으므로 먼저 `$upgrade-project` 하세요.
-- **역할 배정은 지휘자별로**: agy 가 지휘할 때는 `agents.agy.conf` (기본 프리셋 `agy-conductor`: 구현·문서·정리 codex, 테스트·리뷰·설계 검토·되읽기 Claude — agy 한도는 지휘에). 바꾸기: `$team conductor` 또는 `ak team conductor agy <프리셋|off>`. `agy` 역할을 줘도 지휘자와 별도의 `agy -p` 로 실행됩니다 (agy 자체의 서브에이전트·`/swarm` 은 키트 역할에 쓰지 않음).
-- **자리 비움**: `$autopilot 6h` (이 agy 세션이 끝날 때까지) 또는 `$autopilot schedule 01:00 6h daily` (예약 실행이 `agy -p` accept-edits 모드로 돌고, 도중에 끝나면 다시 켬). 대화 없는 실행이라 허용 목록에 없는 명령은 거부되니, 시작 전 점검(`ak autopilot preflight --conductor agy`)이 빠진 규칙을 알려 줍니다.
-- **다른 점**: 질문은 agy 의 `ask_question` 선택지 창으로 합니다. 상태줄 연동은 아직 없습니다 (agy `/usage`, 진행은 `ak runs` / Herdr 칸). `$doctor` 가 Antigravity 지휘자 설정을 점검합니다.
+- **승인 잠금**: 사용자가 `/ak:approve <id>` (또는 `$approve <id>`) 를 입력하면 훅이 토큰에 agy 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 사용자가 직접 입력한 줄(`USER_EXPLICIT`)이 있는지(시각까지) 대조합니다. 세션 기록이 agy 자료 폴더(`~/.gemini/antigravity*`) 밖에 있으면 거부합니다. 권한 규칙이 토큰 폴더 쓰기도 막습니다. 예전 키트 버전의 프로젝트는 커밋 훅이 agy 토큰을 대조하지 않으므로 먼저 `/ak:upgrade-project` 하세요.
+- **역할 배정은 지휘자별로**: agy 가 지휘할 때는 `agents.agy.conf` (기본 프리셋 `agy-conductor`: 구현·문서·정리 codex, 테스트·리뷰·설계 검토·되읽기 Claude — agy 한도는 지휘에). 바꾸기: `/ak:team conductor` 또는 `ak team conductor agy <프리셋|off>`. `agy` 역할을 줘도 지휘자와 별도의 `agy -p` 로 실행됩니다 (agy 자체의 서브에이전트·`/swarm` 은 키트 역할에 쓰지 않음).
+- **자리 비움**: `/ak:autopilot 6h` (이 agy 세션이 끝날 때까지) 또는 `/ak:autopilot schedule 01:00 6h daily` (예약 실행이 `agy -p` accept-edits 모드로 돌고, 도중에 끝나면 다시 켬). 대화 없는 실행이라 허용 목록에 없는 명령은 거부되니, 시작 전 점검(`ak autopilot preflight --conductor agy`)이 빠진 규칙을 알려 줍니다.
+- **`ak agy` 상태줄**: `✈ autopilot │ 모델 · ctx │ Agy 5h · 7d │ Claude 5h · 7d │ Codex 5h · 7d` (세션 전용 `--settings`, 전역 설정 건드리지 않음). 켜기·끄기: `ak statusline off agy` / `ak statusline on agy`.
+- **다른 점**: 질문은 agy 의 `ask_question` 선택지 창으로 합니다. 외부 엔진 진행은 `ak runs` / Herdr 칸에서 봅니다. `/ak:doctor` 가 Antigravity 지휘자 설정과 상태줄을 점검합니다.
 
 ## Antigravity(agy) 사용 시 주의
 - agy 는 승인이 필요한데 받을 수 없는 동작을 **조용히 거부하고 성공(종료코드 0)으로 끝낼 수 있습니다.** 호출 스크립트가 거부 흔적을 찾으면 종료코드 4 로 알리고, 지휘자가 결과를 직접 다시 확인합니다.

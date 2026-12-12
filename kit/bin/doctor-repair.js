@@ -44,7 +44,7 @@ module.exports = function repair(c, preview) {
     console.error('✖ 키트 버전 또는 스킬 원본이 없습니다. 키트를 다시 설치하세요.');
     return 1;
   }
-  for (const f of ['agents.conf', 'bin/statusline.sh', 'bin/statusline.js', 'bin/codex-statusline.js']) {
+  for (const f of ['agents.conf', 'bin/usage-bar.js', 'bin/statusline.sh', 'bin/statusline.js', 'bin/codex-statusline.js', 'bin/statusline-toggle.js']) {
     if (!fs.existsSync(join(c.KIT, f))) warnings.push(f + ' 누락 — 키트를 다시 설치하세요.');
   }
   check(() => {
@@ -122,6 +122,25 @@ module.exports = function repair(c, preview) {
     const agent = read(c.AGY_AGENT), want = c.agyAgentText();
     const prev = read(c.AGY_HOOKS);
     if (agent === null && !prev?.includes('agy-approve-hook.js')) return;
+    if (c.AGY_PLUGIN && c.agyPluginMeta) {
+      const aMeta = c.agyPluginMeta();
+      const pj = join(c.AGY_PLUGIN, 'plugin.json');
+      const prevPj = read(pj);
+      let pluginOk = true;
+      if (prevPj !== null) {
+        const info = parse(prevPj, pj);
+        if (info.name !== aMeta.name || info.version !== aMeta.version) {
+          warnings.push('agy 플러그인 이름 또는 버전 불일치 — 재설치하세요: ' + pj);
+          pluginOk = false;
+        }
+      } else change(c.KIT, pj, null, json(aMeta), 'agy 플러그인 정보');
+      if (pluginOk) {
+        for (const n of names) {
+          const dest = join(c.AGY_PLUGIN, 'skills', n, 'SKILL.md');
+          if (!fs.existsSync(dest)) missing(c.KIT, dest, read(join(c.SKILLS_SRC, n, 'SKILL.md')), 'agy 스킬 ' + n);
+        }
+      }
+    }
     const data = parse(prev, c.AGY_HOOKS);
     const entry = data[c.AGY_HOOK_NAME];
     const hook = c.commandHook(c.AGY_HOOK_JS);

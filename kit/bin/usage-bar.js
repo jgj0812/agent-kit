@@ -1,0 +1,345 @@
+'use strict';
+// 3개 지휘자(Claude Code · Codex · Antigravity) 상태줄 공통 코어.
+// - 각 지휘자가 넘겨 주는 실시간 사용량을 캐시(~/.agent-kit/cache/*-usage.json)에 저장
+// - 다른 지휘자 캐시 읽기, 만료 창(0%) 보정, 3분 크로스-프로세스 락으로 백그라운드 usage.js 갱신
+// - 자리 비움(autopilot) 배지 및 진행 중 서브에이전트 요약
+const fs = require('fs'), path = require('path'), os = require('os');
+const { spawn } = require('child_process');
+
+function getKit() { return process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit'); }
+function getCache() { return path.join(getKit(), 'cache'); }
+function getWarn() { return Number(process.env.USAGE_WARN_PERCENT || 90); }
+
+const lastWrite = Object.create(null);
+
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
+}
+
+function toMs(v) {
+  if (v == null) return null;
+  if (typeof v === 'number') return v < 1e12 ? v * 1000 : v;
+  const parsed = Date.parse(v);
+  return isNaN(parsed) ? null : parsed;
+}
+
+function levelOf(pct, warn = getWarn()) {
+  if (pct >= warn) return 'red';
+  if (pct >= 70) return 'yellow';
+  return 'green';
+}
+
+function resolveAgyBin() {
+  if (process.env.AK_AGY) return process.env.AK_AGY;
+  try {
+    const conf = fs.readFileSync(path.join(getKit(), 'agents.conf'), 'utf8');
+    const m = conf.match(/^AGY_BIN="([^"]+)"/m);
+    if (m && m[1]) return m[1].trim();
+  } catch (_) {}
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    const exe = path.join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe');
+    if (fs.existsSync(exe)) return exe;
+  }
+  return null;
+}
+
+function writeCache(name, payload, signature, throttleMs = 60e3) {
+  if (process.env.AK_STATUSLINE_CHECK) return;
+  const file = path.join(getCache(), `${name}-usage.json`);
+  const now = Date.now();
+  const prevMem = lastWrite[file];
+  if (prevMem && prevMem.sig === signature && now - prevMem.at < throttleMs) return;
+  try {
+    const st = fs.statSync(file);
+    if (now - st.mtimeMs < throttleMs) {
+      const existing = readJson(file);
+      if (existing && existing._sig === signature) {
+        lastWrite[file] = { sig: signature, at: st.mtimeMs };
+        return;
+      }
+    }
+  } catch (_) {}
+  try {
+    fs.mkdirSync(getCache(), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ ...payload, _sig: signature, saved_ms: now }));
+    lastWrite[file] = { sig: signature, at: now };
+  } catch (_) {}
+}
+
+function refreshIfStale(engineKey, cached, maxMin) {
+  if (process.env.AK_STATUSLINE_CHECK) return;
+  const now = Date.now();
+  if (cached && cached.saved_ms && now - cached.saved_ms < maxMin * 60e3) return;
+  const cacheDir = getCache();
+  const lock = path.join(cacheDir, `${engineKey}-refresh.lock`);
+  try {
+    try { if (now - fs.statSync(lock).mtimeMs < 3 * 60e3) return; } catch (_) {}
+    fs.mkdirSync(cacheDir, { recursive: true });
+    fs.writeFileSync(lock, String(now));
+    const env = { ...process.env };
+    if (engineKey === 'agy' && !env.AK_AGY) {
+      const bin = resolveAgyBin();
+      if (bin) env.AK_AGY = bin;
+    }
+    const child = spawn(process.execPath, [path.join(__dirname, 'usage.js'), '--engine', engineKey, '--json'], {
+      detached: true, stdio: 'ignore', windowsHide: true, env,
+    });
+    child.unref();
+  } catch (_) {}
+}
+
+function makeSegment(label, a, b, note = null) {
+  const items = [];
+  if (a != null) items.push({ text: `5h ${a}%`, pct: a });
+  if (b != null) items.push({ text: `7d ${b}%`, pct: b });
+  return items.length ? { label, items, note } : null;
+}
+
+function claudeUsage(liveRateLimits) {
+  const now = Date.now();
+  if (liveRateLimits && (liveRateLimits.five_hour || liveRateLimits.seven_day)) {
+    const pct = (w) => (w && w.used_percentage != null ? Math.round(Number(w.used_percentage)) : null);
+    const a = pct(liveRateLimits.five_hour);
+    const b = pct(liveRateLimits.seven_day);
+    writeCache('claude', liveRateLimits, `${a}|${b}|${liveRateLimits.five_hour?.resets_at || ''}|${liveRateLimits.seven_day?.resets_at || ''}`);
+    return makeSegment('Claude', a, b);
+  }
+  const x = readJson(path.join(getCache(), 'claude-usage.json'));
+  if (!x) return null;
+  const ageMin = Math.round((now - (x.saved_ms || 0)) / 60e3);
+  if (ageMin > 7 * 24 * 60) return null;
+  const pct = (w) => {
+    if (!w || w.used_percentage == null) return null;
+    const rs = toMs(w.resets_at);
+    if (rs && rs < now) return 0;
+    return Math.round(Number(w.used_percentage));
+  };
+  const note = ageMin >= 60
+    ? `(${ageMin >= 1440 ? Math.round(ageMin / 1440) + '일' : Math.round(ageMin / 60) + '시간'} 전)`
+    : null;
+  return makeSegment('Claude', pct(x.five_hour), pct(x.seven_day), note);
+}
+
+function codexUsage(liveAccountRateLimits) {
+  const now = Date.now();
+  if (Array.isArray(liveAccountRateLimits) && liveAccountRateLimits.length) {
+    const r = liveAccountRateLimits.find((x) => /codex/i.test(x.limit_id || '')) || liveAccountRateLimits[0];
+    if (r) {
+      const ws = [r.primary_limit, r.secondary_limit].filter(Boolean);
+      const five = ws.find((w) => w.window_minutes && w.window_minutes <= 600) || r.primary_limit;
+      const week = ws.find((w) => w.window_minutes && w.window_minutes >= 1440) || r.secondary_limit;
+      const pct = (w) => (w && w.used_percent != null ? Math.round(Number(w.used_percent)) : null);
+      const a = pct(five), b = pct(week === five ? null : week);
+      if (a != null || b != null) {
+        const windows = [];
+        if (a != null) windows.push({ label: '5시간', kind: '5시간', used: a, resetsAt: five && five.resets_at ? toMs(five.resets_at) : null });
+        if (b != null) windows.push({ label: '주간', kind: '주간', used: b, resetsAt: week && week.resets_at ? toMs(week.resets_at) : null });
+        writeCache('codex', { key: 'codex', name: 'Codex', ok: true, source: 'codex-statusline', windows }, `${a}|${b}`);
+        return makeSegment('Codex', a, b);
+      }
+    }
+  }
+  const cx = readJson(path.join(getCache(), 'codex-usage.json'));
+  refreshIfStale('codex', cx, Number(process.env.CODEX_USAGE_REFRESH_MIN || 10));
+  if (!cx || !cx.saved_ms || now - cx.saved_ms >= 6 * 3600e3 || !Array.isArray(cx.windows)) return null;
+  const usedOf = (label) => {
+    const w = cx.windows.find((item) => (item.kind || item.label) === label);
+    if (!w || w.used == null) return null;
+    const rs = toMs(w.resetsAt);
+    if (rs && rs < now) return 0;
+    return Math.round(Number(w.used));
+  };
+  return makeSegment('Codex', usedOf('5시간'), usedOf('주간'));
+}
+
+function parseAgyQuota(quota) {
+  if (!quota || typeof quota !== 'object') return [];
+  const now = Date.now();
+  const windows = [];
+  for (const [key, bucket] of Object.entries(quota)) {
+    if (!bucket || typeof bucket !== 'object') continue;
+    let used = null;
+    if (bucket.remaining_fraction != null && !isNaN(Number(bucket.remaining_fraction))) {
+      used = Math.max(0, Math.min(100, (1 - Number(bucket.remaining_fraction)) * 100));
+    } else if (bucket.used_percentage != null && !isNaN(Number(bucket.used_percentage))) {
+      used = Math.max(0, Math.min(100, Number(bucket.used_percentage)));
+    }
+    if (used == null) continue;
+    const kind = /week|7d|주간/i.test(key) ? '주간' : /5h|hour|5시간/i.test(key) ? '5시간' : null;
+    const groupRaw = key.replace(/[-_ ]?(5h|weekly|week|7d|hour|5시간|주간)$/i, '').trim();
+    const group = groupRaw ? groupRaw.replace(/^gemini$/i, 'Gemini') : 'Agy';
+    const resetsAt = bucket.reset_time != null
+      ? toMs(bucket.reset_time)
+      : (bucket.reset_in_seconds != null && !isNaN(Number(bucket.reset_in_seconds))
+        ? now + Number(bucket.reset_in_seconds) * 1000 : null);
+    windows.push({
+      label: kind ? `${group} ${kind}` : key,
+      kind,
+      group,
+      used,
+      resetsAt,
+      idle: false,
+    });
+  }
+  return windows;
+}
+
+function formatAgyWindows(windows) {
+  const now = Date.now();
+  const GENERIC = /^(remaining|used|usage|quota|limit|percent|할당량)$/i;
+  const ws = (windows || []).filter((w) => w && w.used != null).map((w) => {
+    const rs = toMs(w.resetsAt);
+    return { ...w, used: rs && rs < now ? 0 : Number(w.used) };
+  });
+  if (!ws.length) return null;
+  if (ws.some((w) => w.kind || /^(5시간|주간)$/.test(w.label))) {
+    const kmax = (k) => {
+      const xs = ws.filter((w) => (w.kind || w.label) === k);
+      return xs.length ? Math.round(Math.max(...xs.map((w) => w.used))) : null;
+    };
+    return makeSegment('Agy', kmax('5시간'), kmax('주간'));
+  }
+  const short = (l) => String(l).replace(/^gemini[-_ ]?/i, '').replace(/[-_ ]?(preview|latest|exp\S*)$/i, '').split(/[-_ ]/).filter((t) => !/^\d/.test(t)).slice(-1)[0] || String(l);
+  const items = [...ws].sort((a, b) => b.used - a.used).slice(0, 2).map((w) => {
+    const p = Math.round(w.used);
+    return { text: `${ws.length > 1 && !GENERIC.test(w.label) ? short(w.label) + ' ' : ''}${p}%`, pct: p };
+  });
+  return items.length ? { label: 'Agy', items, note: null } : null;
+}
+
+function agyUsage(liveQuota) {
+  const now = Date.now();
+  const liveWindows = parseAgyQuota(liveQuota);
+  if (liveWindows.length) {
+    const sig = liveWindows.map((w) => `${w.label}:${Math.round(w.used)}`).sort().join(',');
+    writeCache('agy', { key: 'agy', name: 'Antigravity (agy)', ok: true, source: 'agy-statusline', asOf: now, windows: liveWindows, text: null }, sig);
+    return formatAgyWindows(liveWindows);
+  }
+  const ag = readJson(path.join(getCache(), 'agy-usage.json'));
+  refreshIfStale('agy', ag, Number(process.env.AGY_USAGE_REFRESH_MIN || 15));
+  if (!ag || !ag.saved_ms || now - ag.saved_ms >= 6 * 3600e3 || !Array.isArray(ag.windows) || !ag.windows.length) return null;
+  return formatAgyWindows(ag.windows);
+}
+
+function readAutopilot(cwd) {
+  let d = cwd;
+  for (let i = 0; i < 6 && d; i++) {
+    const f = path.join(d, '.agents', 'autopilot', 'current.env');
+    if (fs.existsSync(f)) {
+      const t = fs.readFileSync(f, 'utf8');
+      const dl = Number((t.match(/^DEADLINE=(\d+)/m) || [])[1]);
+      const stop = fs.existsSync(path.join(d, '.agents', 'autopilot', 'stop'));
+      const hm = dl ? new Date(dl * 1000).toTimeString().slice(0, 5) : '';
+      return `✈ autopilot${hm ? ' ~' + hm : ''}${stop ? ' (멈추는 중)' : ''}`;
+    }
+    const up = path.dirname(d);
+    if (up === d) break;
+    d = up;
+  }
+  return null;
+}
+
+function readClaudeSubagents(cwd) {
+  let d = cwd;
+  for (let i = 0; i < 6 && d; i++) {
+    const dir = path.join(d, '.agents', 'runs', 'subagents');
+    if (fs.existsSync(dir)) {
+      const run = [];
+      for (const f of fs.readdirSync(dir)) {
+        if (!f.endsWith('.json')) continue;
+        try {
+          const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+          if (m.status !== 'running') continue;
+          let mt = m.start;
+          try { mt = Math.max(mt, fs.statSync(m.transcript).mtimeMs); } catch (_) {}
+          if (Date.now() - mt < 30 * 60e3) run.push({ label: m.label || m.type, last: mt });
+        } catch (_) {}
+      }
+      if (!run.length) return null;
+      const last = Math.max(...run.map((r) => r.last));
+      const s = Math.round((Date.now() - last) / 1000);
+      const agoTxt = s < 60 ? `${s}초 전` : `${Math.floor(s / 60)}분 전`;
+      const names = [...new Set(run.map((r) => r.label))].join('·');
+      return { text: `🧩 ${names}${run.length > 1 ? ' ' + run.length + '개' : ''} ${agoTxt}${s > 300 ? ' ⚠' : ''}`, stale: s > 300 };
+    }
+    const up = path.dirname(d);
+    if (up === d) break;
+    d = up;
+  }
+  return null;
+}
+
+function readAgySubagents(payload) {
+  const subs = Array.isArray(payload && payload.subagents) ? payload.subagents : [];
+  const active = subs.filter((s) => s && (s.status === 'running' || s.status === 'waiting'));
+  if (!active.length) return null;
+  const names = [...new Set(active.map((s) => s.role || s.name || s.type || 'subagent'))].slice(0, 2).join('·');
+  return { text: `🧩 ${names}${active.length > 1 ? ' ' + active.length + '개' : ''}`, stale: false };
+}
+
+function buildStatusData(engine, payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const warn = getWarn();
+  let cwd = process.cwd();
+  let head = { model: 'Agent Kit', ctx: null, state: null };
+  let usages = [];
+  let subagent = null;
+
+  if (engine === 'codex') {
+    const th = p.thread || {}, model = th.model || {};
+    cwd = (th.workspace && th.workspace.cwd) || p.cwd || process.cwd();
+    head.model = [model.display_name || 'Codex', model.reasoning_level].filter(Boolean).join(' ');
+    const ctx = th.usage && th.usage.context && th.usage.context.used_percentage;
+    if (ctx != null) head.ctx = Math.round(Number(ctx));
+    if (th.agent && th.agent.state && th.agent.state !== 'ready') head.state = th.agent.state;
+    // 자기 엔진 우선: Codex → Claude → Agy
+    usages = [
+      () => codexUsage(p.account && p.account.rate_limits),
+      () => claudeUsage(null),
+      () => agyUsage(null),
+    ];
+  } else if (engine === 'agy') {
+    cwd = (p.workspace && (p.workspace.project_dir || p.workspace.current_dir)) || p.cwd || process.cwd();
+    const mName = p.model && (p.model.display_name || p.model.id);
+    const effort = p.model && p.model.effort;
+    const hasEffortInName = !!(mName && effort && new RegExp(`\\b${String(effort).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(mName));
+    head.model = [mName || 'Antigravity', effort && !hasEffortInName ? effort : null].filter(Boolean).join(' ');
+    const ctx = p.context_window && p.context_window.used_percentage;
+    if (ctx != null) head.ctx = Math.round(Number(ctx));
+    if (p.agent_state && p.agent_state !== 'idle' && p.agent_state !== 'ready') head.state = p.agent_state;
+    // 자기 엔진 우선: Agy → Claude → Codex
+    usages = [
+      () => agyUsage(p.quota),
+      () => claudeUsage(null),
+      () => codexUsage(null),
+    ];
+    try { subagent = readAgySubagents(p); } catch (_) {}
+  } else {
+    cwd = (p.workspace && (p.workspace.project_dir || p.workspace.current_dir)) || p.cwd || process.cwd();
+    head.model = (p.model && (p.model.display_name || p.model.id)) || 'Claude Code';
+    const ctx = p.context_window && p.context_window.used_percentage;
+    if (ctx != null) head.ctx = Math.round(Number(ctx));
+    // 자기 엔진 우선: Claude → Codex → Agy
+    usages = [
+      () => claudeUsage(p.rate_limits),
+      () => codexUsage(null),
+      () => agyUsage(null),
+    ];
+    try { subagent = readClaudeSubagents(cwd); } catch (_) {}
+  }
+
+  let autopilot = null;
+  try { autopilot = readAutopilot(cwd); } catch (_) {}
+  const resolvedUsages = [];
+  for (const fn of usages) {
+    try { const seg = fn(); if (seg) resolvedUsages.push(seg); } catch (_) {}
+  }
+  return { engine, warn, autopilot, head, usages: resolvedUsages, subagent };
+}
+
+module.exports = {
+  buildStatusData,
+  levelOf,
+  parseAgyQuota,
+  resolveAgyBin,
+};

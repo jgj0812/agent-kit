@@ -58,7 +58,7 @@ check_statusline() {
 check_statusline claude
 # 키트 세션(ak claude): 키트 스킬 플러그인. 키트 규칙·스킬은 ak 로 연 세션에만 실린다
 while IFS= read -r l; do
-  case "$l" in "✔ ak 명령"*) ;; "✔ "*) ok "키트 세션 (ak claude)" "${l#✔ }";; "⚠ "*) warn "키트 세션 (ak claude)" "${l#⚠ }" "install.ps1 다시 실행";; "✖ "*) bad "키트 세션 (ak claude)" "${l#✖ }" "install.ps1 다시 실행";; esac
+  case "$l" in "✔ ak 명령"*|"✔ ak claude 상태줄 "*) ;; "✔ "*) ok "키트 세션 (ak claude)" "${l#✔ }";; "⚠ "*) warn "키트 세션 (ak claude)" "${l#⚠ }" "install.ps1 다시 실행";; "✖ "*) bad "키트 세션 (ak claude)" "${l#✖ }" "install.ps1 다시 실행";; esac
 done < <(node "$BIN/conductor-setup.js" claude --check 2>&1)
 while IFS= read -r l; do
   case "$l" in "⚠ "*) warn "예전 전역 설치" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js legacy (또는 install.ps1 다시 실행)";; esac
@@ -147,10 +147,11 @@ sec "5-0b. Antigravity 지휘자"
 if command -v agy >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which agy >/dev/null 2>&1; then
   if [[ -f "${AGY_CONFIG_HOME:-$HOME/.gemini/config}/agents/agent-kit.md" ]] ||
      grep -q 'agy-approve-hook.js' "${AGY_CONFIG_HOME:-$HOME/.gemini/config}/hooks.json" 2>/dev/null; then
+    check_statusline agy
     while IFS= read -r l; do
-      case "$l" in "✔ "*) ok "Antigravity 지휘자" "${l#✔ }";; "⚠ "*) warn "Antigravity 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; "✖ "*) bad "Antigravity 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; esac
+      case "$l" in "✔ ak agy 상태줄 "*) ;; "✔ "*) ok "Antigravity 지휘자" "${l#✔ }";; "⚠ "*) warn "Antigravity 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; "✖ "*) bad "Antigravity 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; esac
     done < <(node "$BIN/conductor-setup.js" agy --check 2>&1)
-    ok "Antigravity 지휘자" "시작은 프로젝트 폴더에서 ak agy (키트 에이전트 agent-kit, accept-edits 모드 — auto 모드의 샌드박스에서는 ak·커밋이 막힘)"
+    ok "Antigravity 지휘자" "시작은 프로젝트 폴더에서 ak agy (키트 에이전트 agent-kit · /ak: 스킬, accept-edits 모드 — auto 모드의 샌드박스에서는 ak·커밋이 막힘)"
   else ok "Antigravity 지휘자" "설정 안 함 (Antigravity 로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js agy)"; fi
 fi
 

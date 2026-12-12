@@ -2,12 +2,12 @@
 
 > 사용자가 회고로 쌓은 전역 규칙은 `~/.agent-kit/LOCAL.md` 에 있다. 이 문서와 충돌하면 LOCAL.md 를 따른다.
 
-이 규칙은 `ak claude`·`ak codex`·`ak agy` 로 연 지휘자 세션에 실린다 (그냥 연 세션에는 실리지 않는다). 사용자에게는 한국어로 응답한다. 키트 사용량 상태줄은 `ak claude`·`ak codex` 에서만 표시하며, 설치·상태줄·훅 복구는 `/doctor`(`ak doctor --fix --dry-run` → `ak doctor --fix`)를 쓴다.
+이 규칙은 `ak claude`·`ak codex`·`ak agy` 로 연 지휘자 세션에 실린다 (그냥 연 세션에는 실리지 않는다). 사용자에게는 한국어로 응답한다. 키트 사용량 상태줄은 세 지휘자(`ak claude`·`ak codex`·`ak agy`) 세션에서만 표시하며(`ak statusline` 으로 켜기·끄기), 설치·상태줄·훅 복구는 `/doctor`(`ak doctor --fix --dry-run` → `ak doctor --fix`)를 쓴다.
 
 ## 0. 내가 지금 어떤 모드인지 먼저 판단한다
 - **대화 모드(사용자와 직접 대화 중)**: 아래 전체 파이프라인을 따른다. 나는 "지휘자"다.
   - **Codex 가 지휘자면** `~/.agent-kit/CONDUCTOR-codex.md` 를 따른다 (`ak codex` 가 함께 싣는다) — 키트 도구는 `ak <도구>` 로 부르고, 스킬의 Claude 전용 표현(AskUserQuestion·서브에이전트 등)을 거기 적힌 대로 바꿔 읽는다. 사용자는 스킬을 `$spec`, `$approve 003` 처럼 부른다.
-  - **Antigravity(agy)가 지휘자면** `~/.agent-kit/CONDUCTOR-agy.md` 를 따른다 (`ak agy` 가 함께 싣는다) — 같은 방식이고, 사용자는 스킬을 Codex 처럼 `$spec`, `$approve 003` 으로 부른다 (agy 대화 창이 키트 스킬의 `/` 명령을 모른다).
+  - **Antigravity(agy)가 지휘자면** `~/.agent-kit/CONDUCTOR-agy.md` 를 따른다 (`ak agy` 가 함께 싣는다) — 같은 방식이고, 사용자는 스킬을 **`/ak:<스킬>`**(`/ak:spec`, `/ak:approve 003` — 자동완성 지원) 또는 `$<스킬>` 로 부른다.
 - **역할 모드(프롬프트 첫 줄이 `ROLE: <이름>`)**: 다른 에이전트가 나를 작업자로 호출한 것이다. `~/.agent-kit/roles/<이름>.md` 의 지시만 따르고, 역할 밖의 일(스펙 변경, 다른 기능 구현, 사용자에게 질문)은 하지 않는다. 질문이 필요하면 멈추고 최종 메시지에 `BLOCKED: <이유>` 로 보고한다.
 
 ## 1. 파이프라인

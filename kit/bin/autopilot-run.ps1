@@ -39,7 +39,7 @@ if ($Conductor -eq 'codex') {
   $cxConf = Join-Path $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }) 'config.toml'
   if ((Test-Path $cxConf) -and (Select-String -Path $cxConf -SimpleMatch '[mcp_servers.agent-kit-statusline]' -Quiet)) { $codexArgs += @('-c', 'mcp_servers.agent-kit-statusline.enabled=false') }
   $conf = Join-Path $Project '.agents\project.conf'
-  if ((Test-Path $conf) -and (Select-String -Path $conf -Pattern '^SERVICES_UP="[^"]+"' -Quiet)) { $codexArgs += @('-c', 'sandbox_workspace_write.network_access=true') }
+  if ((Test-Path $conf) -and (Select-String -Path $conf -Pattern '^(SERVICES_UP="[^"]+"|GITHUB_FLOW="?(solo|team)"?)' -Quiet)) { $codexArgs += @('-c', 'sandbox_workspace_write.network_access=true') }
 }
 if ($Conductor -eq 'agy') {
   # Antigravity: accept-edits 모드(터미널 샌드박스 없음 — 샌드박스에서는 Git Bash 인 ak 와 커밋이 막힌다). 대화 없는 실행이라

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Antigravity(agy) PreInvocation 훅 — 사용자가 직접 "/approve <id>" (또는 "$approve <id>") 를 입력했을 때만 승인 토큰을 만든다.
-// "/push"·"/merge [방식]" 도 같은 방식 (대상은 늘 main — 뒤의 낱말은 옵션으로 args 에만 남긴다).
+// Antigravity(agy) PreInvocation 훅 — 사용자가 직접 "/ak:approve <id>" (또는 "$approve <id>"·"/approve <id>") 를 입력했을 때만 승인 토큰을 만든다.
+// "/ak:push"·"/ak:merge [방식]" 도 같은 방식 (대상은 늘 main — 뒤의 낱말은 옵션으로 args 에만 남긴다).
 // Claude Code 의 record-approval.sh, Codex 의 codex-approve-hook.js 와 같은 역할. 토큰: <메인 체크아웃>/.agents/approvals/<id>
 // (push·merge 는 .agents/approvals/<push|merge>/<대상>)
 // 등록: ~/.gemini/config/hooks.json 의 "agent-kit" 훅 (conductor-setup.js agy 가 넣는다)
@@ -24,9 +24,9 @@ function main() {
   if (Number(h.invocationNum || 0) !== 0) return;
   if (h.rootConversationId && h.conversationId && h.rootConversationId !== h.conversationId) return;
   const prompt = String(h.lastUserInput || '');
-  // 첫 줄에서만 인정 (붙여 넣은 긴 글 중간의 "/approve" 는 무시)
+  // 첫 줄에서만 인정 (붙여 넣은 긴 글 중간의 "/ak:approve"·"/approve" 는 무시)
   const first = prompt.trimStart().split(/\r?\n/)[0].trim();
-  const m = first.match(/^[/$](approve|push|merge)(?:\s+(\S+))?(.*)$/);
+  const m = first.match(/^(?:\/ak:|[/$])(approve|push|merge)(?:$|\s+(?:(\S+)(.*))?)$/);
   if (!m) return;
   const cmd = m[1];
   if (cmd === 'approve' && !m[2]) return;

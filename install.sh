@@ -79,4 +79,4 @@ if [[ "${*:-}" != *--no-mcp* ]]; then
   fi
 fi
 
-info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with ak claude -> /doctor (or ak codex/agy -> \$doctor); existing projects: /upgrade-project; new: empty folder -> ak -> /new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy 로 시작 (그냥 claude 등은 키트 없이 원래대로)"
+info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with ak claude -> /doctor (ak codex -> \$doctor, ak agy -> /ak:doctor); existing projects: /upgrade-project; new: empty folder -> ak -> /new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy 로 시작 (그냥 claude 등은 키트 없이 원래대로)"

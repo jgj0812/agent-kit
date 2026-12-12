@@ -4,7 +4,7 @@
 //   conductor-launch.js <claude|codex|agy>     인자를 한 줄에 하나씩 출력 (값에 줄바꿈 없음)
 //     claude: --plugin-dir <키트 스킬 플러그인> --append-system-prompt-file <WORKFLOW.md + LOCAL.md>
 //     codex : -c developer_instructions=<WORKFLOW.md + LOCAL.md + CONDUCTOR-codex.md> -c skills.config=[{name=…,enabled=true}…]
-//     agy   : --agent agent-kit   (규칙·스킬은 키트 에이전트 정의가 싣는다: conductor-setup.js agy)
+//     agy   : --agent agent-kit --add-dir <키트 스킬 플러그인 워크스페이스> [--settings <세션 전용 상태줄 파일>]
 //   conductor-launch.js <엔진> --run <실행 파일> [인자... @KIT@ ...]   키트 인자를 @KIT@ 자리(없으면 맨 앞)에 넣어 실행하고 그 종료코드로 끝난다.
 //     Windows PowerShell 5.1 은 따옴표가 든 인자(지침 문자열)를 네이티브 프로그램에 제대로 넘기지 못한다 → 자리 비움 실행기는 이것으로 실행.
 // 준비가 안 돼 있으면(설치·conductor-setup 전) 종료코드 3 과 안내.
@@ -49,7 +49,30 @@ if (engine === 'claude') {
 } else if (engine === 'agy') {
   const agent = path.join(process.env.AGY_CONFIG_HOME || path.join(os.homedir(), '.gemini', 'config'), 'agents', 'agent-kit.md');
   if (!fs.existsSync(agent)) fail(`키트 에이전트가 없음: ${agent} — node ~/.agent-kit/bin/conductor-setup.js agy`);
-  out.push('--agent', 'agent-kit');
+  const agyPluginWs = path.join(KIT, 'agy-plugin');
+  if (!fs.existsSync(path.join(agyPluginWs, '.agents', 'plugins', 'ak', 'plugin.json'))) {
+    fail(`agy 키트 스킬 플러그인이 없음: ${agyPluginWs} — node ~/.agent-kit/bin/conductor-setup.js agy`);
+  }
+  out.push('--agent', 'agent-kit', '--add-dir', agyPluginWs);
+  if (showUsage) {
+    const dir = path.join(KIT, 'state'); fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, 'agy-settings.json');
+    // Windows 의 agy statusline_runner 는 command 안의 큰따옴표를 이스케이프해 node 에 그대로 넘긴다 → 큰따옴표 없이 구성
+    const sl = script('statusline.js');
+    const cmd = process.platform === 'win32'
+      ? (/\s/.test(sl) ? 'ak-statusline-agy.cmd' : `node ${sl} --engine agy`)
+      : `node "${sl}" --engine agy`;
+    fs.writeFileSync(f, JSON.stringify({
+      statusLine: {
+        type: 'command',
+        command: cmd,
+        enabled: true,
+        stack_with_default: false,
+        padding: 0,
+      },
+    }, null, 2) + '\n');
+    out.push('--settings', f);
+  }
 } else { console.error('사용법: conductor-launch.js <claude|codex|agy>'); process.exit(2); }
 const ri = process.argv.indexOf('--run');
 if (ri < 0) { process.stdout.write(out.join('\n') + '\n'); process.exit(0); }

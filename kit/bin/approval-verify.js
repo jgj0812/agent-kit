@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 승인 토큰 대조 (pre-commit·pre-push·github.sh 가 부른다): Codex·Antigravity 지휘자 토큰(engine=codex|agy)이면
-// 토큰에 적힌 세션 기록에서 "사용자가 직접 입력한 $approve <id>"(agy 는 /approve 도) 를 찾고,
+// 토큰에 적힌 세션 기록에서 "사용자가 직접 입력한 $approve <id>"(agy 는 /ak:approve·/approve 도) 를 찾고,
 // 세션 기록이 각 엔진의 자료 폴더 안에 있으며 입력 시각이 토큰 시각과 2분 안 + 유효 기간 안이어야 한다.
 //   approval-verify.js <토큰 파일> <id> [명령] [기대엔진]   → 종료코드 0 통과 / 1 거부 (이유는 stdout 한 줄)
 //   명령: approve(기본) | push | merge — push·merge 는 대상이 늘 main 이라 뒤의 낱말(옵션)은 보지 않는다
@@ -64,7 +64,7 @@ if (engine === 'agy') {
     out(`Antigravity 세션 기록이 agy 자료 폴더(${base}\\antigravity*) 밖에 있음: ${real}`, 1);
   }
   let txt; try { txt = fs.readFileSync(real, 'utf8'); } catch (e) { out(`Antigravity 세션 기록을 읽지 못함: ${real}`, 1); }
-  const re = new RegExp(`^[/$]${CMD}${ARG}(\\s|$)`);
+  const re = new RegExp(`^(?:/ak:|[/$])${CMD}${ARG}(\\s|$)`);
   for (const line of txt.split('\n')) {
     if (!line.includes(CMD)) continue;
     let o; try { o = JSON.parse(line); } catch (e) { continue; }
@@ -75,7 +75,7 @@ if (engine === 'agy') {
     if (!re.test(first)) continue;
     seen++; near(Date.parse(o.created_at || ''));
   }
-  if (!seen) out(`Antigravity 세션 기록에 사용자가 입력한 "$${CMD}${CMD === 'approve' ? ' ' + id : ''}" 가 없음`, 1);
+  if (!seen) out(`Antigravity 세션 기록에 사용자가 입력한 "/ak:${CMD}${CMD === 'approve' ? ' ' + id : ''}" 또는 "$${CMD}${CMD === 'approve' ? ' ' + id : ''}" 가 없음`, 1);
 } else {
   // Codex 세션 기록은 CODEX_HOME(~/.codex) 안에 있어야 한다 (워크스페이스 내 가짜 기록 차단).
   const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');

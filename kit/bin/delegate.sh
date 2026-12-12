@@ -174,8 +174,7 @@ fi
 #   다른 지휘자(Codex 등)가 부르면 claude -p 를 외부 엔진으로 실행한다 (AK_CLAUDE_CLI=1 로 강제 가능)
 CLAUDE_CLI=0
 if [[ "$ENGINE" == "claude" ]]; then
-  _cur_cond="$(type ak_conductor >/dev/null 2>&1 && ak_conductor || { [[ "${CLAUDECODE:-}" == "1" ]] && echo claude || echo ""; })"
-  if [[ "$_cur_cond" == "claude" && "${AK_CLAUDE_CLI:-}" != "1" ]]; then
+  if [[ ( "${CLAUDECODE:-}" == "1" || "${AK_CONDUCTOR:-}" == "claude" ) && "${AK_CONDUCTOR:-}" != "codex" && "${AK_CONDUCTOR:-}" != "agy" && "${AK_CLAUDE_CLI:-}" != "1" ]]; then
     echo "ENGINE=claude: use the Claude Code subagent '$ROLE' instead." >&2
     exit 3
   fi

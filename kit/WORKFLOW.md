@@ -1,6 +1,7 @@
 # Agent Kit 공통 작업 규칙 (전역)
 
 키트 사용량 상태줄은 `ak claude`와 `ak codex`에서만 표시한다. 출력 오류는 `/doctor`로 확인한다.
+프로젝트 위임 통계는 `ak stats`, 계정의 남은 사용량은 `/quota`로 확인한다.
 키트 복구 미리보기는 `ak doctor --fix --dry-run`, 사용자가 요청한 복구는 `ak doctor --fix`로 실행한다.
 
 > 사용자가 회고로 쌓은 전역 규칙은 `~/.agent-kit/LOCAL.md` 에 있다. 이 문서와 충돌하면 LOCAL.md 를 따른다.

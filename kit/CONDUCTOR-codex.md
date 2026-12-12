@@ -45,5 +45,6 @@
 - 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Codex 라도 `codex` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
 - 키트 스킬·승인 훅 누락은 `ak doctor --fix --dry-run`으로 미리 본다. 사용자가 복구를 요청하면 `ak doctor --fix`를 실행한다.
+- 프로젝트 위임 통계는 `ak stats` 또는 `ak stats '003-search' --days '7'`로 확인한다. 계정 한도는 `$quota`로 본다.
 - 실행 전 계획은 `ak plan` 또는 `ak plan '003-search' '004-list'`로 본다. 다른 지휘자의 배정은 `ak plan '003-search' --engine agy`로 확인한다.
 - 중단 지점은 `ak resume '003-search'`로 확인한다. 현재 세션에서 이어 갈 때는 `$resume` 스킬을 쓰고 새 엔진을 띄우지 않는다.

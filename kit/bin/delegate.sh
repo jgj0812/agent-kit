@@ -121,6 +121,12 @@ if [[ -z "$WHICH" && -z "${AK_FB_CHILD:-}" && "${AK_ENGINE:-}" != watch ]]; then
     true
   }
   FB_ENG="$ENGINE"; FB_TRIED=""; FB_EXPLICIT="${AK_ENGINE:-}"
+  # 통계는 프로젝트의 Git 제외 경로에만 쓴다. 진단·감시와 키트 밖 실행은 제외한다.
+  STATS_DIR=""; attempt=0
+  if [[ "$ROLE" != doctor && -n "$FB_MAIN" && -d "$FB_MAIN/.agents" && "${STATS_ENABLED:-on}" != off ]] &&
+     command -v node >/dev/null && git -C "$FB_MAIN" check-ignore -q .agents/runs/stats.jsonl 2>/dev/null; then
+    STATS_DIR="$FB_MAIN/.agents/runs"
+  fi
   if [[ -z "$FB_EXPLICIT" && " ${DISABLED_ENGINES:-} " == *" $FB_ENG "* ]]; then
     n="$(fb_next "$FB_ENG")" || { echo "✖ $ROLE 의 엔진 '$FB_ENG' 가 꺼져 있고 대신할 엔진이 없습니다 (team.sh show)" >&2; exit 2; }
     fb_note "$ROLE: '$FB_ENG' 는 꺼져 있음(team.sh disable) → $n 이(가) 맡음"; FB_TRIED="$FB_ENG"; FB_ENG="$n"
@@ -128,8 +134,19 @@ if [[ -z "$WHICH" && -z "${AK_FB_CHILD:-}" && "${AK_ENGINE:-}" != watch ]]; then
   while :; do
     echo "$FB_ENG" > "$ENG_FILE"
     FB_BEFORE="$(fb_snap)"
+    if [[ -n "$STATS_DIR" ]]; then
+      attempt=$((attempt+1))
+      stats_before="$(git --no-optional-locks -C "$WORKDIR" status --porcelain --untracked-files=all 2>/dev/null)" || stats_before="?"
+      stats_start="$(date +%s)"
+    fi
     if [[ "$FB_ENG" == "$ENGINE" ]]; then AK_FB_CHILD=1 AK_ENGINE="$FB_ENG" bash "$0" "$ROLE" "$WORKDIR" "$PROMPT_FILE" "$OUT_FILE"; rc=$?
     else AK_FB_CHILD=1 AK_ENGINE="$FB_ENG" AK_MODEL="" bash "$0" "$ROLE" "$WORKDIR" "$PROMPT_FILE" "$OUT_FILE"; rc=$?; fi
+    if [[ -n "$STATS_DIR" ]]; then
+      # 사후 검사까지 반영한 종료코드를 기록한다. 다음 시도가 원본 이벤트를 덮어쓰기 전이다.
+      printf '%s' "$stats_before" | node "$KIT_DIR/bin/stats-record.js" "$STATS_DIR" "$WORKDIR" "$OUT_FILE" \
+        "$ROLE" "$ENGINE" "$FB_ENG" "$stats_start" "$(date +%s)" "$attempt" "$rc" \
+        >/dev/null 2>&1 || echo "⚠ 위임 통계를 저장하지 못했습니다." >&2
+    fi
     [[ -n "$FB_EXPLICIT" ]] && exit $rc
     case $rc in 1|8) ;; *) exit $rc;; esac
     FB_TRIED="${FB_TRIED:+$FB_TRIED,}$FB_ENG"

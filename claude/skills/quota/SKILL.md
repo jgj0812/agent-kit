@@ -5,6 +5,8 @@ description: Claude Code, Codex, Antigravity(agy)의 남은 사용량(5시간·�
 
 # /quota — AI 남은 사용량
 
+프로젝트별 토큰 사용량·위임 성과를 묻는 경우에는 `stats` 스킬로 확인한다. 계정의 남은 사용량을 물으면 아래 절차를 따른다.
+
 ```bash
 bash ~/.agent-kit/bin/usage.sh
 ```

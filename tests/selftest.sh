@@ -12,6 +12,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   repair    ak doctor --fix 미리보기·복구·충돌 보존
 #   resume    중단 지점·승인 대기·결과 재사용·세션 연결
 #   plan      실행 전 계획·배정·의존성·병렬 후보
+#   stats     위임 사용량·성과·대체·기록 제외
 #   rules     꼭 지킬 규칙: 문법 검사, PATH 보충 줄, .cmd CRLF, .ps1 BOM, install.ps1 ASCII, 문서 연결·설정 목록
 #   roles     역할 배정 (team.sh): 규칙 거부·확인, 모델 줄임말, 프리셋, 끄기·켜기, 대체 후보, Codex·Antigravity 지휘자 배정
 #   delegate  위임 (delegate.sh): 엔진별 실행(copilot 허용 목록·승인 토큰 감시 포함), 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
@@ -32,7 +33,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules install repair resume plan roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules install repair resume plan stats roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -78,7 +79,7 @@ case "${FAKE_CODEX:-ok}" in
   failtouch) echo x > "$dir/touched-by-codex.txt"; echo "fake codex: 중간에 실패" >&2; exit 1;;
   empty) exit 0;;
 esac
-(( json )) && { echo '{"type":"thread.started","thread_id":"t1"}'; echo '{"type":"item.completed","item":{"type":"agent_message","text":"끝"}}'; echo '{"type":"turn.completed"}'; }
+(( json )) && { echo '{"type":"thread.started","thread_id":"t1"}'; echo '{"type":"item.completed","item":{"type":"agent_message","text":"끝"}}'; echo '{"type":"turn.completed","usage":{"input_tokens":120,"output_tokens":30}}'; }
 printf 'FAKE-CODEX-RESULT\n' > "$out"
 EOF
 cat > "$FAKEBIN/agy" <<'EOF'
@@ -120,7 +121,7 @@ case "${FAKE_CLAUDE:-ok}" in
 esac
 echo '{"type":"system","subtype":"init","model":"fake-model"}'
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"작업 중"}]}}'
-echo '{"type":"result","subtype":"success","is_error":false,"result":"FAKE-CLAUDE-RESULT","duration_ms":10}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"FAKE-CLAUDE-RESULT","duration_ms":10,"usage":{"input_tokens":40,"output_tokens":10},"total_cost_usd":0.0123}'
 EOF
 # 가짜 copilot: -C 폴더에서 실행, --output-format json 이면 Copilot 세션 이벤트(JSONL), 아니면 글(-s)
 # 동작(FAKE_COPILOT): ok | fail | empty | touch | deny | forge(승인 토큰 위조)
@@ -790,6 +791,58 @@ g_approval() {
 }
 
 # ==========================================================================================
+g_stats() {
+  section "ak stats — 프로젝트 위임 통계"
+  fresh_kit; new_project || return
+  local start="$PWD" file="$PROJ/.agents/runs/stats.jsonl" wt="$PROJ.worktrees/001-x"
+  local -a stats=(bash "$KIT/bin/ak" stats)
+  cd "$PROJ" || return
+  run "${stats[@]}"; expect_rc 0 "기록 없는 프로젝트"
+  has "기록 없음 안내" "통계가 없습니다" -
+  [[ ! -e "$file" ]] && ok "조회 시 기록 생성 안 함" || bad "조회가 통계 생성"
+  dl implementer AK_ENGINE=codex FAKE_CODEX=touch; expect_rc 0 "통계 시험용 구현"
+  dl reviewer AK_ENGINE=claude FAKE_CLAUDE=touch; expect_rc 5 "사후 검사 위반"
+  conf AUTO_FALLBACK always
+  dl test-writer FAKE_CODEX=fail; expect_rc 0 "실패 후 자동 대체"
+  dl test-writer AK_ENGINE=claude CLAUDECODE=1; expect_rc 3 "서브에이전트 전환"
+  dl implementer AK_ENGINE=agy; expect_rc 0 "토큰 미보고"
+  is "대체 전 기록도 유지" "$(wc -l < "$file" | tr -d ' ')" 6
+  hasnt "원문과 경로 미수집" 'FAKE-CLAUDE|시험 작업|ak-selftest|prompt|workdir' "$file"
+  git check-ignore -q .agents/runs/stats.jsonl && ok "통계 파일 Git 제외" || bad "통계 경로 확인"
+  run "${stats[@]}" 001-x --days 7 --json; expect_rc 0 "기능·기간 필터"
+  node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")), s=p.total;
+    if(s.attempts!==6 || s.success!==3 || s.failed!==2 || s.skipped!==1 || s.successRate!==60 ||
+       s.codes[5]!==1 || s.retries!==1 || s.replacements!==1 || s.tokenReports!==2 ||
+       s.input!==160 || s.output!==40 || s.costUsd!==0.0123 || s.files!==2 ||
+       p.engines.find(r=>r.name==="agy").input!==null || p.engines.find(r=>r.name==="agy").retries!==1 ||
+       p.features.length!==1 || p.roles.length!==3)
+      throw Error(JSON.stringify(s))' "$(winp "$LAST_OUT")" && ok "성공률·거부·재시도·변경 파일·실측량" || bad "집계 오류" "$(lastlog)"
+  echo '{bad' >> "$file"
+  echo '{"feature":"001-x","engine":"codex","assigned":"codex","role":"reviewer","ended":1,"seconds":8,"attempt":1,"code":0}' >> "$file"
+  git worktree add -qb impl/001-x "$wt" HEAD || { bad "통계 worktree 준비"; cd "$start"; return; }
+  cd "$wt" || return
+  run "${stats[@]}" --engine codex --days 1; expect_rc 0 "worktree에서도 메인 통계"
+  has "예전 기록과 다른 엔진 제외" '시도 2회 · 성공 1 · 실패 1' -
+  has "손상된 기록 하나 제외" '기록 1건 제외' -
+  run "${stats[@]}" --days 0; expect_rc 2 "잘못된 일수 거부"
+  cd "$PROJ" || return
+  PATH="$FAKEBIN_COPILOT:$PATH" dl implementer AK_ENGINE=copilot; expect_rc 0 "Copilot 위임 통계"
+  run "${stats[@]}" --engine copilot; has "프리미엄 요청 집계" '프리미엄 요청 1회' -
+  run "${stats[@]}" 001-x; has "사후 검사 사유 표시" '리뷰 중 수정 1회' -
+  has "비용 보고값" '비용 합계 \$0.0123' -
+  mkdir -p .agents/runs/subagents
+  echo '{"type":"reviewer","status":"done","start":1000,"end":6000,"last":"private"}' > .agents/runs/subagents/demo.json
+  run "${stats[@]}" --engine claude
+  has "서브에이전트 시간 별도 표시" 'reviewer · 종료 1회 · 5초' -
+  has "서브에이전트 전환은 성공률에서 제외" '성공률 0%' -
+  hasnt "서브에이전트 메시지 제외" 'private' -
+  run "${stats[@]}" 001-x --json; has "기능 ID를 추측하지 않음" '"claudeSubagents": \[\]' -
+  conf STATS_ENABLED off
+  dl test-writer AK_ENGINE=codex; expect_rc 0 "통계 꺼도 위임 성공"
+  is "끄면 추가 기록 없음" "$(wc -l < "$file" | tr -d ' ')" 9
+  cd "$start" || return
+}
+
 g_plan() {
   section "ak plan — 상태별 남은 작업과 병렬 후보"
   fresh_kit

@@ -9,6 +9,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   ak wait <번호|결과파일> [초]   끝날 때까지 최대 N초(기본 600) 기다리고 상태를 출력
 #                                종료코드: 끝났으면 그 작업의 종료코드, 아직이면 124 (다시 wait 하면 된다)
 #   ak which                     키트 위치·버전
+#   ak stats [id] [--days N] [--engine 이름] [--json]   프로젝트별 위임 사용량·성과 통계
 #   ak resume [id] [--engine claude|codex|agy]   중단 지점 확인, 엔진을 지정하면 새 세션에서 이어 하기
 #   ak plan [id ...] [--engine claude|codex|agy] [--json]   역할·승인·병렬 구현 후보 미리보기
 #   ak claude [--print]          Claude Code 를 키트 지휘자로 시작 (키트 규칙·스킬을 이 세션에만 싣는다)
@@ -71,8 +72,8 @@ pick_engine() {
 case "$tool" in
   "") # 사람이 터미널에서 친 경우만 메뉴 (에이전트가 부르면 답할 사람이 없으니 도움말). AK_MENU=1 로 강제(시험용)
     if [[ -t 0 || -n "${AK_MENU:-}" ]]; then pick_engine; exec bash "$0" "$PICK"; fi
-    sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
-  -h|--help|help) sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+  -h|--help|help) sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
   which) echo "$KIT_DIR (버전 $(cat "$KIT_DIR/VERSION" 2>/dev/null || echo ?))"; exit 0;;
   claude)
     # Claude Code 를 키트 지휘자로 시작: 키트 스킬 플러그인(--plugin-dir)과 작업 규칙(--append-system-prompt-file)을 이 세션에만 싣고,

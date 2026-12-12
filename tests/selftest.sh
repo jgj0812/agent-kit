@@ -1362,6 +1362,13 @@ EOF
   hasnt "저장소 밖이면 worktree 폴더 없음" "--add-dir" -
   [[ ! -e "$(dirname "$empty")/$(basename "$empty").worktrees" ]] && ok "저장소 밖이면 .worktrees 폴더를 만들지 않음" || bad ".worktrees 폴더를 만듦"
   run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' codex --print"; expect_rc 3 "Codex 준비 전이면 ak codex 가 종료코드 3"
+  node "$KIT/bin/conductor-setup.js" codex >/dev/null
+  run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' codex --print"; expect_rc 0 "ak codex --print (프로젝트 안)"
+  has "ak codex 기본 --sandbox workspace-write 포함" "'--sandbox' 'workspace-write'" -
+  has "ak codex worktree --add-dir 포함" "'--add-dir' '[^']*\.worktrees'" -
+  run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' codex --print --sandbox read-only"; expect_rc 0 "ak codex --sandbox read-only 존중"
+  hasnt "read-only 지정 시 --add-dir 생략" "'--add-dir'" -
+  node "$KIT/bin/conductor-setup.js" codex --remove >/dev/null
   run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' < /dev/null"; expect_rc 0 "ak 만: 사람이 없으면(터미널 아님) 메뉴 대신 도움말"
   has "도움말 출력" "ak claude \\[--print\\]" -
   : > "$FAKE_LOG"

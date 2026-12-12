@@ -2,6 +2,9 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.36.1 (2026-12-13)
+- **`ak codex` 처음 여는 프로젝트에서 `--add-dir` 시작 오류 수정**: Codex CLI 가 미신뢰 프로젝트의 기본 샌드박스를 `read-only` 로 잡아 `--add-dir` 에서 즉시 실패하던 문제를 해결하기 위해 `ak codex` 가 기본으로 `--sandbox workspace-write` 를 전달(사용자가 `-s`/`--sandbox` 를 직접 넘기면 그대로 존중, `read-only` 지정 시 `--add-dir` 생략).
+
 ## 1.36.0 (2026-12-13)
 - **세 지휘자 상태줄에 외부 위임(`delegate.sh`) 진행 표시 통일**:
   - `usage-bar.js`·`statusline.js`·`codex-statusline.js`: `ak claude`·`ak codex`·`ak agy` 모두 진행 중인 외부 위임(`.agents/runs/*.out.md.log` + PID 생존 확인)을 `⚙ 구현(codex) 18초 전` / `⚙ 구현·리뷰 2개 12초 전` (5분 무응답 시 노란색 `⚠`)으로 표시.

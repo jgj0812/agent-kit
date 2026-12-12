@@ -10,7 +10,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 ```
 
 사람이 승인하는 곳은 **스펙+설계**와 **테스트** 두 군데입니다. 승인은 입력창에 **`/approve <id>` 를 직접 입력**해야만 됩니다 (에이전트가 스스로 승인할 수 없도록 잠겨 있음). 나머지는 지휘자가 진행하고 단계마다 "다음 단계로 진행할까요?" 라고 물으니, 보통은 "응 진행해" 로 이어 가면 됩니다.
-Codex(`ak codex`)에서는 아래 `/명령` 을 **`$명령`** 으로 (`$doctor`, `$spec 003 검색`, `$approve 003`), Antigravity(`ak agy`)에서는 자동완성이 지원되는 **`/ak:명령`** 으로 입력합니다 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003` — `$명령` 도 호환).
+세 지휘자 모두 키트 스킬 이름은 **`ak:<스킬>`** 로 통일되어 있습니다. Claude Code(`ak claude`)·Antigravity(`ak agy`)에서는 **`/ak:<스킬>`** (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`), Codex(`ak codex`)에서는 **`$ak:<스킬>`** (`$ak:doctor`, `$ak:spec 003 검색`, `$ak:approve 003`) 로 입력하며 자동완성이 지원됩니다 (기존 `/명령`·`$명령` 도 호환).
 
 | 하려는 일 | 명령 |
 |---|---|
@@ -76,7 +76,7 @@ macOS/Linux/Git Bash: `bash install.sh`
 
 - 다시 설치하면 규칙·스킬이 최신으로 갱신되고, `agents.conf`·`agents.codex.conf`·`agents.agy.conf`·`LOCAL.md` 는 그대로 남습니다.
 - 설치 중 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다 → [Codex 를 지휘자로 쓰기](docs/engines.md#codex-를-지휘자로-쓰기). agy 가 있으면 Antigravity 지휘자도 묻습니다 → [Antigravity(agy) 를 지휘자로 쓰기](docs/engines.md#antigravityagy-를-지휘자로-쓰기)
-- 설치(또는 Codex·agy 재설치) 뒤에는 **`ak claude`** 로 연 Claude Code 에서 **`/doctor`** 로 한 번 점검하세요 (`ak codex` 는 `$doctor`, `ak agy` 는 `/ak:doctor`). `/doctor` 는 켜진 키트 상태줄(`ak claude`·`ak codex`·`ak agy` 세션에서만 표시, `ak statusline` 으로 제어)에 예시 입력을 보내 출력도 확인합니다. 설치 중 지휘자 설정에 실패하면 해당 단계에서 중단됩니다 ([설정 백업과 복구](docs/troubleshooting.md#설정-백업과-복구)).
+- 설치(또는 Codex·agy 재설치) 뒤에는 **`ak claude`**·**`ak agy`** 에서 **`/ak:doctor`** (`ak codex` 는 **`$ak:doctor`**) 로 한 번 점검하세요. `/ak:doctor` 는 켜진 키트 상태줄(`ak claude`·`ak codex`·`ak agy` 세션에서만 표시, `ak statusline` 으로 제어)에 예시 입력을 보내 출력도 확인합니다. 설치 중 지휘자 설정에 실패하면 해당 단계에서 중단됩니다 ([설정 백업과 복구](docs/troubleshooting.md#설정-백업과-복구)).
 - 규칙을 고치고 싶으면 이 폴더의 `kit/WORKFLOW.md` 를 고친 뒤 다시 설치하세요. 내 교훈만 더하려면 `~/.agent-kit/LOCAL.md` 에 쓰면 됩니다.
 
 ### 키트 버전과 기존 프로젝트 올리기 (`/upgrade-project`)

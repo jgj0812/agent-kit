@@ -33,8 +33,9 @@ if (engine === 'claude') {
   out.push('--plugin-dir', plugin, '--append-system-prompt-file', f);
   if (showUsage) {
     const sf = path.join(dir, 'claude-settings.json');
+    const nodeExe = process.execPath.replace(/\\/g, '/');
     fs.writeFileSync(sf, JSON.stringify({
-      statusLine: { type: 'command', command: 'bash "' + script('statusline.sh') + '"' },
+      statusLine: { type: 'command', command: `"${nodeExe}" "${script('statusline.js')}" --engine claude` },
     }, null, 2) + '\n');
     out.push('--settings', sf);
   }
@@ -43,14 +44,19 @@ if (engine === 'claude') {
   // 여기서 이름마다 enabled=true 로 이 세션에서만 다시 켠다. 지침은 TOML 문자열(JSON 문자열과 같은 이스케이프)로 넘긴다.
   // 한글은 그대로 둔다 (\\u 이스케이프하면 Windows 명령줄 길이 한도 약 3.2만 자를 넘음)
   const dir = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'skills');
-  const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /^[a-z0-9-]+$/.test(n) && fs.existsSync(path.join(dir, n, '.agent-kit-skill'))).sort() : [];
-  if (!names.length) fail(`Codex 용 키트 스킬이 없음: ${dir} — node ~/.agent-kit/bin/conductor-setup.js codex`);
+  const folders = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /^[a-z0-9-]+$/.test(n) && fs.existsSync(path.join(dir, n, '.agent-kit-skill'))).sort() : [];
+  if (!folders.length) fail(`Codex 용 키트 스킬이 없음: ${dir} — node ~/.agent-kit/bin/conductor-setup.js codex`);
+  const names = folders.map((n) => {
+    const md = read(path.join(dir, n, 'SKILL.md'));
+    const m = md.match(/^---\n[\s\S]*?^name:[ \t]*(?:"([^"]+)"|'([^']+)'|([^\s#]+))/m);
+    return (m && (m[1] || m[2] || m[3])) || `ak:${n}`;
+  });
   const devInstr = JSON.stringify(instructions('CONDUCTOR-codex.md'));
   if (process.platform === 'win32' && devInstr.length > 28000) {
     console.error(`⚠ Codex 지침 길이(${devInstr.length}자)가 Windows 명령줄 한도(약 32,767자)에 가깝습니다 — ~/.agent-kit/LOCAL.md 를 줄이세요`);
   }
   out.push('-c', `developer_instructions=${devInstr}`);
-  out.push('-c', `skills.config=[${names.map((n) => `{name="${n}",enabled=true}`).join(',')}]`);
+  out.push('-c', `skills.config=[${names.map((n) => `{name=${JSON.stringify(n)},enabled=true}`).join(',')}]`);
   if (showUsage) out.push('-c', 'features.tui_extensions_statusline=true',
     '-c', 'mcp_servers.agent-kit-statusline={command="node",args=[' + JSON.stringify(script('codex-statusline.js')) + '],startup_timeout_sec=10}',
     '-c', 'tui.status_line_provider={server="agent-kit-statusline",tool="statusline"}');
@@ -109,12 +115,12 @@ function runChild(exePath, args) {
       const m = txt.match(/"(?:%~?dp0%|%dp0%)[\\/]([^"\r\n]+\.(?:c?js|mjs))"/i);
       if (m) {
         const js = path.resolve(path.dirname(target), m[1]);
-        if (fs.existsSync(js)) return cp.spawnSync(process.execPath, [js, ...args], opts);
+        if (fs.existsSync(js)) return cp.spawnSync(process.execPath, [js, ...args], { ...opts, windowsHide: true });
       }
     } catch (_) {}
-    return cp.spawnSync(target, args, { ...opts, shell: true });
+    return cp.spawnSync(target, args, { ...opts, shell: true, windowsHide: true });
   }
-  return cp.spawnSync(target, args, opts);
+  return cp.spawnSync(target, args, { ...opts, windowsHide: true });
 }
 const r = runChild(exe, argv);
 if (r.error) { console.error(`실행 실패: ${exe} — ${r.error.message}`); process.exit(2); }

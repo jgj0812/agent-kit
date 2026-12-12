@@ -706,6 +706,12 @@ g_approval() {
   codex_approve '$approve 001-x' "$TR"
   commit_spec "codex 승인"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 \$approve 가 있으면 허용"
   [[ ! -f "$TOK" ]] && ok "Codex 토큰도 커밋 뒤 소비" || bad "Codex 토큰이 남음"
+  write_spec "$PROJ" draft; commit_spec "codex 재초안" >/dev/null
+  codex_line user '$ak:approve 001-x' "$(iso_now)" >> "$TR"
+  codex_approve '$ak:approve 001-x' "$TR"
+  [[ -f "$TOK" ]] && ok "Codex 훅이 \$ak:approve 로 토큰 생성" || bad "Codex \$ak:approve 토큰 없음"
+  write_spec "$PROJ" approved; commit_spec "codex ak 승인"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 \$ak:approve 가 있으면 허용"
+  [[ ! -f "$TOK" ]] && ok "Codex \$ak:approve 토큰도 커밋 뒤 소비" || bad "Codex \$ak:approve 토큰이 남음"
   printf 'approved-by=user\nengine=codex\nat=x\ntranscript=\n' > "$TOK"
   write_spec "$PROJ" tests-approved; commit_spec "경로 없는 codex 토큰"; expect_fail "세션 기록 경로가 없는 Codex 토큰 거부"
   rm -f "$TOK"
@@ -823,9 +829,13 @@ g_approval() {
     const miss=need.filter(([l,r])=>!(p[l]||[]).includes(r)).map(x=>x.join(":"));
     const g=(s.hooks.UserPromptExpansion||[]).find(g=>g.hooks.some(x=>/record-approval\.sh/.test(x.command)));
     if(!g) miss.push("UserPromptExpansion record-approval 훅");
-    else { const re=new RegExp(g.matcher||""); for(const [n,e] of [["approve",1],["agent-kit:approve",1],["approvex",0],["x:approvex",0]]) if(re.test(n)!==!!e) miss.push("훅 조건 "+g.matcher+(e?" 이 못 받음: ":" 이 잘못 받음: ")+n); }
+    else { const re=new RegExp(g.matcher||""); for(const [n,e] of [["approve",1],["ak:approve",1],["agent-kit:approve",1],["approvex",0],["x:approvex",0]]) if(re.test(n)!==!!e) miss.push("훅 조건 "+g.matcher+(e?" 이 못 받음: ":" 이 잘못 받음: ")+n); }
     if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$S" > "$LAST_OUT" 2>&1
-  [[ $? == 0 ]] && ok "settings.json: 토큰 편집·--no-verify 금지, 훅 편집·push 는 확인, 승인 훅 등록(approve·agent-kit:approve)" || bad "settings.json 보호 규칙 빠짐" "$(cat "$LAST_OUT")"
+  [[ $? == 0 ]] && ok "settings.json: 토큰 편집·--no-verify 금지, 훅 편집·push 는 확인, 승인 훅 등록(approve·ak:approve·agent-kit:approve)" || bad "settings.json 보호 규칙 빠짐" "$(cat "$LAST_OUT")"
+  # 플러그인 승인 훅(claude-approve-hook.js)도 ak:approve 로 토큰 생성 확인
+  printf '{"expansion_type":"slash_command","command_name":"ak:approve","command_args":"001-x 메모","cwd":"%s"}\n' "$(winp "$PROJ" | sed 's/\\/\\\\/g')" | node "$KIT/bin/claude-approve-hook.js"
+  [[ -f "$PROJ/.agents/approvals/001-x" ]] && ok "Claude 플러그인 훅(claude-approve-hook.js)이 ak:approve 토큰 생성" || bad "claude-approve-hook.js 토큰 미생성"
+  rm -f "$PROJ/.agents/approvals/001-x"
   hasnt "프로젝트 settings.json 에 ~/.agent-kit 를 부르는 훅 없음 (키트 없는 PC 에서 훅 오류)" "\"command\": \"[^\"]*~/\\.agent-kit" "$S"
 }
 
@@ -1104,7 +1114,7 @@ g_repair() {
   has "이전 참조 백업" WORKFLOW "$cl/CLAUDE.md.bak"
   hasnt "이전 참조 제거" WORKFLOW "$cl/CLAUDE.md"
   has "사용자 지침 유지" "내 지침" "$cl/CLAUDE.md"
-  has "Codex 스킬 복구" "name: spec" "$cx/skills/spec/SKILL.md"
+  has "Codex 스킬 복구" 'name: "ak:spec"' "$cx/skills/spec/SKILL.md"
   has "Claude 스킬 복구" "name: doctor" "$KIT/claude-plugin/skills/doctor/SKILL.md"
   has "agy 스킬 복구" "name: plan" "$KIT/agy-plugin/.agents/plugins/ak/skills/plan/SKILL.md"
   run "${fix[@]}"; expect_rc 0 "다시 실행"
@@ -1216,9 +1226,9 @@ g_session() {
   run node "$KIT/bin/conductor-setup.js" claude; expect_rc 0 "conductor-setup.js claude"
   local nsk; nsk="$(ls "$SRC/claude/skills" | wc -l | tr -d ' ')"
   is "플러그인 스킬 수 = 키트 스킬 수" "$(ls "$KIT/claude-plugin/skills" | wc -l | tr -d ' ')" "$nsk"
-  has "plugin.json 이름 agent-kit·키트 버전" "\"name\": \"agent-kit\"[[:space:]\\S]*$(tr -d '\r\n' < "$KIT/VERSION")|\"version\": \"$(tr -d '\r\n' < "$KIT/VERSION")\"" "$KIT/claude-plugin/.claude-plugin/plugin.json"
-  node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).hooks||{};const ok=e=>(j[e]||[]).some(g=>g.hooks.some(h=>/subagent-hook\.js"$/.test(h.command)));process.exit(ok("SubagentStart")&&ok("SubagentStop")?0:1)' "$(winp "$KIT/claude-plugin/hooks/hooks.json")" \
-    && ok "플러그인 hooks.json 에 서브에이전트 기록 훅 (SubagentStart·SubagentStop)" || bad "플러그인에 서브에이전트 훅 없음" "$(cat "$KIT/claude-plugin/hooks/hooks.json" 2>&1)"
+  has "plugin.json 이름 ak·키트 버전" "\"name\": \"ak\"[[:space:]\\S]*$(tr -d '\r\n' < "$KIT/VERSION")|\"version\": \"$(tr -d '\r\n' < "$KIT/VERSION")\"" "$KIT/claude-plugin/.claude-plugin/plugin.json"
+  node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).hooks||{};const ok=(e,re)=>(j[e]||[]).some(g=>g.hooks.some(h=>re.test(h.command)));process.exit(ok("SubagentStart",/subagent-hook\.js"$/)&&ok("SubagentStop",/subagent-hook\.js"$/)&&ok("UserPromptExpansion",/claude-approve-hook\.js"$/)?0:1)' "$(winp "$KIT/claude-plugin/hooks/hooks.json")" \
+    && ok "플러그인 hooks.json 에 서브에이전트·승인 훅 (SubagentStart·SubagentStop·UserPromptExpansion)" || bad "플러그인 훅 없음" "$(cat "$KIT/claude-plugin/hooks/hooks.json" 2>&1)"
   PATH="$KIT/bin:$PATH" run node "$KIT/bin/conductor-setup.js" claude --check; expect_rc 0 "--check 통과"
   [[ ! -e "$HOME/.claude/skills" && ! -e "$HOME/.claude/CLAUDE.md" ]] && ok "~/.claude 의 스킬 폴더·CLAUDE.md 는 안 건드림" || bad "~/.claude 에 키트 것을 넣음"
   run node "$KIT/bin/conductor-launch.js" claude; expect_rc 0 "conductor-launch.js claude"
@@ -1227,9 +1237,9 @@ g_session() {
   is "Claude 세션 설정" "${LA[4]}" "--settings"
   local SF; SF="$(cygpath -u "${LA[5]}" 2>/dev/null || echo "${LA[5]}")"
   has "Claude 세션 설정 파일 경로" 'claude-settings\.json$' -
-  has "키트 상태줄 명령" 'statusline\.sh' "$SF"
+  has "키트 상태줄 명령 (node 직접 실행)" 'statusline\.js\\" --engine claude' "$SF"
   mkdir -p "$HOME/.claude"
-  cp "$SF" "$HOME/.claude/settings.json"
+  printf '{"statusLine":{"type":"command","command":"bash \\"%s/bin/statusline.sh\\""}}\n' "$(winp "$KIT" | sed 's/\\/\//g')" > "$HOME/.claude/settings.json"
   local SPF; SPF="$(cygpath -u "${LA[3]}" 2>/dev/null || echo "${LA[3]}")"
   has "지침 파일: 지휘자 세션 머리말" "^# agent-kit 지휘자 세션" "$SPF"
   has "지침 파일: WORKFLOW.md 내용" "^## 1\. 파이프라인" "$SPF"
@@ -1251,8 +1261,8 @@ g_session() {
   node -e '
     const t=require("fs").readFileSync(process.argv[1],"utf8"); const b=t.slice(t.indexOf("# agent-kit:skills:start"));
     const names=[...b.matchAll(/name = "([^"]+)"\nenabled = false/g)].map(m=>m[1]); const miss=[];
-    if(!names.includes("review")||!names.includes("approve")) miss.push("review·approve 가 꺼져 있지 않음");
-    if(names.includes("spec")) miss.push("사용자 스킬(spec)까지 끔");
+    if(!names.includes("ak:review")||!names.includes("ak:approve")) miss.push("ak:review·ak:approve 가 꺼져 있지 않음");
+    if(names.includes("spec")||names.includes("ak:spec")) miss.push("사용자 스킬(spec)까지 끔");
     if(!/^\[features\]\nfoo = true$/m.test(t)) miss.push("[features] 표가 깨짐");
     if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$CH/config.toml")" > "$LAST_OUT" 2>&1
   [[ $? == 0 ]] && ok "키트 스킬만 enabled = false (사용자 스킬·다른 표는 그대로)" || bad "config.toml 키트 스킬 블록" "$(cat "$LAST_OUT")"
@@ -1288,9 +1298,9 @@ EOF
     else { let v; try { v=JSON.parse(a[0].slice(23)); } catch(e){ miss.push("지침 값이 TOML/JSON 문자열이 아님"); }
       if(v){ for(const w of ["# agent-kit 지휘자 세션","## 1. 파이프라인","L-T1","Codex 가 지휘자일 때"]) if(!v.includes(w)) miss.push("지침에 없음: "+w); } }
     if(/[\n\r]/.test(a[0])) miss.push("지침 인자에 줄바꿈이 그대로 있음");
-    if(!/^skills\.config=\[\{name="[a-z-]+",enabled=true\}(,\{name="[a-z-]+",enabled=true\})*\]$/.test(a[1])) miss.push("skills.config 형식: "+a[1].slice(0,80));
-    if(!a[1].includes("{name=\"review\",enabled=true}")) miss.push("review 를 켜지 않음");
-    if(a[1].includes("{name=\"spec\",")) miss.push("사용자 스킬(spec)을 건드림");
+    if(!/^skills\.config=\[\{name="ak:[a-z-]+",enabled=true\}(,\{name="ak:[a-z-]+",enabled=true\})*\]$/.test(a[1])) miss.push("skills.config 형식: "+a[1].slice(0,80));
+    if(!a[1].includes("{name=\"ak:review\",enabled=true}")) miss.push("ak:review 를 켜지 않음");
+    if(a[1].includes("{name=\"spec\",")||a[1].includes("{name=\"ak:spec\",")) miss.push("사용자 스킬(spec)을 건드림");
     if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "${LA[1]}" "${LA[3]}" > "$T/chk.out" 2>&1
   [[ $? == 0 ]] && ok "지침(WORKFLOW·LOCAL·CONDUCTOR-codex)은 한 줄 문자열, 키트 스킬만 enabled=true" || bad "Codex 키트 인자" "$(cat "$T/chk.out")"
   run node "$KIT/bin/conductor-setup.js" codex --remove; expect_rc 0 "codex --remove"

@@ -5,7 +5,7 @@ const path = require('path');
 function check(engine) {
   if (engine === 'claude') {
     const input = { model: { display_name: 'AK-check' }, context_window: { used_percentage: 37 } };
-    const output = execFileSync(require('./gitbash')(), [path.join(__dirname, 'statusline.sh')], {
+    const output = execFileSync(process.execPath, [path.join(__dirname, 'statusline.js'), '--engine', 'claude'], {
       windowsHide: true, timeout: 5000, encoding: 'utf8', input: JSON.stringify(input) + '\n',
       env: { ...process.env, AK_STATUSLINE_CHECK: '1' }
     }).trim();

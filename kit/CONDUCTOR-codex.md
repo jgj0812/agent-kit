@@ -15,9 +15,10 @@
   - 영문 단어(`team`, `show`, `implementer`)와 `--옵션` 말고는 **모두 `'...'` 로** 감싼다. 경로도 작은따옴표로. 예: `ak delegate implementer 'C:\...\003-search' 'C:\...\003-search-implementer.prompt.md' 'C:\...\003-search-implementer.out.md'`, `ak journal '003-search' implement '구현 시작'`, `ak autopilot start '6h' --conductor codex`
   - 큰따옴표·`$`·파이프·`;`·리디렉션을 `ak` 줄에 섞지 않는다. 한 줄에 `ak` 하나만.
 - **자주 쓰는 키트 CLI**:
-  - 실행 전 계획: `ak plan` 또는 `ak plan '003-search' '004-list' --engine codex` (스킬: `$plan`)
-  - 중단 지점 확인: `ak resume '003-search'` (현재 세션에서 이어 갈 때는 `$resume` 스킬을 쓰고 새 엔진을 띄우지 않음)
-  - 프로젝트 위임 통계: `ak stats` 또는 `ak stats '003-search' --days '7'` (저장 시 `--export 'report.json'` 또는 `--export 'report.csv'`, 스킬: `$stats`, 계정 한도는 `$quota`)
+  - 실행 전 계획: `ak plan` 또는 `ak plan '003-search' '004-list' --engine codex` (스킬: `$ak:plan`)
+  - 중단 지점 확인: `ak resume '003-search'` (현재 세션에서 이어 갈 때는 `$ak:resume` 스킬을 쓰고 새 엔진을 띄우지 않음)
+  - 프로젝트 위임 통계: `ak stats` 또는 `ak stats '003-search' --days '7'` (저장 시 `--export 'report.json'` 또는 `--export 'report.csv'`, 스킬: `$ak:stats`, 계정 한도는 `$ak:quota`)
+  - 상태줄 켜기·끄기·확인: `ak statusline` / `ak statusline off codex` / `ak statusline on codex`
   - 키트 스킬·승인 훅 누락 복구: `ak doctor --fix --dry-run` 으로 미리 보고 사용자가 요청하면 `ak doctor --fix`
 - **종료코드는 출력의 `[ak] 종료코드 N` 줄로 판단한다.** PowerShell 을 거치면 0 이 아닌 코드가 모두 1 로 보일 수 있다 (예: `delegate` 의 3·4·7·9, `doctor` 의 10). 그 줄이 없으면 0 이다.
 - `ak` 는 키트 규칙 파일(`~/.codex/rules/agent-kit.rules`)로 **샌드박스 밖에서** 실행되게 허용돼 있다 (외부 엔진 실행·Docker·Herdr 에 필요). 처음에 Codex 가 허락을 물으면 사용자에게 "항상 허용"을 권한다.
@@ -38,14 +39,14 @@
 | `<역할>` 서브에이전트에게 맡긴다 / Agent 도구 | `ak bg delegate <역할> ...` (엔진이 claude 여도 같다) |
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
 | "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
-| 사용자가 `/approve <id>` 를 입력 | 사용자가 **`$approve <id>`** (또는 `/approve <id>`) 를 직접 입력. Codex 의 UserPromptSubmit 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 커밋 훅이 Codex 세션 기록과 대조해 가짜 토큰을 거부한다 |
-| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`$push`**·**`$merge [방식]`** 을 직접 입력. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다. 토큰을 만들거나 고치지 않는다 |
+| 사용자가 `/approve <id>` 를 입력 | 사용자가 **`$ak:approve <id>`** (또는 `$approve <id>`·`/ak:approve <id>`) 를 직접 입력. Codex 의 UserPromptSubmit 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 커밋 훅이 Codex 세션 기록과 대조해 가짜 토큰을 거부한다 |
+| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`$ak:push`**·**`$ak:merge [방식]`** (또는 `$push`·`$merge`) 를 직접 입력. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다. 토큰을 만들거나 고치지 않는다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `~/.codex/rules/agent-kit.rules` (키트가 설치). 금지된 git 명령은 우회하지 않는다 |
-| Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Codex `/model`. `ak codex` 상태줄에 Claude·Codex·Agy 사용량이 나온다. 출력 오류는 `$doctor`로 확인한다. 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
+| Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Codex `/model`. `ak codex` 상태줄에 Codex·Claude·Agy 사용량과 외부 위임(`⚙`)이 나온다 (`ak statusline` 으로 켜기·끄기, 출력 오류는 `$ak:doctor`). 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
 | TaskCreate·할 일 목록 위젯 | 쓰지 않는다. 단계가 바뀔 때 한 줄로 알린다 |
-| 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start` 에 **`--conductor codex`** 를 붙이고, 점검은 `ak autopilot preflight --conductor codex`. 예약(`schedule`)은 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agent-kit\bin\autopilot-task.ps1" -Project "<프로젝트>" -At <HH:MM> -Duration <기간> -Daily -Conductor codex` (예약 실행은 `codex exec` 로 돈다). 대화 중 시작(`$autopilot 6h`)은 이 Codex 세션이 끝날 때까지만 진행되므로, 오래 맡길 때는 예약 실행(`schedule <몇 분 뒤> <기간> once`)을 권한다 |
+| 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start`·`preflight` 는 `AK_CONDUCTOR=codex` 를 자동 판별한다 (`--conductor codex` 생략 가능). 예약(`schedule`)은 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agent-kit\bin\autopilot-task.ps1" -Project "<프로젝트>" -At <HH:MM> -Duration <기간> -Daily -Conductor codex` (예약 실행은 `codex exec` 로 돈다). 대화 중 시작(`$ak:autopilot 6h`)은 이 Codex 세션이 끝날 때까지만 진행되므로, 오래 맡길 때는 예약 실행(`schedule <몇 분 뒤> <기간> once`)을 권한다 |
 
 ## 지키는 것 (Claude 와 같음)
-- 승인은 사용자가 직접 입력한 `$approve` 로만, push·PR·머지는 `$push`·`$merge` 로만. 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
+- 승인은 사용자가 직접 입력한 `$ak:approve` (또는 `$approve`) 로만, push·PR·머지는 `$ak:push`·`$ak:merge` (또는 `$push`·`$merge`) 로만. 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
 - 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Codex 라도 `codex` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.

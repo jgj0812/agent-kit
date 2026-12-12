@@ -261,7 +261,7 @@ cmd_push() {
   local title="" body=""
   while (( $# )); do case "$1" in --title) title="$2"; shift 2;; --body) body="$2"; shift 2;; *) echo "모르는 인자: $1" >&2; exit 2;; esac; done
   need_solo; need_gh
-  token_ok push || { echo "push 하려면 사용자가 직접 /push 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY}). Codex·Antigravity 에서는 \$push" >&2; exit 9; }
+  token_ok push || { echo "push 하려면 사용자가 직접 /ak:push (Codex 는 \$ak:push, 기존 /push·\$push 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY})." >&2; exit 9; }
   need_clean_main; fetch_or_die
   mkdir -p "$STATE"
   local b tc; b="$(g rev-list --count "$MB..$REM")"
@@ -364,7 +364,7 @@ cmd_merge() {
   need_solo; need_gh
   num="$(pr_get number)"; br="$(pr_get branch)"
   [[ -n "$num" ]] || { echo "열린 키트 PR 이 없습니다 (/push 먼저)." >&2; exit 10; }
-  token_ok merge || { echo "머지하려면 사용자가 직접 /merge 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY}). Codex·Antigravity 에서는 \$merge" >&2; exit 9; }
+  token_ok merge || { echo "머지하려면 사용자가 직접 /ak:merge (Codex 는 \$ak:merge, 기존 /merge·\$merge 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY})." >&2; exit 9; }
   need_clean_main
   mkdir -p "$STATE"
   st="$(ghc pr view "$num" --json state --jq .state 2>/dev/null)"

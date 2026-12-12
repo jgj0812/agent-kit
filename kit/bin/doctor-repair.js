@@ -44,7 +44,7 @@ module.exports = function repair(c, preview) {
     console.error('✖ 키트 버전 또는 스킬 원본이 없습니다. 키트를 다시 설치하세요.');
     return 1;
   }
-  for (const f of ['agents.conf', 'bin/usage-bar.js', 'bin/statusline.sh', 'bin/statusline.js', 'bin/codex-statusline.js', 'bin/statusline-toggle.js']) {
+  for (const f of ['agents.conf', 'bin/usage-bar.js', 'bin/statusline.sh', 'bin/statusline.js', 'bin/codex-statusline.js', 'bin/statusline-toggle.js', 'bin/claude-approve-hook.js']) {
     if (!fs.existsSync(join(c.KIT, f))) warnings.push(f + ' 누락 — 키트를 다시 설치하세요.');
   }
   check(() => {
@@ -97,7 +97,7 @@ module.exports = function repair(c, preview) {
           warnings.push('Codex 스킬 버전 불일치 — 재설치하세요: ' + n);
           continue;
         }
-        missing(root, join(dir, 'SKILL.md'), c.codexSkill(read(join(c.SKILLS_SRC, n, 'SKILL.md'))), 'Codex 스킬 ' + n);
+        missing(root, join(dir, 'SKILL.md'), c.codexSkill(read(join(c.SKILLS_SRC, n, 'SKILL.md')), n), 'Codex 스킬 ' + n);
       }
     }
     const rules = read(c.RULES);

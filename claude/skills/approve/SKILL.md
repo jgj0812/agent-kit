@@ -14,7 +14,7 @@ disable-model-invocation: true
 ## 0. 대상 확인
 - 첫 단어가 기능 id 다. id 가 없으면 승인 대기 중인 항목(`status: draft` 이면서 승인 요청을 보낸 스펙, `tests-draft`, 결정이 비어 있는 CHG)을 표로 보여주고 "`/approve <id>` 로 다시 입력해 주세요"라고 안내한 뒤 멈춘다.
 - 메인 체크아웃(main 브랜치)에서 작업한다.
-- id 가 `_check` 이면 승인 훅 동작 확인용이다. "승인 훅이 실행되었습니다. 이제 `/approve <id>`(Codex·Antigravity 에서는 `$approve <id>`) 로 승인할 수 있어요."라고만 답하고 끝낸다.
+- id 가 `_check` 이면 승인 훅 동작 확인용이다. "승인 훅이 실행되었습니다. 이제 `/ak:approve <id>`(Codex 에서는 `$ak:approve <id>`) 로 승인할 수 있어요."라고만 답하고 끝낸다.
 
 ## 1. 무엇을 승인하는지 판단
 `specs/<id>/spec.md` 의 `status` 와 `specs/<id>/changes.md` 를 보고 하나를 고른다:

@@ -26,7 +26,7 @@ function main() {
   const prompt = String(h.lastUserInput || '');
   // 첫 줄에서만 인정 (붙여 넣은 긴 글 중간의 "/ak:approve"·"/approve" 는 무시)
   const first = prompt.trimStart().split(/\r?\n/)[0].trim();
-  const m = first.match(/^(?:\/ak:|[/$])(approve|push|merge)(?:$|\s+(?:(\S+)(.*))?)$/);
+  const m = first.match(/^(?:[/$]ak:|[/$])(approve|push|merge)(?:$|\s+(?:(\S+)(.*))?)$/);
   if (!m) return;
   const cmd = m[1];
   if (cmd === 'approve' && !m[2]) return;

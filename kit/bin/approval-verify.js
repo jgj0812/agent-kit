@@ -64,7 +64,7 @@ if (engine === 'agy') {
     out(`Antigravity 세션 기록이 agy 자료 폴더(${base}\\antigravity*) 밖에 있음: ${real}`, 1);
   }
   let txt; try { txt = fs.readFileSync(real, 'utf8'); } catch (e) { out(`Antigravity 세션 기록을 읽지 못함: ${real}`, 1); }
-  const re = new RegExp(`^(?:/ak:|[/$])${CMD}${ARG}(\\s|$)`);
+  const re = new RegExp(`^(?:[/$]ak:|[/$])${CMD}${ARG}(\\s|$)`);
   for (const line of txt.split('\n')) {
     if (!line.includes(CMD)) continue;
     let o; try { o = JSON.parse(line); } catch (e) { continue; }
@@ -84,7 +84,7 @@ if (engine === 'agy') {
     out(`Codex 세션 기록이 Codex 자료 폴더(${codexHome}) 밖에 있음: ${real}`, 1);
   }
   let txt; try { txt = fs.readFileSync(real, 'utf8'); } catch (e) { out(`Codex 세션 기록을 읽지 못함: ${real}`, 1); }
-  const re = new RegExp(`^\\s*[/$]${CMD}${ARG}(\\s|$)`);
+  const re = new RegExp(`^\\s*(?:[/$]ak:|[/$])${CMD}${ARG}(\\s|$)`);
   const isUserRecord = (o) => {
     if (!o || typeof o !== 'object') return false;
     if (o.role === 'user' || o.type === 'user_message' || o.type === 'user') return true;
@@ -107,7 +107,7 @@ if (engine === 'agy') {
     if (!texts.some((v) => re.test(v))) continue;
     seen++; near(Date.parse(o.timestamp || (o.payload && o.payload.timestamp) || ''));
   }
-  if (!seen) out(`Codex 세션 기록에 사용자가 입력한 "$${CMD}${CMD === 'approve' ? ' ' + id : ''}" 가 없음`, 1);
+  if (!seen) out(`Codex 세션 기록에 사용자가 입력한 "$ak:${CMD}${CMD === 'approve' ? ' ' + id : ''}" 또는 "$${CMD}${CMD === 'approve' ? ' ' + id : ''}" 가 없음`, 1);
 }
 if (!validTs) out(`${NAME} 세션 기록에 유효한 입력 시각이 없음`, 1);
 if (best > 120e3) out(`토큰 시각이 사용자 입력 시각과 맞지 않음 (${Math.round(best / 1000)}초 차이)`, 1);

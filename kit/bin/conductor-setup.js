@@ -72,17 +72,22 @@ const ok = (m) => console.log(`✔ ${m}`), warn = (m) => console.log(`⚠ ${m}`)
 let problems = 0;
 const bad = (m) => { problems++; console.log(`✖ ${m}`); };
 
-function codexSkill(t) {
-  const m = t.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/);
-  return m ? t.slice(0, m[0].length) + NOTE + t.slice(m[0].length) : NOTE + t;
+function codexSkill(t, name) {
+  const withPrefix = (body) => {
+    if (!name) return body;
+    return body.replace(/^(---\r?\n[\s\S]*?^name:[ \t]*)([^\r\n]+)/m, `$1"ak:${name}"`);
+  };
+  const s = withPrefix(t);
+  const m = s.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/);
+  return m ? s.slice(0, m[0].length) + NOTE + s.slice(m[0].length) : NOTE + s;
 }
-function copyDir(src, dst) {
+function copyDir(src, dst, skillName) {
   fs.mkdirSync(dst, { recursive: true });
   for (const e of fs.readdirSync(src, { withFileTypes: true })) {
     const s = path.join(src, e.name), d = path.join(dst, e.name);
-    if (e.isDirectory()) copyDir(s, d);
+    if (e.isDirectory()) copyDir(s, d, skillName);
     else if (e.name === 'SKILL.md') {
-      fs.writeFileSync(d, codexSkill(fs.readFileSync(s, 'utf8')));
+      fs.writeFileSync(d, codexSkill(fs.readFileSync(s, 'utf8'), skillName));
     } else fs.copyFileSync(s, d);
   }
 }
@@ -100,7 +105,7 @@ function skills() {   // Codex: ~/.codex/skills 에 키트 스킬 (같은 이름
     if (CHECK) { if (!fs.existsSync(path.join(d, 'SKILL.md'))) skipped.push(n); else if (!ours) skipped.push(n + '(사용자 것)'); continue; }
     if (REMOVE) { if (ours && fs.existsSync(d)) { fs.rmSync(d, { recursive: true, force: true }); done++; } continue; }
     if (!ours) { skipped.push(n); continue; }
-    fs.rmSync(d, { recursive: true, force: true }); copyDir(path.join(SKILLS_SRC, n), d);
+    fs.rmSync(d, { recursive: true, force: true }); copyDir(path.join(SKILLS_SRC, n), d, n);
     fs.writeFileSync(path.join(d, MARK), `agent-kit ${readVersion()}\n`); done++;
   }
   if (CHECK) {
@@ -136,7 +141,7 @@ function codexSkillToggle(names) {
   ok(REMOVE ? 'Codex 설정에서 키트 스킬 끄기 블록 지움' : `Codex 설정(${CONFIG})에서 키트 스킬 ${names.length}개를 꺼 둠 — ak codex 로 연 세션에서만 켜짐`);
 }
 function pluginMeta() {
-  return { name: 'agent-kit', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak claude 로 연 세션에만 실림)' };
+  return { name: 'ak', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak claude 로 연 세션에만 실림 — /ak:<스킬>)' };
 }
 function agyPluginMeta() {
   return { name: 'ak', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak agy 로 연 세션에만 실림 — /ak:<스킬>)' };
@@ -146,7 +151,8 @@ function commandHook(script) {
 }
 function pluginHooks() {
   const sub = { hooks: [commandHook(path.join(KIT, 'bin', 'subagent-hook.js'))] };
-  return { hooks: { SubagentStart: [sub], SubagentStop: [sub] } };
+  const appr = { matcher: '^(ak:|agent-kit:)?(approve|push|merge)$', hooks: [commandHook(path.join(KIT, 'bin', 'claude-approve-hook.js'))] };
+  return { hooks: { SubagentStart: [sub], SubagentStop: [sub], UserPromptExpansion: [appr] } };
 }
 function codexHook() {
   return { hooks: [{ ...commandHook(HOOK_JS), statusMessage: 'agent-kit 승인 확인' }] };
@@ -175,7 +181,7 @@ function claudePlugin() {   // Claude Code: 키트 스킬 플러그인 (ak claud
 }
 function readVersion() { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (e) { return '?'; } }
 function skillBlock(names) {
-  return `${SK_START}\n${names.map((n) => `[[skills.config]]\nname = "${n}"\nenabled = false\n`).join('')}${SK_END}\n`;
+  return `${SK_START}\n${names.map((n) => `[[skills.config]]\nname = "ak:${n}"\nenabled = false\n`).join('')}${SK_END}\n`;
 }
 function hooks() {
   let j = {};

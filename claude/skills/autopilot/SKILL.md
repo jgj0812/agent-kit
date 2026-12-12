@@ -23,7 +23,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 
 ## 1. 시작
 1. 메인 체크아웃(main 브랜치)인지 확인한다.
-2. `$A start <기간> [--scheduled] [id...]` — 기간이 없으면 8h. Codex·Antigravity 가 지휘자면 `--conductor codex`·`--conductor agy` 를 붙이고, 3번 점검도 `$A preflight --conductor <codex|agy>`. 이미 진행 중이면 이어 간다 (`--resume` 인자도 같은 뜻).
+2. `$A start <기간> [--scheduled] [id...]` — 기간이 없으면 8h. `AK_CONDUCTOR` 가 설정된 `ak` 세션이면 지휘자를 자동 판별하며, 필요하면 `--conductor <claude|codex|agy>` 를 직접 지정할 수 있다(`preflight` 도 같음). 이미 진행 중이면 이어 간다 (`--resume` 인자도 같은 뜻).
 3. `$A preflight` — 경고가 있으면:
    - 사용자가 아직 앞에 있으면(직접 시작, 예약 아님): 경고를 보여 주고 고칠지 묻는다. 고치거나 "그냥 진행" 이라고 하면 진행. **이 질문이 사용자에게 묻는 마지막 질문이다.**
    - 예약 실행이면: 보고서에 남았으니 그대로 진행한다. 거부되는 명령은 그때 그 기능을 멈춤 처리한다.
@@ -33,7 +33,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 
 ## 2. 기능마다 반복 (대기열 순서대로)
 각 단계를 시작하기 전에 `$A check` — 0 이 아니면 지금 단계를 마무리하고 4번으로.
-외부 엔진에 맡기기 직전에 `$A wait-quota <codex|agy>` — 1 이면 그 엔진이 필요한 기능은 `$A note <id> 건너뜀 "<엔진> 한도"` 하고 다음 기능으로.
+외부 엔진에 맡기기 직전에 `$A wait-quota <claude|codex|agy>` — 1 이면 그 엔진이 필요한 기능은 `$A note <id> 건너뜀 "<엔진> 한도"` 하고 다음 기능으로.
 남은 시간(`$A time-left`)이 20분 미만이면 새 단계를 시작하지 않는다.
 
 | 지금 상태 | 할 일 |

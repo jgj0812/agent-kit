@@ -21,7 +21,8 @@ $name = 'autopilot-' + ((Split-Path $Project -Leaf) -replace '[^A-Za-z0-9_-]', '
 if ($Remove) { Unregister-ScheduledTask -TaskPath $folder -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue; "해제: $name"; exit 0 }
 if (-not $At) { throw "-At (예: 01:00) 이 필요합니다" }
 
-$runner = Join-Path $env:USERPROFILE '.agent-kit\bin\autopilot-run.ps1'
+$kitHome = if ($env:AGENT_KIT_HOME) { $env:AGENT_KIT_HOME } else { Join-Path $env:USERPROFILE '.agent-kit' }
+$runner = Join-Path $kitHome 'bin\autopilot-run.ps1'
 $psExe = (Get-Command powershell.exe).Source
 $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`" -Project `"$Project`" -Duration $Duration -Conductor $Conductor"
 $action = New-ScheduledTaskAction -Execute $psExe -Argument $arg -WorkingDirectory $Project

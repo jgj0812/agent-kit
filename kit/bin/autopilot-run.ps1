@@ -68,8 +68,8 @@ try {
     $argsTxt = if ($i -eq 0) { "$Duration --scheduled" } else { "--scheduled --resume" }
     $out = Join-Path $dir ("{0}-{1}.jsonl" -f $Conductor, (Get-Date -Format 'yyyyMMdd-HHmmss'))
     if ($Conductor -eq 'codex') {
-      $prompt = "`$autopilot $argsTxt`n`n(사용자는 자리에 없다.)"
-      Log "Codex 실행 ($($i+1)회째): `$autopilot $argsTxt"
+      $prompt = "`$ak:autopilot $argsTxt`n`n(사용자는 자리에 없다.)"
+      Log "Codex 실행 ($($i+1)회째): `$ak:autopilot $argsTxt"
       & node $launch codex --run $codex @codexArgs $prompt *> $out
       $runRc = $LASTEXITCODE
       Log "Codex 종료 (코드 $runRc)"
@@ -80,7 +80,7 @@ try {
       $runRc = $LASTEXITCODE
       Log "Antigravity 종료 (코드 $runRc)"
     } else {
-      $prompt = "/autopilot $argsTxt"
+      $prompt = "/ak:autopilot $argsTxt"
       Log "Claude Code 실행 ($($i+1)회째): $prompt"
       & node $launch claude --run $claude -p $prompt '@KIT@' --permission-mode acceptEdits --permission-prompts none --output-format stream-json --verbose *> $out
       $runRc = $LASTEXITCODE

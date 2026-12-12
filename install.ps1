@@ -201,7 +201,7 @@ if (-not $NoMcp) {
 
 Write-Host ""
 Info "Done (agent-kit $((Get-Content (Join-Path $KitDir 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1)))."
-Info "  Check everything:     run  ak claude  and type /doctor (ak codex -> `$doctor, ak agy -> /ak:doctor)"
+Info "  Check everything:     run  ak claude / ak agy -> /ak:doctor  (ak codex -> `$ak:doctor)"
 Info "  Existing projects:    /upgrade-project inside each project"
 Info "  Kit sessions:         type  ak  in a project folder and pick an engine (or: ak claude / ak codex / ak agy)"
 Info "                        plain claude / codex / agy work as before, without the kit"

@@ -36,6 +36,9 @@ run_tool() {   # $1 도구 이름
 # 지휘자 시작 공통: 키트 규칙·스킬을 싣는 인자(conductor-launch.js), worktree 폴더, PowerShell 용 출력
 wp() { command -v cygpath >/dev/null 2>&1 && cygpath -w "$1" || echo "$1"; }
 conductor_prep() {   # $1 엔진 → main·wtd·WT(worktree 폴더 인자)·L(키트 인자) 설정
+  # 세 지휘자 모두 세션 안에서 ak 를 바로 찾도록 POSIX PATH 보충 (Windows 경로는 cygpath -u 필수)
+  local bin_u; bin_u="$(command -v cygpath >/dev/null 2>&1 && cygpath -u "$BIN" || echo "$BIN")"
+  case ":$PATH:" in *":$bin_u:"*) ;; *) PATH="$bin_u:$PATH"; export PATH ;; esac
   # git 저장소 밖(빈 폴더에서 /new-project)이면 worktree 폴더 없이 연다
   WT=(); wtd=""; main=""
   if git rev-parse --show-toplevel >/dev/null 2>&1; then
@@ -138,8 +141,6 @@ case "$tool" in
       ps_print '$env:AK_CONDUCTOR="agy";' "$AG" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=agy
-    bin_u="$(command -v cygpath >/dev/null 2>&1 && cygpath -u "$BIN" || echo "$BIN")"
-    case ":$PATH:" in *":$bin_u:"*) ;; *) PATH="$bin_u:$PATH"; export PATH ;; esac
     echo "ak: Antigravity 키트 지휘자 시작 (키트 에이전트 agent-kit · /ak: 스킬) — accept-edits 모드(샌드박스 없음, 권한 목록으로 제한), 작업 공간 추가: ${wtd:-없음(git 저장소 밖)}" >&2
     exec "$AG" "${A[@]}" "$@";;
   bg)

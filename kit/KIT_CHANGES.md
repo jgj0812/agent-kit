@@ -2,6 +2,17 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.37.0 (2026-12-13)
+- **세 지휘자 스킬 이름을 `ak:<스킬>` 로 완전 통일**:
+  - `ak claude`: 플러그인 이름을 `agent-kit` → `ak` 로 변경해 **`/ak:<스킬>`** 로 자동완성. 플러그인 `hooks.json` 에 `UserPromptExpansion` 승인 훅(`claude-approve-hook.js`)을 내장해 기존 프로젝트도 `/upgrade-project` 없이 `/ak:approve`·`/ak:push`·`/ak:merge` 가 즉시 동작.
+  - [프로젝트] `.claude/settings.json`: 승인 훅 matcher 에 `ak:` 접두사 추가(`^(ak:|agent-kit:)?(approve|push|merge)$`).
+  - `ak codex`: 키트 스킬의 frontmatter `name` 을 `"ak:<스킬>"` 로, `skills.config` 제어도 `ak:*` 로 통일해 **`$ak:<스킬>`** 자동완성 지원. `codex-approve-hook.js`·`approval-verify.js`·`autopilot-run.ps1` 이 `$ak:approve`·`$ak:push`·`$ak:merge` (및 기존 `$approve` 등) 모두 지원.
+  - `ak agy`: 기존 `/ak:<스킬>` 과 완전히 일치 (`$ak:` 입력도 승인 훅·검증에 추가).
+- **지휘자 실행·상태줄·문서 마무리 통일**:
+  - `ak claude` 상태줄이 Git Bash(`statusline.sh`)를 거치지 않고 `node` 로 `statusline.js --engine claude` 를 직접 실행하도록 변경 (`check-statusline.js claude` 도 동일).
+  - `ak` 의 POSIX `PATH` 보충(`cygpath -u`)을 `conductor_prep()` 으로 올려 세 지휘자 모두 세션 안에서 `ak` 를 즉시 찾도록 통일.
+  - `autopilot-task.ps1` 에 `AGENT_KIT_HOME` 우선 적용, `autopilot`·`doctor`·`approve` 스킬과 `github.sh`·문서를 `ak:<스킬>` 및 3지휘자 기준으로 최신화.
+
 ## 1.36.2 (2026-12-13)
 - **Windows `ak agy` 멈춤(MSYS2 메모리 폭주) 긴급 수정**: `ak.cmd` 가 넘긴 Windows 형식 `AGENT_KIT_HOME` 경로를 Git Bash `PATH` 에 그대로 앞붙여 `exec "$AG"` 시 MSYS2 가 멈추던 버그를 `cygpath -u` 로 POSIX 경로 변환 후 추가하도록 수정.
 

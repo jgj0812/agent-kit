@@ -74,7 +74,7 @@
   "hooks": {
     "UserPromptExpansion": [
       {
-        "matcher": "^(agent-kit:)?(approve|push|merge)$",
+        "matcher": "^(ak:|agent-kit:)?(approve|push|merge)$",
         "hooks": [
           {
             "type": "command",

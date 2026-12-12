@@ -123,7 +123,7 @@ case "$tool" in
     mkdir -p "$BG"
     id="bg-$(date +%H%M%S)-$$"   # 글자로 시작 (Codex 의 PowerShell 해석기는 숫자로 시작하는 인자를 해석하지 못함)
     # 결과 파일 인자가 있으면(delegate.sh) 그 경로도 기록해 둔다 → ak wait <결과파일> 로도 기다릴 수 있다
-    out=""; [[ "${1:-}" == delegate && -n "${5:-}" ]] && out="$5"
+    out=""; [[ "${1:-}" == delegate || "${1:-}" == delegate.sh ]] && [[ -n "${5:-}" ]] && out="$5"
     printf 'cmd=%s\ncwd=%s\nout=%s\nstart=%s\n' "$*" "$PWD" "$out" "$(date +%s)" > "$BG/$id.info"
     ( rm -f "$BG/$id.rc"; run_tool "$@" > "$BG/$id.log" 2>&1; echo $? > "$BG/$id.rc" ) </dev/null >/dev/null 2>&1 &
     echo $! > "$BG/$id.pid"
@@ -136,7 +136,12 @@ case "$tool" in
     key="${1:-}"; limit="${2:-600}"; [[ -n "$key" ]] || { echo "사용법: ak wait <번호|결과파일> [초]" >&2; exit 2; }
     id="$key"
     if [[ ! -f "$BG/$id.info" ]]; then   # 결과 파일 경로로 찾기
-      id="$(grep -l "^out=.*$(basename "$key")\$" "$BG"/*.info 2>/dev/null | xargs -r ls -t 2>/dev/null | head -1)"; id="$(basename "${id%.info}")"
+      bn="$(basename "$key")"; id=""
+      while IFS= read -r inf; do
+        [[ -f "$inf" ]] || continue
+        o="$(sed -n 's/^out=//p' "$inf")"
+        if [[ -n "$o" && "$(basename "$o")" == "$bn" ]]; then id="$(basename "${inf%.info}")"; break; fi
+      done < <(ls -1t "$BG"/*.info 2>/dev/null)
     fi
     [[ -n "$id" && -f "$BG/$id.info" ]] || { echo "ak: 그런 작업이 없습니다: $key" >&2; exit 2; }
     out="$(sed -n 's/^out=//p' "$BG/$id.info")"

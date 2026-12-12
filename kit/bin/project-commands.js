@@ -14,7 +14,7 @@ function projectCommands(dir) {
   const skip = /개발 실행|dev|run\b.*서버/i;
   const cmds = [];
   for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^\|\s*([^|]+?)\s*\|\s*(.+?)\s*\|\s*$/);
+    const m = line.match(/^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|/);
     if (!m || !want.test(m[1]) || skip.test(m[1])) continue;
     for (const b of m[2].matchAll(/`([^`]+)`/g)) {
       const c = b[1].trim();

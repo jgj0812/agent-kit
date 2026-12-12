@@ -62,7 +62,7 @@ function newestFiles(dir, limit) {
     }
   };
   walk(dir, 0);
-  return out.map((p) => ({ p, t: fs.statSync(p).mtimeMs })).sort((a, b) => b.t - a.t).map((x) => x.p);
+  return out.map((p) => { try { return { p, t: fs.statSync(p).mtimeMs }; } catch (_) { return null; } }).filter(Boolean).sort((a, b) => b.t - a.t).map((x) => x.p);
 }
 function codex() {
   const home = process.env.CODEX_HOME || path.join(HOME, '.codex');
@@ -102,10 +102,15 @@ function codex() {
 function agy() {
   const bin = process.env.AK_AGY || 'agy';
   let raw;
+  const runAgy = (a) => {
+    const needShell = process.platform === 'win32' && !/\.exe$/i.test(bin);
+    const cmd = needShell && /\s/.test(bin) && !/^".*"$/.test(bin) ? `"${bin}"` : bin;
+    return execFileSync(cmd, a, { windowsHide: true, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'], shell: needShell });
+  };
   try {
-    raw = execFileSync(bin, ['usage', '--json'], { windowsHide: true, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' && !/\.exe$/i.test(bin) });
+    raw = runAgy(['usage', '--json']);
   } catch (e) {
-    try { raw = execFileSync(bin, ['usage'], { windowsHide: true, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' && !/\.exe$/i.test(bin) }); }
+    try { raw = runAgy(['usage']); }
     catch (e2) { return { name: 'Antigravity (agy)', ok: false, windows: [], note: `agy usage 실행 실패: ${String(e2.message || e2).split('\n')[0]}` }; }
     return { name: 'Antigravity (agy)', ok: true, asOf: now, windows: [], text: raw.trim() };
   }
@@ -194,7 +199,7 @@ const results = pick.filter((k) => providers[k]).map((k) => ({ key: k, ...provid
 try { fs.mkdirSync(CACHE, { recursive: true }); for (const r of results) if (r.key !== 'claude' && r.ok) fs.writeFileSync(path.join(CACHE, `${r.key}-usage.json`), JSON.stringify({ ...r, saved_ms: now })); } catch (_) {}
 
 if (has('--check')) {
-  const hot = results.flatMap((r) => r.windows.filter((w) => w.used >= WARN).map((w) => `${r.name} ${w.label} ${Math.round(w.used)}% 사용 (초기화까지 ${fmtLeft(w.resetsAt - now) || '알 수 없음'})`));
+  const hot = results.flatMap((r) => r.windows.filter((w) => w.used >= WARN).map((w) => `${r.name} ${w.label} ${Math.round(w.used)}% 사용 (초기화까지 ${(w.resetsAt != null && fmtLeft(w.resetsAt - now)) || '알 수 없음'})`));
   if (hot.length) { console.error(`[agent-kit] 사용량 경고: ${hot.join(', ')}`); process.exit(10); }
   process.exit(0);
 }

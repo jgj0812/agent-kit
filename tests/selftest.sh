@@ -56,7 +56,7 @@ export PATH="$FAKEBIN:$REAL_PATH"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$T/gitconfig"
 printf '[user]\n\tname = selftest\n\temail = selftest@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tsafecrlf = false\n[advice]\n\tdetachedHead = false\n' > "$GIT_CONFIG_GLOBAL"
 # 지휘자·Herdr·이전 실행에서 물려받은 값 지우기 (이 시험을 Claude Code 안에서 돌려도 CLAUDECODE=1 이 새지 않게)
-unset CLAUDE_CONFIG_DIR AGY_CONFIG_HOME CLAUDECODE CODEX_THREAD_ID CODEX_HOME HERDR_ENV HERDR_PANE_ID HC_TERMINAL_ID HC_BIN AK_CONDUCTOR AK_ENGINE AK_MODEL \
+unset CLAUDE_CONFIG_DIR AGY_CONFIG_HOME AGY_SETTINGS ANTIGRAVITY_AGENT CLAUDECODE CODEX_THREAD_ID CODEX_HOME HERDR_ENV HERDR_PANE_ID HC_TERMINAL_ID HC_BIN AK_CONDUCTOR AK_ENGINE AK_MODEL \
       AK_FB_CHILD AK_CLAUDE_CLI AK_NO_HERDR CLAUDE_PROJECT_DIR FNM_DIR NVM_SYMLINK AGENT_KIT_HOME HERDR_BIN_PATH 2>/dev/null
 
 # ---- 가짜 엔진 ----------------------------------------------------------------------------
@@ -318,7 +318,7 @@ g_rules() {
   [[ -z "$bad_list" ]] && ok "WORKFLOW.md 절 번호를 가리키는 스킬 없음 (위임 세부는 DELEGATE.md)" || bad "WORKFLOW 절 번호 참조: $bad_list"
   bad_list=""
   for v in $(cat "$SRC/kit/agents.conf" "$SRC"/kit/presets/*.conf | grep -oE '^[A-Z_]+=' | tr -d = | sort -u); do
-    local pat="$v"; [[ "$pat" == *_*_* && "$pat" =~ ^(CLAUDE|CODEX|AGY|COPILOT|CUSTOM|FALLBACK)_ ]] && pat="$(sed -E 's/_(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER)$/_<역할>/' <<<"$pat")"
+    local pat="$v"; [[ "$pat" == *_*_* && "$pat" =~ ^(CLAUDE|CODEX|AGY|COPILOT|CUSTOM|FALLBACK)_ ]] && pat="$(sed -E 's/_(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|GITHUB)$/_<역할>/' <<<"$pat")"
     pat="$(sed -E 's/^(CLAUDE|CODEX|AGY|COPILOT)_MODEL_<역할>$/<엔진>_MODEL_<역할>/' <<<"$pat")"
     grep -qF "\`$pat\`" "$SRC/kit/reference/agents-conf.md" || bad_list+="$v "
   done
@@ -623,6 +623,11 @@ g_approval() {
   expect_fail "큰따옴표 승인에도 토큰 필요"
   write_spec "$PROJ" "'tests-approved'"; commit_spec "작은따옴표 승인"
   expect_fail "작은따옴표 테스트 승인에도 토큰 필요"
+  write_spec "$PROJ" implementing; commit_spec "승인 생략 점프 시도"
+  expect_fail "draft 에서 implementing 으로 바로 점프 거부"
+  has "상태 점프 거부 안내" "승인 단계를 건너뛰어" -
+  write_spec "$PROJ" tests-draft; commit_spec "스펙 승인 생략 점프 시도"
+  expect_fail "일반 기능은 draft 에서 tests-draft 로 바로 점프 거부"
   write_spec "$PROJ" approved
 
   claude_approve skill approve 001-x
@@ -671,7 +676,8 @@ g_approval() {
 
   section "승인 잠금 — Codex \$approve (세션 기록 대조)"
   fresh_kit; new_project; TOK="$PROJ/.agents/approvals/001-x"
-  local TR="$T/codex-session.jsonl"
+  local CD="$HOME/.codex/sessions"; mkdir -p "$CD"
+  local TR="$CD/codex-session.jsonl"
   codex_line user 'ㅇㅋ' "$(iso_now)" > "$TR"
   codex_approve '설명\n$approve 001-x' "$TR"
   [[ ! -f "$TOK" ]] && ok "첫 줄이 아닌 \$approve 는 무시" || { bad "붙여 넣은 글 중간의 \$approve 로 토큰 생성"; rm -f "$TOK"; }
@@ -685,6 +691,14 @@ g_approval() {
   codex_line user '$approve 001-x' "$(iso_now '-10 minutes')" >> "$TR"
   commit_spec "codex 승인"; expect_fail "사용자 입력 시각과 토큰 시각이 2분 넘게 차이 나면 거부"
   has "시각 불일치 안내" "시각이 사용자 입력 시각과 맞지 않음" -
+  local FAKE_CTR="$PROJ/fake-codex.jsonl"
+  codex_line user '$approve 001-x' "$(iso_now)" > "$FAKE_CTR"
+  codex_approve '$approve 001-x' "$FAKE_CTR"
+  commit_spec "codex 외부 기록"; expect_fail "CODEX_HOME 밖의 가짜 Codex 세션 기록 거부"
+  has "외부 기록 안내" "Codex 자료 폴더" -
+  claude_approve slash_command approve 001-x
+  run env AK_CONDUCTOR=codex git -C "$PROJ" commit -qm "engine 생략 우회"
+  expect_fail "Codex 환경에서 engine=codex 없는 토큰 거부"
   codex_line user '$approve 001-x' "$(iso_now)" >> "$TR"
   codex_approve '$approve 001-x' "$TR"
   commit_spec "codex 승인"; expect_rc 0 "세션 기록에 방금 사용자가 입력한 \$approve 가 있으면 허용"
@@ -744,7 +758,7 @@ g_approval() {
     if(!/agy-approve-hook\.js/.test(JSON.stringify(hk["agent-kit"]||{}))) miss.push("agent-kit PreInvocation 훅 없음");
     if(!(st.trustedWorkspaces||[]).length) miss.push("다른 설정(trustedWorkspaces)이 사라짐");
     if(!p.allow.includes("mcp(context7/*)")) miss.push("기존 허용 규칙이 사라짐");
-    for(const r of ["write_file(.agents/approvals)"]) if(!p.deny.includes(r)) miss.push("deny "+r);
+    for(const r of ["write_file(.agents/approvals)","edit_file(.agents/approvals)"]) if(!p.deny.includes(r)) miss.push("deny "+r);
     if(!p.deny.some(r=>/git push/.test(r))) miss.push("deny 강제 push");
     if(!p.deny.some(r=>/no-verify/.test(r))) miss.push("deny --no-verify");
     if(!p.ask.some(r=>/git push/.test(r))) miss.push("ask push");
@@ -765,8 +779,8 @@ g_approval() {
   [[ -f "$KIT/agents.agy.conf" ]] && grep -q '^IMPLEMENTER=codex' "$KIT/agents.agy.conf" && ok "Antigravity 지휘용 배정 생성 (agy-conductor)" || bad "agents.agy.conf 없음"
   run node -e '
     const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).permissions; const rx=(k)=>r[k].filter(x=>x.startsWith("command(regex:")).map(x=>new RegExp("^(?:"+x.slice(14,-1)+")$"));
-    const hit=(k,c)=>rx(k).some(re=>re.test(c)); const want=[["allow","ak delegate implementer '"'"'C:\\x\\003'"'"' '"'"'p.md'"'"'",1],["allow","ak which && rm -rf x",0],
-      ["deny","git push --force origin main",1],["deny","git push origin main",0],["ask","git push origin main",1],["deny","git commit --no-verify -m x",1],
+    const hit=(k,c)=>rx(k).some(re=>re.test(c)); const want=[["allow","ak delegate implementer '"'"'C:\\x\\003'"'"' '"'"'p.md'"'"'",1],["allow","ak which && rm -rf x",0],["allow","ak which\nrm -rf x",0],
+      ["deny","git push --force origin main",1],["deny","git push origin main",0],["ask","git push origin main",1],["deny","git commit --no-verify -m x",1],["deny","git commit -m x -n",1],
       ["deny","git commit -m x",0],["deny","del .agents\\approvals\\001-x",1],["deny","git reset --hard HEAD",1],["allow","git worktree add ../a.worktrees/001-x",1]];
     const bad=want.filter(([k,c,e])=>hit(k,c)!==!!e).map(([k,c,e])=>k+(e?" 안 맞음: ":" 잘못 맞음: ")+c); if(bad.length){console.log(bad.join("\n"));process.exit(1)}' "$(winp "$HOME/.gemini/antigravity-cli/settings.json")"
   expect_rc 0 "규칙이 맞추는 명령: ak 단순 줄 허용·연결 줄 제외, 강제 push·--no-verify·토큰 접근 금지, push 확인"
@@ -784,8 +798,9 @@ g_approval() {
   local S="$KIT/templates/project/.claude/settings.json"
   node -e '
     const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); const p=s.permissions, need=[
+      ["allow","Bash(ak *)"],
       ["deny","Edit(/.agents/approvals/**)"],["deny","Bash(git commit --no-verify *)"],["deny","Bash(git commit -n *)"],
-      ["ask","Edit(/.githooks/**)"],["ask","Edit(/.agents/hooks/**)"],["ask","Bash(git push *)"]];
+      ["ask","Edit(/.githooks/**)"],["ask","Edit(/.agents/hooks/**)"],["ask","Edit(/.agents/project.conf)"],["ask","Bash(git push *)"]];
     const miss=need.filter(([l,r])=>!(p[l]||[]).includes(r)).map(x=>x.join(":"));
     const g=(s.hooks.UserPromptExpansion||[]).find(g=>g.hooks.some(x=>/record-approval\.sh/.test(x.command)));
     if(!g) miss.push("UserPromptExpansion record-approval 훅");
@@ -847,13 +862,17 @@ g_stats() {
   run "${stats[@]}" --export report.json; expect_rc 1 "기존 파일 보호"
   run "${stats[@]}" --export report.csv; expect_rc 0 "통계 CSV 내보내기"
   has "서브에이전트 별도 행" '"claudeSubagents","reviewer"' report.csv
+  # 오래된 잠금 파일(30초 초과)이 남아 있어도 자동 회수하고 기록
+  printf '99999\n1\n' > "$file.lock"; touch -d '-2 minutes' "$file.lock"
+  dl test-writer AK_ENGINE=codex; expect_rc 0 "오래된 stats 잠금 회수"
+  [[ ! -e "$file.lock" ]] && ok "회수 뒤 잠금 파일 제거" || bad "잠금 파일 남음"
   conf STATS_RETENTION_DAYS 1
   dl test-writer AK_ENGINE=codex; expect_rc 0 "보관 기한 적용 후 위임"
   hasnt "오래된 통계 정리" '"ended":1,' "$file"
   has "파싱 실패한 행 보존" 'bad' "$file"
   conf STATS_ENABLED off
   dl test-writer AK_ENGINE=codex; expect_rc 0 "통계 꺼도 위임 성공"
-  is "끄면 추가 기록 없음" "$(wc -l < "$file" | tr -d ' ')" 9
+  is "끄면 추가 기록 없음" "$(wc -l < "$file" | tr -d ' ')" 10
   cd "$start" || return
 }
 
@@ -943,6 +962,12 @@ g_plan() {
   run "${plan[@]}" ../bad; expect_rc 2 "경로 거부"
   conf TEST_WRITER agy; conf IMPLEMENTER agy
   run "${plan[@]}" b; expect_rc 3 "금지된 역할 배정 감지"
+  [[ -f "$SRC/claude/skills/plan/SKILL.md" ]] && ok "/plan 스킬 존재" || bad "/plan 스킬 없음"
+  # 3열 AGENTS.md 표의 비고 열 백틱이 허용 목록에 들어가지 않는지 확인
+  local pcdir="$T/proj-cmds"; mkdir -p "$pcdir"
+  printf '| 목적 | 명령 | 비고 |\n|---|---|---|\n| 전체 테스트 | `npm test` | `rm -rf` 금지 |\n' > "$pcdir/AGENTS.md"
+  run node -e 'const {projectCommands}=require(process.argv[1]);const c=projectCommands(process.argv[2]).cmds.map(x=>x.cmd);if(c.length!==1||c[0]!=="npm test")throw Error(JSON.stringify(c))' "$(winp "$KIT/bin/project-commands.js")" "$(winp "$pcdir")"
+  expect_rc 0 "3열 AGENTS.md 표에서 비고 열 백틱 제외"
   cd "$start" || return
 }
 
@@ -965,10 +990,16 @@ g_resume() {
   has "승인 토큰 미소비" expired .agents/approvals/001-x
   run "${resume[@]}" ../bad; expect_rc 2 "경로 거부"
   run "${resume[@]}" 999-none; expect_rc 1 "없는 기능 거부"
+  claude_approve slash_command approve 001-x
+  write_spec "$PROJ" approved; commit_spec approved; expect_rc 0 "스펙 승인 준비"
+  claude_approve slash_command approve 001-x
+  write_spec "$PROJ" tests-approved; commit_spec tests-approved; expect_rc 0 "테스트 승인 준비"
   write_spec "$PROJ" implementing
   run "${resume[@]}" --engine claude; expect_rc 10 "미커밋 스펙은 시작 보류"
   commit_spec implementing; expect_rc 0 "구현 중 스펙 준비"
   git worktree add -qb impl/001-x "$wt" HEAD || { bad "worktree 준비"; cd "$start"; return; }
+  run bash "$KIT/bin/wt-clean.sh" --list; has "wt-clean 이 활성 worktree 를 등록됨으로 인식" '001-x[[:space:]]+등록됨' -
+  run bash "$KIT/bin/wt-clean.sh" --stale --yes; [[ -d "$wt" ]] && ok "wt-clean --stale --yes 가 활성 worktree 를 삭제하지 않음" || bad "wt-clean --stale --yes 가 활성 worktree 삭제"
   echo work > "$wt/incomplete.txt"
   echo '[01:00] 종료 (코드 0, 소요 1초)' > "$b.log"
   echo result > "$b"
@@ -986,7 +1017,13 @@ g_resume() {
   has "기다릴 작업 표시" "implementer 실행 중" -
   rm "$b.pid"
   mkdir -p specs/002-y; cp specs/001-x/spec.md specs/002-y/spec.md
-  sed -i 's/001-x/002-y/g' specs/002-y/spec.md
+  sed -i 's/001-x/002-y/g; s/^status:.*/status: draft/' specs/002-y/spec.md
+  commit_spec second-draft; expect_rc 0 "두 번째 기능 draft 준비"
+  claude_approve slash_command approve 002-y
+  sed -i 's/^status:.*/status: approved/' specs/002-y/spec.md; commit_spec second-approved
+  claude_approve slash_command approve 002-y
+  sed -i 's/^status:.*/status: tests-approved/' specs/002-y/spec.md; commit_spec second-tapproved
+  sed -i 's/^status:.*/status: implementing/' specs/002-y/spec.md
   commit_spec second; expect_rc 0 "두 번째 기능 준비"
   run "${resume[@]}" --engine claude; expect_rc 2 "여러 기능이면 선택 필요"
   cp -R "$SRC/claude/skills" "$KIT/skills"
@@ -1304,7 +1341,10 @@ EOF
   run node "$KIT/bin/conductor-setup.js" legacy --check; expect_rc 0 "--check 는 알리기만 (종료코드 0)"
   has "남은 것 알림" "예전 방식으로 전역에 남은" -
   [[ -f "$HOME/.gemini/GEMINI.md" ]] && ok "--check 는 아무것도 안 지움" || bad "--check 가 지움"
+  mkdir -p "$KIT/state"; : > "$KIT/state/claude-statusline.off"
   run node "$KIT/bin/conductor-setup.js" legacy; expect_rc 0 "legacy 정리"
+  [[ -f "$KIT/state/claude-statusline.off" ]] && ok "legacy 단독 실행 시 꺼둔 Claude 상태줄 유지" || bad "legacy 가 꺼둔 상태줄을 다시 켬"
+  rm -f "$KIT/state/claude-statusline.off"
   hasnt "CLAUDE.md 의 키트 줄 지움" "agent-kit|Agent Kit" "$HOME/.claude/CLAUDE.md"
   has "CLAUDE.md 의 사용자 내용 보존" "한국어로" "$HOME/.claude/CLAUDE.md"
   [[ ! -e "$HOME/.claude/skills/spec" && ! -e "$HOME/.claude/skills/approve" && -f "$HOME/.claude/skills/mine/SKILL.md" ]] && ok "~/.claude/skills: 키트 스킬만 지움 (경로 없는 approve 도 설명 줄로 알아봄)" || bad "~/.claude/skills 정리" "$(ls "$HOME/.claude/skills")"
@@ -1355,6 +1395,12 @@ g_hooks() {
   git -C "$PROJ" reset -q --hard; rm -f "$PROJ/.agents/approvals/999-other"
 
   git -C "$PROJ" switch -q main
+  local HWT="$PROJ.worktrees/001-x"
+  git -C "$PROJ" worktree add -qb impl/001-wt "$HWT" HEAD >/dev/null 2>&1
+  printf 'TEST_GLOBS=""\nDESIGN_GLOBS=""\n' > "$HWT/.agents/project.conf"
+  echo "// 우회 시도" >> "$HWT/tests/a.test.js"; git -C "$HWT" add -A
+  run git -C "$HWT" commit -qm "worktree conf 변조 우회"; expect_fail "worktree 의 project.conf 를 비워도 메인 설정으로 차단"
+  git -C "$PROJ" worktree remove --force "$HWT" >/dev/null 2>&1; git -C "$PROJ" branch -qD impl/001-wt >/dev/null 2>&1
   run git -C "$PROJ" merge -q --no-ff -m "merge" impl/001-x; expect_rc 0 "main 에서는 보호 없음 (머지)"
   git -C "$PROJ" switch -qc quick/typo
   echo "// q" >> "$PROJ/tests/a.test.js"; git -C "$PROJ" add -A
@@ -1656,7 +1702,7 @@ EOF
   [[ -f "$MT" ]] && ok "/merge squash 도 merge/main 토큰 (낱말은 옵션)" || bad "/merge squash 토큰이 merge/main 이 아님"
   [[ ! -e "$PROJ/.agents/approvals/merge/squash" ]] && ok "옵션 낱말로 다른 토큰 파일을 만들지 않음" || bad "merge/squash 파일이 생김"
   rm -f "$PT" "$MT"
-  local CXT="$T/codex-push.jsonl"
+  local CXT="$CODEX_HOME/sessions/codex-push.jsonl"; mkdir -p "$(dirname "$CXT")"
   codex_line user '$push' "$(iso_now)" > "$CXT"; codex_approve '$push' "$CXT"
   has "Codex \$push 토큰 (engine=codex, cmd=push)" "^cmd=push" "$PT"
   run bash "$KIT/bin/github.sh" token push; expect_rc 0 "세션 기록에 사용자가 입력한 \$push 가 있으면 토큰 인정"
@@ -1665,6 +1711,8 @@ EOF
   codex_line assistant '$push' "$(iso_now)" > "$CXT"
   run bash "$KIT/bin/github.sh" token push; expect_rc 1 "에이전트가 쓴 \$push 는 인정 안 함"
   rm -f "$PT"
+  # state.sh 가 빈 push/ 디렉터리를 미사용 토큰으로 오출력하지 않는지 확인
+  run bash "$KIT/bin/state.sh"; hasnt "state.sh 가 빈 approvals/push 폴더를 토큰으로 표시 안 함" '승인 토큰: push' -
   run bash "$KIT/bin/github.sh" token merge; expect_rc 1 "토큰이 없으면 1"
   claude_approve slash_command merge ""; touch -d '-40 minutes' "$MT"
   run bash "$KIT/bin/github.sh" token merge; expect_rc 1 "30분 지난 토큰은 무효"
@@ -1679,7 +1727,8 @@ EOF
   claude_approve slash_command push ""
   run env CLAUDECODE=1 git -C "$PROJ" push origin main; expect_fail "토큰이 있어도 main 직접 push 거부"
   has "push/ 브랜치만 안내" "push/' 브랜치에만" -
-  run env AK_CONDUCTOR=codex git -C "$PROJ" push origin main:refs/heads/push/t1; expect_rc 0 "토큰이 있으면 push/ 브랜치로 push"
+  run env AK_CONDUCTOR=codex git -C "$PROJ" push origin main:refs/heads/push/t1; expect_fail "Codex 셸에서 engine=codex 없는 push 토큰 거부"
+  run env CLAUDECODE=1 git -C "$PROJ" push origin main:refs/heads/push/t1; expect_rc 0 "토큰이 있으면 push/ 브랜치로 push"
   [[ ! -f "$PT" ]] && ok "push 토큰은 한 번 쓰면 지워짐" || bad "push 토큰이 남음"
   claude_approve slash_command push ""
   run env CLAUDECODE=1 git -C "$PROJ" push origin :refs/heads/push/t1; expect_fail "원격 브랜치 삭제 거부"

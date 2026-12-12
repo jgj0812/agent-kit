@@ -10,6 +10,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 ```
 
 사람이 승인하는 곳은 **스펙+설계**와 **테스트** 두 군데입니다. 승인은 입력창에 **`/approve <id>` 를 직접 입력**해야만 됩니다 (에이전트가 스스로 승인할 수 없도록 잠겨 있음). 나머지는 지휘자가 진행하고 단계마다 "다음 단계로 진행할까요?" 라고 물으니, 보통은 "응 진행해" 로 이어 가면 됩니다.
+Codex·Antigravity(`ak codex`·`ak agy`)에서는 아래 `/명령` 을 **`$명령`** 으로 입력합니다 (예: `$doctor`, `$spec 003 검색`, `$approve 003`).
 
 | 하려는 일 | 명령 |
 |---|---|
@@ -20,13 +21,13 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 | 진행 중인 기능의 설계·요구 변경 | `/design-change <id> <내용>` |
 | 만들기 전에 "정말 이게 맞는지" 따져 보기 | `/interview` (또는 "인터뷰해 줘") |
 | 승인 | `/approve <id>` |
-| [실행 전 계획](docs/workflow.md#실행-전-계획) | `ak plan` · 특정 기능은 `ak plan '003-search'` |
+| [실행 전 계획](docs/workflow.md#실행-전-계획) | `/plan` · 터미널에서 `ak plan` (특정 기능은 `ak plan '003-search'`) |
 | 진행 상황 / 중단된 작업 이어 하기 | 세션에서 `/status` / `/resume` · 터미널에서 [`ak resume`](docs/autopilot.md#터미널에서-이어-하기) |
 | 자리를 비우는 동안 맡기기 / 돌아와서 확인 | `/autopilot [기간]` / `/endpilot` |
 | 자리 비움 실행 예약 (작업 스케줄러) | `/autopilot schedule 01:00 6h` |
 | 역할·모델 배정 보기와 바꾸기 | `/team` |
 | 남은 AI 사용량 | `/quota` |
-| [프로젝트 사용량·성과 통계](docs/watching.md#위임-통계) | `ak stats` · 최근 7일 저장은 `ak stats --days 7 --export week.csv` |
+| [프로젝트 사용량·성과 통계](docs/watching.md#위임-통계) | `/stats` · 터미널에서 `ak stats` (최근 7일 저장은 `ak stats --days '7' --export 'week.csv'`) |
 | 품질 기준 정하기·바꾸기·예외 | `/constraints` |
 | 리뷰 통과 후 동작은 그대로 두고 정리 | `/simplify <id>` |
 | 매뉴얼 스크린샷 / MCP 연결 | `/shots` / `/mcp-setup` |
@@ -65,7 +66,7 @@ macOS/Linux/Git Bash: `bash install.sh`
 
 | 설치 위치 | 내용 |
 |---|---|
-| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 28개(`skills/`, Claude Code 용 플러그인 `claude-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
+| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`, GitHub 절차 `GITHUB.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 33개(`skills/`, Claude Code 용 플러그인 `claude-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
 | `%USERPROFILE%\.claude\agents\` | 서브에이전트: test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier, github |
 | 사용자 PATH | `%USERPROFILE%\.agent-kit\bin` (`ak` 명령) |
 
@@ -75,7 +76,7 @@ macOS/Linux/Git Bash: `bash install.sh`
 
 - 다시 설치하면 규칙·스킬이 최신으로 갱신되고, `agents.conf`·`agents.codex.conf`·`agents.agy.conf`·`LOCAL.md` 는 그대로 남습니다.
 - 설치 중 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다 → [Codex 를 지휘자로 쓰기](docs/engines.md#codex-를-지휘자로-쓰기). agy 가 있으면 Antigravity 지휘자도 묻습니다 → [Antigravity(agy) 를 지휘자로 쓰기](docs/engines.md#antigravityagy-를-지휘자로-쓰기)
-- 설치(또는 Codex·agy 재설치) 뒤에는 **`ak claude`** 로 연 Claude Code 에서 **`/doctor`** 로 한 번 점검하세요 (Codex·agy 에서는 `$doctor`).
+- 설치(또는 Codex·agy 재설치) 뒤에는 **`ak claude`** 로 연 Claude Code 에서 **`/doctor`** 로 한 번 점검하세요 (Codex·agy 에서는 `$doctor`). `/doctor` 는 켜진 키트 상태줄(`ak claude`·`ak codex` 에서만 표시)에 예시 입력을 보내 출력도 확인합니다. 설치 중 지휘자 설정에 실패하면 해당 단계에서 중단됩니다 ([설정 백업과 복구](docs/troubleshooting.md#설정-백업과-복구)).
 - 규칙을 고치고 싶으면 이 폴더의 `kit/WORKFLOW.md` 를 고친 뒤 다시 설치하세요. 내 교훈만 더하려면 `~/.agent-kit/LOCAL.md` 에 쓰면 됩니다.
 
 ### 키트 버전과 기존 프로젝트 올리기 (`/upgrade-project`)
@@ -131,10 +132,6 @@ ak            # 엔진 선택지 (↑↓·Enter). 바로 열기: ak claude
 
 처음 쓸 때 문제가 생기면 → [docs/troubleshooting.md](docs/troubleshooting.md)
 
-키트 사용량 상태줄은 `ak claude`와 `ak codex`에서만 보입니다. `claude`나 `codex`를 직접 열면 각 CLI의 기존 상태줄 설정을 따릅니다.
-
-`/doctor`는 켜진 키트 상태줄에 예시 입력을 보내 출력을 확인합니다. 설치 중 지휘자 설정에 실패하면 해당 단계에서 중단됩니다. [설정 백업과 복구 방법](docs/troubleshooting.md#설정-백업과-복구)을 참고하세요.
-
 ## 5. 제거
 
 1. Codex·Antigravity 지휘자를 설정했다면 먼저 `node ~/.agent-kit/bin/conductor-setup.js codex --remove`, `node ~/.agent-kit/bin/conductor-setup.js agy --remove` (Codex 용 스킬·`config.toml` 의 키트 스킬 블록·훅·규칙, agy 키트 에이전트·훅·권한 규칙을 지움).
@@ -152,6 +149,7 @@ agent-kit/
 ├─ kit/                          → %USERPROFILE%\.agent-kit
 │  ├─ WORKFLOW.md                  작업 규칙 (Claude·Codex·Antigravity 공통, ak 로 연 세션에 실림)
 │  ├─ DELEGATE.md                  위임 세부 절차 (호출·진행 보고·종료코드, 맡길 때 읽음)
+│  ├─ GITHUB.md                    GitHub 동기화·설계 확인·/push·/merge 절차
 │  ├─ CONDUCTOR-codex.md           Codex 가 지휘할 때 스킬을 바꿔 읽는 법 (ak codex 가 함께 실음)
 │  ├─ CONDUCTOR-agy.md             Antigravity 가 지휘할 때 스킬을 바꿔 읽는 법 (ak agy 가 함께 실음)
 │  ├─ LOCAL.template.md            회고로 쌓는 전역 규칙(LOCAL.md)의 첫 모양
@@ -166,7 +164,7 @@ agent-kit/
 │     ├─ AGENTS.md, CLAUDE.md(@AGENTS.md), CONSTRAINTS.md, .gitattributes
 │     ├─ .claude/settings.json     권한 템플릿 + 승인·서브에이전트 훅 등록
 │     ├─ .agents/                  project.conf(테스트 경로 패턴·의존 서비스 등), hooks/(승인 토큰)
-│     ├─ .githooks/                pre-commit, post-commit (승인 잠금, 테스트·설계 보호)
+│     ├─ .githooks/                pre-commit, post-commit, pre-push (승인 잠금, 테스트·설계 보호, push 제한)
 │     ├─ specs/                    PRODUCT.md, _template/(spec.md, bug.md)
 │     ├─ docs/design/, docs/manual/
 │     └─ CHANGELOG.md

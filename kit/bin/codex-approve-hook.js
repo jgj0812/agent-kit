@@ -13,7 +13,7 @@ process.stdin.on('end', () => { try { main(); } catch (e) {} process.exit(0); })
 setTimeout(() => process.exit(0), 5000).unref();
 
 function main() {
-  const h = JSON.parse(buf || '{}');
+  const h = JSON.parse(buf.replace(/^\uFEFF/, '') || '{}');
   const prompt = String(h.prompt || '');
   const m = prompt.match(/^\s*[/$](approve|push|merge)(?:\s+(\S+))?(.*)$/m);
   if (!m) return;
@@ -22,7 +22,7 @@ function main() {
   // 첫 줄에서만 인정 (붙여 넣은 긴 글 중간의 "$approve" 는 무시)
   if (prompt.trimStart().split('\n')[0].trim() !== m[0].trim()) return;
   const id = cmd === 'approve' ? m[2] : 'main';
-  if (!/^[A-Za-z0-9._-]+$/.test(id)) return;
+  if (!/^[A-Za-z0-9._-]+$/.test(id) || id === '.' || id === '..') return;
   const cwd = h.cwd || process.cwd();
   let root;
   try {

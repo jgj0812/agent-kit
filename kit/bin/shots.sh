@@ -33,7 +33,8 @@ pw_ok() { node -e 'const m=require("module");for(const t of [process.argv[1]+"/p
 kill_tree() {   # $1 pid — 앱과 그 자식까지 (Windows 는 taskkill /T)
   local p="$1"; [[ -z "$p" ]] && return
   if command -v taskkill.exe >/dev/null 2>&1; then
-    local wp; wp="$(ps -p "$p" 2>/dev/null | awk 'NR==2{print $4}')"   # Git Bash 의 ps: PID PPID PGID WINPID …; [[ -n "$wp" ]] && taskkill.exe //PID "$wp" //T //F >/dev/null 2>&1
+    local wp; wp="$(ps -p "$p" 2>/dev/null | awk 'NR==2{print $4}')"   # Git Bash 의 ps: PID PPID PGID WINPID …
+    [[ -n "$wp" ]] && taskkill.exe //PID "$wp" //T //F >/dev/null 2>&1
   fi
   pkill -TERM -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; sleep 1; pkill -KILL -P "$p" 2>/dev/null; kill -9 "$p" 2>/dev/null; true
 }
@@ -87,8 +88,10 @@ run)
     drv="$(app_var "$a" DRIVER)"; [[ -z "$drv" ]] && continue
     start="$(app_var "$a" START)"; url="$(app_var "$a" URL)"; seed="$(app_var "$a" SEED)"; mock="$(app_var "$a" MOCK)"; wait_s="$(app_var "$a" WAIT)"
     echo "── $a ($drv)"
-    APP_ARGS0=(); [[ "$a" != default ]] && APP_ARGS0=(--app "$a" --first-app "${APPS[0]}")
-    n="$(cd "$ROOT" && node "$KIT_DIR/bin/shots.js" --manifest "$MANIFEST" --count ${APP_ARGS0[@]+"${APP_ARGS0[@]}"} ${ARGS[@]+"${ARGS[@]}"} 2>/dev/null)"
+    APP_ARGS=(); [[ "$a" != default ]] && APP_ARGS=(--app "$a" --first-app "${APPS[0]}")
+    # --app 은 여기서 처리했으므로 shots.js 에는 앱별로 다시 넘긴다
+    CLEAN=(); skip=0; for x in "${ARGS[@]+"${ARGS[@]}"}"; do (( skip )) && { skip=0; continue; }; [[ "$x" == --app ]] && { skip=1; continue; }; CLEAN+=("$x"); done
+    n="$(cd "$ROOT" && node "$KIT_DIR/bin/shots.js" --manifest "$MANIFEST" --count ${APP_ARGS[@]+"${APP_ARGS[@]}"} ${CLEAN[@]+"${CLEAN[@]}"} 2>/dev/null)"
     [[ "$n" == 0 ]] && { echo "찍을 것 없음"; continue; }
     if [[ -n "$seed" ]]; then echo "시연 데이터: $seed"; (cd "$ROOT" && bash -c "$seed") > "$RUNS/shots-$a-seed.log" 2>&1 || { echo "✖ 시연 데이터 명령 실패 (기록: $RUNS/shots-$a-seed.log)"; overall=1; continue; }; fi
     APP_PID=""; started=0
@@ -101,14 +104,10 @@ run)
         else sleep "${SHOT_SETTLE_START:-5}"; fi
       fi
     fi
-    APP_ARGS=(); [[ "$a" != default ]] && APP_ARGS=(--app "$a" --first-app "${APPS[0]}")
-    PASS=(); for x in "${ARGS[@]+"${ARGS[@]}"}"; do PASS+=("$x"); done
-    # --app 은 여기서 처리했으므로 shots.js 에는 앱별로 다시 넘긴다
-    CLEAN=(); skip=0; for x in "${PASS[@]+"${PASS[@]}"}"; do (( skip )) && { skip=0; continue; }; [[ "$x" == --app ]] && { skip=1; continue; }; CLEAN+=("$x"); done
     (cd "$ROOT" && SHOT_DRIVER="$drv" SHOT_URL="$url" SHOT_MOCK="${mock:+$ROOT/$mock}" SHOT_VIEWPORT="$(app_var "$a" VIEWPORT)" \
       node "$KIT_DIR/bin/shots.js" --manifest "$MANIFEST" --out-root "$ROOT/docs/manual" --report "$RUNS/shots-$a-report.json" \
       ${APP_ARGS[@]+"${APP_ARGS[@]}"} ${CLEAN[@]+"${CLEAN[@]}"})
-    rc=$?; (( rc == 1 )) && overall=1; (( rc == 10 && overall == 0 )) && overall=10
+    rc=$?; if (( rc == 10 )); then (( overall == 0 )) && overall=10; elif (( rc != 0 )); then overall=1; fi
     (( started )) && { kill_tree "$APP_PID"; echo "앱 종료"; }
   done
   exit $overall;;

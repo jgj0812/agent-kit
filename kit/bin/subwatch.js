@@ -6,7 +6,7 @@
 //   subwatch.js status [--root R]                    상태줄용 한 줄 (진행 중인 것이 없으면 빈 출력)
 // id 는 앞 몇 글자만 줘도 된다. 역할 이름(implementer 등)을 주면 그 역할의 가장 최근 것.
 'use strict';
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), { StringDecoder } = require('string_decoder');
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const has = (k) => argv.includes(k);
@@ -39,7 +39,7 @@ function load() {
 function pick(list, t) {
   if (!list.length) return null;
   if (t === 'latest') return list.find((m) => m.status === 'running') || list[0];
-  return list.find((m) => m.id === t) || list.find((m) => m.id.startsWith(t)) || list.find((m) => m.type === t || m.label === t) || null;
+  return list.find((m) => m.id === t) || list.find((m) => typeof m.id === 'string' && m.id.startsWith(t)) || list.find((m) => m.type === t || m.label === t) || null;
 }
 const ago = (ms) => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? `${s}초 전` : s < 3600 ? `${Math.floor(s / 60)}분 전` : `${Math.floor(s / 3600)}시간 전`; };
 const dur = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
@@ -73,7 +73,7 @@ function render(line) {
   const content = Array.isArray(msg.content) ? msg.content : typeof msg.content === 'string' ? [{ type: 'text', text: msg.content }] : [];
   if (o.type === 'user' || msg.role === 'user') {
     for (const c of content) {
-      if (c.type === 'text' && firstTask === null) { firstTask = c.text; out.push(`${C.dim}${t}${C.x} ${C.b}작업:${C.x} ${one(c.text.split('\n').find((l) => l.trim() && !/^ROLE:/.test(l)) || c.text, 160)}`); }
+      if (c.type === 'text' && typeof c.text === 'string' && firstTask === null) { firstTask = c.text; out.push(`${C.dim}${t}${C.x} ${C.b}작업:${C.x} ${one(c.text.split('\n').find((l) => l.trim() && !/^ROLE:/.test(l)) || c.text, 160)}`); }
       else if (c.type === 'tool_result') {
         const txt = Array.isArray(c.content) ? c.content.map((x) => x.text || '').join('\n') : String(c.content || '');
         const n = txt.split('\n').filter(Boolean).length;
@@ -83,7 +83,7 @@ function render(line) {
     }
   } else if (o.type === 'assistant' || msg.role === 'assistant') {
     for (const c of content) {
-      if (c.type === 'text' && c.text.trim()) out.push(`${C.dim}${t}${C.x} 💬 ${one(c.text, 220)}`);
+      if (c.type === 'text' && typeof c.text === 'string' && c.text.trim()) out.push(`${C.dim}${t}${C.x} 💬 ${one(c.text, 220)}`);
       else if (c.type === 'tool_use') { pending.set(c.id, c.name); out.push(`${C.dim}${t}${C.x} ${C.cy}▶${C.x} ${toolSummary(c.name, c.input)}`); }
     }
   }
@@ -109,7 +109,7 @@ if (sub === 'list') {
   if (!list.length) { console.log('진행 중이거나 최근 1시간 안에 끝난 서브에이전트가 없습니다 (--all 로 전부)'); process.exit(0); }
   for (const m of list) {
     const st = m.status === 'running' ? `${C.cy}진행 중${C.x} · 마지막 활동 ${ago(m.lastActivity)}${Date.now() - m.lastActivity > 5 * 60e3 ? ` ${C.yl}(멈췄을 수 있음)${C.x}` : ''}` : m.status === 'stale' ? `${C.yl}응답 없음${C.x}` : `완료 (${dur((m.end || m.lastActivity) - m.start)}, ${ago(m.end || m.lastActivity)})`;
-    console.log(`${m.id.slice(0, 8)}  ${m.label.padEnd(5)} ${hm(m.start).slice(0, 5)} 시작  ${st}`);
+    console.log(`${String(m.id || '').slice(0, 8)}  ${String(m.label || m.type || '?').padEnd(5)} ${hm(m.start).slice(0, 5)} 시작  ${st}`);
   }
   console.log(`${C.dim}보기: bash ~/.agent-kit/bin/runs.sh sub <id|역할> [--follow]${C.x}`);
   process.exit(0);
@@ -138,19 +138,28 @@ if (sub === 'show' || sub === 'follow') {
   }
   // follow: 0.7초마다 새 줄을 읽는다
   let pos = 0, rest = '', quietSince = Date.now(), warned = false, titled = false;
+  const dec = new StringDecoder('utf8');
   const tick = () => {
     let st = null; try { st = fs.statSync(m.transcript); } catch (e) {}
+    if (st && st.size < pos) { pos = 0; rest = ''; }
     if (st && st.size > pos) {
-      const fd = fs.openSync(m.transcript, 'r'); const b = Buffer.alloc(st.size - pos); fs.readSync(fd, b, 0, b.length, pos); fs.closeSync(fd); pos = st.size;
-      const lines = (rest + b.toString('utf8')).split('\n'); rest = lines.pop();
-      for (const l of lines) for (const r of render(l)) console.log(r);
-      if (!titled && firstTask !== null) { setTitle(m); titled = true; }
-      quietSince = Date.now(); warned = false;
+      try {
+        const fd = fs.openSync(m.transcript, 'r');
+        const b = Buffer.alloc(st.size - pos);
+        const n = fs.readSync(fd, b, 0, b.length, pos);
+        fs.closeSync(fd);
+        pos += n;
+        const lines = (rest + dec.write(b.subarray(0, n))).split('\n'); rest = lines.pop();
+        for (const l of lines) for (const r of render(l)) console.log(r);
+        if (!titled && firstTask !== null) { setTitle(m); titled = true; }
+        quietSince = Date.now(); warned = false;
+      } catch (_) {}
     } else if (!warned && Date.now() - quietSince > 5 * 60e3) { console.log(`${C.yl}⏳ 5분째 새 활동이 없습니다 (긴 명령을 기다리는 중이거나 멈췄을 수 있음)${C.x}`); warned = true; }
     try { m = { ...m, ...JSON.parse(fs.readFileSync(path.join(DIR, `${id}.json`), 'utf8')) }; } catch (e) {}
     const stale = m.status === 'running' && Date.now() - Math.max(quietSince, m.start) > STALE_MS;
     if (m.status === 'done' || stale) {
       if (stale) m.status = 'stale';
+      rest += dec.end();
       if (rest) { for (const r of render(rest)) console.log(r); }
       console.log(summary(m)); process.exit(m.status === 'done' ? 0 : 1);
     }

@@ -6,9 +6,11 @@
 - [설정 파일 (`agents.conf`)](#설정-파일-agentsconf)
 - [남은 사용량 (`/quota`)](#남은-사용량-quota)
 - [Codex 를 지휘자로 쓰기](#codex-를-지휘자로-쓰기)
+- [Antigravity(agy) 를 지휘자로 쓰기](#antigravityagy-를-지휘자로-쓰기)
 - [Antigravity(agy) 사용 시 주의](#antigravityagy-사용-시-주의)
 - [의존 서비스 (DB 등)](#의존-서비스-db-등)
 - [MCP (`/mcp-setup`)](#mcp-mcp-setup)
+- [GitHub Copilot(copilot) 을 일하는 엔진으로 쓰기](#github-copilotcopilot-을-일하는-엔진으로-쓰기)
 
 ## 역할 배정 바꾸기 (`/team`)
 ```
@@ -17,7 +19,7 @@
 /team reviewer agy neon high       → 리뷰를 agy 의 gemini-4-neon-high 로 (줄임말은 목록에서 하나로 정해지면 실제 id 로 바뀜)
 /team model doc-writer carbon low  → 문서 모델만 변경 (default 면 엔진 기본값으로)
 /team preset save-claude           → 프리셋 적용
-/team save 내배정                  → 지금 배정을 프리셋으로 저장
+/team save my-team                 → 지금 배정을 프리셋으로 저장 (영문·숫자·-·_)
 ```
 "리뷰는 Claude 가 해 줘", "문서는 carbon low 로" 처럼 말로 해도 됩니다. 명령줄: `bash ~/.agent-kit/bin/team.sh help`
 - **규칙 검사**: 테스트 작성자 = 구현자는 거부 (둘 다 Codex 면 실행마다 맥락이 따로라 확인 후 허용), 리뷰어 = 구현자·목록에 없는 모델·설치 안 된 엔진은 경고 후 한 번 더 물어봅니다.
@@ -26,17 +28,17 @@
 - 실제로 쓴 모델은 실행 기록(`.agents/runs/*.log`) 첫 줄에 남습니다: `agy 시작 (모델=gemini-4-carbon-low, …)`
 
 ## 프리셋
-| 프리셋 | 테스트 | 구현 | 리뷰 | 문서 | 설계 검토 | 쓰는 때 |
-|---|---|---|---|---|---|---|
-| `balanced` (기본) | codex | agy | codex | agy | codex | 평소 |
-| `claude-heavy` | codex | claude | agy | claude | codex | 구현·문서를 Claude 에게 |
-| `save-claude` | codex | agy | codex | agy | agy | Claude 한도가 빠듯할 때 |
-| `save-codex` | claude | agy | claude | agy | claude | Codex 한도가 빠듯할 때 |
-| `save-agy` | codex | claude | codex | claude | codex | agy 한도가 빠듯할 때 |
-| `claude-solo` | claude (opus) | claude (sonnet) | claude (opus) | claude | claude | Claude 만 쓸 때 |
-| `codex-conductor` | claude | agy | claude | agy | claude | Codex 가 지휘할 때 기본 |
-| `codex-solo` | codex (high) | codex (medium) | codex (high) | codex | codex (high) | Codex 만 쓸 때 |
-| `agy-conductor` | claude | codex | claude | codex | claude | Antigravity 가 지휘할 때 기본 |
+| 프리셋 | 테스트 | 구현 | 리뷰 | 문서 | 설계 검토 | 되읽기·정리·GitHub | 쓰는 때 |
+|---|---|---|---|---|---|---|---|
+| `balanced` (기본) | codex | agy | codex | agy | codex | claude · 구현과 같음 · 기본 | 평소 |
+| `claude-heavy` | codex | claude | agy | claude | codex | claude · 구현과 같음 · 기본 | 구현·문서를 Claude 에게 |
+| `save-claude` | codex | agy | codex | agy | agy | codex · 구현과 같음 · codex | Claude 한도가 빠듯할 때 |
+| `save-codex` | claude | agy | claude | agy | claude | claude · 구현과 같음 · 기본 | Codex 한도가 빠듯할 때 |
+| `save-agy` | codex | claude | codex | claude | codex | claude · 구현과 같음 · 기본 | agy 한도가 빠듯할 때 |
+| `claude-solo` | claude (opus) | claude (sonnet) | claude (opus) | claude | claude | claude · claude · claude | Claude 만 쓸 때 |
+| `codex-conductor` | claude | agy | claude | agy | claude | claude · 구현과 같음 · 기본 | Codex 가 지휘할 때 기본 |
+| `codex-solo` | codex (high) | codex (medium) | codex (high) | codex | codex (high) | codex · codex · codex | Codex 만 쓸 때 |
+| `agy-conductor` | claude | codex | claude | codex | claude | claude · codex · 기본 | Antigravity 가 지휘할 때 기본 |
 
 프리셋 파일은 `~/.agent-kit/presets/*.conf` 입니다. `/quota` 에서 한도에 가까운 엔진이 보이면 맞는 프리셋을 제안하고, 바꾸기 전 배정을 `before-<날짜>` 로 저장해 되돌릴 수 있게 합니다.
 
@@ -97,7 +99,7 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 - **역할 배정은 지휘자별로**: Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 를 씁니다 (설치 때 프리셋 `codex-conductor` 로 만듦 — `claude -p` 는 같은 일에도 한도를 더 써서 짧은 일만). Claude Code 로 돌아오면 원래 배정. 바꾸기: `/team conductor` 또는 `ak team conductor codex <프리셋|off>`. `claude` 역할은 `claude -p` 로 따로 실행되고(Herdr 칸에도 보임), `codex` 역할도 지휘자와 별도 실행이라 테스트 작성자 ≠ 구현자 규칙이 유지됩니다.
 - **자리 비움**: `$autopilot 6h` (이 Codex 세션이 끝날 때까지) 또는 `$autopilot schedule 01:00 6h daily` (예약 실행이 `codex exec` 로 돌고, 도중에 끝나면 다시 켬). 오래 맡길 땐 예약 실행이 안정적입니다.
 - **`ak codex` 상태줄**에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. `node ~/.agent-kit/bin/conductor-setup.js codex --statusline --remove`로 끄고 `--remove`를 빼면 다시 켭니다.
-- **다른 점**: Claude 의 서브에이전트 진행 보기·객관식 질문 창은 없습니다 (번호 목록으로 묻고, 진행은 `ak runs` / Herdr 칸). `/doctor` 가 Codex 지휘자 설정을 점검합니다.
+- **다른 점**: Claude 의 서브에이전트 진행 보기는 없습니다(진행은 `ak runs` / Herdr 칸). 기본 모드에서 선택지 질문 창은 꺼져 있어 번호 목록으로 묻지만, `node ~/.agent-kit/bin/conductor-setup.js codex --choices` 로 `request_user_input` 선택지 창을 켤 수 있습니다(Codex 개발 중 기능). `$doctor` 가 Codex 지휘자 설정을 점검합니다.
 
 ## Antigravity(agy) 를 지휘자로 쓰기
 Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 Codex 처럼 **`$`** 로 부릅니다 (`$doctor`, `$spec 003 검색`). agy 대화 창은 키트 스킬을 `/` 명령으로 알아보지 못해 `/doctor` 라고 치면 `Unknown command` 가 나옵니다. 키트 규칙·스킬은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
@@ -117,7 +119,7 @@ Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니�
 - agy 는 승인이 필요한데 받을 수 없는 동작을 **조용히 거부하고 성공(종료코드 0)으로 끝낼 수 있습니다.** 호출 스크립트가 거부 흔적을 찾으면 종료코드 4 로 알리고, 지휘자가 결과를 직접 다시 확인합니다.
 - 리뷰어가 파일을 고치면(작업 폴더 상태가 바뀌면) 종료코드 5 로 알리고 리뷰를 무효 처리합니다.
 - **권한 자동 설정**: agy 가 구현하려면 파일 수정과 테스트 실행 권한이 필요합니다. agy 에 역할이 배정돼 있으면 `/new-project`·`/adopt`·`/team`·`/doctor` 가 프로젝트 `AGENTS.md` 의 명령표(빌드·테스트·lint)와 키트가 쓰는 git 명령(push 제외)을 읽어 빠진 규칙을 보여 주고, 승낙하면 `~/.gemini/antigravity-cli/settings.json` 의 `permissions.allow` 에 추가합니다 (먼저 `.bak-<시각>` 으로 백업).
-  - 규칙은 `` command(regex:npm test( [^;&|`$<>(){}]*)?) `` 처럼 **그 명령과 뒤따르는 인자만** 허용합니다. 인자에 `&&` `;` `|` `$(...)` 같은 셸 연결 기호가 있으면 통과하지 않습니다.
+  - 규칙은 `` command(regex:npm test( [^;&|`$<>(){}\r\n]*)?) `` 처럼 **그 명령과 뒤따르는 인자만** 허용합니다. 인자에 `&&` `;` `|` `$(...)` 같은 셸 연결 기호나 줄바꿈이 있으면 통과하지 않습니다.
   - 직접: `node ~/.agent-kit/bin/agy-perms.js missing --why` (빠진 규칙), `add --missing` (추가), `stale` (예전 키트 규칙), `show` (현재 목록), `check <명령>` (통과 여부)
 
 ## 의존 서비스 (DB 등)

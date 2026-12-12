@@ -206,18 +206,20 @@ function akOnPath() {
 }
 
 // ---- 상태줄 (config.toml 편집: 표 머리·점 표기 둘 다 고려, 바꾸기 전 .bak) ----------------
+function reEsc(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 function tomlSet(text, table, key, value) {   // [table] 의 key = value 로 맞춘다 (있으면 바꾸고 없으면 넣는다)
   const lines = text.split(/\r?\n/);
   const hdr = lines.findIndex((l) => l.trim() === `[${table}]`);
+  const keyRe = new RegExp(`^\\s*${reEsc(key)}\\s*=`);
   if (hdr >= 0) {
     let end = lines.findIndex((l, i) => i > hdr && /^\s*\[/.test(l)); if (end < 0) end = lines.length;
-    const k = lines.findIndex((l, i) => i > hdr && i < end && new RegExp(`^\\s*${key}\\s*=`).test(l));
+    const k = lines.findIndex((l, i) => i > hdr && i < end && keyRe.test(l));
     if (k >= 0) lines[k] = `${key} = ${value}`; else lines.splice(hdr + 1, 0, `${key} = ${value}`);
     return lines.join('\n');
   }
-  const dotted = new RegExp(`^\\s*${table.replace('.', '\\.')}\\.`);
+  const dotted = new RegExp(`^\\s*${reEsc(table)}\\.`);
   if (lines.some((l) => dotted.test(l))) {   // 맨 위의 점 표기(tui.status_line = ...)를 쓰는 파일: 같은 방식으로
-    const k = lines.findIndex((l) => new RegExp(`^\\s*${table}\\.${key}\\s*=`).test(l));
+    const k = lines.findIndex((l) => new RegExp(`^\\s*${reEsc(table)}\\.${reEsc(key)}\\s*=`).test(l));
     if (k >= 0) lines[k] = `${table}.${key} = ${value}`;
     else { const first = lines.findIndex((l) => /^\s*\[/.test(l)); lines.splice(first < 0 ? lines.length : first, 0, `${table}.${key} = ${value}`); }
     return lines.join('\n');
@@ -226,8 +228,10 @@ function tomlSet(text, table, key, value) {   // [table] 의 key = value 로 맞
 }
 function tomlDel(text, table, key) {
   const lines = text.split(/\r?\n/); let cur = '';
+  const keyRe = new RegExp(`^\\s*${reEsc(key)}\\s*=`);
+  const dotRe = new RegExp(`^\\s*${reEsc(table)}\\.${reEsc(key)}\\s*=`);
   return lines.filter((l) => { const h = l.match(/^\s*\[([^\]]+)\]\s*$/); if (h) cur = h[1].trim();
-    return !(cur === table && new RegExp(`^\\s*${key}\\s*=`).test(l)) && !new RegExp(`^\\s*${table}\\.${key}\\s*=`).test(l); }).join('\n');
+    return !(cur === table && keyRe.test(l)) && !dotRe.test(l); }).join('\n');
 }
 function setStatusline(engine, enabled) {
   const file = path.join(KIT, 'state', engine + '-statusline.off');
@@ -295,8 +299,9 @@ function choices() {
   ok(REMOVE ? 'Codex 선택지 질문 창 끔' : 'Codex 선택지 질문 창 켬 (기본 모드에서 request_user_input) — Codex 를 다시 열면 적용. Codex 가 "개발 중 기능" 경고를 띄울 수 있음');
 }
 
-if ((STATUSLINE || CHOICES) && target !== 'codex') { console.error('--statusline·--choices 는 codex 지휘자용입니다'); process.exit(2); }
-if (STATUSLINE) { statusline(); process.exit(problems ? 1 : 0); }
+if (CHOICES && target !== 'codex') { console.error('--choices 는 codex 지휘자용입니다'); process.exit(2); }
+if (STATUSLINE && target !== 'codex' && target !== 'legacy') { console.error('--statusline 은 codex·legacy 용입니다'); process.exit(2); }
+if (STATUSLINE && target === 'codex') { statusline(); process.exit(problems ? 1 : 0); }
 if (CHOICES) { choices(); process.exit(problems ? 1 : 0); }
 
 // ---- Antigravity(agy) 지휘자 ---------------------------------------------------------------
@@ -307,8 +312,9 @@ const AGY_SETTINGS = process.env.AGY_SETTINGS || path.join(GEMINI, 'antigravity-
 const AGY_HOOK_NAME = 'agent-kit';
 const AGY_HOOK_JS = path.join(KIT, 'bin', 'agy-approve-hook.js');
 const MD_START = '<!-- agent-kit:start -->', MD_END = '<!-- agent-kit:end -->';
-// 명령 인자 자리: 셸 연결·치환 기호가 없는 문자열만 (agy-perms.js 와 같은 규칙. "ak x && rm ..." 같은 줄은 통과하지 않는다)
-const ARG = "[^;&|`$<>(){}]*";
+// 명령 인자 자리: 셸 연결·치환 기호와 줄바꿈(\r \n)이 없는 문자열만 (agy-perms.js 와 같은 규칙)
+const OLD_ARG = "[^;&|`$<>(){}]*";
+const ARG = "[^;&|`$<>(){}\\r\\n]*";
 // Claude 지휘자의 .claude/settings.json 허용·확인·금지 목록과 같은 것. agy 규칙은 명령 한 줄 전체와 맞춰 본다 (Go 정규식, 앞뒤 고정)
 const AGY_PERMS = {
   allow: [
@@ -328,9 +334,10 @@ const AGY_PERMS = {
     'command(regex:git reset (.*\\s)?--hard(\\s.*)?)',
     'command(regex:git clean(\\s.*)?)',
     'command(regex:git commit (--no-verify|-n)(\\s.*)?)',
-    'command(regex:git commit .*\\s--no-verify(\\s.*)?)',
+    'command(regex:git commit .*\\s(--no-verify|-[a-zA-Z]*n)(\\s.*)?)',
     'command(regex:.*\\.agents[/\\\\]approvals.*)',                                            // 승인 토큰은 사용자 입력(/approve)으로만
     'write_file(.agents/approvals)',
+    'edit_file(.agents/approvals)',
     // GitHub 에 쓰는 gh 명령 (push·PR·머지는 사용자가 입력한 /push·/merge 뒤 ak github 이, 읽기는 ak github gather)
     'command(regex:gh api(\\s.*)?)',
     'command(regex:gh pr (create|merge|close|reopen|edit|comment|review|ready)(\\s.*)?)',
@@ -340,6 +347,11 @@ const AGY_PERMS = {
   ],
 };
 const AGY_KIT_RULE = `command(regex:git (status|diff|log|show|add|commit|rev-parse|ls-files|branch --show-current)( ${ARG})?)`;   // agy-perms.js KIT_RULES 와 같음
+const AGY_OLD_RULES = [
+  ...AGY_PERMS.allow.map((r) => r.replace(ARG, OLD_ARG)),
+  AGY_KIT_RULE.replace(ARG, OLD_ARG),
+  'command(regex:git commit .*\\s--no-verify(\\s.*)?)',
+];
 
 function readJson(f) {
   if (!fs.existsSync(f)) return {};
@@ -388,10 +400,16 @@ function agyPerms() {
   let changed = 0;
   for (const k of Object.keys(AGY_PERMS)) {   // 지울 때 git 기본 규칙(AGY_KIT_RULE)은 남긴다 (작업자 agy 도 씀)
     const cur = p[k] || [];
-    if (REMOVE) { const rest = cur.filter((r) => !AGY_PERMS[k].includes(r)); changed += cur.length - rest.length; p[k] = rest; }
-    else { const add = want[k].filter((r) => !cur.includes(r)); changed += add.length; p[k] = [...cur, ...add]; }
+    if (REMOVE) {
+      const drop = new Set([...AGY_PERMS[k], ...AGY_OLD_RULES.filter((r) => r !== AGY_KIT_RULE.replace(ARG, OLD_ARG))]);
+      const rest = cur.filter((r) => !drop.has(r)); changed += cur.length - rest.length; p[k] = rest;
+    } else {
+      const cleaned = cur.filter((r) => !AGY_OLD_RULES.includes(r));
+      const removed = cur.length - cleaned.length;
+      const add = want[k].filter((r) => !cleaned.includes(r));
+      changed += removed + add.length; p[k] = [...cleaned, ...add];
+    }
   }
-  if (!REMOVE && !(p.allow || []).includes(AGY_KIT_RULE)) { p.allow.push(AGY_KIT_RULE); changed++; }
   if (!changed) { ok(REMOVE ? 'Antigravity 권한 규칙: 지울 것 없음' : `Antigravity 권한 규칙: 이미 있음 (${AGY_SETTINGS})`); return; }
   fs.mkdirSync(path.dirname(AGY_SETTINGS), { recursive: true });
   writeConfig(AGY_SETTINGS, JSON.stringify(j, null, 2) + '\n');
@@ -492,7 +510,8 @@ if (target === 'repair') {
 } else if (target === 'legacy') {
   if (!CHECK && !REMOVE) {
     migrateStatuslines();
-    setStatusline('claude', !args.includes('--no-statusline'));
+    if (args.includes('--no-statusline')) setStatusline('claude', false);
+    else if (args.includes('--statusline')) setStatusline('claude', true);
   }
   legacy();
 }

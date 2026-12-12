@@ -45,7 +45,7 @@ bash ~/.agent-kit/bin/state.sh
 | `in-review` | 리뷰 결과 파일 | 결과가 있으면 `review` 3단계(결과 처리)부터, 없으면 리뷰 재위임 |
 | `review-passed` | `docs/manual`, `CHANGELOG.md` 변경 여부 | `docs` |
 | `documented` | - | "머지할 준비가 됐어요. `/finish <id>` 를 입력해 주세요" |
-| `done` 인데 worktree·브랜치 남음 | - | `/finish` 4단계(정리)만 |
+| `done` 인데 worktree·브랜치 남음 | - | `/finish` 3단계(커밋과 정리)의 정리 절차만 |
 
 ## 3. 보고 후 진행
 1. 사용자에게 먼저 보여준다:

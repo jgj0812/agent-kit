@@ -11,6 +11,7 @@ const start = new Map(Object.entries({
 const read = f => fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 const git = (...args) => execFileSync('git', ['--no-optional-locks', ...args], { windowsHide: true, encoding: 'utf8' });
 const unquote = s => s.trim().replace(/^(['"])(.*)\1$/, '$2');
+const normKey = p => { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
 
 // 템플릿의 인라인 목록과 줄마다 -로 쓴 의존성 목록을 지원한다.
 function spec(id) {
@@ -64,7 +65,7 @@ function inspect(requested = [], mode = 'plan') {
   const trees = new Map();
   for (const entry of git('worktree', 'list', '--porcelain', '-z').split('\0\0')) {
     const [location, ...info] = entry.split('\0');
-    if (location.startsWith('worktree ')) trees.set(path.resolve(location.slice(9)),
+    if (location.startsWith('worktree ')) trees.set(normKey(location.slice(9)),
       info.find(x => x.startsWith('branch '))?.slice('branch refs/heads/'.length) || 'HEAD');
   }
 
@@ -106,7 +107,7 @@ function inspect(requested = [], mode = 'plan') {
     for (const role of ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier']) {
       if (active.has(id + '-' + role)) blockers.push(role + ' 실행 중 — ak progress 로 확인');
     }
-    const wt = path.join(wtRoot, id), branch = trees.get(wt);
+    const wt = path.join(wtRoot, id), branch = trees.get(normKey(wt));
     let worktree = '없음', changes = 0;
     if (branch && fs.existsSync(path.join(wt, '.git'))) {
       changes = git('-C', wt, 'status', '--porcelain').split('\n').filter(Boolean).length;
@@ -142,7 +143,7 @@ if (require.main === module) {
       } else if (mode === 'resume') {
         console.log([id, status, type, branch || '-', changes, Number(f.specDirty), reason].join('\t'));
       } else if (mode === 'state') {
-        const branches = git('branch', '--list', 'tests/' + id, 'impl/' + id, '--format=%(refname:short)').trim().replace(/\n/g, ' ');
+        const branches = git('branch', '--list', 'tests/' + id, 'impl/' + id, '--format=%(refname:short)').trim().replace(/\r?\n/g, ' ');
         console.log('| ' + [id, type, status, branch ? '있음' : '없음', branches || '-', branch ? changes + '개' : '-', reason].join(' | ') + ' |');
       }
     }

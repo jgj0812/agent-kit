@@ -1,5 +1,5 @@
 # Agent Kit installer for Windows (PowerShell 5.1+ / 7+)
-# Usage:  powershell -ExecutionPolicy Bypass -File .\install.ps1 [-RegisterCodexMcp] [-NoNodePath]
+# Usage:  powershell -ExecutionPolicy Bypass -File .\install.ps1 [-RegisterCodexMcp] [-NoStatusLine] [-NoNodePath] [-NoUserPath] [-NoMcp] [-NoCodexConductor] [-NoAgyConductor]
 param(
   [switch]$RegisterCodexMcp,
   [switch]$NoStatusLine,   # disable the usage display in ak claude
@@ -114,7 +114,7 @@ function Invoke-KitSetup {
 if (Get-Command node -ErrorAction SilentlyContinue) {
   $setup = Join-Path $KitDir 'bin\conductor-setup.js'
   Invoke-KitSetup claude
-  if ($NoStatusLine) { Invoke-KitSetup legacy --no-statusline } else { Invoke-KitSetup legacy }
+  if ($NoStatusLine) { Invoke-KitSetup legacy --no-statusline } else { Invoke-KitSetup legacy --statusline }
 } else { Warn "node not found: run later  node ~/.agent-kit/bin/conductor-setup.js claude  and  ... legacy" }
 
 # --- 5-1. Where is codex? (standalone installer, npm, or not found) --------
@@ -146,16 +146,17 @@ if ($RegisterCodexMcp) {
 }
 
 # --- 6-1. Codex as a conductor (skills, approval hook, rules) ---------------
-if (-not $NoCodexConductor -and (Get-Command codex -ErrorAction SilentlyContinue)) {
+if (-not $NoCodexConductor -and (Get-Command codex -ErrorAction SilentlyContinue) -and (Get-Command node -ErrorAction SilentlyContinue)) {
   $setup = Join-Path $KitDir 'bin\conductor-setup.js'
-  $already = (Test-Path (Join-Path $HOME '.codex\skills\spec\.agent-kit-skill'))
+  $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $Home_ '.codex' }
+  $already = (Test-Path (Join-Path $codexHome 'skills\spec\.agent-kit-skill'))
   $ans = 'y'
   if (-not $already -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
     $ans = Read-Host "Also set up Codex as a conductor (kit skills for ak codex sessions, approval hook, safety rules)? [Y/n]"
   }
   if ($ans -notmatch '^[nN]') {
     Invoke-KitSetup codex
-    $cxCfg = Join-Path $HOME '.codex\config.toml'
+    $cxCfg = Join-Path $codexHome 'config.toml'
     $hasCh = (Test-Path $cxCfg) -and (Select-String -Path $cxCfg -Pattern 'default_mode_request_user_input\s*=\s*true' -Quiet)
     if (-not $hasCh -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
       $ans3 = Read-Host "Let Codex ask with clickable choices (request_user_input in default mode; Codex in-development feature)? [y/N]"
@@ -166,9 +167,10 @@ if (-not $NoCodexConductor -and (Get-Command codex -ErrorAction SilentlyContinue
 
 # --- 6-2. Antigravity (agy) as a conductor (kit agent for ak agy, approval hook, permission rules) ---
 $agyExe = Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
-if (-not $NoAgyConductor -and ((Get-Command agy -ErrorAction SilentlyContinue) -or (Test-Path $agyExe))) {
+if (-not $NoAgyConductor -and (Get-Command node -ErrorAction SilentlyContinue) -and ((Get-Command agy -ErrorAction SilentlyContinue) -or (Test-Path $agyExe))) {
   $setup = Join-Path $KitDir 'bin\conductor-setup.js'
-  $agyHooks = Join-Path $HOME '.gemini\config\hooks.json'
+  $agyCfg = if ($env:AGY_CONFIG_HOME) { $env:AGY_CONFIG_HOME } else { Join-Path $Home_ '.gemini\config' }
+  $agyHooks = Join-Path $agyCfg 'hooks.json'
   $already = (Test-Path $agyHooks) -and (Select-String -Path $agyHooks -SimpleMatch 'agy-approve-hook.js' -Quiet)
   $ans = 'y'
   if (-not $already -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
@@ -181,7 +183,7 @@ if (-not $NoAgyConductor -and ((Get-Command agy -ErrorAction SilentlyContinue) -
 
 # --- 7. Context7 MCP (library docs) for Claude Code / Codex / agy ---------
 if (-not $NoMcp) {
-  $bashExe = @("$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+  $bashExe = @($env:AK_GIT_BASH, "$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe", "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
   if ($bashExe) {
     $missing = @(& $bashExe -lc 'bash ~/.agent-kit/bin/mcp.sh missing' 2>$null | Where-Object { $_ -match '^[a-z]+$' })
     if ($missing.Count -gt 0) {
@@ -199,7 +201,7 @@ if (-not $NoMcp) {
 
 Write-Host ""
 Info "Done (agent-kit $((Get-Content (Join-Path $KitDir 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1)))."
-Info "  Check everything:     open Claude Code and type /doctor"
+Info "  Check everything:     run  ak claude  and type /doctor (or ak codex / ak agy -> `$doctor)"
 Info "  Existing projects:    /upgrade-project inside each project"
 Info "  Kit sessions:         type  ak  in a project folder and pick an engine (or: ak claude / ak codex / ak agy)"
 Info "                        plain claude / codex / agy work as before, without the kit"

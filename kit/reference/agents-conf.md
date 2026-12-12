@@ -18,7 +18,7 @@
 | `COPILOT_EFFORT_<역할>` | `none` · `minimal` · `low` · `medium` · `high` · `xhigh` · `max` | Copilot 추론 강도 (`--reasoning-effort`). 없으면 모델 기본 |
 | `DISABLED_ENGINES` | 엔진 이름들 | 꺼진 엔진. `/team disable`·`enable` 이 적음 |
 
-엔진 뜻: `claude` = Claude Code 서브에이전트 (Codex 가 지휘하면 `claude -p`), `codex` = `codex exec`, `agy` = `agy -p`, `copilot` = GitHub Copilot CLI `copilot -p` (커밋은 지휘자가 함), `custom` = `CUSTOM_<역할>_CMD` 명령.
+엔진 뜻: `claude` = Claude Code 서브에이전트 (Codex·Antigravity 가 지휘하면 `claude -p`), `codex` = `codex exec`, `agy` = `agy -p`, `copilot` = GitHub Copilot CLI `copilot -p` (커밋은 지휘자가 함), `custom` = `CUSTOM_<역할>_CMD` 명령.
 규칙: 테스트 작성자 ≠ 구현자 (Codex 끼리는 확인 후 허용), 리뷰어도 구현자와 다르게.
 Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지휘할 때는 `~/.agent-kit/agents.agy.conf` 의 배정이 이 파일보다 우선합니다 (`/team conductor`).
 

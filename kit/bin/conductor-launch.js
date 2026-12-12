@@ -57,6 +57,34 @@ const exe = process.argv[ri + 1], rest = process.argv.slice(ri + 2);
 if (!exe) { console.error('--run 뒤에 실행 파일을 주세요'); process.exit(2); }
 const at = rest.indexOf('@KIT@');
 const argv = at < 0 ? [...out, ...rest] : [...rest.slice(0, at), ...out, ...rest.slice(at + 1)];
-const r = require('child_process').spawnSync(exe, argv, { stdio: 'inherit', windowsHide: true });
+function runChild(exePath, args) {
+  const cp = require('child_process');
+  const opts = { stdio: 'inherit', windowsHide: true };
+  if (process.platform !== 'win32') return cp.spawnSync(exePath, args, opts);
+  let target = exePath;
+  if (/\.(ps1|cmd|bat)$/i.test(target)) {
+    const exeSib = target.replace(/\.(ps1|cmd|bat)$/i, '.exe');
+    if (fs.existsSync(exeSib)) target = exeSib;
+  }
+  if (/\.ps1$/i.test(target)) {
+    const cmdSib = target.replace(/\.ps1$/i, '.cmd');
+    if (fs.existsSync(cmdSib)) target = cmdSib;
+    else return cp.spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', target, ...args], opts);
+  }
+  if (/\.(cmd|bat)$/i.test(target)) {
+    // npm .cmd 래퍼는 node 대상 JS 경로를 직접 실행해 cmd.exe 따옴표 깨짐과 Node 22 EINVAL 을 피한다
+    try {
+      const txt = fs.readFileSync(target, 'utf8');
+      const m = txt.match(/"(?:%~?dp0%|%dp0%)[\\/]([^"\r\n]+\.(?:c?js|mjs))"/i);
+      if (m) {
+        const js = path.resolve(path.dirname(target), m[1]);
+        if (fs.existsSync(js)) return cp.spawnSync(process.execPath, [js, ...args], opts);
+      }
+    } catch (_) {}
+    return cp.spawnSync(target, args, { ...opts, shell: true });
+  }
+  return cp.spawnSync(target, args, opts);
+}
+const r = runChild(exe, argv);
 if (r.error) { console.error(`실행 실패: ${exe} — ${r.error.message}`); process.exit(2); }
 process.exit(r.status === null ? 1 : r.status);

@@ -36,7 +36,8 @@ has_server() {   # 엔진 이름 → 0 연결됨 / 1 없음 / 2 엔진 없음
   case "$1" in
     claude) "$b" mcp get "$2" >/dev/null 2>&1;;
     codex)  "$b" mcp get "$2" >/dev/null 2>&1;;
-    agy)    "$b" mcp list 2>/dev/null | tr -d '\r' | grep -Eq "^[[:space:]]*[•*-]?[[:space:]]*$2([[:space:]:]|$)";;
+    agy)    local out; out="$("$b" mcp list 2>/dev/null | tr -d '\r')" || return 1
+            grep -Eq "^[[:space:]]*[•*-]?[[:space:]]*$2([[:space:]:]|$)" <<<"$out";;
   esac
 }
 # 자리 비움 중 허용 여부
@@ -93,7 +94,11 @@ setup)
         agy)    args=(mcp add -t http "$n" "$URL"); [[ -n "$KEY" ]] && args+=(-H "$HDR: $KEY");;
         *) echo "· 모르는 엔진: $eng"; continue;;
       esac
-      if "$b" "${args[@]}" >/dev/null 2>&1; then echo "✔ $eng: 연결함"; else echo "✖ $eng: 연결 실패 — 직접: $(basename "$b") ${args[*]/$KEY/***}"; fail=1; fi
+      if "$b" "${args[@]}" >/dev/null 2>&1; then echo "✔ $eng: 연결함"
+      else
+        local disp=() a; for a in "${args[@]}"; do [[ -n "$KEY" && "$a" == *"$KEY"* ]] && a="${a//"$KEY"/***}"; disp+=("$a"); done
+        echo "✖ $eng: 연결 실패 — 직접: $(basename "$b") ${disp[*]}"; fail=1
+      fi
     fi
     # 허용 목록 — 이 MCP 는 문서를 읽기만 하므로 묻지 않게 한다
     if [[ "$eng" == claude ]] && ! claude_allowed "$n"; then

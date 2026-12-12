@@ -19,6 +19,7 @@
       "Bash(git branch -d *)",
       "Bash(bash ~/.agent-kit/bin/*)",
       "Bash(node ~/.agent-kit/bin/*)",
+      "Bash(ak *)",
       "mcp__context7"
     ],
     "ask": [
@@ -27,6 +28,7 @@
       "Bash(git worktree remove --force *)",
       "Edit(/.githooks/**)",
       "Edit(/.agents/hooks/**)",
+      "Edit(/.agents/project.conf)",
       "Edit(/.claude/settings.json)",
       "Bash(git config *)"
     ],

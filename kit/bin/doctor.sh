@@ -16,6 +16,7 @@ while [[ $# -gt 0 ]]; do case "$1" in
   --fix) FIX=1;; --dry-run) PREVIEW=1;;
   --quick) QUICK=1;; --herdr) VIA_HERDR=1;; --project) [[ $# -ge 2 && $2 != --* ]] || { echo "--project 뒤에 경로가 필요합니다" >&2; exit 2; }; PROJ="$2"; shift;;
   *) echo "알 수 없는 옵션: $1" >&2; exit 2;; esac; shift; done
+[[ -f "$BIN/env.sh" ]] && source "$BIN/env.sh" 2>/dev/null
 if (( FIX || PREVIEW )); then
   if (( !FIX || VIA_HERDR )) || [[ -n "$PROJ" ]]; then echo "사용법: ak doctor --fix [--dry-run]" >&2; exit 2; fi
   command -v node >/dev/null || { echo "복구하려면 Node.js가 필요합니다" >&2; exit 1; }
@@ -24,7 +25,6 @@ fi
 [[ -z "$PROJ" ]] && PROJ="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 
 [[ -f "$KIT_DIR/agents.conf" ]] && source <(tr -d '\r' < "$KIT_DIR/agents.conf")
-[[ -f "$BIN/env.sh" ]] && source "$BIN/env.sh" 2>/dev/null
 
 FAILS=0; WARNS=0
 ok()   { printf '✔ %s — %s\n' "$1" "$2"; }
@@ -80,10 +80,6 @@ for e in codex agy copilot; do
 done
 DIS="$(bash "$BIN/team.sh" disabled 2>/dev/null)"
 [[ -n "$DIS" ]] && warn "꺼진 엔진" "$DIS — 그 엔진의 역할은 다른 엔진이 맡는 중" "다시 쓸 수 있으면: bash ~/.agent-kit/bin/team.sh enable <엔진>"
-rules="$(bash "$BIN/team.sh" check 2>&1)"; case $? in
-  0) ok "역할 규칙" "테스트 작성자 ≠ 구현자, 리뷰어 ≠ 구현자";;
-  *) warn "역할 규칙" "$(grep -m1 '^[⚠✖]' <<<"$rules" | sed 's/^[⚠✖] //')" "/team";;
-esac
 ok "엔진 장애 대체" "AUTO_FALLBACK=$(. <(tr -d '\r' < "$KIT_DIR/agents.conf" 2>/dev/null); echo "${AUTO_FALLBACK:-autopilot}") · 순서 $(. <(tr -d '\r' < "$KIT_DIR/agents.conf" 2>/dev/null); echo "${FALLBACK_ORDER:-codex agy claude}")"
 AGY_LIST="$(bash "$BIN/team.sh" models --ids agy 2>/dev/null)"
 for row in "${ROWS[@]}"; do
@@ -101,18 +97,20 @@ done
 # ---------------------------------------------------------------------------
 sec "4. 사용량 조회"
 if command -v node >/dev/null 2>&1; then
-  AK_AGY="$(bash "$BIN/delegate.sh" --which agy 2>/dev/null)" node "$BIN/usage.js" --json 2>/dev/null > "${TMPDIR:-/tmp}/ak-doctor-usage.json"
+  ujson="$(mktemp "${TMPDIR:-/tmp}/ak-doctor-usage.XXXXXX")"
+  utsv="$(mktemp "${TMPDIR:-/tmp}/ak-doctor-usage.XXXXXX")"
+  AK_AGY="$(bash "$BIN/delegate.sh" --which agy 2>/dev/null)" node "$BIN/usage.js" --json 2>/dev/null > "$ujson"
   node -e '
     const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
     for (const x of r) {
       const w=(x.windows||[]).map(w=>`${w.kind||w.label} ${Math.round(w.used)}%`).join(", ");
       const st = !x.ok ? "FAIL" : (x.windows||[]).length ? "OK" : "WARN";
       console.log([st, x.name, w || x.note || (x.text ? "형식을 해석하지 못함: "+String(x.text).slice(0,120) : "정보 없음")].join("\t"));
-    }' "${TMPDIR:-/tmp}/ak-doctor-usage.json" 2>/dev/null > "${TMPDIR:-/tmp}/ak-doctor-usage.tsv"
+    }' "$ujson" 2>/dev/null > "$utsv"
   while IFS=$'\t' read -r st name msg; do
       case "$st" in OK) ok "$name" "$msg";; WARN) warn "$name" "$msg" "agy 면 'agy usage --json' 출력을 알려 주세요. Claude 는 대화에서 응답이 한 번 와야 기록됩니다";; *) warn "$name" "$msg";; esac
-    done < "${TMPDIR:-/tmp}/ak-doctor-usage.tsv"
-  rm -f "${TMPDIR:-/tmp}"/ak-doctor-usage.*
+    done < "$utsv"
+  rm -f "$ujson" "$utsv"
 else warn "사용량" "node 가 없어 건너뜀"; fi
 
 # ---------------------------------------------------------------------------
@@ -214,7 +212,7 @@ fi
 
 # ---------------------------------------------------------------------------
 sec "7. Herdr"
-if [[ "${HERDR_ENV:-}" == "1" ]]; then ok "Herdr" "TUI 안에서 실행 중 (패널 $HERDR_PANE_ID)"
+if [[ "${HERDR_ENV:-}" == "1" ]]; then ok "Herdr" "TUI 안에서 실행 중 (패널 ${HERDR_PANE_ID:-미확인})"
 elif [[ -n "${HC_TERMINAL_ID:-}" ]]; then ok "Herdr" "Herdr App 안에서 실행 중 ($HC_TERMINAL_ID)"
 else ok "Herdr" "Herdr 밖 (외부 에이전트는 백그라운드로 실행)"; fi
 [[ "${HERDR_ENV:-}${HC_TERMINAL_ID:-}" != "" && $VIA_HERDR == 0 ]] && echo "    (탭 열기까지 시험하려면 --herdr, 자세한 점검은 herdr-check.sh)"

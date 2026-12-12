@@ -30,7 +30,9 @@ case "$sub" in
     trap 'rmdir "$L" 2>/dev/null' EXIT
     if [[ -n "$CHECK" ]] && run_check; then echo "서비스 이미 준비됨"; exit 0; fi
     echo "서비스 띄우는 중: $UP"
-    out="$(timeout 600 bash -c "$UP" 2>&1)"; rc=$?
+    if command -v timeout >/dev/null 2>&1; then out="$(timeout 600 bash -c "$UP" 2>&1)"; rc=$?
+    elif command -v gtimeout >/dev/null 2>&1; then out="$(gtimeout 600 bash -c "$UP" 2>&1)"; rc=$?
+    else out="$(bash -c "$UP" 2>&1)"; rc=$?; fi
     if [[ $rc != 0 ]]; then
       echo "✖ 서비스를 띄우지 못했습니다 (코드 $rc):"; tail -15 <<<"$out"
       grep -qiE 'docker.*(daemon|pipe|connect)|cannot connect to the docker' <<<"$out" && echo "→ Docker Desktop 이 켜져 있는지 확인하세요."

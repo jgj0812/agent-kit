@@ -18,7 +18,9 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 set -uo pipefail
 BASE=""; HEAD_REF="HEAD"; JSON=0; STAGED=0
 while [[ $# -gt 0 ]]; do case "$1" in
-  --base) BASE="$2"; shift;; --head) HEAD_REF="$2"; shift;; --json) JSON=1;; --staged) STAGED=1;;
+  --base) [[ $# -ge 2 ]] || { echo "--base 뒤에 기준이 필요합니다" >&2; exit 2; }; BASE="$2"; shift;;
+  --head) [[ $# -ge 2 ]] || { echo "--head 뒤에 대상이 필요합니다" >&2; exit 2; }; HEAD_REF="$2"; shift;;
+  --json) JSON=1;; --staged) STAGED=1;;
   -h|--help) sed -n '4,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) echo "알 수 없는 옵션: $1" >&2; exit 2;; esac; shift; done
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "git 저장소 안에서 실행하세요" >&2; exit 2; }
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
@@ -92,7 +94,7 @@ for x in "${FOUND[@]+"${FOUND[@]}"}"; do [[ "${x%%$'\t'*}" == bar ]] && bar=$((b
 if (( JSON )); then
   printf '['; first=1
   for x in "${FOUND[@]+"${FOUND[@]}"}"; do IFS=$'\t' read -r k f n l <<<"$x"; [[ $first == 1 ]] || printf ','; first=0
-    printf '{"kind":"%s","file":"%s","line":"%s","text":%s}' "$k" "$f" "$n" "$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$l" 2>/dev/null || echo '""')"; done; printf ']\n'
+    printf '%s' "$(node -e 'process.stdout.write(JSON.stringify({kind:process.argv[1],file:process.argv[2],line:process.argv[3],text:process.argv[4]}))' "$k" "$f" "$n" "$l" 2>/dev/null || printf '{"kind":"%s","file":"%s","line":"%s","text":""}' "$k" "${f//\"/\\\"}" "$n")"; done; printf ']\n'
 else
   if (( viol + bar == 0 )); then echo "✔ 품질 바닥 위반 없음 ($RANGE)"; else
     echo "품질 바닥 검사 ($RANGE): 위반 $viol, 확인 필요 $bar"

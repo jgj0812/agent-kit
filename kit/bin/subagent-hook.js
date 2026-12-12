@@ -6,7 +6,7 @@
 //                                     SUBAGENT_PANES="on"(Herdr 에 칸 띄움, 기본) | "off"
 // 훅은 어떤 경우에도 0 으로 끝나고 아무것도 출력하지 않는다 (Claude Code 동작에 끼어들지 않게).
 'use strict';
-const fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
+const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync, spawn } = require('child_process');
 const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
 const KIT_ROLES = ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier', 'github'];
 
@@ -19,11 +19,17 @@ function conf() {
   } catch (e) {}
   return c;
 }
-function projectRoot(dir) {   // .agents 가 있는 가장 가까운 상위 폴더 (worktree 면 메인 체크아웃이 아니라 그 폴더)
+function projectRoot(dir) {   // worktree 에서도 메인 체크아웃을 돌려준다 (ak stats 와 같은 경로에 기록)
   let d = path.resolve(dir || '.');
+  try {
+    const common = execFileSync('git', ['-C', d, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const main = path.dirname(common);
+    if (fs.existsSync(path.join(main, '.agents', 'project.conf'))) return main;
+  } catch (_) {}
   for (let i = 0; i < 30; i++) { if (fs.existsSync(path.join(d, '.agents', 'project.conf'))) return d; const p = path.dirname(d); if (p === d) break; d = p; }
   return null;
 }
+const shQ = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 function subTranscript(tp, id) {   // ~/.claude/projects/<p>/<session>.jsonl → ~/.claude/projects/<p>/<session>/subagents/agent-<id>.jsonl
   if (!tp || !id) return '';
   return path.join(tp.replace(/\.jsonl$/, ''), 'subagents', `agent-${id}.jsonl`);
@@ -32,8 +38,8 @@ const LABEL = { 'test-writer': '테스트', implementer: '구현', reviewer: '�
 
 function main(input) {
   let h; try { h = JSON.parse(input || '{}'); } catch (e) { return; }
-  const ev = h.hook_event_name, id = h.agent_id, type = (h.agent_type || '').replace(/^.*:/, '');
-  if (!id || (ev !== 'SubagentStart' && ev !== 'SubagentStop')) return;
+  const ev = h.hook_event_name, id = String(h.agent_id || ''), type = (h.agent_type || '').replace(/^.*:/, '');
+  if (!id || !/^[A-Za-z0-9._-]+$/.test(id) || id === '.' || id === '..' || (ev !== 'SubagentStart' && ev !== 'SubagentStop')) return;
   const c = conf(), mode = c.SUBAGENT_WATCH || 'kit';
   if (mode === 'off') return;
   if (mode === 'kit' && !KIT_ROLES.includes(type)) return;
@@ -54,7 +60,7 @@ function main(input) {
       const runs = path.join(root, '.agents', 'runs');
       const prompt = path.join(dir, `${id}.prompt.md`); fs.writeFileSync(prompt, `ROLE: ${type}\n`);
       const out = path.join(runs, `sub-${type}-${id.slice(0, 8)}.out.md`);
-      const cmd = `node ${JSON.stringify(path.join(KIT, 'bin', 'subwatch.js'))} follow ${id} --root ${JSON.stringify(root)}`;
+      const cmd = `node ${shQ(path.join(KIT, 'bin', 'subwatch.js'))} follow ${shQ(id)} --root ${shQ(root)}`;
       try {
         const p = spawn(require('./gitbash')(), [path.join(KIT, 'bin', 'delegate.sh'), KIT_ROLES.includes(type) ? type : 'reviewer', h.cwd || root, prompt, out],
           { detached: true, stdio: 'ignore', cwd: root, windowsHide: true, env: { ...process.env, AK_ENGINE: 'watch', AK_WATCH_CMD: cmd, AK_WATCH_LABEL: LABEL[type] || type } });

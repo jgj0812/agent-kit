@@ -9,8 +9,14 @@ module.exports = function bashPath() {
   const cands = [env.AK_GIT_BASH, env.ProgramFiles && path.join(env.ProgramFiles, 'Git', 'bin', 'bash.exe'),
     env['ProgramFiles(x86)'] && path.join(env['ProgramFiles(x86)'], 'Git', 'bin', 'bash.exe'),
     env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'Git', 'bin', 'bash.exe')];
-  for (const d of (env.PATH || '').split(path.delimiter)) {   // PATH 의 Git 폴더 (…\Git\cmd, …\Git\usr\bin 등)
-    const m = d.match(/^(.*\\Git)\\(cmd|bin|usr\\bin|mingw64\\bin)\\?$/i); if (m) cands.push(path.join(m[1], 'bin', 'bash.exe'));
+  for (const raw of (env.PATH || '').split(path.delimiter)) {   // PATH 의 Git 폴더 (따옴표·슬래시·Scoop/포터블 Git 포함)
+    const d = raw.trim().replace(/^"(.*)"$/, '$1');
+    if (!d) continue;
+    const m = d.match(/^(.*[/\\]Git)[/\\](cmd|bin|usr[/\\]bin|mingw64[/\\]bin)[/\\]?$/i);
+    if (m) cands.push(path.join(m[1], 'bin', 'bash.exe'));
+    else if (fs.existsSync(path.join(d, 'git.exe'))) {
+      cands.push(path.join(d, 'bash.exe'), path.resolve(d, '..', 'bin', 'bash.exe'));
+    }
   }
   for (const c of cands) { try { if (c && fs.existsSync(c)) return (cached = c); } catch (_) {} }
   return (cached = 'bash');

@@ -44,7 +44,7 @@ process.stdin.on('end', () => {
       child.unref();
     } catch (_) {}
   };
-  const usedOf = (x, label) => { const w = x && x.windows.find((w) => w.label === label); return w ? Math.round(w.used) : null; };
+  const usedOf = (x, label) => { const w = x && Array.isArray(x.windows) && x.windows.find((w) => w.label === label); return w ? Math.round(w.used) : null; };
   const fresh = (x) => x && Date.now() - x.saved_ms < 6 * 3600e3;   // 6시간 넘은 값은 표시하지 않음
 
   const cx = readCache('codex');

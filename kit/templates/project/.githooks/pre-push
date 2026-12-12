@@ -18,9 +18,20 @@ TOKEN="$MAIN_ROOT/.agents/approvals/push/main"
 ZERO="0000000000000000000000000000000000000000"
 
 fail() {
-  echo "✖ $1" >&2; shift; for l in "$@"; do echo "  $l" >&2; done
-  bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/journal.sh" - pre-push "거부: $1" >/dev/null 2>&1 || true
+  local first="$1"
+  echo "✖ $first" >&2; shift; for l in "$@"; do echo "  $l" >&2; done
+  bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/journal.sh" - pre-push "거부: $first" >/dev/null 2>&1 || true
   exit 1
+}
+
+current_verified_engine() {
+  case "${AK_CONDUCTOR:-}" in
+    codex|agy) echo "$AK_CONDUCTOR"; return;;
+    claude) return;;
+  esac
+  if [[ "${CLAUDECODE:-}" == 1 ]]; then return
+  elif [[ "${ANTIGRAVITY_AGENT:-}" == 1 ]]; then echo agy
+  elif [[ -n "${CODEX_THREAD_ID:-}" ]]; then echo codex; fi
 }
 
 n=0
@@ -37,9 +48,11 @@ done
 (( n > 0 )) || exit 0
 
 [[ -f "$TOKEN" && -n "$(find "$TOKEN" -mmin -30 2>/dev/null)" ]] \
-  || fail "push 하려면 사용자가 직접 /push 를 입력해야 합니다 (토큰이 없거나 30분이 지남)." "Codex 에서는 \$push"
-if grep -qE '^engine=(codex|agy)' "$TOKEN"; then
-  why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$TOKEN" main push 2>&1)" \
+  || fail "push 하려면 사용자가 직접 /push 를 입력해야 합니다 (토큰이 없거나 30분이 지남)." "Codex·Antigravity 에서는 \$push"
+grep -q '^approved-by=user$' "$TOKEN" || fail "push 토큰 형식이 올바르지 않습니다." "사용자가 직접 /push 또는 \$push 를 입력해 주세요."
+EXP_ENG="$(current_verified_engine)"
+if [[ -n "$EXP_ENG" ]] || grep -qE '^engine=(codex|agy)' "$TOKEN"; then
+  why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$TOKEN" main push "$EXP_ENG" 2>&1)" \
     || fail "push 토큰을 확인하지 못했습니다: ${why:-대조 실패}"
 fi
 rm -f "$TOKEN"   # 한 번 = 한 번 사용

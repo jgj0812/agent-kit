@@ -58,8 +58,14 @@ function codexFromSnapshot(state) {
 }
 function claudeFromCache() {
   const x = readJson(path.join(CACHE, 'claude-usage.json')); if (!x) return null;
-  const now = Date.now() / 1000;
-  const p = (w) => { if (!w || w.used_percentage == null) return null; if (w.resets_at && Number(w.resets_at) < now) return 0; return Math.round(w.used_percentage); };
+  const nowMs = Date.now();
+  const toMs = (v) => (v == null ? null : typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v));
+  const p = (w) => {
+    if (!w || w.used_percentage == null) return null;
+    const rs = toMs(w.resets_at);
+    if (rs && !isNaN(rs) && rs < nowMs) return 0;
+    return Math.round(w.used_percentage);
+  };
   const a = p(x.five_hour), b = p(x.seven_day);
   const ageMin = Math.round((Date.now() - (x.saved_ms || 0)) / 60e3);
   if (ageMin > 7 * 24 * 60) return null;
@@ -118,7 +124,7 @@ function respond(method, params) {
     case 'resources/read': {
       if (!params || params.uri !== URI) throw Object.assign(new Error('Unknown resource URI'), { code: -32602 });
       const state = (params._meta && params._meta['com.openai/codex-statusline-state']) || {};
-      let tree; try { tree = render(state); } catch (_) { tree = 'agent-kit'; }   // 무슨 일이 있어도 올바른 응답을 돌려준다 (오류면 Codex 가 갱신을 멈춤)
+      let tree; try { tree = render(state); } catch (_) { tree = T('agent-kit'); }   // 무슨 일이 있어도 올바른 응답을 돌려준다 (오류면 Codex 가 갱신을 멈춤)
       return { contents: [{ uri: URI, mimeType: 'application/json', text: JSON.stringify(tree) }] };
     }
     default: throw Object.assign(new Error('Method not found'), { code: -32601 });

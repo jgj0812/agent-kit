@@ -10,21 +10,32 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #     - main 에서 오는 병합 커밋은 검사하지 않는다.
 set -u
 
-ROOT="$(git rev-parse --show-toplevel)"
-CONF="$ROOT/.agents/project.conf"
-[[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF")
-
 COMMON="$(git rev-parse --path-format=absolute --git-common-dir)"
 MAIN_ROOT="$(dirname "$COMMON")"                 # worktree 에서도 메인 체크아웃 경로
+CONF="$MAIN_ROOT/.agents/project.conf"
+[[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF")
+
 APPROVALS="$MAIN_ROOT/.agents/approvals"
 CONSUME_FILE="$(git rev-parse --git-path agent-kit-consume)"
 rm -f "$CONSUME_FILE"
 
+current_verified_engine() {
+  case "${AK_CONDUCTOR:-}" in
+    codex|agy) echo "$AK_CONDUCTOR"; return;;
+    claude) return;;
+  esac
+  if [[ "${CLAUDECODE:-}" == 1 ]]; then return
+  elif [[ "${ANTIGRAVITY_AGENT:-}" == 1 ]]; then echo agy
+  elif [[ -n "${CODEX_THREAD_ID:-}" ]]; then echo codex; fi
+}
+
 has_token() {  # 24시간 이내에 만들어진 승인 토큰이 있는지
   [[ -f "$APPROVALS/$1" ]] && [[ -n "$(find "$APPROVALS/$1" -mmin -1440 2>/dev/null)" ]] || return 1
-  # Codex·Antigravity 지휘자가 만든 토큰(engine=codex|agy)은 그 세션 기록의 사용자 입력과 대조한다 (approval-verify.js)
-  if grep -qE '^engine=(codex|agy)' "$APPROVALS/$1"; then
-    local why; why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$APPROVALS/$1" "$1" 2>&1)" || { TOKEN_WHY="${why:-대조 실패}"; return 1; }
+  grep -q '^approved-by=user$' "$APPROVALS/$1" || { TOKEN_WHY="올바른 승인 토큰 형식이 아님"; return 1; }
+  local exp; exp="$(current_verified_engine)"
+  # Codex·Antigravity 지휘자 환경이거나 토큰에 engine=codex|agy 가 있으면 세션 기록의 사용자 입력과 대조한다 (approval-verify.js)
+  if [[ -n "$exp" ]] || grep -qE '^engine=(codex|agy)' "$APPROVALS/$1"; then
+    local why; why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$APPROVALS/$1" "$1" approve "$exp" 2>&1)" || { TOKEN_WHY="${why:-대조 실패}"; return 1; }
   fi
   return 0
 }
@@ -71,6 +82,12 @@ check_intent() {
 }
 
 # ---------- 1) 승인 잠금 ----------------------------------------------------
+is_post_approval() {
+  case "$1" in implementing|in-review|review-passed|documented|done) return 0;; *) return 1;; esac
+}
+is_bug_spec() {
+  git show ":$1" 2>/dev/null | tr -d '\r' | awk 'NR > 1 && /^---[ \t]*$/ { exit } /^type:[ \t]*bug([ \t#]|$)/ { f=1; exit } END { exit !f }'
+}
 while IFS= read -r f; do
   [[ "$f" =~ ^specs/([^/]+)/spec\.md$ ]] || continue
   ID="${BASH_REMATCH[1]}"
@@ -79,10 +96,19 @@ while IFS= read -r f; do
   if [[ "$NEW" != "$OLD" && ( "$NEW" == "approved" || "$NEW" == "tests-approved" ) ]]; then
     TOKEN_WHY=""
     has_token "$ID" || fail "'$ID' 를 $NEW 로 바꾸려면 사용자 승인이 필요합니다.${TOKEN_WHY:+ ($TOKEN_WHY)}" \
-      "사용자가 직접 입력해야 합니다 — Claude Code: /approve $ID   ·   Codex: \$approve $ID" \
+      "사용자가 직접 입력해야 합니다 — Claude Code: /approve $ID   ·   Codex·Antigravity: \$approve $ID" \
       "(에이전트는 승인 상태를 스스로 바꿀 수 없습니다.)"
     echo "$ID" >> "$CONSUME_FILE"
     [[ "$NEW" == "approved" ]] && check_intent "$f" "$ID"
+  elif [[ "$NEW" != "$OLD" ]]; then
+    if is_post_approval "$NEW" && [[ -z "$OLD" || "$OLD" == "draft" || "$OLD" == "tests-draft" ]]; then
+      fail "승인 단계를 건너뛰어 '$ID' 상태를 '${OLD:-새 파일}' 에서 '$NEW' 로 바꿀 수 없습니다." \
+        "먼저 사용자 승인(approved → tests-approved)을 거치세요."
+    fi
+    if [[ "$NEW" == "tests-draft" && ( -z "$OLD" || "$OLD" == "draft" ) ]] && ! is_bug_spec "$f"; then
+      fail "스펙 승인을 건너뛰어 '$ID' 상태를 '${OLD:-새 파일}' 에서 'tests-draft' 로 바꿀 수 없습니다." \
+        "먼저 스펙 승인(/approve $ID 또는 \$approve $ID)을 받으세요. (버그는 type: bug)"
+    fi
   fi
 done < <(git diff --cached --name-only --diff-filter=AM)
 
@@ -95,6 +121,13 @@ for p in $PREFIXES; do [[ "$BRANCH" == "$p"* ]] && PROTECTED=1; done
 MERGE_HEAD_SHA="$(git rev-parse -q --verify MERGE_HEAD 2>/dev/null || true)"
 MAIN_SHA="$(git rev-parse -q --verify "${MAIN_BRANCH:-main}" 2>/dev/null || true)"
 [[ -n "$MERGE_HEAD_SHA" && "$MERGE_HEAD_SHA" == "$MAIN_SHA" ]] && exit 0
+
+KCHANGED="$(git diff --cached --name-only -- .agents/project.conf .githooks .agents/hooks 2>/dev/null || true)"
+if [[ -n "$KCHANGED" ]]; then
+  echo "$KCHANGED" | sed 's/^/   - /' >&2
+  fail "보호 브랜치($BRANCH)에서는 키트 설정·훅 파일을 바꿀 수 없습니다." \
+    "필요하면 main 에서 사용자가 직접 변경하세요."
+fi
 
 if [[ -n "${DESIGN_GLOBS:-}" ]]; then
   # shellcheck disable=SC2086

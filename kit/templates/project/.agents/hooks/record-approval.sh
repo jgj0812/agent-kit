@@ -8,8 +8,12 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 # 토큰: <저장소>/.agents/approvals/<id>  — git 훅이 승인 상태 변경 커밋을 허용할 때 확인한다.
 INPUT="$(cat)"
 
-field() {  # JSON 문자열 필드 추출 (jq 없이)
-  printf '%s' "$INPUT" | tr -d '\n' | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p"
+field() {  # JSON 최상위 문자열 필드 추출 (node 우선, 없으면 sed 폴백)
+  if command -v node >/dev/null 2>&1; then
+    node -e 'try{const j=JSON.parse(process.argv[1]);const v=j&&j[process.argv[2]];if(typeof v==="string")process.stdout.write(v);}catch(_){}' "$INPUT" "$1" 2>/dev/null
+  else
+    printf '%s' "$INPUT" | tr -d '\n' | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p"
+  fi
 }
 
 [[ "$(field expansion_type)" == "slash_command" ]] || exit 0
@@ -18,7 +22,7 @@ NAME="$(field command_name)"; NAME="${NAME##*:}"
 
 ID="$(field command_args | awk '{print $1}')"
 [[ "$NAME" != approve ]] && ID=main
-[[ "$ID" =~ ^[A-Za-z0-9._-]+$ ]] || exit 0
+[[ "$ID" =~ ^[A-Za-z0-9._-]+$ && "$ID" != "." && "$ID" != ".." ]] || exit 0
 
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 [[ -n "$ROOT" ]] || exit 0

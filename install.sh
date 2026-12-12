@@ -24,7 +24,7 @@ if [[ -f "$KIT_DIR/agents.conf" ]]; then
 else
   cp -R "$SRC/kit/." "$KIT_DIR/"
 fi
-chmod +x "$KIT_DIR/bin/"*.sh "$KIT_DIR/templates/project/.githooks/"*
+chmod +x "$KIT_DIR/bin/"*.sh "$KIT_DIR/templates/project/.githooks/"* "$KIT_DIR/templates/project/.agents/hooks/"*.sh
 info "Installed kit to $KIT_DIR"
 [[ -f "$KIT_DIR/LOCAL.md" ]] || { cp "$KIT_DIR/LOCAL.template.md" "$KIT_DIR/LOCAL.md"; info "Created $KIT_DIR/LOCAL.md (global lessons)"; }
 
@@ -39,19 +39,28 @@ chmod +x "$KIT_DIR/bin/ak" 2>/dev/null
 # 4. ak claude 용 키트 스킬 플러그인 + 1.23 까지의 전역 설치 정리 (~/.claude/CLAUDE.md 줄, 전역 스킬, ~/.codex/AGENTS.md 블록 등)
 if command -v node >/dev/null 2>&1; then
   node "$KIT_DIR/bin/conductor-setup.js" claude
-  opts=(); if [[ " $* " == *" --no-statusline "* ]]; then opts+=(--no-statusline); fi
+  if [[ " $* " == *" --no-statusline "* ]]; then opts=(--no-statusline); else opts=(--statusline); fi
   node "$KIT_DIR/bin/conductor-setup.js" legacy "${opts[@]}"
 else warn "node not found: 나중에 node ~/.agent-kit/bin/conductor-setup.js claude 와 legacy 를 실행하세요"; fi
 
 # 5. optional MCP
-if [[ "${1:-}" == "--register-codex-mcp" ]]; then
-  claude mcp add --scope user codex -- codex mcp-server && info "Registered Codex MCP server (user scope)"
+if [[ " $* " == *" --register-codex-mcp "* ]]; then
+  if command -v claude >/dev/null 2>&1; then
+    claude mcp add --scope user codex -- codex mcp-server && info "Registered Codex MCP server (user scope)"
+  else warn "claude CLI not found; skipped MCP registration"; fi
 fi
 
 # 5-1. Codex 를 지휘자로도 (스킬·승인 훅·규칙)
 if [[ "${*:-}" != *--no-codex-conductor* ]] && command -v codex >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  ans=y; [[ -t 0 && ! -f "$HOME/.codex/skills/spec/.agent-kit-skill" ]] && read -r -p "Codex 로도 지휘할 수 있게 설정할까요 (ak codex 용 스킬·승인 훅·안전 규칙)? [Y/n] " ans
-  if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" codex; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js codex"; fi
+  cx_home="${CODEX_HOME:-$HOME/.codex}"
+  ans=y; [[ -t 0 && ! -f "$cx_home/skills/spec/.agent-kit-skill" ]] && read -r -p "Codex 로도 지휘할 수 있게 설정할까요 (ak codex 용 스킬·승인 훅·안전 규칙)? [Y/n] " ans
+  if [[ ! "$ans" =~ ^[nN] ]]; then
+    node "$KIT_DIR/bin/conductor-setup.js" codex
+    if [[ -t 0 ]] && ! grep -qE 'default_mode_request_user_input[[:space:]]*=[[:space:]]*true' "$cx_home/config.toml" 2>/dev/null; then
+      read -r -p "Codex 가 선택지 창(request_user_input, 개발 중 기능)으로 질문하게 할까요? [y/N] " ans3
+      [[ "$ans3" =~ ^[yY] ]] && node "$KIT_DIR/bin/conductor-setup.js" codex --choices
+    fi
+  else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js codex"; fi
 fi
 case ":$PATH:" in *":$KIT_DIR/bin:"*) ;; *) warn "ak 명령(키트 세션 시작: ak claude)을 쓰려면 PATH 에 추가: export PATH=\"\$HOME/.agent-kit/bin:\$PATH\" (~/.bashrc)";; esac
 
@@ -70,4 +79,4 @@ if [[ "${*:-}" != *--no-mcp* ]]; then
   fi
 fi
 
-info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with /doctor in Claude Code; existing projects: /upgrade-project; new: empty folder -> ak -> /new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy 로 시작 (그냥 claude 등은 키트 없이 원래대로)"
+info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with ak claude -> /doctor (or ak codex/agy -> \$doctor); existing projects: /upgrade-project; new: empty folder -> ak -> /new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy 로 시작 (그냥 claude 등은 키트 없이 원래대로)"

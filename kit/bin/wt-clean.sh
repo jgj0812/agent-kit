@@ -12,8 +12,14 @@ MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/
 [[ -n "$MAIN" && -d "$MAIN/.agents" ]] || { echo "키트 프로젝트의 git 저장소 안에서 실행하세요" >&2; exit 2; }
 NAME="$(basename "$MAIN")"; WTROOT="$(dirname "$MAIN")/$NAME.worktrees"
 RUNS="$MAIN/.agents/runs"
-registered() { git -C "$MAIN" worktree list --porcelain | sed -n 's/^worktree //p' | while read -r p; do cygpath -u "$p" 2>/dev/null || echo "$p"; done; }
-is_reg() { grep -qxF "$1" <<<"$(registered)"; }   # (파이프로 grep -q 를 쓰면 pipefail 때문에 SIGPIPE 를 실패로 봄)
+norm_path() {
+  local p="$1"
+  command -v cygpath >/dev/null 2>&1 && p="$(cygpath -u "$p" 2>/dev/null || echo "$p")"
+  p="${p%/}"
+  printf '%s\n' "$p" | sed 's#^/\([A-Z]\)/#/\L\1/#'
+}
+registered() { git -C "$MAIN" worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r p; do norm_path "$p"; done; }
+is_reg() { grep -qxF "$(norm_path "$1")" <<<"$(registered)"; }   # (파이프로 grep -q 를 쓰면 pipefail 때문에 SIGPIPE 를 실패로 봄)
 status_of() { tr -d '\r' 2>/dev/null < "$MAIN/specs/$1/spec.md" | sed -n 's/^status:[[:space:]]*\([a-z-]*\).*/\1/p' | head -1; }
 
 close_panes() {   # 이 기능의 키트 칸(결과를 보여 주며 열려 있는 것 포함)을 닫는다 — Windows 는 칸의 현재 폴더가 그 안이면 지울 수 없다

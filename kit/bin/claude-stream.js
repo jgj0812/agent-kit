@@ -50,12 +50,13 @@ rl.on('line', (line) => {
   if (!line.trim()) return;
   app(RAW, line + '\n');
   let o; try { o = JSON.parse(line); } catch (_) { process.stdout.write(line + '\n'); return; }
+  if (!o || typeof o !== 'object') return;
   const content = (o.message && Array.isArray(o.message.content)) ? o.message.content : [];
   if (o.type === 'rate_limit_event') { saveClaudeUsage(o.rate_limit_info || {}); return; }
   if (o.type === 'system' && o.subtype === 'init') { log(`세션 시작 (모델 ${o.model || '?'})`); process.stdout.write(`${C.dim}세션 시작 — 모델 ${o.model || '?'}${C.reset}\n`); }
   else if (o.type === 'assistant') {
     for (const c of content) {
-      if (c.type === 'text' && c.text.trim()) { process.stdout.write(c.text.trim() + '\n'); log(`💬 ${short(c.text, 200)}`); }
+      if (c.type === 'text' && typeof c.text === 'string' && c.text.trim()) { process.stdout.write(c.text.trim() + '\n'); log(`💬 ${short(c.text, 200)}`); }
       else if (c.type === 'tool_use') { tools++; pending.set(c.id, c.name); const s = toolSummary(c.name, c.input); process.stdout.write(`${C.cyan}▶ ${s}${C.reset}\n`); log(`▶ ${s}`); status7501('working', s); }
     }
   } else if (o.type === 'user') {

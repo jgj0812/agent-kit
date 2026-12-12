@@ -29,7 +29,7 @@ T="bash $HOME/.agent-kit/bin/team.sh"
 | `/team github claude` / "GitHub 일은 claude 로" | `$T set github claude` (github 역할: PR 초안·CI 분석·PR/이슈 정리, 읽기 전용. 비워 두면 Copilot 이 있으면 copilot) |
 | `/team preset` | `$T preset list` 를 보여 주고 고르게 한다 |
 | `/team preset save-claude` | `$T preset apply save-claude` |
-| `/team save 내배정` | `$T preset save 내배정 "<사용자 설명>"` |
+| `/team save my-team` | `$T preset save my-team "<사용자 설명>"` (프리셋 이름은 영문·숫자·`-`·`_`만) |
 | `/team models` | `$T models` |
 | "agy 못 써", "codex 로그인 안 돼", `/team disable agy` | `$T disable agy` — 그 엔진의 역할을 규칙에 맞게 다른 엔진으로 옮기고, 전 배정은 보관 |
 | "agy 다시 돼", `/team enable agy` | `$T enable agy` — 보관해 둔 배정으로 되돌림 |
@@ -37,7 +37,7 @@ T="bash $HOME/.agent-kit/bin/team.sh"
 | "Codex 만 쓸래", `/team codex-solo` | 지휘자가 Codex 면 `$T conductor codex codex-solo`, Antigravity 면 `$T conductor agy codex-solo`, Claude 면 `$T preset apply codex-solo` (확인 필요 경고 → 아래 4번) |
 | "Codex 로 지휘할 때 배정", "agy 로 지휘할 때 배정", `/team conductor` | `$T conductor` 로 지금 상태를 보여 주고, 바꾸려면 `$T conductor codex <프리셋>` (권장 `codex-conductor`) 또는 `$T conductor agy <프리셋>` (권장 `agy-conductor`), 끄려면 `$T conductor <codex|agy> off` |
 
-역할 이름은 한국어로 말해도 된다: 테스트=test-writer, 구현=implementer, 리뷰=reviewer, 문서=doc-writer, 설계 검토=design-reviewer. 모델은 줄임말(`neon high`, `sonnet medium`, 표시 이름 `Gemini 4 Carbon (Low)`)도 되고, 낱말이 모두 맞는 모델이 하나뿐이면 스크립트가 실제 id 로 바꾼다. 여럿이면 후보를 보여 주며 종료코드 4 로 거부하므로, 후보를 선택지로 보여 주고 다시 실행한다 (이때는 `--yes` 를 붙이지 않는다).
+역할 이름은 한국어로 말해도 된다: 테스트=test-writer, 구현=implementer, 리뷰=reviewer, 문서=doc-writer, 설계 검토=design-reviewer, 되읽기=spec-reader, 정리=simplifier, GitHub=github. 모델은 줄임말(`neon high`, `sonnet medium`, 표시 이름 `Gemini 4 Carbon (Low)`)도 되고, 낱말이 모두 맞는 모델이 하나뿐이면 스크립트가 실제 id 로 바꾼다. 여럿이면 후보를 보여 주며 종료코드 4 로 거부하므로, 후보를 선택지로 보여 주고 다시 실행한다 (이때는 `--yes` 를 붙이지 않는다).
 
 agy 모델 고르기: `$T models agy` 는 `id  표시 이름  그룹` 으로 나온다. 선택지가 많으므로 두 번에 나눠 묻는다 — ① 모델 계열(Neon / Carbon / Hydrogen / Orchestrator / Claude Opus / Claude Sonnet 중 목록에 있는 것) ② 추론 강도(Low / Medium / High / XHigh 중 그 계열에 있는 것). agy 는 **그룹마다 사용 한도가 따로**라서(Gemini 그룹 / Claude·GPT 그룹), 한쪽 한도가 빠듯하면 다른 그룹 모델이 대안이 된다고 함께 알린다.
 
@@ -58,4 +58,4 @@ copilot 모델 고르기: Copilot CLI 는 모델 목록 명령이 없어 `$T mod
 - 사용량 때문에 바꾼 거라면, 초기화 시각 이후 되돌릴 수 있게 원래 배정을 `$T preset save before-<날짜>` 로 먼저 저장할지 묻는다.
 - **엔진을 못 쓸 때** (`disable`): 잠깐의 장애면 끄지 않아도 된다 — 자리 비움 중에는 실행이 실패하면 키트가 다음 엔진으로 넘기고(`AUTO_FALLBACK`), 대화 중에는 지휘자가 묻는다. 로그인 만료·구독 해지·다른 PC 처럼 한동안 계속되면 `disable` 을 권한다. 끈 엔진은 `/doctor`·`show` 에 "꺼진 엔진"으로 남으니, 다시 쓸 수 있게 되면 `enable` 하라고 알린다.
 - **Claude 만 남았을 때**: 테스트 작성·구현·리뷰가 모두 Claude 서브에이전트가 된다. 서로 다른 서브에이전트라 TDD 는 유지되지만 다른 회사 모델의 교차 검증이 없어진다는 점, 리뷰는 구현과 다른 모델(예: 구현 sonnet, 리뷰 opus)로 하는 것이 좋다는 점을 알린다. Claude 사용량이 그만큼 빨리 찬다.
-- **지휘자별 배정**: Codex 가 지휘하는 동안(`ak codex`, Codex 자리 비움)은 `~/.agent-kit/agents.codex.conf` 가 있으면 그 배정을 쓴다. 이때 `set`·`model`·`preset apply` 로 바꾸면 **Codex 지휘용 배정만** 바뀌고 Claude Code 지휘 때 배정은 그대로라는 점을 알린다. `show` 맨 아래 줄에 어느 배정을 쓰는지 나온다.
+- **지휘자별 배정**: Codex 가 지휘하는 동안(`ak codex`, Codex 자리 비움)은 `~/.agent-kit/agents.codex.conf` 가, Antigravity 가 지휘하는 동안(`ak agy`, agy 자리 비움)은 `~/.agent-kit/agents.agy.conf` 가 있으면 그 배정을 쓴다. 이때 `set`·`model`·`preset apply` 로 바꾸면 **그 지휘자용 배정만** 바뀌고 Claude Code 지휘 때 배정은 그대로라는 점을 알린다. `show` 맨 아래 줄에 어느 배정을 쓰는지 나온다.

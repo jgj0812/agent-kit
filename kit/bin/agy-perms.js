@@ -32,8 +32,9 @@ function load() {
 const lists = (j) => { const p = (j && j.permissions) || {}; return { allow: p.allow || [], ask: p.ask || [], deny: p.deny || [] }; };
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// 인자 자리: 셸 연결·치환 기호(; & | ` $ < > ( ) { })가 없는 문자열만. 그래야 "npm test && rm ..." 같은 줄은 통과하지 않는다
-const ARG = "[^;&|`$<>(){}]*";
+// 인자 자리: 셸 연결·치환 기호(; & | ` $ < > ( ) { })와 줄바꿈(\r \n)이 없는 문자열만. 그래야 "npm test && rm ..." 또는 개행 삽입이 통과하지 않는다
+const OLD_ARG = "[^;&|`$<>(){}]*";
+const ARG = "[^;&|`$<>(){}\\r\\n]*";
 // 명령표의 자리표시자(<파일>, {경로}, [옵션])를 처리해 규칙을 만든다
 //   "npx vitest run <파일>"   → 자리표시자 앞이 공백 → 명령 + (공백 + 인자)
 //   "go test ./<패키지경로>"  → 자리표시자가 낱말 중간 → "go test ./" 바로 뒤에 이어지는 글자도 허용
@@ -47,8 +48,18 @@ function ruleFor(cmd) {
 const KIT_RULES = [
   `command(regex:git (status|diff|log|show|add|commit|rev-parse|ls-files|branch --show-current)( ${ARG})?)`,
 ];
-// 예전 키트(1.6.0)가 만든 규칙 모양: 끝이 "( .*)?)" — 자리표시자 처리 오류와 셸 연결 허용 문제가 있어 교체 대상
-const isOldKitRule = (r) => /^command\(regex:.*\( \.\*\)\?\)$/.test(r);
+// 예전 키트 규칙: 1.6.0 의 "( .*)?)" 또는 줄바꿈을 막지 못한 이전 ARG 규칙 → 교체 대상
+const isOldKitRule = (r) => /^command\(regex:.*\( \.\*\)\?\)$/.test(r) || (r.startsWith('command(regex:') && r.includes(OLD_ARG));
+
+function backupSettings() {
+  if (!fs.existsSync(SETTINGS)) return null;
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
+  for (let i = 0; ; i++) {
+    const bak = `${SETTINGS}.bak-${stamp}${i ? `-${i}` : ''}`;
+    try { fs.copyFileSync(SETTINGS, bak, fs.constants.COPYFILE_EXCL); return bak; }
+    catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+}
 
 function wanted(dir) {
   const { cmds, note } = projectCommands(dir);
@@ -88,8 +99,7 @@ switch (sub) {
     const rm = has('--stale') ? L.allow.filter(isOldKitRule) : args.slice(1).filter((a) => !a.startsWith('--'));
     const gone = rm.filter((r) => L.allow.includes(r));
     if (!gone.length) { console.log('지울 것 없음'); break; }
-    const bak = `${SETTINGS}.bak-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
-    fs.copyFileSync(SETTINGS, bak); console.log(`백업: ${bak}`);
+    const bak = backupSettings(); if (bak) console.log(`백업: ${bak}`);
     j.permissions.allow = L.allow.filter((r) => !gone.includes(r));
     fs.writeFileSync(SETTINGS, JSON.stringify(j, null, 2) + '\n');
     gone.forEach((r) => console.log(`- ${r}`));
@@ -116,8 +126,7 @@ switch (sub) {
     if (!fresh.length && !stale.length) { console.log('추가할 것 없음 (이미 모두 허용됨)'); break; }
     fs.mkdirSync(path.dirname(SETTINGS), { recursive: true });
     if (fs.existsSync(SETTINGS)) {
-      const bak = `${SETTINGS}.bak-${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
-      fs.copyFileSync(SETTINGS, bak); console.log(`백업: ${bak}`);
+      const bak = backupSettings(); if (bak) console.log(`백업: ${bak}`);
     }
     j.permissions = j.permissions || {};
     j.permissions.allow = [...L.allow.filter((r) => !stale.includes(r)), ...fresh];

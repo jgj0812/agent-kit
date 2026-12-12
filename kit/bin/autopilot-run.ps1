@@ -48,16 +48,20 @@ if ($Conductor -eq 'agy') {
   New-Item -ItemType Directory -Force -Path $wtd | Out-Null
   $agyArgs = @('@KIT@', '--mode', 'accept-edits', '--add-dir', $wtd, '--output-format', 'stream-json')
 }
-$bash = @("$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+$bash = @($env:AK_GIT_BASH, "$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe", "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+if (-not $bash) { Log "Git Bash(bash.exe) 를 찾지 못했습니다 (AK_GIT_BASH 또는 Git for Windows 설치 확인)"; exit 2 }
 $env:CHERE_INVOKING = "1"                      # Git Bash 가 홈 폴더로 이동하지 않게
 $env:BASH_DEFAULT_TIMEOUT_MS = '600000'           # 명령 하나 최대 10분 (외부 엔진 위임은 백그라운드로 돈다)
 $env:CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0'    # 백그라운드 위임이 끝날 때까지 기다림
+$apSh = (Join-Path $kitHome 'bin\autopilot.sh') -replace '\\', '/'
+$apQ = $apSh -replace "'", "'\''"
+$durQ = $Duration -replace "'", "'\''"
 
 # 잠자기 방지 (이 프로세스가 살아 있는 동안)
 Add-Type -Namespace AgentKit -Name Power -MemberDefinition '[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
 [AgentKit.Power]::SetThreadExecutionState([uint32]"0x80000001") | Out-Null
 
-$deadline = (Get-Date).AddMinutes([int]((& $bash -c "bash ~/.agent-kit/bin/autopilot.sh start $Duration --scheduled --conductor $Conductor >/dev/null; bash ~/.agent-kit/bin/autopilot.sh time-left") | Select-Object -Last 1))
+$deadline = (Get-Date).AddMinutes([int]((& $bash -c "bash '$apQ' start '$durQ' --scheduled --conductor '$Conductor' >/dev/null; bash '$apQ' time-left") | Select-Object -Last 1))
 Log "시작: $Project, 마감 $deadline, 지휘자=$Conductor ($(switch ($Conductor) { 'codex' { $codex } 'agy' { $agy } default { $claude } }))"
 try {
   for ($i = 0; $i -le $MaxRestarts; $i++) {
@@ -67,30 +71,33 @@ try {
       $prompt = "`$autopilot $argsTxt`n`n(사용자는 자리에 없다.)"
       Log "Codex 실행 ($($i+1)회째): `$autopilot $argsTxt"
       & node $launch codex --run $codex @codexArgs $prompt *> $out
-      Log "Codex 종료 (코드 $LASTEXITCODE)"
+      $runRc = $LASTEXITCODE
+      Log "Codex 종료 (코드 $runRc)"
     } elseif ($Conductor -eq 'agy') {
       $prompt = "`$autopilot $argsTxt`n`n(사용자는 자리에 없다.)"
       Log "Antigravity 실행 ($($i+1)회째): `$autopilot $argsTxt"
       & node $launch agy --run $agy @agyArgs -p $prompt *> $out
-      Log "Antigravity 종료 (코드 $LASTEXITCODE)"
+      $runRc = $LASTEXITCODE
+      Log "Antigravity 종료 (코드 $runRc)"
     } else {
       $prompt = "/autopilot $argsTxt"
       Log "Claude Code 실행 ($($i+1)회째): $prompt"
       & node $launch claude --run $claude -p $prompt '@KIT@' --permission-mode acceptEdits --permission-prompts none --output-format stream-json --verbose *> $out
-      Log "Claude Code 종료 (코드 $LASTEXITCODE)"
+      $runRc = $LASTEXITCODE
+      Log "Claude Code 종료 (코드 $runRc)"
     }
-    $state = (& $bash -c "bash ~/.agent-kit/bin/autopilot.sh status --json") | Select-Object -Last 1
+    $state = (& $bash -c "bash '$apQ' status --json") | Select-Object -Last 1
     if ($state -notmatch '"active":true') { Log "자리 비움 실행이 정상 종료됨"; break }
-    if ($state -match '"stop":true') { Log "멈춤 요청 → 마무리"; & $bash -c "bash ~/.agent-kit/bin/autopilot.sh finish '멈춤 요청'" | Out-Null; break }
-    $left = [int]((& $bash -c "bash ~/.agent-kit/bin/autopilot.sh time-left") | Select-Object -Last 1)
-    if ($left -le ($RetryWaitMinutes + 20)) { & $bash -c "bash ~/.agent-kit/bin/autopilot.sh finish '지휘자가 도중에 끝났고 다시 켤 시간이 없음'" | Out-Null; break }
-    & $bash -c "bash ~/.agent-kit/bin/autopilot.sh note - 진행 '지휘자($Conductor)가 도중에 끝남(코드 $LASTEXITCODE, 한도 또는 오류) → ${RetryWaitMinutes}분 뒤 다시 시작'" | Out-Null
+    if ($state -match '"stop":true') { Log "멈춤 요청 → 마무리"; & $bash -c "bash '$apQ' finish '멈춤 요청'" | Out-Null; break }
+    $left = [int]((& $bash -c "bash '$apQ' time-left") | Select-Object -Last 1)
+    if ($left -le ($RetryWaitMinutes + 20)) { & $bash -c "bash '$apQ' finish '지휘자가 도중에 끝났고 다시 켤 시간이 없음'" | Out-Null; break }
+    & $bash -c "bash '$apQ' note - 진행 '지휘자($Conductor)가 도중에 끝남(코드 $runRc, 한도 또는 오류) → ${RetryWaitMinutes}분 뒤 다시 시작'" | Out-Null
     Log "$RetryWaitMinutes 분 뒤 다시 시작"; Start-Sleep -Seconds ($RetryWaitMinutes * 60)
   }
 } finally {
   [AgentKit.Power]::SetThreadExecutionState([uint32]"0x80000000") | Out-Null
   Remove-Item (Join-Path $dir 'runner.pid') -ErrorAction SilentlyContinue
-  $st = (& $bash -c "bash ~/.agent-kit/bin/autopilot.sh status --json") | Select-Object -Last 1
-  if ($st -match '"active":true') { & $bash -c "bash ~/.agent-kit/bin/autopilot.sh finish '실행기 종료 (재시작 횟수 소진)'" | Out-Null }
+  $st = (& $bash -c "bash '$apQ' status --json") | Select-Object -Last 1
+  if ($st -match '"active":true') { & $bash -c "bash '$apQ' finish '실행기 종료 (재시작 횟수 소진)'" | Out-Null }
   Log "실행기 끝"
 }

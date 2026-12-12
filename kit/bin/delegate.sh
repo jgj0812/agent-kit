@@ -76,12 +76,13 @@ resolve_bin() {  # $1 = 이름, $2 = 설정된 경로(선택)
   for d in "${FNM_DIR:-}" "${APPDATA:-}/fnm" "${LOCALAPPDATA:-}/fnm" "$HOME/.fnm" "$HOME/.local/share/fnm"; do
     [[ -n "$d" && "$d" != "/fnm" ]] && fnm_dirs+=("$d/aliases/default" "$d/aliases/default/bin")
   done
-  for c in "${APPDATA:-}/npm/$name.cmd" "${LOCALAPPDATA:-}/Microsoft/WindowsApps/$name.exe" \
-           "${LOCALAPPDATA:-}/Programs/$name/$name.exe" "$HOME/.local/bin/$name" "$HOME/.cargo/bin/$name" \
-           "${LOCALAPPDATA:-}/Programs/herdr-core/$name.exe" "${LOCALAPPDATA:-}/Programs/herdr-core/bin/$name.exe" \
-           "${LOCALAPPDATA:-}/Programs/herdr-app/$name.exe" "${LOCALAPPDATA:-}/GitHubCopilotCLI/$name.exe" \
-           $(for d in "${fnm_dirs[@]}"; do printf '%s\n' "$d/$name.cmd" "$d/$name"; done) \
-           "${NVM_SYMLINK:-/nonexistent}/$name.cmd"; do
+  local cands=("${APPDATA:-}/npm/$name.cmd" "${LOCALAPPDATA:-}/Microsoft/WindowsApps/$name.exe"
+           "${LOCALAPPDATA:-}/Programs/$name/$name.exe" "$HOME/.local/bin/$name" "$HOME/.cargo/bin/$name"
+           "${LOCALAPPDATA:-}/Programs/herdr-core/$name.exe" "${LOCALAPPDATA:-}/Programs/herdr-core/bin/$name.exe"
+           "${LOCALAPPDATA:-}/Programs/herdr-app/$name.exe" "${LOCALAPPDATA:-}/GitHubCopilotCLI/$name.exe"
+           "${NVM_SYMLINK:-/nonexistent}/$name.cmd")
+  for d in "${fnm_dirs[@]+"${fnm_dirs[@]}"}"; do cands+=("$d/$name.cmd" "$d/$name"); done
+  for c in "${cands[@]}"; do
     c="$(cygpath -u "$c" 2>/dev/null || printf '%s' "$c")"
     [[ -e "$c" ]] && { printf '%s' "$c"; return 0; }
   done
@@ -173,7 +174,8 @@ fi
 #   다른 지휘자(Codex 등)가 부르면 claude -p 를 외부 엔진으로 실행한다 (AK_CLAUDE_CLI=1 로 강제 가능)
 CLAUDE_CLI=0
 if [[ "$ENGINE" == "claude" ]]; then
-  if [[ "${CLAUDECODE:-}" == "1" && "${AK_CLAUDE_CLI:-}" != "1" ]]; then
+  _cur_cond="$(type ak_conductor >/dev/null 2>&1 && ak_conductor || { [[ "${CLAUDECODE:-}" == "1" ]] && echo claude || echo ""; })"
+  if [[ "$_cur_cond" == "claude" && "${AK_CLAUDE_CLI:-}" != "1" ]]; then
     echo "ENGINE=claude: use the Claude Code subagent '$ROLE' instead." >&2
     exit 3
   fi
@@ -288,11 +290,29 @@ format_codex_events() {
   done
 }
 
+run_timeout() {
+  local dur="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then timeout "$dur" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$dur" "$@"
+  else "$@"; fi
+}
+TIMEOUT_BIN="$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || true)"
+timeout_prefix() {
+  local dur="$1"
+  if [[ -n "$TIMEOUT_BIN" ]]; then printf '%q %q ' "$TIMEOUT_BIN" "$dur"; fi
+}
+set_kv_file() {   # $1 파일, $2 키, $3 값 (GNU/BSD sed -i 차이 회피)
+  local f="$1" k="$2" v="$3" tmp
+  [[ -f "$f" ]] || return 0
+  tmp="$(mktemp 2>/dev/null || echo "$f.tmp.$$")"
+  awk -v k="$k" -v v="$v" 'index($0, k "=") == 1 { print k "=" v; next } { print }' "$f" > "$tmp" && mv -f "$tmp" "$f"
+}
+
 # --- 사용량 확인 (codex·agy): 경고 기준(USAGE_WARN_PERCENT, 기본 90%) 이상이면 알린다 --------
 # USAGE_BLOCK="yes" 면 맡기지 않고 종료코드 8 로 멈춘다 (지휘자가 사용자에게 다른 엔진으로 바꿀지 묻는다)
 if [[ "$ENGINE" == "codex" || "$ENGINE" == "agy" ]] && [[ "${USAGE_CHECK:-on}" != "off" ]] && command -v node >/dev/null 2>&1; then
   UWARN="$( AK_AGY="$(resolve_bin agy "${AGY_BIN:-}" 2>/dev/null)" USAGE_WARN_PERCENT="${USAGE_WARN_PERCENT:-90}" \
-            timeout 30 node "$KIT_DIR/bin/usage.js" --engine "$ENGINE" --check 2>&1 >/dev/null )"; URC=$?
+            run_timeout 30 node "$KIT_DIR/bin/usage.js" --engine "$ENGINE" --check 2>&1 >/dev/null )"; URC=$?
   if [[ $URC == 10 ]]; then
     log "⚠ ${UWARN#\[agent-kit\] }"
     echo "$UWARN" >&2
@@ -315,7 +335,7 @@ DONE_FILE="$OUT_FILE.done"; rm -f "$DONE_FILE"
 # 지난 화면 기록은 시각을 붙여 보관 (같은 기능·역할의 최근 3개까지) → runs.sh show <이름> --prev 1
 if [[ -f "$OUT_FILE.screen" ]]; then
   mv -f "$OUT_FILE.screen" "$OUT_FILE.screen.$(date -r "$OUT_FILE.screen" +%Y%m%d-%H%M%S 2>/dev/null || date +%Y%m%d-%H%M%S)"
-  ls -1t "$OUT_FILE".screen.* 2>/dev/null | tail -n +4 | xargs -r rm -f
+  while IFS= read -r _old; do [[ -n "$_old" ]] && rm -f "$_old"; done < <(ls -1t "$OUT_FILE".screen.* 2>/dev/null | tail -n +4)
 fi
 
 # Herdr 종류 판별: tui (herdr TUI 패널 안) | core (Herdr App = herdr-core 터미널 안, hc 사용) | 없음
@@ -363,7 +383,7 @@ hc_placement_args() {
   # agents 탭: 스페이스마다 고정된 탭 id 를 써서 모든 실행이 같은 탭에 모이게 한다
   if [[ "$mode" == "agents-tab" ]]; then tb="tbagents$(printf '%s' "$sp" | cksum | cut -d' ' -f1)"; fi
   printf '%s\n' --label "herdr.space=$sp"
-  [[ -n "$tb" ]] && printf '%s\n' --label "herdr.tab=$tb"
+  if [[ -n "$tb" ]]; then printf '%s\n' --label "herdr.tab=$tb"; fi
 }
 # hc 이름 규칙: 1-32자, a-z 0-9 - _
 hc_name() { local b; b="$(printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9_-' '-' | cut -c1-24)"; b="${b%%-}"; printf '%s-%s' "${b:-run}" "$(date +%H%M%S)"; }
@@ -400,9 +420,9 @@ pane_command() {  # $1 = runner 경로
   fi
 }
 # 패널 id 모양: 현재 패널 id 의 숫자를 일반화한 패턴 (예: w1:p1 → w[0-9]+:p[0-9]+), 기본은 <문자>:p<숫자>
-PANE_RE="$(printf '%s' "${HERDR_PANE_ID:-w1:p1}" | sed -E 's/[][\\.^$*+?(){}|]/\\&/g; s/[0-9]+/[0-9]+/g')"
+pane_re() { printf '%s' "${HERDR_PANE_ID:-w1:p1}" | sed -E 's/[][\\.^$*+?(){}|]/\\&/g; s/[0-9]+/[0-9]+/g'; }
 herdr_pane_ids() {  # 세션의 모든 패널 id
-  herdr api snapshot 2>/dev/null | grep -oE "\"($PANE_RE|[A-Za-z0-9_-]+:p[0-9]+)\"" | tr -d '"' | sort -u
+  herdr api snapshot 2>/dev/null | grep -oE "\"($(pane_re)|[A-Za-z0-9_-]+:p[0-9]+)\"" | tr -d '"' | sort -u
 }
 
 # ---- 배치 방식 (HERDR_PLACEMENT) --------------------------------------------------------
@@ -427,11 +447,13 @@ open_splits() {
   echo "$n"
 }
 last_split_pane() {   # 가장 최근에 연 지휘자 옆 작업자 칸 (자기 자신·아직 칸 id 가 없는 것 제외)
-  local f p; for f in $(ls -1t "$PANE_DIR"/*.pane 2>/dev/null); do
-    [[ "$f" == "$OUT_FILE.pane" ]] && continue
+  local f p
+  while IFS= read -r f; do
+    [[ -f "$f" && "$f" != "$OUT_FILE.pane" ]] || continue
     grep -q '^where=split' "$f" || continue
     p="$(sed -n 's/^pane=//p' "$f")"; [[ -n "$p" ]] && { echo "$p"; return; }
-  done; }
+  done < <(ls -1t "$PANE_DIR"/*.pane 2>/dev/null)
+}
 decide_place() {
   case "$PLACEMENT" in
     smart) (( $(open_splits) < ${HERDR_MAX_SPLITS:-2} )) && echo split || echo agents-tab;;
@@ -475,9 +497,10 @@ agents_slot() {   # → "탭번호 자리 나눌칸 방향" (나눌칸이 - 이�
 run_in_herdr() {
   local runner="$1" limit="$2" before after out new="" waited=0 where
   # 여러 작업이 동시에 자리를 고르지 않게 잠금 (mkdir 은 원자적). 칸을 다 연 뒤 푼다
-  PLACE_LOCK="$PANE_DIR/.herdr-place.lock"; local w=0
+  PLACE_LOCK="$PANE_DIR/.herdr-place.lock"; local w=0 LOCK_HELD=0
   until mkdir "$PLACE_LOCK" 2>/dev/null; do sleep 0.3; w=$((w+1)); (( w > 100 )) && { rm -rf "$PLACE_LOCK"; mkdir "$PLACE_LOCK" 2>/dev/null; break; }; done
-  trap 'rmdir "$PLACE_LOCK" 2>/dev/null' RETURN
+  LOCK_HELD=1
+  trap 'if (( LOCK_HELD )); then rmdir "$PLACE_LOCK" 2>/dev/null; LOCK_HELD=0; fi' RETURN
   PLACE_NOW="$(decide_place)"
   # 떠 있는 칸 표시 (smart 배치가 칸 수를 세는 데 쓰고, runner 가 pid 를 채우고 칸을 닫을 때 지운다)
   printf 'where=%s\npane=\npid=\ntitle=%s\n' "$PLACE_NOW" "$RUN_TITLE" > "$OUT_FILE.pane"
@@ -502,7 +525,7 @@ run_in_herdr() {
     split_of() {   # $1 = 나눌 칸, $2 = 방향 → 새 칸 id
       before="$(herdr_pane_ids)"
       out="$(herdr pane split "$1" --direction "$2" 2>&1)" || { log "herdr 칸 나누기 실패 ($1 $2): ${out:0:120}"; return 1; }
-      local p; p="$(grep -oE "$PANE_RE|[A-Za-z0-9_-]+:p[0-9]+" <<<"$out" | grep -vxF "$1" | head -1)"
+      local p; p="$(grep -oE "$(pane_re)|[A-Za-z0-9_-]+:p[0-9]+" <<<"$out" | grep -vxF "$1" | head -1)"
       if [[ -z "$p" ]]; then sleep 0.5; after="$(herdr_pane_ids)"; p="$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | head -1)"; fi
       [[ -n "$p" ]] && printf '%s' "$p"
     }
@@ -526,8 +549,8 @@ run_in_herdr() {
     [[ -n "$new" ]] || return 99
     herdr pane run "$new" "$(pane_command "$runner")" >/dev/null 2>&1 || { log "herdr pane run 실패 ($new)"; return 99; }
   fi
-  sed -i "s#^pane=.*#pane=$new#" "$OUT_FILE.pane" 2>/dev/null
-  rmdir "$PLACE_LOCK" 2>/dev/null
+  set_kv_file "$OUT_FILE.pane" pane "$new"
+  if (( LOCK_HELD )); then rmdir "$PLACE_LOCK" 2>/dev/null; LOCK_HELD=0; fi
   log "Herdr 에서 실행 중 — $where"
   echo "[agent-kit] $ROLE($ENGINE) 실행 중 — $where" >&2
   local info
@@ -570,7 +593,7 @@ export PATH=$(printf '%q' "/usr/bin:$PATH")
 export LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONUTF8=1
 command -v chcp.com >/dev/null 2>&1 && chcp.com 65001 >/dev/null 2>&1   # 패널 콘솔 코드 페이지를 UTF-8 로
 echo \$\$ > $(printf '%q' "$OUT_FILE.runner.pid")
-[[ -f $(printf '%q' "$OUT_FILE.pane") ]] && sed -i "s/^pid=.*/pid=\$\$/" $(printf '%q' "$OUT_FILE.pane") 2>/dev/null
+[[ -f $(printf '%q' "$OUT_FILE.pane") ]] && { _pf=$(printf '%q' "$OUT_FILE.pane"); awk -v v="\$\$" 'index(\$0,"pid=")==1{print "pid=" v;next}{print}' "\$_pf" > "\$_pf.tmp.\$\$" && mv -f "\$_pf.tmp.\$\$" "\$_pf"; } 2>/dev/null
 cd $(printf '%q' "$WORKDIR") || { echo 1 > $(printf '%q' "$DONE_FILE"); exit 1; }
 # 터미널(탭) 제목을 작업 이름으로: Herdr 탭·패널 이름에 표시된다
 printf '\033]0;%s\007' $(printf '%q' "$RUN_TITLE")
@@ -584,7 +607,7 @@ ak_status() {  # \$1 = state(working|done|error|idle|clear), \$2 = 메시지(선
     local st="\$1"; case "\$st" in done|error|clear) st=idle ;; esac
     "\${HERDR_BIN_PATH:-herdr}" pane report-agent "\$HERDR_PANE_ID" --source custom:agent-kit \
       --agent $(printf '%q' "$(agent_app_name)-kit") --state "\$st" --message "\${2:-\$1}" \
-      --seq "\$(date +%s%3N)" >/dev/null 2>&1 || true
+      --seq "\$(date +%s%3N 2>/dev/null | grep -E '^[0-9]{13}$' || echo "\$(date +%s)000")" >/dev/null 2>&1 || true
   fi
 }
 ak_status working $(printf '%q' "$RUN_TITLE")
@@ -663,12 +686,12 @@ case "$ENGINE" in
     if herdr_wanted; then
       # 패널에서는 사람이 읽는 기본 출력으로 실행 (--json 없이)
       ARGS_Q="$(printf '%q ' --sandbox "$SANDBOX" -C "$WORKDIR" -o "$OUT_FILE" ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"})"
-      write_runner "$OUT_FILE.run.sh" "timeout $(printf '%q' "$TIMEOUT") $(printf '%q' "$CODEX") exec $ARGS_Q ${CODEX_EXTRA_ARGS:-} $MODEL_Q \"\$(cat $(printf '%q' "$FULL_PROMPT_FILE"))\" 2>&1 | tee $(printf '%q' "$ERR_FILE"); ( exit \${PIPESTATUS[0]} )"
+      write_runner "$OUT_FILE.run.sh" "$(timeout_prefix "$TIMEOUT")$(printf '%q' "$CODEX") exec $ARGS_Q ${CODEX_EXTRA_ARGS:-} $MODEL_Q \"\$(cat $(printf '%q' "$FULL_PROMPT_FILE"))\" 2>&1 | tee $(printf '%q' "$ERR_FILE"); ( exit \${PIPESTATUS[0]} )"
       run_in_herdr "$OUT_FILE.run.sh" "$(to_seconds "$TIMEOUT")" || RC=99
     fi
     if [[ $RC == 99 ]]; then rm -f "$OUT_FILE.pane"
       # shellcheck disable=SC2086
-      timeout "$TIMEOUT" "$CODEX" exec --json --sandbox "$SANDBOX" -C "$WORKDIR" -o "$OUT_FILE" \
+      run_timeout "$TIMEOUT" "$CODEX" exec --json --sandbox "$SANDBOX" -C "$WORKDIR" -o "$OUT_FILE" \
         ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} ${CODEX_EXTRA_ARGS:-} ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} \
         "$FULL_PROMPT" < /dev/null 2> "$ERR_FILE" | format_codex_events
       RC=${PIPESTATUS[0]}
@@ -741,9 +764,9 @@ case "$ENGINE" in
     if herdr_wanted; then
       PROMPT_Q="\"\$(cat $(printf '%q' "$FULL_PROMPT_FILE"))\""
       if [[ $STREAM == 1 ]]; then
-        CMD="timeout $(printf '%q' "$CTIMEOUT") $(printf '%q' "$COPILOT") $CP_Q $MODEL_Q --output-format json -p $PROMPT_Q 2>>$(printf '%q' "$ERR_FILE") | $STREAM_Q; ( exit \$(( \${PIPESTATUS[0]} ? \${PIPESTATUS[0]} : \${PIPESTATUS[1]} )) )"
+        CMD="$(timeout_prefix "$CTIMEOUT")$(printf '%q' "$COPILOT") $CP_Q $MODEL_Q --output-format json -p $PROMPT_Q 2>>$(printf '%q' "$ERR_FILE") | $STREAM_Q; ( exit \$(( \${PIPESTATUS[0]} ? \${PIPESTATUS[0]} : \${PIPESTATUS[1]} )) )"
       else
-        CMD="timeout $(printf '%q' "$CTIMEOUT") $(printf '%q' "$COPILOT") $CP_Q $MODEL_Q -s -p $PROMPT_Q > >(tee $(printf '%q' "$OUT_FILE")) 2> >(tee $(printf '%q' "$ERR_FILE") >&2)"
+        CMD="$(timeout_prefix "$CTIMEOUT")$(printf '%q' "$COPILOT") $CP_Q $MODEL_Q -s -p $PROMPT_Q > >(tee $(printf '%q' "$OUT_FILE")) 2> >(tee $(printf '%q' "$ERR_FILE") >&2)"
       fi
       write_runner "$OUT_FILE.run.sh" "$CMD"
       run_in_herdr "$OUT_FILE.run.sh" "$(to_seconds "$CTIMEOUT")" || RC=99
@@ -752,12 +775,12 @@ case "$ENGINE" in
     if [[ $RC == 99 ]]; then rm -f "$OUT_FILE.pane"
       if [[ $STREAM == 1 ]]; then
         # shellcheck disable=SC2086
-        timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --output-format json -p "$FULL_PROMPT" < /dev/null 2>> "$ERR_FILE" \
+        run_timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} --output-format json -p "$FULL_PROMPT" < /dev/null 2>> "$ERR_FILE" \
           | node "$KIT_DIR/bin/copilot-stream.js" --log "$LOG_FILE" --out "$OUT_FILE" --err "$ERR_FILE" --raw "$JSONL_FILE" > /dev/null
         RC=$(( PIPESTATUS[0] ? PIPESTATUS[0] : PIPESTATUS[1] ))
       else
         # shellcheck disable=SC2086
-        timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} -s -p "$FULL_PROMPT" < /dev/null > "$OUT_FILE" 2> "$ERR_FILE"
+        run_timeout "$CTIMEOUT" "$COPILOT" -C "$WORKDIR" "${CP_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} -s -p "$FULL_PROMPT" < /dev/null > "$OUT_FILE" 2> "$ERR_FILE"
         RC=$?
       fi
     fi
@@ -765,8 +788,8 @@ case "$ENGINE" in
       while IFS= read -r t; do
         [[ -n "$t" ]] || continue
         mv -f "$t" "$t.suspect-$(date +%Y%m%d-%H%M%S)" 2>/dev/null
-        APPR_TAMPER="${APPR_TAMPER:+$APPR_TAMPER, }$(basename "$t")"
-      done < <(find "$APPR_DIR" -maxdepth 1 -type f ! -name '*.suspect-*' -newer "$APPR_STAMP" 2>/dev/null)
+        APPR_TAMPER="${APPR_TAMPER:+$APPR_TAMPER, }${t#"$APPR_DIR"/}"
+      done < <(find "$APPR_DIR" -type f ! -name '*.suspect-*' -newer "$APPR_STAMP" 2>/dev/null)
       [[ -n "${APPR_TAMPER:-}" ]] && log "⚠ copilot 실행 중에 승인 토큰이 생기거나 바뀜 → 무효로 돌림: $APPR_TAMPER"
     fi
     rm -f "$APPR_STAMP"
@@ -791,14 +814,14 @@ case "$ENGINE" in
     RC=99
     STREAM_Q="node $(printf '%q' "$KIT_DIR/bin/claude-stream.js") --log $(printf '%q' "$LOG_FILE") --out $(printf '%q' "$OUT_FILE") --err $(printf '%q' "$ERR_FILE") --raw $(printf '%q' "$JSONL_FILE")"
     if herdr_wanted; then
-      CMD="cd $(printf '%q' "$WORKDIR") && timeout $(printf '%q' "$CTIMEOUT") env -u CLAUDECODE $(printf '%q' "$CLAUDE") -p $(printf '%q ' "${CL_ARGS[@]}") $MODEL_Q ${CLAUDE_EXTRA_ARGS:-} --output-format stream-json --verbose < $(printf '%q' "$FULL_PROMPT_FILE") 2>>$(printf '%q' "$ERR_FILE") | $STREAM_Q; ( exit \$(( \${PIPESTATUS[0]} ? \${PIPESTATUS[0]} : \${PIPESTATUS[1]} )) )"
+      CMD="cd $(printf '%q' "$WORKDIR") && $(timeout_prefix "$CTIMEOUT")env -u CLAUDECODE $(printf '%q' "$CLAUDE") -p $(printf '%q ' "${CL_ARGS[@]}") $MODEL_Q ${CLAUDE_EXTRA_ARGS:-} --output-format stream-json --verbose < $(printf '%q' "$FULL_PROMPT_FILE") 2>>$(printf '%q' "$ERR_FILE") | $STREAM_Q; ( exit \$(( \${PIPESTATUS[0]} ? \${PIPESTATUS[0]} : \${PIPESTATUS[1]} )) )"
       write_runner "$OUT_FILE.run.sh" "$CMD"
       run_in_herdr "$OUT_FILE.run.sh" "$(to_seconds "$CTIMEOUT")" || RC=99
       sleep 1
     fi
     if [[ $RC == 99 ]]; then rm -f "$OUT_FILE.pane"
       # shellcheck disable=SC2086
-      ( cd "$WORKDIR" && timeout "$CTIMEOUT" env -u CLAUDECODE "$CLAUDE" -p "${CL_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} ${CLAUDE_EXTRA_ARGS:-} \
+      ( cd "$WORKDIR" && run_timeout "$CTIMEOUT" env -u CLAUDECODE "$CLAUDE" -p "${CL_ARGS[@]}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} ${CLAUDE_EXTRA_ARGS:-} \
           --output-format stream-json --verbose < "$FULL_PROMPT_FILE" ) 2>> "$ERR_FILE" \
         | node "$KIT_DIR/bin/claude-stream.js" --log "$LOG_FILE" --out "$OUT_FILE" --err "$ERR_FILE" --raw "$JSONL_FILE" > /dev/null
       RC=$(( PIPESTATUS[0] ? PIPESTATUS[0] : PIPESTATUS[1] ))

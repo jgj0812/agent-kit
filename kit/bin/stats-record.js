@@ -48,8 +48,15 @@ function changed(before) {
 async function append(file, row) {
   const lock = file + '.lock', tmp = file + '.' + process.pid + '.tmp';
   for (let n = 0; ; n++) {
-    try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 }); break; }
+    try { fs.writeFileSync(lock, `${process.pid}\n${Date.now()}\n`, { flag: 'wx', mode: 0o600 }); break; }
     catch (e) {
+      // 비정상 종료로 남은 오래된 잠금(30초 초과)은 회수한다
+      if (e.code === 'EEXIST') {
+        try {
+          const st = fs.statSync(lock);
+          if (Date.now() - st.mtimeMs > 30000) { fs.unlinkSync(lock); continue; }
+        } catch (_) {}
+      }
       // Windows에서는 다른 작성자가 잠금을 삭제하는 순간 EPERM이 발생할 수 있다.
       if (n >= 100 || !(e.code === 'EEXIST' || (process.platform === 'win32' && e.code === 'EPERM'))) throw e;
       await new Promise(resolve => setTimeout(resolve, 20 + Math.random() * 20));
@@ -69,8 +76,8 @@ async function append(file, row) {
     if (keep.length === lines.length) return;
     fs.writeFileSync(tmp, keep.join('\n'), { flag: 'wx', mode: 0o600 });
     try { fs.renameSync(tmp, file); }
-    catch (e) { fs.unlinkSync(tmp); throw e; }
-  } finally { fs.unlinkSync(lock); }
+    catch (e) { try { fs.unlinkSync(tmp); } catch (_) {} throw e; }
+  } finally { try { fs.unlinkSync(lock); } catch (_) {} }
 }
 
 async function main() {

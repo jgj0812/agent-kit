@@ -11,7 +11,7 @@ argument-hint: "[기능 id] [역할] [prev N | open]"
 R="bash $HOME/.agent-kit/bin/runs.sh"
 ```
 - 인자 없음 → `$R list` 를 표로 보여 준다 (실행 · 시작 · 상태 · 화면 기록). 어느 것을 볼지 묻는다.
-- `<id> [역할]` → `$R show <id> [역할]`. 길면 처음 20줄과 끝 40줄, 오류·경고·결과 부분을 골라 보여 주고 전체 경로를 알려 준다. 역할은 한국어로 말해도 된다 (구현=implementer, 리뷰=reviewer, 테스트=test-writer, 문서=doc-writer).
+- `<id> [역할]` → `$R show <id> [역할]`. 길면 처음 20줄과 끝 40줄, 오류·경고·결과 부분을 골라 보여 주고 전체 경로를 알려 준다. 역할은 한국어로 말해도 된다 (구현=implementer, 리뷰=reviewer, 테스트=test-writer, 문서=doc-writer, 설계 검토=design-reviewer, 되읽기=spec-reader, 정리=simplifier, GitHub=github).
 - `prev N` → `--prev N` (같은 기능·역할의 N번째 전 실행, 최근 3개까지 보관)
 - `open` → `$R open <id> [역할]` — Herdr 옆 칸에 기록을 다시 띄운다 (q 로 닫기). 사용자가 직접 스크롤하며 보고 싶어 할 때.
 - 진행 중인 실행이면 지금까지의 화면을 보여 주고, 계속 보려면 `open` 을 제안한다.

@@ -52,6 +52,7 @@ rl.on('line', (line) => {
   if (RAW) try { fs.appendFileSync(RAW, line + '\n'); } catch (_) {}
   let ev;
   try { ev = JSON.parse(line); } catch (_) { process.stdout.write(line + '\n'); allText += line + '\n'; return; } // JSON 이 아닌 줄은 그대로 표시
+  if (!ev || typeof ev !== 'object') return;
 
   switch (ev.event) {
     case 'init': {
@@ -74,7 +75,7 @@ rl.on('line', (line) => {
         process.stdout.write(s.text_delta); textBuf += s.text_delta; allText += s.text_delta;
         if (s.state === 'DONE') endText();
       } else if (s.step_type === 'tool') {
-        const key = `${s.step_index}`;
+        const key = s.step_index != null ? `i:${s.step_index}` : `u:${toolCount}:${s.tool_name || (s.tool_info && s.tool_info.name) || ''}:${s.state || ''}`;
         if (!seenTools.has(key)) {           // 같은 단계의 반복 이벤트는 한 번만 표시
           seenTools.add(key); endText(); toolCount++;
           const sum = toolSummary(s.tool_info) || s.tool_name || 'tool';

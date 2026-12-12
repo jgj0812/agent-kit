@@ -49,7 +49,7 @@ function merge3(cur, baseText, tpl) {   // git merge-file: 사용자 수정과 �
   fs.rmSync(tmp, { recursive: true, force: true });
   return { out, markers };
 }
-const norm = (b) => b.toString('utf8').replace(/\r\n/g, '\n');           // 줄바꿈 차이는 무시
+const norm = (b) => b.toString('utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');           // BOM·줄바꿈 차이는 무시
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
 const read = (f) => (fs.existsSync(f) ? norm(fs.readFileSync(f)) : null);
 
@@ -104,6 +104,7 @@ function planJson(cur, tpl) {
   const ch = (c.hooks = c.hooks || {});
   // 키트가 예전에 넣었다가 뺀 훅: 지운다 (같은 명령 문자열일 때만 — 사용자가 바꾼 훅은 건드리지 않음)
   for (const ev of Object.keys(ch)) {
+    if (!Array.isArray(ch[ev])) continue;
     for (const g of ch[ev]) {
       const keep = (g.hooks || []).filter((h) => !RETIRED_HOOKS.includes(h.command));
       if (keep.length !== (g.hooks || []).length) { adds.push(`hook ${ev} 지움: ${RETIRED_HOOKS.find((r) => (g.hooks || []).some((h) => h.command === r))} (ak claude 플러그인으로 옮김)`); g.hooks = keep; }
@@ -202,11 +203,13 @@ for (const rel of walk(TPL)) {
   } else if (cur === tpl) { it.action = 'ok'; it.why = '최신'; }
   else if (base && base === it.tplHash) { it.action = 'ok'; it.why = '템플릿 변화 없음 (사용자 수정 유지)'; }
   else if (base && hash(cur) === base) { it.action = 'replace'; it.why = '키트 파일 갱신 (사용자 수정 없음)'; }
-  else if (read(path.join(BASEDIR, rel)) !== null && merge3(cur, read(path.join(BASEDIR, rel)), tpl).out !== null) {
-    it.action = 'merge'; it.why = '사용자 수정과 키트 수정을 자동으로 합침'; it.result = merge3(cur, read(path.join(BASEDIR, rel)), tpl).out;
+  else {
+    const baseText = read(path.join(BASEDIR, rel));
+    const merged = baseText !== null ? merge3(cur, baseText, tpl).out : null;
+    if (merged !== null) { it.action = 'merge'; it.why = '사용자 수정과 키트 수정을 자동으로 합침'; it.result = merged; }
+    else if (isSubseq(cur.split('\n'), tpl.split('\n'))) { it.action = 'replace'; it.why = '새 버전이 지금 내용을 모두 포함 (키트가 줄만 추가)'; }
+    else { it.action = 'conflict'; it.why = base ? '사용자가 고친 키트 파일 — 합치기 필요' : '기준점 없음(1.6.0 이전 프로젝트) — 차이를 보고 합치기 필요'; }
   }
-  else if (isSubseq(cur.split('\n'), tpl.split('\n'))) { it.action = 'replace'; it.why = '새 버전이 지금 내용을 모두 포함 (키트가 줄만 추가)'; }
-  else { it.action = 'conflict'; it.why = base ? '사용자가 고친 키트 파일 — 합치기 필요' : '기준점 없음(1.6.0 이전 프로젝트) — 차이를 보고 합치기 필요'; }
   plan.push(it);
 }
 
@@ -269,7 +272,8 @@ const MAIN = ((conf.match(/^MAIN_BRANCH="?([^"\n]+)"?/m) || [])[1] || 'main').tr
 if (branch !== MAIN) { console.error(`메인 체크아웃이 '${MAIN}' 브랜치가 아닙니다 (지금: ${branch || '분리된 HEAD'}). 메인으로 돌아와서 실행하세요.`); process.exit(2); }
 
 if (sub === 'resolved') {
-  const rels = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--project');
+  const rels = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--project').map((a) => a.replace(/\\/g, '/').replace(/^\.\//, ''));
+  if (!rels.length) { console.error('합침 완료로 표시할 파일 경로를 지정하세요 (--resolved <경로>)'); process.exit(2); }
   const m = loadManifest();
   for (const rel of rels) {
     const it = plan.find((x) => x.rel === rel);
@@ -288,7 +292,10 @@ if (sub === 'resolved') {
 }
 
 // apply
-const dirty = (() => { try { return git(ROOT, 'status', '--porcelain', '--', ...plan.filter((x) => x.kind !== 'user').map((x) => x.rel)); } catch (_) { return ''; } })();
+const checkFiles = plan.filter((x) => x.kind !== 'user' || x.action === 'merge').map((x) => x.rel);
+let dirty = '';
+try { dirty = git(ROOT, 'status', '--porcelain', '--', ...checkFiles); }
+catch (e) { console.error(`git 상태 확인에 실패해 적용을 중단합니다: ${e.message}`); process.exit(2); }
 if (dirty) { console.error(`관리 대상 파일에 커밋 안 된 변경이 있습니다. 먼저 커밋하거나 되돌리세요:\n${dirty}`); process.exit(2); }
 
 const m = loadManifest();
@@ -316,7 +323,10 @@ for (const it of plan) {
 saveManifest(m);
 // 대기 중인 충돌 파일은 커밋되지 않게
 const gi = path.join(ROOT, '.agents', '.gitignore');
-if (conflicts.length && !(read(gi) || '').split('\n').includes('upgrade/')) fs.appendFileSync(gi, 'upgrade/\n');
+const giText = read(gi) || '';
+if (conflicts.length && !giText.split('\n').includes('upgrade/')) {
+  fs.appendFileSync(gi, (giText && !giText.endsWith('\n') ? '\n' : '') + 'upgrade/\n');
+}
 if (!conflicts.length) { fs.writeFileSync(VERFILE, KV + '\n'); fs.rmSync(PENDING, { recursive: true, force: true }); console.log(`\n완료: 키트 버전 ${KV} 기록`); }
 else console.log(`\n충돌 ${conflicts.length}개가 남았습니다. 합친 뒤 --resolved <경로> 로 표시하면 키트 버전이 기록됩니다.`);
 const notes = plan.filter((x) => x.action === 'note');

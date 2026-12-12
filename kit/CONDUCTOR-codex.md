@@ -14,6 +14,11 @@
 - **`ak` 명령의 인자는 작은따옴표로 감싼다** — Codex 는 PowerShell 명령을 엄격하게 해석할 수 있을 때만 키트 규칙(`ak` 은 묻지 않고 샌드박스 밖)을 적용하고, 못 하면 매번 허락을 묻는다. Codex 의 해석기로 확인한 결과 다음 인자를 **따옴표 없이** 쓰면 해석에 실패한다: 숫자로 시작하는 것(`003-search`, `6h`, `07:30`), 쉼표가 든 것(`merge,list`), `-` 하나. 그래서:
   - 영문 단어(`team`, `show`, `implementer`)와 `--옵션` 말고는 **모두 `'...'` 로** 감싼다. 경로도 작은따옴표로. 예: `ak delegate implementer 'C:\...\003-search' 'C:\...\003-search-implementer.prompt.md' 'C:\...\003-search-implementer.out.md'`, `ak journal '003-search' implement '구현 시작'`, `ak autopilot start '6h' --conductor codex`
   - 큰따옴표·`$`·파이프·`;`·리디렉션을 `ak` 줄에 섞지 않는다. 한 줄에 `ak` 하나만.
+- **자주 쓰는 키트 CLI**:
+  - 실행 전 계획: `ak plan` 또는 `ak plan '003-search' '004-list' --engine codex` (스킬: `$plan`)
+  - 중단 지점 확인: `ak resume '003-search'` (현재 세션에서 이어 갈 때는 `$resume` 스킬을 쓰고 새 엔진을 띄우지 않음)
+  - 프로젝트 위임 통계: `ak stats` 또는 `ak stats '003-search' --days '7'` (저장 시 `--export 'report.json'` 또는 `--export 'report.csv'`, 스킬: `$stats`, 계정 한도는 `$quota`)
+  - 키트 스킬·승인 훅 누락 복구: `ak doctor --fix --dry-run` 으로 미리 보고 사용자가 요청하면 `ak doctor --fix`
 - **종료코드는 출력의 `[ak] 종료코드 N` 줄로 판단한다.** PowerShell 을 거치면 0 이 아닌 코드가 모두 1 로 보일 수 있다 (예: `delegate` 의 3·4·7·9, `doctor` 의 10). 그 줄이 없으면 0 이다.
 - `ak` 는 키트 규칙 파일(`~/.codex/rules/agent-kit.rules`)로 **샌드박스 밖에서** 실행되게 허용돼 있다 (외부 엔진 실행·Docker·Herdr 에 필요). 처음에 Codex 가 허락을 물으면 사용자에게 "항상 허용"을 권한다.
 
@@ -21,7 +26,7 @@
 - 외부 에이전트 실행은 수십 분 걸린다. **백그라운드로** 시작하고 기다린다:
   ```
   ak bg delegate <역할> <작업폴더> <프롬프트파일> <결과파일>     → 작업 번호 출력
-  ak wait <작업 번호> 600                                        → 끝났으면 그 종료코드, 아직이면 124
+  ak wait <작업 번호> '600'                                      → 끝났으면 그 종료코드, 아직이면 124
   ```
   124 면 진행 상황 한 줄(출력의 "최근 진행")을 사용자에게 알리고 다시 `ak wait`. 여러 기능을 동시에 맡길 때는 `ak bg` 를 여러 번 한 뒤 차례로 `ak wait`.
 - 종료코드 처리는 `DELEGATE.md` 4절 그대로다. 단, **종료코드 3 은 나오지 않는다** — 역할이 `claude` 엔진이면 `delegate` 가 `claude -p` 를 외부 엔진으로 실행한다 (Claude Code 서브에이전트는 Claude 가 지휘할 때만).
@@ -44,7 +49,3 @@
 - 승인은 사용자가 직접 입력한 `$approve` 로만, push·PR·머지는 `$push`·`$merge` 로만. 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
 - 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Codex 라도 `codex` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
-- 키트 스킬·승인 훅 누락은 `ak doctor --fix --dry-run`으로 미리 본다. 사용자가 복구를 요청하면 `ak doctor --fix`를 실행한다.
-- 프로젝트 위임 통계는 `ak stats` 또는 `ak stats '003-search' --days '7'`로 확인한다. 저장 요청 시 `--export report.json` 또는 `--export report.csv`를 붙인다. 계정 한도는 `$quota`로 본다.
-- 실행 전 계획은 `ak plan` 또는 `ak plan '003-search' '004-list'`로 본다. 다른 지휘자의 배정은 `ak plan '003-search' --engine agy`로 확인한다.
-- 중단 지점은 `ak resume '003-search'`로 확인한다. 현재 세션에서 이어 갈 때는 `$resume` 스킬을 쓰고 새 엔진을 띄우지 않는다.

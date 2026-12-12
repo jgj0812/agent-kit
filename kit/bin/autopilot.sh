@@ -27,7 +27,7 @@ DIR="$ROOT/.agents/autopilot"; mkdir -p "$DIR"
 CUR="$DIR/current.env"; STOP="$DIR/stop"; AWAKE="$DIR/awake.flag"
 now() { date +%s; }
 fmt() { date -d "@$1" '+%m-%d %H:%M' 2>/dev/null || date -r "$1" '+%m-%d %H:%M'; }
-load() { [[ -f "$CUR" ]] && source <(tr -d '\r' < "$CUR"); }
+load() { if [[ -f "$CUR" ]]; then source <(tr -d '\r' < "$CUR"); fi; }
 report() { load; echo "$DIR/${RUN_ID:-none}.md"; }
 row() {   # 진행 기록 표에 한 줄 (표 머리는 첫 줄을 쓸 때 만든다 — 시작 전 점검 절이 표 사이에 끼지 않게)
   local R; R="$(report)"
@@ -37,7 +37,10 @@ row() {   # 진행 기록 표에 한 줄 (표 머리는 첫 줄을 쓸 때 만�
 mins_of() {   # 90m / 6h / 1h30m / until 07:30 → 분
   local s="$*" n=0
   if [[ "$s" =~ ^until[[:space:]]+([0-9]{1,2}):([0-9]{2})$ ]]; then
-    local t; t=$(date -d "today ${BASH_REMATCH[1]}:${BASH_REMATCH[2]}" +%s); (( t <= $(now) )) && t=$((t + 86400))
+    local hh="${BASH_REMATCH[1]}" mm="${BASH_REMATCH[2]}" t
+    t="$(date -d "today ${hh}:${mm}" +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' "$(date '+%Y-%m-%d') ${hh}:${mm}:00" +%s 2>/dev/null || echo 0)"
+    (( t > 0 )) || { echo 0; return; }
+    (( t <= $(now) )) && t=$((t + 86400))
     echo $(( (t - $(now)) / 60 )); return
   fi
   [[ "$s" =~ ([0-9]+)h ]] && n=$((n + ${BASH_REMATCH[1]} * 60))
@@ -62,10 +65,10 @@ keep_awake_on() {
       -FlagFile "$f" -MaxMinutes "$1" >/dev/null 2>&1 &
     echo "잠자기 방지: 켬 (Windows, 최대 $1분)"
   elif command -v systemd-inhibit >/dev/null 2>&1; then
-    nohup systemd-inhibit --what=sleep --why=agent-kit-autopilot bash -c "while [[ -f '$AWAKE' ]]; do sleep 60; done" >/dev/null 2>&1 &
+    nohup systemd-inhibit --what=sleep --why=agent-kit-autopilot bash -c 'while [[ -f "$1" ]]; do sleep 60; done' _ "$AWAKE" >/dev/null 2>&1 &
     echo "잠자기 방지: 켬 (systemd-inhibit)"
   elif command -v caffeinate >/dev/null 2>&1; then
-    nohup bash -c "caffeinate -i -t $(( $1 * 60 )) & while [[ -f '$AWAKE' ]]; do sleep 60; done; kill %1" >/dev/null 2>&1 &
+    nohup bash -c 'caffeinate -i -t "$1" & cpid=$!; while [[ -f "$2" ]]; do sleep 60; done; kill "$cpid" 2>/dev/null' _ "$(( $1 * 60 ))" "$AWAKE" >/dev/null 2>&1 &
     echo "잠자기 방지: 켬 (caffeinate)"
   else echo "잠자기 방지: 이 환경에선 못 함 — 절전 설정을 직접 확인하세요"; fi
 }
@@ -127,10 +130,10 @@ console.log(out.join(' '));
 EOF
 ) )
   fi
-  if [[ "${CONDUCTOR:-claude}" != agy && " $(bash "$KIT_DIR/bin/team.sh" show --json 2>/dev/null) " == *'"engine":"agy"'* ]]; then
+  if [[ "${CONDUCTOR:-claude}" != agy && " $(cd "$ROOT" && AK_CONDUCTOR="${CONDUCTOR:-claude}" bash "$KIT_DIR/bin/team.sh" show --json 2>/dev/null) " == *'"engine":"agy"'* ]]; then
     m="$(node "$KIT_DIR/bin/agy-perms.js" missing --project "$ROOT" 2>/dev/null | wc -l)"; (( m > 0 )) && issues+=("agy-perms:$m")
   fi
-  svo="$(cd "$ROOT" && bash "$KIT_DIR/bin/services.sh" up 2>&1)"; [[ $? == 1 ]] && issues+=("services:$(tail -1 <<<"$svo" | tr ' ' '_')")
+  svo="$(cd "$ROOT" && bash "$KIT_DIR/bin/services.sh" up 2>&1)"; svrc=$?; (( svrc == 1 || svrc == 2 )) && issues+=("services:$(tail -1 <<<"$svo" | tr ' ' '_')")
   msg=""
   while IFS= read -r l; do [[ -n "$l" ]] && msg+="- ⚠ MCP $l"$'\n'; done < <(cd "$ROOT" && bash "$KIT_DIR/bin/mcp.sh" check 2>/dev/null)
   for i in "${issues[@]+"${issues[@]}"}"; do
@@ -168,6 +171,7 @@ check)
 time-left) load; [[ -f "$CUR" ]] && echo $(( (DEADLINE - $(now)) / 60 )) || echo 0;;
 
 wait-quota)
+  [[ -f "$CUR" ]] || { echo "진행 중인 자리 비움 실행 없음" >&2; exit 12; }
   load; agy_env; e="${1:-}"; warn="${USAGE_WARN_PERCENT:-90}"
   while :; do
     info="$(node "$KIT_DIR/bin/usage.js" --engine "$e" --json 2>/dev/null | node -e '
@@ -204,7 +208,7 @@ finish)
     echo "- 종료: $(fmt "$(now)") — ${*:-대기열 비움}"
     echo "- 종료 시 사용량: $(usage_snapshot)"
     echo "- 기능 상태:"
-    for f in "$ROOT"/specs/*/spec.md; do id="$(basename "$(dirname "$f")")"; [[ "$id" == _template ]] && continue
+    for f in "$ROOT"/specs/*/spec.md; do [[ -f "$f" ]] || continue; id="$(basename "$(dirname "$f")")"; [[ "$id" == _template ]] && continue
       grep -q "| $id |" "$R" && echo "  - $id: $(tr -d '\r' < "$f" | sed -n 's/^status:[[:space:]]*//p' | head -1)"; done
   } >> "$R"
   rm -f "$CUR" "$STOP" "$AWAKE"
@@ -225,10 +229,11 @@ status)
   fi;;
 
 reports)
-  for f in $(ls -1t "$DIR"/*.md 2>/dev/null); do
+  while IFS= read -r f; do
+    [[ -f "$f" ]] || continue
     [[ "${1:-}" == --unread ]] && grep -q '^<!-- endpilot 확인' "$f" && continue
     echo "$f"
-  done;;
+  done < <(ls -1t "$DIR"/*.md 2>/dev/null);;
 
 ack) [[ -f "${1:-}" ]] && echo "<!-- endpilot 확인: $(date '+%Y-%m-%d %H:%M') -->" >> "$1";;
 

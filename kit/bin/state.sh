@@ -78,9 +78,15 @@ done
 
 echo
 echo "## 승인"
-if ls .agents/approvals/* >/dev/null 2>&1; then
-  for t in .agents/approvals/*; do echo "- 사용되지 않은 승인 토큰: $(basename "$t") ($(date -r "$t" '+%m-%d %H:%M'))"; done
-else echo "- 남아 있는 승인 토큰 없음"; fi
+appr_found=0
+if [[ -d .agents/approvals ]]; then
+  while IFS= read -r t; do
+    [[ -f "$t" ]] || continue
+    appr_found=1
+    echo "- 사용되지 않은 승인 토큰: ${t#.agents/approvals/} ($(date -r "$t" '+%m-%d %H:%M'))"
+  done < <(find .agents/approvals -type f ! -name '*.suspect-*' 2>/dev/null | sort)
+fi
+[[ $appr_found == 0 ]] && echo "- 남아 있는 승인 토큰 없음"
 
 echo
 echo "## 최근 작업 기록 (.agents/journal.md)"

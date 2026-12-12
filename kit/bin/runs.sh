@@ -13,11 +13,17 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 MAIN="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo "$ROOT/.git")")"
 RUNS="$MAIN/.agents/runs"
 [[ -d "$RUNS" ]] || { echo "실행 기록이 없습니다 ($RUNS)"; exit 0; }
-strip() { sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g'; }
+strip() {
+  local esc=$'\033' bel=$'\007'
+  sed -E "s/${esc}\\[[0-9;?]*[A-Za-z]//g; s/${esc}\\][^${bel}${esc}]*(${bel}|${esc}\\\\)//g"
+}
+fmt_epoch() {
+  date -d "@$1" '+%m-%d %H:%M' 2>/dev/null || date -r "$1" '+%m-%d %H:%M' 2>/dev/null || echo ""
+}
 title_of() { local b="$1" t; t="$(sed -n 's/^title=//p' "$b.pane" 2>/dev/null)"; [[ -n "$t" ]] && { echo "$t"; return; }
   local h; h="$(head -1 "$b.log" 2>/dev/null)"; local role eng; role="$(sed -n 's/.*role=\([^ ]*\).*/\1/p' <<<"$h")"; eng="$(sed -n 's/.*engine=\([^ ]*\).*/\1/p' <<<"$h")"
   local n lb; n="$(basename "$b" .out.md)"
-  case "$role" in test-writer) lb=테스트;; implementer) lb=구현;; reviewer) lb=리뷰;; doc-writer) lb=문서;; design-reviewer) lb=설계검토;; spec-reader) lb=되읽기;; github) lb=GitHub;; doctor) lb=점검;; *) lb="${role:-?}";; esac
+  case "$role" in test-writer) lb=테스트;; implementer) lb=구현;; reviewer) lb=리뷰;; doc-writer) lb=문서;; design-reviewer) lb=설계검토;; spec-reader) lb=되읽기;; simplifier) lb=정리;; github) lb=GitHub;; doctor) lb=점검;; *) lb="${role:-?}";; esac
   echo "${n%-$role} · $lb · ${eng:-?}"; }
 state_of() { local b="$1"
   if grep -q '\] 종료 (코드' "$b.log" 2>/dev/null; then grep '\] 종료 (코드' "$b.log" | tail -1 | sed 's/^\[[^]]*\] //'
@@ -26,22 +32,25 @@ state_of() { local b="$1"
   else echo "중단됨"; fi; }
 find_base() {   # $1 이름 또는 기능 id, $2 역할(선택) → 가장 최근 것
   local q="$1" r="${2:-}" f
-  for f in $(ls -1t "$RUNS"/*.out.md.log 2>/dev/null); do
+  while IFS= read -r f; do
+    [[ -f "$f" ]] || continue
     local b="${f%.log}" n; n="$(basename "$b" .out.md)"
     [[ "$n" == "$q" || "$n" == "$q"-* ]] || continue
     [[ -z "$r" || "$n" == *-"$r" ]] || continue
     echo "$b"; return 0
-  done; return 1
+  done < <(ls -1t "$RUNS"/*.out.md.log 2>/dev/null)
+  return 1
 }
 sub="${1:-list}"; shift || true
 case "$sub" in
   list)
     n="${1:-10}"; printf '%-36s %-12s %-24s %s\n' "실행" "시작" "상태" "화면 기록"
-    for f in $(ls -1t "$RUNS"/*.out.md.log 2>/dev/null | grep -v '/sub-[^/]*$' | head -n "$n"); do
+    while IFS= read -r f; do
+      [[ -f "$f" ]] || continue
       b="${f%.log}"; st="$(sed -n 's/.*start_epoch=\([0-9]*\).*/\1/p' <<<"$(head -1 "$f")")"
       sc="-"; [[ -f "$b.screen" ]] && sc="있음 ($(wc -l < "$b.screen")줄)"; [[ -f "$b.pane" ]] && sc="$sc, 칸 열림"
-      printf '%-36s %-12s %-24s %s\n' "$(title_of "$b")" "$( [[ -n "$st" ]] && date -d "@$st" '+%m-%d %H:%M' 2>/dev/null)" "$(state_of "$b")" "$sc"
-    done
+      printf '%-36s %-12s %-24s %s\n' "$(title_of "$b")" "$( [[ -n "$st" ]] && fmt_epoch "$st")" "$(state_of "$b")" "$sc"
+    done < <(ls -1t "$RUNS"/*.out.md.log 2>/dev/null | grep -v '/sub-[^/]*$' | head -n "$n")
     echo "다시 보기: runs.sh show <기능id> [역할]   예) runs.sh show 002-list implementer"
     sl="$(cd "$MAIN" && node "$KIT_DIR/bin/subwatch.js" list 2>/dev/null)"
     if [[ -n "$sl" && "$sl" != 진행* ]]; then echo; echo "Claude 서브에이전트:"; sed 's/^/  /' <<<"$sl"; fi;;
@@ -71,10 +80,16 @@ case "$sub" in
     f="$b.screen"; [[ -f "$f" ]] || f="$b.log"
     viewer="less -R +G $(printf '%q' "$f") || cat $(printf '%q' "$f")"
     if [[ "${HERDR_ENV:-}" == "1" && -n "${HERDR_PANE_ID:-}" ]]; then
-      out="$(herdr pane split "$HERDR_PANE_ID" --direction right 2>&1)"; p="$(grep -oE '[A-Za-z0-9_-]+:p[0-9]+' <<<"$out" | grep -vxF "$HERDR_PANE_ID" | head -1)"
+      eval "$(sed -n '/^herdr_fix_pane()/,/^}/p' "$KIT_DIR/bin/delegate.sh")"
+      PANE_RE='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+      log() { :; }
+      herdr_fix_pane >/dev/null 2>&1 || true
+      out="$(herdr pane split "$HERDR_PANE_ID" --direction right 2>&1)"; p="$(grep -oE "$PANE_RE|[A-Za-z0-9_-]+:p[0-9]+" <<<"$out" | grep -vxF "$HERDR_PANE_ID" | head -1)"
       if [[ -n "$p" ]]; then
-        if command -v cygpath >/dev/null; then bx="$(cygpath -m "$(command -v bash)")"; [[ "$bx" == *.exe ]] || bx="$bx.exe"
-          herdr pane run "$p" "& '$bx' -c '$viewer'; exit" >/dev/null
+        if command -v cygpath >/dev/null; then
+          bx="$(cygpath -m "$(command -v bash)")"; [[ "$bx" == *.exe ]] || bx="$bx.exe"
+          ps_v="${viewer//\'/\'\'}"
+          herdr pane run "$p" "& '${bx//\'/\'\'}' -c '$ps_v'; exit" >/dev/null
         else herdr pane run "$p" "bash -c $(printf '%q' "$viewer"); exit" >/dev/null; fi
         echo "옆 칸 $p 에 열었습니다 (q 로 닫기)"; exit 0
       fi

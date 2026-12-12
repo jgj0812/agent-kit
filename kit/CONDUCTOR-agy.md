@@ -20,13 +20,18 @@
   - 예: `bash ~/.agent-kit/bin/delegate.sh implementer "$WT" ...` → `ak delegate implementer 'C:\...\003-search' ...`
 - 스킬의 다른 셸 코드(`$WT`, `$(...)`, `&&` 등 bash 문법)는 지금 셸에 맞게 옮겨 쓴다. 경로는 실제 값으로 펼쳐 쓴다. git 명령은 그대로 쓴다.
 - **`ak` 줄은 단순하게**: 한 줄에 `ak` 하나만, 인자는 작은따옴표로. `;`·`&`·`|`·`` ` ``·`$`·`<`·`>`·괄호를 섞지 않는다 — 키트 허용 규칙은 이런 기호가 없는 `ak` 줄만 묻지 않고 실행한다 (섞으면 매번 허락을 묻는다).
+- **자주 쓰는 키트 CLI**:
+  - 실행 전 계획: `ak plan` 또는 `ak plan '003-search' --engine agy` (스킬: `$plan`)
+  - 중단 지점 확인: `ak resume '003-search'` (현재 세션에서 이어 갈 때는 `$resume` 스킬을 쓰고 새 엔진을 띄우지 않음)
+  - 프로젝트 위임 통계: `ak stats` 또는 `ak stats '003-search' --days '7' --export 'report.csv'` (스킬: `$stats`, 계정 한도는 `$quota`)
+  - 누락된 키트 파일 복구 미리보기·실행: `ak doctor --fix --dry-run` / 사용자가 요청하면 `ak doctor --fix`
 - **종료코드는 출력의 `[ak] 종료코드 N` 줄로 판단한다.** PowerShell 을 거치면 0 이 아닌 코드가 모두 1 로 보일 수 있다. 그 줄이 없으면 0 이다.
 
 ## 오래 걸리는 위임 (delegate)
 - 외부 에이전트 실행은 수십 분 걸린다. **백그라운드로** 시작하고 기다린다:
   ```
   ak bg delegate <역할> <작업폴더> <프롬프트파일> <결과파일>     → 작업 번호 출력
-  ak wait <작업 번호> 600                                        → 끝났으면 그 종료코드, 아직이면 124
+  ak wait <작업 번호> '600'                                      → 끝났으면 그 종료코드, 아직이면 124
   ```
   124 면 진행 상황 한 줄(출력의 "최근 진행")을 사용자에게 알리고 다시 `ak wait`. 여러 기능을 동시에 맡길 때는 `ak bg` 를 여러 번 한 뒤 차례로 `ak wait`.
 - 종료코드 처리는 `DELEGATE.md` 4절 그대로다. 단, **종료코드 3 은 나오지 않는다** — 역할이 `claude` 엔진이면 `delegate` 가 `claude -p` 를, `agy` 엔진이면 별도의 `agy -p` 를 실행한다.
@@ -40,6 +45,7 @@
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
 | "`/<스킬>` 스킬로 넘어간다", Skill 도구, 사용자 입력 `$<스킬>` | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
 | 사용자가 `/approve <id>` 를 입력 | 사용자가 **`$approve <id>`** 를 직접 입력한다 (`/approve` 는 대화 창이 막는다). 키트의 agy 훅(PreInvocation)이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 권한 규칙이 막고, 커밋 훅이 agy 세션 기록과 대조해 가짜 토큰을 거부한다 |
+| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`$push`**·**`$merge [방식]`** 을 직접 입력한다. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다. 토큰을 만들거나 고치지 않는다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `~/.gemini/antigravity-cli/settings.json` 의 `permissions` (키트가 설치: 허용 `ak`·git, 확인 push 등, 금지 강제 push·`--no-verify`·승인 토큰·GitHub 쓰기 `gh` 명령). 금지된 명령은 우회하지 않는다 |
 | Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | agy `/model`, `/usage`. 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
 | TaskCreate·할 일 목록 위젯 | 쓰지 않는다. 단계가 바뀔 때 한 줄로 알린다 |

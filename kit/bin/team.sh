@@ -32,7 +32,14 @@ CLAUDE_MODELS=(inherit opus sonnet haiku)
 source "$KIT_DIR/bin/conductor.sh"
 OVERLAY="$(ak_overlay_file)"
 is_role_key() { [[ "$1" =~ ^(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|GITHUB|[A-Z]+_MODEL_[A-Z_]+|(CODEX|COPILOT)_EFFORT_[A-Z_]+)$ ]]; }
-load() { unset TEST_WRITER IMPLEMENTER REVIEWER DOC_WRITER DESIGN_REVIEWER SPEC_READER SIMPLIFIER GITHUB DISABLED_ENGINES; [[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF"); [[ -n "$OVERLAY" ]] && source <(tr -d '\r' < "$OVERLAY"); [[ -z "${SIMPLIFIER:-}" ]] && SIMPLIFIER="${IMPLEMENTER:-claude}"; }
+load() {
+  unset TEST_WRITER IMPLEMENTER REVIEWER DOC_WRITER DESIGN_REVIEWER SPEC_READER SIMPLIFIER GITHUB DISABLED_ENGINES
+  local _v
+  for _v in $(compgen -v | grep -E '^[A-Z]+_(MODEL|EFFORT)_[A-Z_]+$' || true); do unset "$_v"; done
+  [[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF")
+  [[ -n "$OVERLAY" ]] && source <(tr -d '\r' < "$OVERLAY")
+  if [[ -z "${SIMPLIFIER:-}" ]]; then SIMPLIFIER="${IMPLEMENTER:-claude}"; fi
+}
 load
 
 key_of()   { echo "$1" | tr 'a-z-' 'A-Z_'; }                       # test-writer -> TEST_WRITER
@@ -64,12 +71,13 @@ set_conf() {
   local k="$1" v="$2" tmp; tmp="$(mktemp)"
   local CONF="$CONF"; [[ -n "$OVERLAY" ]] && is_role_key "$k" && CONF="$OVERLAY"   # Codex·Antigravity 지휘 중: 배정은 그 지휘자용 파일에
   touch "$CONF"
+  local content; content="$(tr -d '\r' < "$CONF")"
   if [[ -z "$v" ]]; then
-    tr -d '\r' < "$CONF" | grep -v -E "^${k}=" > "$tmp"
-  elif tr -d '\r' < "$CONF" | grep -q -E "^${k}="; then
-    tr -d '\r' < "$CONF" | awk -v k="$k" -v v="$v" 'BEGIN{FS="="} $1==k {print k "=\"" v "\""; next} {print}' > "$tmp"
+    grep -v -E "^${k}=" <<<"$content" > "$tmp" || true
+  elif grep -q -E "^${k}=" <<<"$content"; then
+    awk -v k="$k" -v v="$v" 'BEGIN{FS="="} $1==k {print k "=\"" v "\""; next} {print}' <<<"$content" > "$tmp"
   else
-    { tr -d '\r' < "$CONF"; printf '%s="%s"\n' "$k" "$v"; } > "$tmp"
+    { [[ -n "$content" ]] && printf '%s\n' "$content"; printf '%s="%s"\n' "$k" "$v"; } > "$tmp"
   fi
   cat "$tmp" > "$CONF"; rm -f "$tmp"
 }
@@ -90,10 +98,16 @@ agy_bin() {
   command -v agy 2>/dev/null || command -v agy.exe 2>/dev/null || { [[ -f "${LOCALAPPDATA:-}/agy/bin/agy.exe" ]] && echo "$LOCALAPPDATA/agy/bin/agy.exe"; }
 }
 
+run_timeout() {
+  local dur="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then timeout "$dur" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$dur" "$@"
+  else "$@"; fi
+}
 # agy models 출력: "<id>   <표시 이름>" (예: gemini-4-neon-high   Gemini 4 Neon (High)) → "id<TAB>표시 이름"
 agy_models_full() {
-  local b; b="$(agy_bin)"; [[ -n "$b" ]] || return 1
-  timeout 20 "$b" models 2>/dev/null | tr -d '\r' | sed -E 's/\x1b\[[0-9;]*m//g' \
+  local b esc=$'\033'; b="$(agy_bin)"; [[ -n "$b" ]] || return 1
+  run_timeout 20 "$b" models 2>/dev/null | tr -d '\r' | sed -E "s/${esc}\\[[0-9;]*m//g" \
     | awk '$1 ~ /^[a-z0-9][a-z0-9._-]*-[a-z0-9._-]+$/ { id=$1; $1=""; sub(/^[ \t]+/, ""); if (!s[id]++) print id "\t" $0 }'
 }
 # agy 는 모델 그룹마다 사용 한도가 따로다 (agy usage). id 로 그룹 이름을 붙인다

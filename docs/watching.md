@@ -1,7 +1,7 @@
 # 진행 화면 보기 (Herdr · 로그 · 서브에이전트)
 
+- [위임 통계 (`/stats`)](#위임-통계)
 - [외부 엔진 진행 상황](#외부-엔진-진행-상황)
-- [위임 통계](#위임-통계)
 - [Herdr 와 같이 쓰기 (추천)](#herdr-와-같이-쓰기-추천)
 - [칸 배치](#칸-배치-herdr_placement-기본-smart)
 - [닫힌 칸 다시 보기 (`/runs`)](#닫힌-칸-다시-보기-runs)
@@ -12,15 +12,15 @@
 
 ## 위임 통계
 
-프로젝트 폴더나 기능 worktree에서 실행합니다. 조회할 때 외부 AI를 호출하지 않습니다.
+프로젝트 폴더나 기능 worktree에서 `ak stats` (또는 세션 안에서 `/stats`·`$stats`)를 실행합니다. 조회할 때 외부 AI를 호출하지 않습니다.
 
 ```bash
 ak stats
-ak stats --days 7
+ak stats --days '7'
 ak stats '003-search' --engine codex
-ak stats --days 30 --json
-ak stats --days 7 --export week.csv
-ak stats --engine codex --export codex.json
+ak stats --days '30' --json
+ak stats --days '7' --export 'week.csv'
+ak stats --engine codex --export 'codex.json'
 ```
 
 기능 ID·엔진·기간 조건은 함께 쓸 수 있습니다. 기간은 종료 시각 기준으로 최근 N일(하루 24시간)입니다. 기능 ID는 결과 파일 이름 `<id>-<역할>.out.md`에서 읽고, 구분할 수 없으면 기타로 묶습니다. 엔진 필터는 실제로 시도한 엔진을 기준으로 합니다.

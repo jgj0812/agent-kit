@@ -17,11 +17,12 @@ function parse(text, file) {
   throw Error('JSON 형식을 확인하세요: ' + file);
 }
 function writablePath(file, root) {
-  const base = resolve(root);
+  const norm = s => (process.platform === 'win32' ? s.toLowerCase() : s);
+  const base = norm(resolve(root));
   for (let p = resolve(file); ; p = dirname(p)) {
     if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())
       throw Error('연결된 경로는 직접 확인하세요: ' + p);
-    if (p === base) break;
+    if (norm(p) === base) break;
     if (dirname(p) === p) throw Error('설정 폴더 밖 경로입니다: ' + file);
   }
 }

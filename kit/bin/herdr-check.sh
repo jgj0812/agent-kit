@@ -104,6 +104,7 @@ echo "5) 실제 방식으로 bash 실행 시험 (Git Bash, GNU timeout/tee 사�
 # delegate.sh 의 pane_command 와 같은 함수를 가져와 쓴다
 eval "$(sed -n '/^winpath()/,/^}/p' "$(dirname "$0")/delegate.sh")"
 eval "$(sed -n '/^resolve_bin()/,/^}/p' "$(dirname "$0")/delegate.sh")"
+eval "$(sed -n '/^pane_command()/,/^}/p' "$(dirname "$0")/delegate.sh")"
 TMPD="$(mktemp -d)"; RUNNER="$TMPD/check.run.sh"; DONE="$TMPD/check.done"
 cat > "$RUNNER" <<RUN
 #!/usr/bin/env bash

@@ -103,11 +103,18 @@ design_check() {
   echo "AK_DESIGN=check"; echo "AK_DESIGN_FILE=$f"
 }
 
+run_timeout() {
+  local dur="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then timeout "$dur" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$dur" "$@"
+  else "$@"; fi
+}
 cmd_sync() {
   if [[ "$GITHUB_FLOW" == off ]]; then echo "AK_SYNC=off"; echo "AK_DESIGN=off"; return; fi
   remote_url >/dev/null || { echo "⚠ 원격(origin)이 없습니다 — 동기화를 건너뜁니다."; echo "AK_SYNC=no-remote"; echo "AK_DESIGN=off"; return; }
-  if ! GIT_TERMINAL_PROMPT=0 timeout 60 git -C "$MAIN" fetch --quiet origin 2>"$STATE.fetch.err"; then
-    mkdir -p "$STATE"; echo "⚠ 원격에 닿지 못했습니다 ($(head -1 "$STATE.fetch.err" 2>/dev/null)) — 로컬 기준으로 진행합니다."
+  mkdir -p "$STATE"
+  if ! GIT_TERMINAL_PROMPT=0 run_timeout 60 git -C "$MAIN" fetch --quiet origin 2>"$STATE.fetch.err"; then
+    echo "⚠ 원격에 닿지 못했습니다 ($(head -1 "$STATE.fetch.err" 2>/dev/null)) — 로컬 기준으로 진행합니다."
     rm -f "$STATE.fetch.err"; journal "동기화 실패 (원격에 못 닿음) — 로컬 기준으로 진행"; echo "AK_SYNC=offline"; echo "AK_DESIGN=off"; return
   fi
   rm -f "$STATE.fetch.err"
@@ -186,17 +193,30 @@ need_solo() {
   is_github || { echo "origin 이 GitHub 가 아닙니다 ($(remote_url)). push·PR 은 GitHub 에서만 됩니다." >&2; exit 3; }
 }
 pr_get() { tr -d '\r' 2>/dev/null < "$PRF" | sed -n "s/^$1=//p" | head -1; }
-token_ok() {   # $1 push|merge → 30분 안의 사용자 토큰 (Codex·agy 토큰은 세션 기록과 대조)
-  local t="$MAIN/.agents/approvals/$1/main" why
+current_verified_engine() {
+  case "${AK_CONDUCTOR:-}" in
+    codex|agy) echo "$AK_CONDUCTOR"; return;;
+    claude) return;;
+  esac
+  if [[ "${CLAUDECODE:-}" == 1 ]]; then return
+  elif [[ "${ANTIGRAVITY_AGENT:-}" == 1 ]]; then echo agy
+  elif [[ -n "${CODEX_THREAD_ID:-}" ]]; then echo codex; fi
+}
+token_ok() {   # $1 push|merge → 30분 안의 사용자 토큰 (Codex·agy 환경이거나 토큰이면 세션 기록과 대조)
+  local t="$MAIN/.agents/approvals/$1/main" why exp
   [[ -f "$t" && -n "$(find "$t" -mmin -30 2>/dev/null)" ]] || return 1
-  if grep -qE '^engine=(codex|agy)' "$t"; then why="$(node "$BIN/approval-verify.js" "$t" main "$1" 2>&1)" || { TOKEN_WHY="$why"; return 1; }; fi
+  grep -q '^approved-by=user$' "$t" || { TOKEN_WHY="올바른 토큰 형식이 아님"; return 1; }
+  exp="$(current_verified_engine)"
+  if [[ -n "$exp" ]] || grep -qE '^engine=(codex|agy)' "$t"; then
+    why="$(node "$BIN/approval-verify.js" "$t" main "$1" "$exp" 2>&1)" || { TOKEN_WHY="$why"; return 1; }
+  fi
   return 0
 }
 need_clean_main() {
   [[ "$(g symbolic-ref -q --short HEAD)" == "$MB" ]] || { echo "메인 체크아웃이 $MB 브랜치가 아닙니다 ($(g symbolic-ref -q --short HEAD || echo '분리된 HEAD'))." >&2; exit 5; }
   [[ -z "$(g status --porcelain --untracked-files=no)" ]] || { echo "메인 체크아웃에 커밋 안 된 변경이 있습니다:" >&2; g status --short --untracked-files=no >&2; exit 5; }
 }
-fetch_or_die() { GIT_TERMINAL_PROMPT=0 timeout 60 git -C "$MAIN" fetch --quiet origin || { echo "원격에 닿지 못했습니다." >&2; exit 8; }; }
+fetch_or_die() { GIT_TERMINAL_PROMPT=0 run_timeout 60 git -C "$MAIN" fetch --quiet origin || { echo "원격에 닿지 못했습니다." >&2; exit 8; }; }
 test_cmd() {   # 프로젝트 AGENTS.md 명령표의 전체 테스트 명령
   node -e 'const {projectCommands}=require(process.argv[1]);const c=projectCommands(process.argv[2]).cmds;
     const t=c.find(x=>/전체 테스트/.test(x.purpose))||c.find(x=>/테스트|test/i.test(x.purpose)&&!/단일|one|single/i.test(x.purpose));
@@ -241,8 +261,9 @@ cmd_push() {
   local title="" body=""
   while (( $# )); do case "$1" in --title) title="$2"; shift 2;; --body) body="$2"; shift 2;; *) echo "모르는 인자: $1" >&2; exit 2;; esac; done
   need_solo; need_gh
-  token_ok push || { echo "push 하려면 사용자가 직접 /push 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY}). Codex 에서는 \$push" >&2; exit 9; }
+  token_ok push || { echo "push 하려면 사용자가 직접 /push 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY}). Codex·Antigravity 에서는 \$push" >&2; exit 9; }
   need_clean_main; fetch_or_die
+  mkdir -p "$STATE"
   local b tc; b="$(g rev-list --count "$MB..$REM")"
   if (( b > 0 )); then
     if ! g merge --no-edit --quiet "$REM" >/dev/null 2>&1; then
@@ -263,6 +284,7 @@ cmd_push() {
   num="$(pr_get number)"; br="$(pr_get branch)"
   [[ -n "$num" ]] && state="$(ghc pr view "$num" --json state --jq .state 2>/dev/null)"
   if [[ "$state" != OPEN ]]; then
+    [[ -n "$title" && -f "$body" ]] || { echo "새 PR 을 만들려면 제목(--title)과 본문 파일(--body)이 필요합니다." >&2; exit 2; }
     num=""; br="$PUSH_BRANCH_PREFIX$(date +%Y-%m-%d)"
     while g rev-parse -q --verify "refs/heads/$br" >/dev/null || g rev-parse -q --verify "refs/remotes/origin/$br" >/dev/null; do
       br="$PUSH_BRANCH_PREFIX$(date +%Y-%m-%d)-$i"; i=$((i+1))
@@ -272,11 +294,11 @@ cmd_push() {
   if ! g push -u origin "$br" 2>"$STATE.push.err"; then echo "push 실패:" >&2; cat "$STATE.push.err" >&2; exit 8; fi
   rm -f "$MAIN/.agents/approvals/push/main"   # 한 번 = 한 번 사용 (에이전트 셸이면 pre-push 훅이 이미 지움)
   if [[ -z "$num" ]]; then
-    [[ -n "$title" && -f "$body" ]] || { echo "PR 제목(--title)과 본문 파일(--body)이 필요합니다. 브랜치 $br 는 올라갔습니다." >&2; exit 2; }
     url="$(ghc pr create --base "$MB" --head "$br" --title "$title" --body-file "$body" 2>"$STATE.pr.err")" \
       || { echo "PR 만들기 실패 (브랜치 $br 는 올라감):" >&2; cat "$STATE.pr.err" >&2; exit 8; }
     url="$(grep -oE 'https?://[^ ]+' <<<"$url" | tail -1)"
     num="${url##*/}"
+    mkdir -p "$STATE"
     printf 'number=%s\nbranch=%s\nurl=%s\n' "$num" "$br" "$url" > "$PRF"
     echo "PR #$num 을 만들었습니다: $url"; journal "push: $br → PR #$num"
   else
@@ -342,7 +364,9 @@ cmd_merge() {
   need_solo; need_gh
   num="$(pr_get number)"; br="$(pr_get branch)"
   [[ -n "$num" ]] || { echo "열린 키트 PR 이 없습니다 (/push 먼저)." >&2; exit 10; }
-  token_ok merge || { echo "머지하려면 사용자가 직접 /merge 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY}). Codex 에서는 \$merge" >&2; exit 9; }
+  token_ok merge || { echo "머지하려면 사용자가 직접 /merge 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY}). Codex·Antigravity 에서는 \$merge" >&2; exit 9; }
+  need_clean_main
+  mkdir -p "$STATE"
   st="$(ghc pr view "$num" --json state --jq .state 2>/dev/null)"
   if [[ "$st" != OPEN ]]; then
     echo "PR #$num 이 열려 있지 않습니다 (${st:-확인 실패})." >&2; [[ "$st" == MERGED || "$st" == CLOSED ]] && rm -f "$PRF"; exit 10
@@ -361,12 +385,20 @@ cmd_merge() {
   fetch_or_die
   pushed="$(g rev-parse -q --verify "refs/heads/$br")"
   if g merge-base --is-ancestor "$MB" "$REM"; then
-    if [[ "$(g symbolic-ref -q --short HEAD)" == "$MB" ]]; then g merge --ff-only --quiet "$REM" >/dev/null 2>&1; else g update-ref "refs/heads/$MB" "$(g rev-parse "$REM")"; fi
-    echo "로컬 $MB 를 원격에 맞췄습니다 (fast-forward)."
+    if [[ "$(g symbolic-ref -q --short HEAD)" == "$MB" ]]; then
+      if g merge --ff-only --quiet "$REM" >/dev/null 2>&1; then echo "로컬 $MB 를 원격에 맞췄습니다 (fast-forward)."
+      else echo "⚠ 머지는 끝났지만 로컬 $MB 를 원격에 맞추지 못했습니다 (커밋 안 된 변경 확인)."; fi
+    else
+      g update-ref "refs/heads/$MB" "$(g rev-parse "$REM")" && echo "로컬 $MB 를 원격에 맞췄습니다 (fast-forward)."
+    fi
   elif [[ -n "$pushed" && "$(g rev-parse "$MB")" == "$pushed" ]] && g diff --quiet "$MB" "$REM"; then
     # squash·rebase 머지: 내용은 같고 커밋만 다름 → 잃는 것 없이 원격으로 맞춤
-    if [[ "$(g symbolic-ref -q --short HEAD)" == "$MB" ]]; then g reset -q --keep "$REM"; else g update-ref "refs/heads/$MB" "$(g rev-parse "$REM")"; fi
-    echo "로컬 $MB 를 원격에 맞췄습니다 ($method 머지라 커밋이 새로 만들어짐 — 내용은 같음)."
+    if [[ "$(g symbolic-ref -q --short HEAD)" == "$MB" ]]; then
+      if g reset -q --keep "$REM"; then echo "로컬 $MB 를 원격에 맞췄습니다 ($method 머지라 커밋이 새로 만들어짐 — 내용은 같음)."
+      else echo "⚠ 머지는 끝났지만 로컬 $MB 를 원격에 맞추지 못했습니다 (커밋 안 된 변경 확인)."; fi
+    else
+      g update-ref "refs/heads/$MB" "$(g rev-parse "$REM")" && echo "로컬 $MB 를 원격에 맞췄습니다 ($method 머지라 커밋이 새로 만들어짐 — 내용은 같음)."
+    fi
   else
     echo "⚠ 머지 뒤 로컬 $MB 에 원격에 없는 변경이 있어 그대로 두었습니다. 다음 /push 때 합쳐집니다."
   fi

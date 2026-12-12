@@ -8,7 +8,7 @@
 // 시험용: AK_MENU_KEYS="down,down,enter" (up·down·enter·q·1~9) — 키 입력 창 없이 선택지 창 동작을 흉내
 'use strict';
 const [title, def, ...raw] = process.argv.slice(2);
-const items = raw.map((s) => { const [id, name, why] = s.split('|'); return { id, name, why: why || '' }; });
+const items = raw.map((s) => { const [id, name, why] = s.split('|'); return { id: id || '', name: name || id || '', why: why || '' }; });
 const ok = items.filter((x) => !x.why);
 const err = process.stderr;
 if (!ok.length) process.exit(2);
@@ -48,7 +48,9 @@ if (!process.stdin.isTTY && !SIM) {   // 줄 입력
     s += `\x1b[2K${DIM}  ↑↓ 이동 · Enter 시작 · q 그만${OFF}\n`;
     err.write(s); drawn = true;
   };
-  const finish = (code, id) => { if (!SIM) process.stdin.setRawMode(false); err.write('\x1b[?25h'); done(code, id); };
+  const finish = (code, id) => { if (!SIM && process.stdin.isTTY) { try { process.stdin.setRawMode(false); } catch (_) {} } err.write('\x1b[?25h'); done(code, id); };
+  process.on('SIGTERM', () => finish(1));
+  process.on('SIGINT', () => finish(1));
   err.write('\x1b[?25l'); draw();
   const onKey = (k) => {
     if (k === '\u0003' || k === 'q' || k === 'Q' || k === '\u001b') return finish(1);

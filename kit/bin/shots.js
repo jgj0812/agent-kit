@@ -32,10 +32,15 @@ const [VW, VH] = (process.env.SHOT_VIEWPORT || '1280x800').split('x').map(Number
 
 // ---- 작은 YAML 읽기 (목록 형식에 필요한 만큼만: 맵, 목록, 인라인 [a, b], 따옴표 문자열, 주석) -----------------
 function parseYaml(text) {
-  const lines = text.replace(/\r/g, '').split('\n').map((raw) => {
-    let s = raw, q = null, out = '';
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n').map((raw) => {
+    let s = raw, q = null, esc = false, out = '';
     for (let i = 0; i < s.length; i++) { const c = s[i];
-      if (q) { out += c; if (c === q && s[i - 1] !== '\\') q = null; continue; }
+      if (q) {
+        out += c;
+        if (q === '"') { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') q = null; }
+        else if (c === "'") { if (s[i + 1] === "'") { out += s[++i]; } else q = null; }
+        continue;
+      }
       if (c === '"' || c === "'") { q = c; out += c; continue; }
       if (c === '#' && (i === 0 || /\s/.test(s[i - 1]))) break;
       out += c; }
@@ -75,7 +80,9 @@ function parseYaml(text) {
   }
   function map(ind) { const o = {};
     while (i < lines.length && indentOf(lines[i]) === ind && !lines[i].trim().startsWith('- ')) {
-      const l = lines[i].trim(); const k = l.indexOf(':'); const key = l.slice(0, k).trim(); const v = l.slice(k + 1); i++;
+      const l = lines[i].trim(); const k = l.indexOf(':');
+      if (k < 0) { i++; continue; }
+      const key = l.slice(0, k).trim(); const v = l.slice(k + 1); i++;
       if (v.trim() === '') { o[key] = i < lines.length && indentOf(lines[i]) > ind ? block(indentOf(lines[i])) : (i < lines.length && indentOf(lines[i]) === ind && lines[i].trim().startsWith('- ') ? block(ind) : null); }
       else o[key] = scalar(v); }
     return o; }
@@ -85,7 +92,11 @@ function parseYaml(text) {
 // ---- 공통 --------------------------------------------------------------------------------------
 const report = [];
 const note = (shot, status, msg) => { report.push({ id: shot.id, file: shot.file, status, msg: msg || '' }); console.log(`${status === 'ok' ? '✔' : status === 'warn' ? '⚠' : status === 'skip' ? '·' : '✖'} ${shot.id} → ${shot.file}${msg ? ' — ' + msg : ''}`); };
-const outPath = (shot) => path.resolve(OUT_ROOT, shot.file);
+const outPath = (shot) => {
+  const p = path.resolve(OUT_ROOT, shot.file);
+  if (DRIVER === 'terminal' && !/\.svg$/i.test(p)) return p.replace(/\.[a-z]+$/i, '') + '.svg';
+  return p;
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const steps = (s) => (Array.isArray(s) ? s : s ? [s] : []).map((x) => (typeof x === 'string' ? { [x]: true } : x));
 
@@ -178,15 +189,18 @@ async function browserDriver(list, setup) {
 const ANSI = { 30: '#2e3436', 31: '#cc0000', 32: '#4e9a06', 33: '#c4a000', 34: '#3465a4', 35: '#75507b', 36: '#06989a', 37: '#d3d7cf', 90: '#555753', 91: '#ef2929', 92: '#8ae234', 93: '#fce94f', 94: '#729fcf', 95: '#ad7fa8', 96: '#34e2e2', 97: '#eeeeec' };
 function terminalSvg(cmd, out) {
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const shown = String(cmd).replace(/\x1b\[[0-9;]*m/g, '').split('\n')[0];
-  const rows = [`$ ${shown.length > 90 ? shown.slice(0, 89) + '…' : shown}`, ...out.replace(/\r/g, '').split('\n')].slice(0, 200);
+  // SGR(\x1b[...m) 외의 ESC 시퀀스·XML 1.0 금지 제어 문자 제거
+  const cleanCtrl = (s) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?]*[A-LN-Za-ln-z]/g, '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]/g, '');
+  const shown = cleanCtrl(String(cmd)).replace(/\x1b\[[0-9;]*m/g, '').split('\n')[0];
+  const rows = [`$ ${shown.length > 90 ? shown.slice(0, 89) + '…' : shown}`, ...cleanCtrl(out).replace(/\r/g, '').split('\n')].slice(0, 200);
   const w = Math.min(160, Math.max(40, ...rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, '').length))) * 8.4 + 32;
   const body = rows.map((r, n) => {
     let color = n === 0 ? '#8ae234' : '#eeeeec', bold = false, spans = '';
     for (const part of r.split(/(\x1b\[[0-9;]*m)/)) {
       const m = /^\x1b\[([0-9;]*)m$/.exec(part);
       if (m) { for (const c of (m[1] || '0').split(';').map(Number)) { if (c === 0) { color = '#eeeeec'; bold = false; } else if (c === 1) bold = true; else if (ANSI[c]) color = ANSI[c]; } continue; }
-      if (part) spans += `<tspan fill="${color}"${bold ? ' font-weight="bold"' : ''}>${esc(part)}</tspan>`;
+      const txt = part.replace(/\x1b/g, '');
+      if (txt) spans += `<tspan fill="${color}"${bold ? ' font-weight="bold"' : ''}>${esc(txt)}</tspan>`;
     }
     return `<text x="16" y="${34 + n * 18}" xml:space="preserve">${spans}</text>`;
   }).join('\n');
@@ -209,7 +223,7 @@ function terminalDriver(list) {
 }
 
 // ---- window: 네이티브 창 캡처 -------------------------------------------------------------------
-function windowDriver(list) {
+async function windowDriver(list) {
   for (const shot of list) {
     const file = outPath(shot); fs.mkdirSync(path.dirname(file), { recursive: true });
     try {
@@ -233,7 +247,8 @@ $dc = $g.GetHdc(); [W]::PrintWindow($p.MainWindowHandle, $dc, 2) | Out-Null; $g.
 $bmp.Save($env:SHOT_FILE, [System.Drawing.Imaging.ImageFormat]::Png)`;
         execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, env: { ...process.env, SHOT_FILE: file, SHOT_WIN_TITLE: shot.window_title || '', SHOT_WIN_PROC: shot.process || '', SHOT_WIN_WAIT: String(shot.wait || 20), SHOT_WIN_SETTLE: String(shot.settle || 1500) }, stdio: ['ignore', 'pipe', 'pipe'] });
       } else if (process.platform === 'darwin') {
-        execFileSync('bash', ['-c', `sleep ${Number(shot.settle || 1500) / 1000}; screencapture -x -o "${file}"`], { windowsHide: true });
+        await sleep(Number(shot.settle || 1500));
+        execFileSync('screencapture', ['-x', '-o', file], { windowsHide: true });
       } else throw new Error('window 방식은 Windows·macOS 만 지원');
       note(shot, fs.existsSync(file) ? 'ok' : 'fail', shot.steps ? 'window 방식은 steps(클릭 등)를 지원하지 않아 첫 화면만 찍음' : '');
     } catch (e) { note(shot, 'fail', String(e.stderr || e.message).split('\n')[0]); }
@@ -241,24 +256,30 @@ $bmp.Save($env:SHOT_FILE, [System.Drawing.Imaging.ImageFormat]::Png)`;
 }
 
 // ---- android / ios -----------------------------------------------------------------------------
-function mobileDriver(list, kind) {
-  const sh = (cmd) => execFileSync(require('./gitbash')(), ['-c', cmd], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], timeout: TIMEOUT }).toString();
+async function mobileDriver(list, kind) {
+  const runBin = (bin, args) => execFileSync(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], timeout: TIMEOUT }).toString();
+  const shEsc = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
   for (const shot of list) {
     const file = outPath(shot); fs.mkdirSync(path.dirname(file), { recursive: true });
     try {
       for (const st of steps(shot.steps)) { const [k, v] = Object.entries(st)[0];
         if (kind === 'android') {
-          if (k === 'launch') sh(`adb shell am start -n ${v}`); else if (k === 'deeplink') sh(`adb shell am start -a android.intent.action.VIEW -d '${v}'`);
-          else if (k === 'tap') sh(`adb shell input tap ${String(v).replace(',', ' ')}`); else if (k === 'text') sh(`adb shell input text '${String(v).replace(/ /g, '%s')}'`);
-          else if (k === 'key') sh(`adb shell input keyevent ${v}`); else if (k === 'wait') execFileSync('bash', ['-c', `sleep ${Number(v) / 1000}`], { windowsHide: true });
+          if (k === 'launch') runBin('adb', ['shell', 'am', 'start', '-n', shEsc(v)]);
+          else if (k === 'deeplink') runBin('adb', ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', shEsc(v)]);
+          else if (k === 'tap') { const xy = String(v).split(/[,\s]+/).filter(Boolean); runBin('adb', ['shell', 'input', 'tap', ...xy]); }
+          else if (k === 'text') runBin('adb', ['shell', 'input', 'text', shEsc(String(v).replace(/ /g, '%s'))]);
+          else if (k === 'key') runBin('adb', ['shell', 'input', 'keyevent', String(v)]);
+          else if (k === 'wait') await sleep(Number(v));
           else throw new Error(`android 에서 모르는 단계: ${k}`);
         } else {
-          if (k === 'launch') sh(`xcrun simctl launch booted ${v}`); else if (k === 'deeplink') sh(`xcrun simctl openurl booted '${v}'`);
-          else if (k === 'wait') execFileSync('bash', ['-c', `sleep ${Number(v) / 1000}`], { windowsHide: true }); else throw new Error(`ios 에서 모르는 단계: ${k} (launch, deeplink, wait 만)`);
+          if (k === 'launch') runBin('xcrun', ['simctl', 'launch', 'booted', String(v)]);
+          else if (k === 'deeplink') runBin('xcrun', ['simctl', 'openurl', 'booted', String(v)]);
+          else if (k === 'wait') await sleep(Number(v));
+          else throw new Error(`ios 에서 모르는 단계: ${k} (launch, deeplink, wait 만)`);
         } }
-      execFileSync('bash', ['-c', `sleep ${Number(shot.settle || 1000) / 1000}`], { windowsHide: true });
+      await sleep(Number(shot.settle || 1000));
       if (kind === 'android') fs.writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'], { windowsHide: true, maxBuffer: 64 << 20 }));
-      else sh(`xcrun simctl io booted screenshot "${file}"`);
+      else runBin('xcrun', ['simctl', 'io', 'booted', 'screenshot', file]);
       note(shot, 'ok');
     } catch (e) { note(shot, 'fail', String(e.stderr || e.message).split('\n')[0]); }
   }
@@ -283,8 +304,8 @@ function mobileDriver(list, kind) {
   try {
     if (DRIVER === 'web' || DRIVER === 'webview') await browserDriver(list, setup);
     else if (DRIVER === 'terminal') terminalDriver(list);
-    else if (DRIVER === 'window') windowDriver(list);
-    else if (DRIVER === 'android' || DRIVER === 'ios') mobileDriver(list, DRIVER);
+    else if (DRIVER === 'window') await windowDriver(list);
+    else if (DRIVER === 'android' || DRIVER === 'ios') await mobileDriver(list, DRIVER);
     else throw new Error(`모르는 방식: ${DRIVER}`);
   } catch (e) { console.error(`✖ ${e.message}`); for (const s of list) if (!report.find((r) => r.id === s.id)) note(s, 'fail', '실행 전 실패'); }
   const rep = opt('--report', '');

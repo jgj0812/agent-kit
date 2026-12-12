@@ -2,6 +2,20 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.34.0 (2026-12-12)
+- **Windows `wt-clean.sh` 활성 worktree 보호**: Windows 경로 형식(`C:/` vs `/c/`) 불일치로 활성 worktree 가 미등록 찌꺼기로 오판돼 `--stale --yes` 때 커밋 안 된 변경까지 삭제되던 치명적 버그를 고침.
+- **승인 잠금·권한 규칙 강화**:
+  - `approval-verify.js`: Codex 세션 기록도 `CODEX_HOME`(`~/.codex`) 하위 경로만 허용하고, 타임스탬프 없는 항목 통과·`mtime` 조작 재사용·어시스턴트 출력 오매칭을 차단.
+  - [프로젝트] `.githooks/pre-commit`·`.githooks/pre-push`·`github.sh`: Codex·Antigravity 지휘자 환경에서 `engine=` 줄을 생략한 위조 토큰을 거부. `pre-commit` 이 worktree 가 아닌 메인 체크아웃의 `.agents/project.conf` 를 읽고, 보호 브랜치에서 키트 설정·훅 변경과 `draft`/`tests-draft` → `implementing`/`done` 등 승인 생략 상태 점프를 차단.
+  - [프로젝트] `.claude/settings.json`: `permissions.allow` 에 `Bash(ak *)` 추가(`ak claude`·자리 비움에서 `ak plan`/`ak github`/`ak stats` 실행), `permissions.ask` 에 `Edit(/.agents/project.conf)` 추가.
+  - [프로젝트] `.agents/hooks/record-approval.sh`: 최상위 JSON 필드 추출 정확도 개선 및 `.`·`..` id 거부.
+  - Antigravity 권한 규칙(`agy-perms.js`·`conductor-setup.js`): 인자 정규식에서 줄바꿈(`\r\n`)을 제외해 개행 명령 삽입을 차단하고, `git commit ... -n` 및 `edit_file(.agents/approvals)` 금지 추가. `project-commands.js` 가 3열 이상 `AGENTS.md` 표의 비고 열 백틱을 허용 목록에 넣지 않게 수정. Copilot 토큰 감시가 `push/main`·`merge/main` 하위 경로도 검사.
+- **`/plan` 스킬 추가 및 문서·역할 일관성 정비**:
+  - `claude/skills/plan/SKILL.md` 추가 (`/plan`·`$plan`으로 실행 전 계획 확인).
+  - `CONDUCTOR-agy.md` 에 `ak plan`·`ak resume`·`ak stats`·`ak doctor --fix` 와 `$push`/`$merge` 안내 추가, `WORKFLOW.md`·`README.md`·`docs/`·프리셋·스킬(`status`·`team`·`resume`·`doctor`·`runs`)·역할(`reviewer`·`spec-reader`) 최신화.
+- **스크립트·설치 안정성 및 Windows/macOS 이식성 보강**:
+  - `shots.js`·`shots.sh`(Windows `gitbash.js` 사용·셸 인젝션 제거·주석 처리됐던 `taskkill.exe` 복구), `herdr-check.sh`(`pane_command` 누락), `pre-push`(`fail()` 저널 크래시), `github.sh`(`cmd_push` 인자 검증 순서·`$STATE` 생성), `autopilot-run.ps1`(종료코드·`AGENT_KIT_HOME`·Git Bash 탐색), `conductor-launch.js --run`(Windows `.cmd`/`.ps1` 실행), `stats-record.js`(오래된 락 파일 자동 회수), `conductor-setup.js legacy`(꺼둔 Claude 상태줄 유지), `team.sh`·`mcp.sh`(`pipefail + grep -q` 제거), `runs.sh`(`herdr_fix_pane` 적용), `state.sh`(`approvals/push|merge` 폴더 오표시 수정), `subagent-hook.js`(worktree 에서도 메인 체크아웃에 기록해 `ak stats` 와 일치), `feature-state.js`·`doctor-repair.js`(Windows 경로 대소문자 정규화), `install.ps1`/`install.sh` 정합성 및 macOS `timeout`/BSD `sed`·`date` 호환 보강.
+
 ## 1.33.0 (2026-12-12)
 - `ak plan`, `ak resume`, `ak state`와 자동 작업 대기열이 스펙·의존성·worktree 상태를 함께 판정한다. 순환 경로와 보류 사유를 표시하고 자리 비움 중에는 새 작업을 보류한다.
 - [프로젝트] 커밋 훅이 따옴표와 주석이 붙은 승인 상태에도 승인 토큰을 확인한다. 기존 프로젝트는 `/upgrade-project`로 반영한다.

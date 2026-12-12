@@ -31,7 +31,7 @@ function main() {
   const cmd = m[1];
   if (cmd === 'approve' && !m[2]) return;
   const id = cmd === 'approve' ? m[2] : 'main';
-  if (!/^[A-Za-z0-9._-]+$/.test(id)) return;
+  if (!/^[A-Za-z0-9._-]+$/.test(id) || id === '.' || id === '..') return;
   const cwd = h.cwd || (h.workspacePaths || [])[0] || process.cwd();
   let root;
   try {

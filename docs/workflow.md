@@ -11,11 +11,12 @@
 - [문서화와 스크린샷 (`/docs`, `/shots`)](#문서화와-스크린샷-docs-shots)
 - [버그 수정 (`/bugfix`)](#버그-수정-bugfix)
 - [사소한 변경 (`/quick`)](#사소한-변경-quick)
+- [GitHub 연동 (`/github`)](#github-연동-github)
 - [회고 (`/retro`)](#회고--쓸수록-단단해지는-하네스-retro)
 
 ## 실행 전 계획
 
-프로젝트나 기능 worktree에서 `ak plan`을 실행하면 메인 체크아웃의 스펙과 현재 역할 배정을 읽어 남은 단계를 표시합니다. 파일이나 worktree를 만들지 않으며 외부 엔진을 호출하지 않습니다.
+프로젝트나 기능 worktree에서 `ak plan` (또는 세션 안에서 `/plan`·`$plan`)을 실행하면 메인 체크아웃의 스펙과 현재 역할 배정을 읽어 남은 단계를 표시합니다. 파일이나 worktree를 만들지 않으며 외부 엔진을 호출하지 않습니다.
 
 ```bash
 ak plan
@@ -35,13 +36,13 @@ ak plan --json
 ## 승인 잠금 (`/approve`)
 "좋아요"라는 대화 답변은 승인으로 처리되지 않습니다.
 1. 입력창에 `/approve 003` 을 **직접 입력**하면 Claude Code 의 `UserPromptExpansion` 훅(조건 `^(agent-kit:)?approve$` — `ak claude` 세션에서는 스킬 이름이 `agent-kit:approve`)이 `.agents/approvals/003` 토큰을 만듭니다. 이 훅은 사용자가 입력한 명령에만 실행되고, 에이전트가 스킬을 호출할 때는 실행되지 않습니다.
-2. spec 상태를 `approved`/`tests-approved` 로 바꾸는 커밋은 git pre-commit 훅이 토큰을 확인합니다. 없거나 24시간이 지났으면 거부합니다.
+2. spec 상태를 `approved`/`tests-approved` 로 바꾸는 커밋은 git pre-commit 훅이 토큰을 확인합니다. 없거나 24시간이 지났으면 거부합니다. 또한 승인 단계를 건너뛰고 `draft`/`tests-draft` 에서 바로 `implementing`·`done` 등으로 점프하는 커밋도 거부합니다.
 3. 커밋이 성공하면 토큰은 지워집니다 (한 번 승인 = 한 번 사용).
-4. 에이전트가 토큰을 직접 만들지 못하도록 Claude Code 권한에서 해당 폴더 쓰기와 관련 명령을 막습니다.
+4. 에이전트가 토큰을 직접 만들지 못하도록 Claude Code 권한에서 해당 폴더 쓰기와 관련 명령을 막고, Codex·Antigravity 지휘자 환경에서는 토큰의 `engine=` 과 각 엔진 자료 폴더 안의 세션 기록을 대조합니다.
 
 완벽한 보안 장치는 아니지만(사람이 터미널에서 직접 만들면 통과), **에이전트의 착각이나 지름길로 승인이 건너뛰어지는 일**은 막습니다.
-프로젝트를 만든 뒤 Claude Code 를 다시 시작하고 `/approve _check` 를 입력하면 훅이 동작하는지 확인할 수 있습니다.
-Codex 지휘자의 승인은 [engines.md](engines.md#codex-를-지휘자로-쓰기) 를 보세요.
+프로젝트를 만든 뒤 `ak claude` 를 다시 시작하고 `/approve _check` 를 입력하면 훅이 동작하는지 확인할 수 있습니다.
+Codex·Antigravity 지휘자의 승인은 [Codex](engines.md#codex-를-지휘자로-쓰기) · [Antigravity](engines.md#antigravityagy-를-지휘자로-쓰기) 를 보세요.
 
 ## 의도 확인 (`/interview`)
 요청한 것과 실제로 필요한 것의 간극을, 스펙·코드가 생기기 전에 찾습니다 (Addy Osmani 의 interview-me 방식을 키트에 맞춘 것).

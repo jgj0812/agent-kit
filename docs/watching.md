@@ -19,6 +19,8 @@ ak stats
 ak stats --days 7
 ak stats '003-search' --engine codex
 ak stats --days 30 --json
+ak stats --days 7 --export week.csv
+ak stats --engine codex --export codex.json
 ```
 
 기능 ID·엔진·기간 조건은 함께 쓸 수 있습니다. 기간은 종료 시각 기준으로 최근 N일(하루 24시간)입니다. 기능 ID는 결과 파일 이름 `<id>-<역할>.out.md`에서 읽고, 구분할 수 없으면 기타로 묶습니다. 엔진 필터는 실제로 시도한 엔진을 기준으로 합니다.
@@ -35,7 +37,9 @@ ak stats --days 30 --json
 
 **기록 범위**는 1.32.0 설치 이후 `delegate.sh`에서 종료코드를 받은 시도입니다. 지휘자 대화와 점검용 실행은 제외합니다. 이전 실행은 `ak runs`로 확인하세요. 통계 파일은 Git에서 제외된 메인 체크아웃의 `.agents/runs/stats.jsonl`입니다. 이 경로가 Git에서 제외되지 않았거나 Node.js가 없으면 기록하지 않습니다. 통계에는 프롬프트·응답·변경 경로를 저장하지 않습니다. 기존 실행 로그와 서브에이전트 기록은 별도로 관리됩니다.
 
-새 위임 통계 기록을 끄려면 `~/.agent-kit/agents.conf`에 `STATS_ENABLED=off`를 추가하세요. 기존 기록은 유지됩니다.
+`--export`는 조회 조건을 적용한 집계를 새 파일에 저장합니다. JSON은 조회 조건과 집계를 포함하고 CSV는 전체·엔진·역할·기능·서브에이전트별 행을 담습니다. 기존 파일은 덮어쓰지 않습니다.
+
+기본 보관 기간은 무제한입니다. `~/.agent-kit/agents.conf`에 `STATS_RETENTION_DAYS=90`을 넣으면 다음 기록부터 종료 후 90일이 지난 외부 위임 기록을 삭제합니다. 실행 로그와 서브에이전트 파일은 유지됩니다. `0`으로 되돌리면 정리를 중단합니다. `STATS_ENABLED=off`이면 새 기록과 정리가 모두 중단됩니다.
 
 ## 외부 엔진 진행 상황
 - 외부 에이전트(Codex, agy)가 일하는 동안 지휘자가 약 2분마다 "Codex 설계 검토 중 · 4분 경과 · 명령 6개 실행 · 최근: …" 처럼 한 줄로 알려 줍니다 (Herdr 안이면 칸에서 직접 보이므로 생략).

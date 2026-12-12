@@ -28,7 +28,16 @@ has_token() {  # 24시간 이내에 만들어진 승인 토큰이 있는지
   fi
   return 0
 }
-status_of() { git show "$1" 2>/dev/null | tr -d '\r' | sed -n 's/^status:[[:space:]]*\([A-Za-z-]*\).*/\1/p' | head -1; }
+status_of() {
+  # 키트를 설치하지 않은 팀원도 같은 승인 검사를 받도록 훅 자체에서 따옴표를 처리한다.
+  git show "$1" 2>/dev/null | tr -d '\r' | awk '
+    NR > 1 && /^---[ \t]*$/ { exit }
+    /^status:/ {
+      sub(/^status:[ \t]*/, ""); sub(/[ \t]+#.*/, ""); sub(/[ \t]+$/, "")
+      if (/^"[^"]*"$/ || /^\047[^\047]*\047$/) $0=substr($0,2,length($0)-2)
+      print; exit
+    }'
+}
 
 fail() {
   echo "✖ $1" >&2; local first="$1"; shift; for l in "$@"; do echo "  $l" >&2; done

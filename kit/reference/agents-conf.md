@@ -35,6 +35,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 |---|---|---|
 | `USAGE_CHECK` | `on` | 외부 엔진에 맡기기 전에 남은 사용량 확인 |
 | `STATS_ENABLED` | `on` | `off`이면 새 외부 위임 통계를 기록하지 않음. 기존 통계 조회와 서브에이전트 훅은 유지 |
+| `STATS_RETENTION_DAYS` | `0` | 양의 정수로 지정하면 다음 기록 때 해당 일수보다 오래된 외부 위임 통계를 삭제. 0은 무기한 보관 |
 | `USAGE_WARN_PERCENT` | `90` | 5시간·주간 창 중 하나라도 이 비율(%) 이상이면 경고 |
 | `USAGE_BLOCK` | `no` | `yes` 면 경고 기준을 넘었을 때 맡기지 않고 멈춤 (종료코드 8) |
 

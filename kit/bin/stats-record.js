@@ -2,7 +2,7 @@
 // delegate.sh가 외부 실행 한 번이 끝날 때 호출한다. 원문·파일명·작업 경로를 저장하지 않는다.
 const fs = require('fs'), path = require('path'), readline = require('readline');
 const { execFileSync } = require('child_process');
-const [dir, cwd, out, role, assigned, engine, start, end, attempt, code] = process.argv.slice(2);
+const [dir, cwd, out, role, assigned, engine, start, end, attempt, code, retention] = process.argv.slice(2);
 const rc = Number(code);
 const valid = n => Number.isFinite(n) && n >= 0;
 
@@ -44,6 +44,35 @@ function changed(before) {
   } catch { return null; }
 }
 
+// 병렬 위임 중 정리와 추가 기록이 겹치지 않도록 모든 작성자가 같은 잠금을 사용한다.
+async function append(file, row) {
+  const lock = file + '.lock', tmp = file + '.' + process.pid + '.tmp';
+  for (let n = 0; ; n++) {
+    try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 }); break; }
+    catch (e) {
+      // Windows에서는 다른 작성자가 잠금을 삭제하는 순간 EPERM이 발생할 수 있다.
+      if (n >= 100 || !(e.code === 'EEXIST' || (process.platform === 'win32' && e.code === 'EPERM'))) throw e;
+      await new Promise(resolve => setTimeout(resolve, 20 + Math.random() * 20));
+    }
+  }
+  try {
+    fs.appendFileSync(file, JSON.stringify(row) + '\n', { mode: 0o600 });
+    if (!/^[1-9]\d*$/.test(retention) || !Number.isSafeInteger(Number(retention))) return;
+    const cutoff = row.ended - Number(retention) * 86400;
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    const keep = lines.filter(line => {
+      try {
+        const r = JSON.parse(line);
+        return !(Number.isSafeInteger(r?.ended) && r.ended >= 0 && r.ended < cutoff && typeof r.engine === 'string');
+      } catch { return true; }
+    });
+    if (keep.length === lines.length) return;
+    fs.writeFileSync(tmp, keep.join('\n'), { flag: 'wx', mode: 0o600 });
+    try { fs.renameSync(tmp, file); }
+    catch (e) { fs.unlinkSync(tmp); throw e; }
+  } finally { fs.unlinkSync(lock); }
+}
+
 async function main() {
   const file = path.join(dir, 'stats.jsonl');
   const target = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -59,6 +88,6 @@ async function main() {
     attempt: Number(attempt), code: rc, files: changed(before), ...await usage()
   };
   fs.mkdirSync(dir, { recursive: true });
-  fs.appendFileSync(file, JSON.stringify(row) + '\n', { mode: 0o600 });
+  await append(file, row);
 }
 main().catch(() => { process.exitCode = 1; });

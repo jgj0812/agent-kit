@@ -30,4 +30,4 @@ case "$rc" in
   3|4) ;;
   *) echo "$note" >&2; exit 1;;
 esac
-exec node "$bin/plan-report.js" "$format" "$roles" "$rc" "$note" "${ids[@]}"
+exec bash "$bin/feature-state.sh" plan "$format" "$roles" "$rc" "$note" "${ids[@]}"

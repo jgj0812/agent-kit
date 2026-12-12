@@ -6,11 +6,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 set -u
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "git 저장소가 아닙니다: $(pwd)"; exit 1; }
 MAIN="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")"
-NAME="$(basename "$MAIN")"
-WTROOT="$(dirname "$MAIN")/$NAME.worktrees"
 cd "$MAIN" || exit 1
-
-fm() { tr -d '\r' < "$1" | sed -n "1,/^---\$/{s/^$2:[[:space:]]*\\([^#]*\\).*/\\1/p}" | head -1 | sed 's/[[:space:]]*$//'; }
 
 echo "## 저장소"
 echo "- 메인 체크아웃: $MAIN  (브랜치: $(git symbolic-ref --short HEAD 2>/dev/null || echo '분리된 HEAD'))"
@@ -51,22 +47,13 @@ chk "첫 커밋" 'git log -1 >/dev/null 2>&1'
 echo
 echo "## 기능별 상태"
 if ls specs/*/spec.md >/dev/null 2>&1; then
-  printf '| id | 종류 | 상태 | worktree | 브랜치 | worktree 미커밋 |\n|---|---|---|---|---|---|\n'
-  for f in specs/*/spec.md; do
-    id="$(basename "$(dirname "$f")")"; [[ "$id" == _template ]] && continue
-    st="$(fm "$f" status)"; ty="$(fm "$f" type)"; ty="${ty:-feature}"
-    wt="$WTROOT/$id"; wtx="없음"; wd="-"
-    if [[ -d "$wt" ]]; then wtx="있음"; wd="$(git -C "$wt" status --porcelain 2>/dev/null | wc -l | tr -d ' ')개"; fi
-    br="$(git branch --list "tests/$id" "impl/$id" --format='%(refname:short)' | tr '\n' ' ')"
-    printf '| %s | %s | %s | %s | %s | %s |\n' "$id" "$ty" "${st:-?}" "$wtx" "${br:--}" "$wd"
-  done
+  printf '| id | 종류 | 상태 | worktree | 브랜치 | worktree 미커밋 | 보류 이유 |\n|---|---|---|---|---|---|---|\n'
+  bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/feature-state.sh" state || exit 1
 else
   echo "(스펙 없음)"
 fi
 QB="$(git branch --list 'quick/*' --format='%(refname:short)' | tr '\n' ' ')"
 [[ -n "$QB" ]] && echo "- 정리 안 된 quick 브랜치: $QB"
-PCHG="$(grep -l '^- 결정: *(승인 후 기록)\|^- 결정: *$' specs/*/changes.md 2>/dev/null | xargs -r -n1 dirname | xargs -r -n1 basename | tr '\n' ' ')"
-[[ -n "$PCHG" ]] && echo "- 결정 대기 중인 설계 변경(CHG): $PCHG"
 
 echo
 echo "## 외부 에이전트 실행 (.agents/runs)"

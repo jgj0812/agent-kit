@@ -2,7 +2,7 @@
 // 현재 저장소의 외부 위임 통계. worktree에서도 메인 체크아웃의 기록을 읽는다.
 const fs = require('fs'), path = require('path'), readline = require('readline');
 const { execFileSync } = require('child_process');
-const help = '사용법: ak stats [기능-id] [--days 일수] [--engine 엔진] [--json]';
+const help = '사용법: ak stats [기능-id] [--days 일수] [--engine 엔진] [--json] [--export 파일.json|파일.csv]';
 const key = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 function options(args) {
@@ -11,6 +11,8 @@ function options(args) {
     const arg = args.shift(), next = args[0];
     if (arg === '--help' || arg === '-h') { console.log(help); process.exit(0); }
     else if (arg === '--json') result.json = true;
+    else if (arg === '--export' && !result.exportFile && next && !next.startsWith('-') && /\.(json|csv)$/i.test(next))
+      result.exportFile = args.shift();
     else if (arg === '--days' && /^[1-9]\d*$/.test(next) && count(Number(next))) result.days = Number(args.shift());
     else if (arg === '--engine' && next && key.test(next)) result.engine = args.shift();
     else if (!result.feature && key.test(arg)) result.feature = arg;
@@ -127,6 +129,24 @@ function show(p) {
   }
   console.log('\n성공률은 실제 위임의 종료코드 기준입니다. — 는 미보고, 변경 파일은 시도별 Git 상태 변화 건수입니다.');
 }
-const filters = options(process.argv.slice(2));
-report(filters).then(p => filters.json ? console.log(JSON.stringify(p, null, 2)) : show(p))
+function csv(p) {
+  const columns = ['group', 'name', ...Object.keys(finish(empty())), 'completed'];
+  const rows = [columns.join(',')];
+  for (const group of ['total', 'engines', 'roles', 'features', 'claudeSubagents']) {
+    for (const item of group === 'total' ? [p.total] : p[group]) {
+      const row = { group, name: item.role, ...item, codes: JSON.stringify(item.codes) };
+      rows.push(columns.map(k => '"' + String(row[k] ?? '').replace(/"/g, '""') + '"').join(','));
+    }
+  }
+  return '\uFEFF' + rows.join('\r\n') + '\r\n';
+}
+const { exportFile, ...filters } = options(process.argv.slice(2));
+report(filters).then(p => {
+  if (exportFile) {
+    const data = /\.csv$/i.test(exportFile) ? csv(p) : JSON.stringify(p, null, 2) + '\n';
+    fs.writeFileSync(exportFile, data, { flag: 'wx', mode: 0o600 });
+  }
+  if (filters.json) console.log(JSON.stringify(p, null, 2));
+  else show(p);
+})
   .catch(e => { console.error('통계 조회 실패 — ' + (e.status === 128 ? 'Git 저장소에서 실행하세요.' : e.message)); process.exitCode = 1; });

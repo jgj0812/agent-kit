@@ -144,7 +144,7 @@ if [[ -z "$WHICH" && -z "${AK_FB_CHILD:-}" && "${AK_ENGINE:-}" != watch ]]; then
     if [[ -n "$STATS_DIR" ]]; then
       # 사후 검사까지 반영한 종료코드를 기록한다. 다음 시도가 원본 이벤트를 덮어쓰기 전이다.
       printf '%s' "$stats_before" | node "$KIT_DIR/bin/stats-record.js" "$STATS_DIR" "$WORKDIR" "$OUT_FILE" \
-        "$ROLE" "$ENGINE" "$FB_ENG" "$stats_start" "$(date +%s)" "$attempt" "$rc" \
+        "$ROLE" "$ENGINE" "$FB_ENG" "$stats_start" "$(date +%s)" "$attempt" "$rc" "${STATS_RETENTION_DAYS:-0}" \
         >/dev/null 2>&1 || echo "⚠ 위임 통계를 저장하지 못했습니다." >&2
     fi
     [[ -n "$FB_EXPLICIT" ]] && exit $rc

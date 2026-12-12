@@ -1,0 +1,150 @@
+'use strict';
+// 메인 체크아웃에서 스펙과 Git 상태를 한 번 읽어 네 명령에서 같은 기준으로 판정한다.
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const start = new Map(Object.entries({
+  draft: 0, approved: 3, 'tests-draft': 4, 'tests-approved': 5,
+  implementing: 5, 'in-review': 6, 'review-passed': 7, documented: 8, done: 9
+}));
+const read = f => fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+const git = (...args) => execFileSync('git', ['--no-optional-locks', ...args], { windowsHide: true, encoding: 'utf8' });
+const unquote = s => s.trim().replace(/^(['"])(.*)\1$/, '$2');
+
+// 템플릿의 인라인 목록과 줄마다 -로 쓴 의존성 목록을 지원한다.
+function spec(id) {
+  const dir = path.join('specs', id);
+  const header = read(path.join(dir, 'spec.md')).match(/^---\n([\s\S]*?)\n---[ \t]*(?:\n|$)/);
+  if (!header) throw Error(id + ' — spec.md 머리말을 확인하세요.');
+  const fields = new Map();
+  let list = false;
+  for (const raw of header[1].split('\n')) {
+    const line = raw.replace(/(?:^|\s+)#.*$/, '').trimEnd();
+    if (!line) continue;
+    if (list && /^\s*-\s+/.test(line)) {
+      fields.get('depends_on').push(unquote(line.replace(/^\s*-\s+/, '')));
+      continue;
+    }
+    list = false;
+    const m = line.match(/^(id|status|type|parallel_safe|depends_on):\s*(.*)$/);
+    if (!m) continue;
+    const [, key, value] = m;
+    if (fields.has(key)) throw Error(id + ' — 중복 항목 ' + key);
+    if (key !== 'depends_on') fields.set(key, unquote(value));
+    else {
+      list = !value;
+      if (value && !/^\[.*\]$/.test(value)) throw Error(id + ' — depends_on 목록 형식 오류');
+      const inner = value.slice(1, -1).trim();
+      fields.set(key, inner ? inner.split(',').map(unquote) : []);
+    }
+  }
+  const status = fields.get('status'), type = fields.get('type') || 'feature';
+  const dependencies = fields.get('depends_on') || [];
+  if (!start.has(status) || (fields.has('id') && fields.get('id') !== id) ||
+      !dependencies.every(d => idPattern.test(d)) || !['bug', 'feature'].includes(type))
+    throw Error(id + ' — 스펙 ID·상태·종류·의존성을 확인하세요.');
+  const changes = path.join(dir, 'changes.md');
+  const pendingChange = fs.existsSync(changes) && /^- 결정: *(?:\(승인 후 기록\))?[ \t]*$/m.test(read(changes));
+  return { id, status, type, dependencies, parallelSafe: fields.get('parallel_safe') === 'true', pendingChange };
+}
+
+function inspect(requested = [], mode = 'plan') {
+  const root = process.cwd(), wtRoot = root + '.worktrees';
+  const all = new Map(), selected = [...new Set(requested)];
+  const ids = !fs.existsSync('specs') ? [] : fs.readdirSync('specs', { withFileTypes: true })
+    .filter(e => e.isDirectory() && idPattern.test(e.name) && fs.existsSync(path.join('specs', e.name, 'spec.md')))
+    .map(e => e.name).sort();
+  function get(id) {
+    if (!all.has(id) && ids.includes(id)) all.set(id, spec(id));
+    return all.get(id);
+  }
+  const dirty = new Set(git('status', '--porcelain', '-z', '--untracked-files=all', '--', 'specs')
+    .split('\0').map(s => s.match(/^...specs\/([^/]+)\/spec\.md$/)?.[1]));
+  const trees = new Map();
+  for (const entry of git('worktree', 'list', '--porcelain', '-z').split('\0\0')) {
+    const [location, ...info] = entry.split('\0');
+    if (location.startsWith('worktree ')) trees.set(path.resolve(location.slice(9)),
+      info.find(x => x.startsWith('branch '))?.slice('branch refs/heads/'.length) || 'HEAD');
+  }
+
+  const global = [];
+  if (fs.existsSync(git('rev-parse', '--git-path', 'MERGE_HEAD').trim())) global.push('병합 진행 중 — 충돌과 테스트 결과 확인');
+  if (fs.existsSync('.agents/upgrade')) global.push('업그레이드 충돌 — /upgrade-project 확인');
+  if (mode !== 'queue' && fs.existsSync('.agents/autopilot/current.env')) global.push('자리 비움 기록 확인 필요 — ak autopilot status');
+  const active = new Set((process.env.AK_ACTIVE_RUNS || '').split('\n'));
+  const visited = new Set(), cycles = new Map(), stack = [];
+  function visit(id) {
+    const pos = stack.indexOf(id);
+    if (pos >= 0) {
+      const loop = stack.slice(pos);
+      const reason = '의존성 순환 ' + [...loop, id].join(' → ') + ' — depends_on에서 순환 연결을 해제하세요';
+      for (const member of loop) cycles.set(member, reason);
+      return;
+    }
+    if (visited.has(id)) return;
+    visited.add(id);
+    stack.push(id);
+    for (const dep of get(id)?.dependencies || []) visit(dep);
+    stack.pop();
+  }
+  const targets = selected.length ? selected : ids;
+  targets.forEach(visit);
+  return targets.map(id => {
+    const f = get(id);
+    if (!f) throw Error('기능을 찾지 못했습니다: ' + id);
+    const blockers = [...global];
+    const specDirty = dirty.has(id);
+    if (specDirty) blockers.push('스펙 미커밋 — 상태 확인');
+    if (f.pendingChange) blockers.push('설계 변경 승인 대기');
+    if (cycles.has(id)) blockers.push(cycles.get(id));
+    for (const dep of f.dependencies) {
+      const other = get(dep);
+      if (!other) blockers.push(dep + ' 스펙 없음');
+      else if (other.status !== 'done' || dirty.has(dep) || other.pendingChange || cycles.has(dep)) blockers.push(dep + ' 완료 대기');
+    }
+    for (const role of ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier']) {
+      if (active.has(id + '-' + role)) blockers.push(role + ' 실행 중 — ak progress 로 확인');
+    }
+    const wt = path.join(wtRoot, id), branch = trees.get(wt);
+    let worktree = '없음', changes = 0;
+    if (branch && fs.existsSync(path.join(wt, '.git'))) {
+      changes = git('-C', wt, 'status', '--porcelain').split('\n').filter(Boolean).length;
+      const expected = ['implementing', 'in-review', 'review-passed', 'documented'].includes(f.status) ? 'impl/' : 'tests/';
+      if (f.status !== 'done' && branch !== expected + id) {
+        worktree = '브랜치 확인'; blockers.push('예상 브랜치 ' + expected + id + ' · 현재 ' + branch);
+      } else worktree = '재사용';
+      if (changes && (f.status === 'tests-approved' || mode === 'queue')) blockers.push('worktree 미커밋 변경 — ak resume 확인');
+      if (fs.existsSync(git('-C', wt, 'rev-parse', '--path-format=absolute', '--git-path', 'MERGE_HEAD').trim()))
+        blockers.push('worktree 병합 진행 중 — 충돌 확인');
+    } else if (branch || fs.existsSync(wt)) {
+      worktree = '경로 충돌'; blockers.push('worktree 경로 확인');
+    } else if (['draft', 'approved'].includes(f.status)) worktree = '생성';
+    else if (f.status !== 'done') { worktree = '복구 확인'; blockers.push('기존 worktree 누락 — 브랜치와 경로 확인'); }
+    return { ...f, specDirty, changes, blockers, worktree, branch: branch || null };
+  });
+}
+
+module.exports = { inspect, start };
+if (require.main === module) {
+  const [mode, target] = process.argv.slice(2);
+  try {
+    const rows = inspect(target ? [target] : [], mode);
+    const order = ['review-passed', 'in-review', 'implementing', 'tests-approved'];
+    if (mode === 'queue') rows.sort((a,b) => order.indexOf(a.status) - order.indexOf(b.status));
+    for (const f of rows) {
+      const { id, status, type, branch, changes, blockers } = f;
+      const reason = blockers.join(' · ') || '-';
+      if (mode === 'queue') {
+        if (!order.includes(status)) continue;
+        if (blockers.length) console.error('⚠ ' + id + ' 보류 — ' + reason);
+        else console.log([id, status, type].join('\t'));
+      } else if (mode === 'resume') {
+        console.log([id, status, type, branch || '-', changes, Number(f.specDirty), reason].join('\t'));
+      } else if (mode === 'state') {
+        const branches = git('branch', '--list', 'tests/' + id, 'impl/' + id, '--format=%(refname:short)').trim().replace(/\n/g, ' ');
+        console.log('| ' + [id, type, status, branch ? '있음' : '없음', branches || '-', branch ? changes + '개' : '-', reason].join(' | ') + ' |');
+      }
+    }
+  } catch (e) { console.error('상태 확인 실패: ' + e.message); process.exitCode = 1; }
+}

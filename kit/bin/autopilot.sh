@@ -151,21 +151,13 @@ EOF
 
 queue)
   load
-  for f in "$ROOT"/specs/*/spec.md; do
-    [[ -f "$f" ]] || continue
-    id="$(basename "$(dirname "$f")")"; [[ "$id" == _template ]] && continue
-    st="$(tr -d '\r' < "$f" | sed -n 's/^status:[[:space:]]*//p' | head -1)"
-    ty="$(tr -d '\r' < "$f" | sed -n 's/^type:[[:space:]]*//p' | head -1)"
+  rows="$(cd "$ROOT" && bash "$KIT_DIR/bin/feature-state.sh" queue)" || exit 1
+  while IFS=$'\t' read -r id st ty; do
+    [[ -n "$id" ]] || continue
     [[ -n "${ONLY:-}" && " $ONLY " != *" $id "* ]] && continue
-    case "$st" in
-      tests-approved|implementing|in-review|review-passed)
-        # 이 실행에서 이미 멈춘 기능은 다시 집지 않는다
-        grep -qE "\| $id \| (멈춤|실패|건너뜀) \|" "$(report)" 2>/dev/null && continue
-        # 진행 중인 것 먼저, 그다음 id 순
-        case "$st" in review-passed) o=1;; in-review) o=2;; implementing) o=3;; *) o=4;; esac
-        printf '%s\t%s\t%s\t%s\n' "$o" "$id" "$st" "${ty:-feature}";;
-    esac
-  done | sort -k1,1n -k2,2 | cut -f2-;;
+    if [[ -f "$(report)" ]] && awk -F ' [|] ' -v id="$id" '$2==id && $3~/^(멈춤|실패|건너뜀)$/ {hit=1} END {exit !hit}' "$(report)"; then continue; fi
+    printf '%s\t%s\t%s\n' "$id" "$st" "$ty"
+  done <<<"$rows";;
 
 check)
   [[ -f "$CUR" ]] || exit 12; load

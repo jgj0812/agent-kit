@@ -26,7 +26,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 | 자리 비움 실행 예약 (작업 스케줄러) | `/autopilot schedule 01:00 6h` |
 | 역할·모델 배정 보기와 바꾸기 | `/team` |
 | 남은 AI 사용량 | `/quota` |
-| [프로젝트 사용량·성과 통계](docs/watching.md#위임-통계) | `ak stats` · 최근 7일은 `ak stats --days 7` |
+| [프로젝트 사용량·성과 통계](docs/watching.md#위임-통계) | `ak stats` · 최근 7일 저장은 `ak stats --days 7 --export week.csv` |
 | 품질 기준 정하기·바꾸기·예외 | `/constraints` |
 | 리뷰 통과 후 동작은 그대로 두고 정리 | `/simplify <id>` |
 | 매뉴얼 스크린샷 / MCP 연결 | `/shots` / `/mcp-setup` |

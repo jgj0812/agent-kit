@@ -619,6 +619,11 @@ g_approval() {
   expect_fail "토큰 없이 approved 커밋 거부"
   has "거부 안내에 /approve 방법" "/approve 001-x" -
   has "훅 거부가 저널에 기록" "훅 거부" "$PROJ/.agents/journal.md"
+  write_spec "$PROJ" '"approved"'; commit_spec "큰따옴표 승인"
+  expect_fail "큰따옴표 승인에도 토큰 필요"
+  write_spec "$PROJ" "'tests-approved'"; commit_spec "작은따옴표 승인"
+  expect_fail "작은따옴표 테스트 승인에도 토큰 필요"
+  write_spec "$PROJ" approved
 
   claude_approve skill approve 001-x
   [[ ! -f "$TOK" ]] && ok "스킬 도구 호출(slash_command 아님)로는 토큰이 안 생김" || { bad "스킬 호출로 토큰이 생김"; rm -f "$TOK"; }
@@ -837,6 +842,15 @@ g_stats() {
   has "서브에이전트 전환은 성공률에서 제외" '성공률 0%' -
   hasnt "서브에이전트 메시지 제외" 'private' -
   run "${stats[@]}" 001-x --json; has "기능 ID를 추측하지 않음" '"claudeSubagents": \[\]' -
+  run "${stats[@]}" --engine copilot --export report.json; expect_rc 0 "통계 JSON 내보내기"
+  has "엔진 필터 반영" '"attempts": 1,' report.json
+  run "${stats[@]}" --export report.json; expect_rc 1 "기존 파일 보호"
+  run "${stats[@]}" --export report.csv; expect_rc 0 "통계 CSV 내보내기"
+  has "서브에이전트 별도 행" '"claudeSubagents","reviewer"' report.csv
+  conf STATS_RETENTION_DAYS 1
+  dl test-writer AK_ENGINE=codex; expect_rc 0 "보관 기한 적용 후 위임"
+  hasnt "오래된 통계 정리" '"ended":1,' "$file"
+  has "파싱 실패한 행 보존" 'bad' "$file"
   conf STATS_ENABLED off
   dl test-writer AK_ENGINE=codex; expect_rc 0 "통계 꺼도 위임 성공"
   is "끄면 추가 기록 없음" "$(wc -l < "$file" | tr -d ' ')" 9
@@ -892,6 +906,30 @@ g_plan() {
   has "중복 ID 한 번만 계산" '예상 위임 3회 .*재사용 1개' -
   cd "$p" || return
   [[ ! -e "$p.worktrees/draft" && ! -e .agents/runs && -z "$(git status --porcelain)" ]] && ok "파일·worktree 생성 없음" || bad "계획 중 프로젝트 변경"
+  local -a cli=(bash "$KIT/bin/ak")
+  run "${cli[@]}" resume blocked --engine codex; expect_rc 10 "의존 기능 완료 전 재개 차단"
+  has "재개 대기 이유" 'a 완료 대기' -
+  mkdir -p .agents/autopilot
+  printf 'RUN_ID=test\nONLY="a b"\n' > .agents/autopilot/current.env
+  echo '| 11:00 | b | 실패 | test |' > .agents/autopilot/test.md
+  run "${plan[@]}" a; has "자리 비움 중 계획 보류" '자리 비움' -
+  hasnt "자리 비움 중 후보 제외" '병렬 후보|단독  ' -
+  run "${cli[@]}" resume a --engine codex; expect_rc 10 "자리 비움 중 재개 차단"
+  run bash "$KIT/bin/autopilot.sh" queue
+  has "실행 중인 자동 작업의 대기열 유지" '^a[[:space:]]' "$LAST_OUT"
+  hasnt "실패 및 미지정 항목 제외" '^[bc][[:space:]]' "$LAST_OUT"
+  rm .agents/autopilot/current.env
+  sed -i 's/^status: tests-approved/status: "tests-approved"/' specs/a/spec.md
+  git commit -qam quoted
+  run "${cli[@]}" resume a; has "따옴표와 주석 포함 상태" 'a · tests-approved' -
+  sed -i 's/^depends_on:.*/depends_on: [b]/' specs/a/spec.md
+  sed -i 's/^depends_on:.*/depends_on: [a]/' specs/b/spec.md
+  git commit -qam cycle
+  run "${plan[@]}" a; has "순환 경로 표시" 'a → b → a' -
+  run "${cli[@]}" resume a --engine codex; expect_rc 10 "순환 시 재개 차단"
+  run "${cli[@]}" state; has "상태표 순환 표시" '의존성 순환' -
+  run bash "$KIT/bin/autopilot.sh" queue
+  hasnt "순환 기능 대기열 제외" '^[ab][[:space:]]' "$LAST_OUT"
   echo '미완료' > "$p.worktrees/b/untracked"
   git -C "$p.worktrees/c" switch -qc impl/c
   run "${plan[@]}" b c

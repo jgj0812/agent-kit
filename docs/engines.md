@@ -100,7 +100,8 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 - **역할 배정은 지휘자별로**: Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 를 씁니다 (설치 때 프리셋 `codex-conductor` 로 만듦 — `claude -p` 는 같은 일에도 한도를 더 써서 짧은 일만). Claude Code 로 돌아오면 원래 배정. 바꾸기: `/team conductor` 또는 `ak team conductor codex <프리셋|off>`. `claude` 역할은 `claude -p` 로 따로 실행되고(Herdr 칸에도 보임), `codex` 역할도 지휘자와 별도 실행이라 테스트 작성자 ≠ 구현자 규칙이 유지됩니다.
 - **자리 비움**: `$autopilot 6h` (이 Codex 세션이 끝날 때까지) 또는 `$autopilot schedule 01:00 6h daily` (예약 실행이 `codex exec` 로 돌고, 도중에 끝나면 다시 켬). 오래 맡길 땐 예약 실행이 안정적입니다.
 - **`ak codex` 상태줄**에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. 켜기·끄기: `ak statusline off codex` / `ak statusline on codex` (또는 `conductor-setup.js codex --statusline [--remove]`).
-- **다른 점**: Claude 의 서브에이전트 진행 보기는 없습니다(진행은 `ak runs` / Herdr 칸). 기본 모드에서 선택지 질문 창은 꺼져 있어 번호 목록으로 묻지만, `node ~/.agent-kit/bin/conductor-setup.js codex --choices` 로 `request_user_input` 선택지 창을 켤 수 있습니다(Codex 개발 중 기능). `$ak:doctor` 가 Codex 지휘자 설정을 점검합니다.
+- **선택형 질문**은 현재 세션에서 `request_user_input`을 우선 사용하고, 없으면 `request_user_input_async`를 사용합니다. 두 도구가 모두 없을 때만 번호 목록으로 묻습니다. 비동기 질문에서는 실제 답을 받을 때까지 해당 결정을 보류합니다. `node ~/.agent-kit/bin/conductor-setup.js codex --choices`로 기본 모드의 질문 기능을 켤 수 있습니다. 사용 가능한 도구는 세션마다 다를 수 있습니다.
+- 서브에이전트 진행은 `ak runs` 또는 Herdr 칸에서 확인합니다. `$ak:doctor`로 Codex 지휘자 설정을 점검합니다.
 
 세션마다 키트 설정을 전달하면 Codex는 독립 모드로 실행됩니다. `ak codex`는 CLI가 지원할 때 `--no-daemon`을 자동으로 붙여 공유 백그라운드 서버 경고가 나오지 않도록 합니다.
 

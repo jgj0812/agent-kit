@@ -1376,6 +1376,7 @@ g_session() {
   mapfile -t LA < "$LAST_OUT"
   is "Codex 세션 인자" "${#LA[@]} ${LA[0]} ${LA[2]}" "12 -c -c"
   is "Codex 프로젝트 지침 64 KiB" "${LA[4]} ${LA[5]}" "-c project_doc_max_bytes=65536"
+  has "Codex 질문 순서와 응답 대기" 'request_user_input` → `request_user_input_async`.*둘 다 없을 때만 번호 목록.*실제 답이 올 때까지' -
   has "Codex 세션 상태줄" '^tui.status_line_provider=.*agent-kit-statusline' -
   has "세션 MCP" '^mcp_servers.agent-kit-statusline=.*codex-statusline.js' -
   cat >> "$CH/config.toml" <<'EOF'

@@ -4,6 +4,7 @@ Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, C
 키트는 터미널에 **`ak`** 를 입력해 엔진(Claude Code·Codex·Antigravity·GitHub Copilot)을 골라 연 세션에서만 동작합니다 (바로 열기: `ak claude`·`ak codex`·`ak agy`·`ak copilot`). 그냥 `claude`·`codex`·`agy`·`copilot` 으로 열면 키트 없이 원래 동작 그대로입니다.
 
 `ak codex`는 독립 모드로 실행하며 프로젝트 지침을 합쳐 최대 64 KiB까지 읽습니다. [긴 지침 관리](docs/engines.md#프로젝트-지침-관리)
+선택형 질문에는 동기식 또는 비동기식 선택지 창을 사용합니다. 두 도구가 모두 없을 때만 번호 목록으로 묻습니다.
 특정 플랫폼이나 언어에 묶이지 않습니다. 웹, 모바일, 데스크톱, CLI, 서버, 게임, 확장 프로그램, 스크립트 등 어떤 프로젝트든 같은 흐름으로 진행합니다.
 
 ```

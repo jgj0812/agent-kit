@@ -407,7 +407,7 @@ function migrateStatuslines() {
 function choices() {
   let t = fs.existsSync(CONFIG) ? fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, '') : '';
   const on = /^\s*(features\.)?default_mode_request_user_input\s*=\s*true/m.test(t);
-  if (CHECK) { on ? ok('Codex 선택지 질문 창: 켜짐') : ok('Codex 선택지 질문 창: 꺼짐 (번호 목록으로 물음 — 켜려면 conductor-setup.js codex --choices)'); return; }
+  if (CHECK) { ok('Codex 기본 모드 질문 설정 ' + (on ? '켜짐' : '꺼짐 (conductor-setup.js codex --choices 로 켬)') + ' — 실제 선택지 창은 세션에서 제공하는 질문 도구에 따라 달라집니다'); return; }
 
   t = REMOVE ? tomlDel(t, 'features', 'default_mode_request_user_input') : tomlSet(t, 'features', 'default_mode_request_user_input', 'true');
   fs.mkdirSync(CODEX, { recursive: true }); writeConfig(CONFIG, t.replace(/^\n+/, ''));

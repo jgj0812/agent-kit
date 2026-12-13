@@ -105,5 +105,6 @@
 ## 10. 보고 방식
 - 단계가 끝나면: 무엇을 만들었는지, 확인할 파일, 다음 단계 명령어를 짧게 알린다.
 - 승인을 요청할 때는 "수정할 점을 말하거나, 좋으면 `/approve <id>` 를 입력"하도록 분명히 안내한다.
+- Codex의 일반 선택형 질문은 `CONDUCTOR-codex.md`의 질문 도구 순서를 따른다. 선택지 응답으로 승인 명령을 대신하지 않는다.
 
 `/ak:dashboard`·`/ak:budget`·`/ak:recommend`·`/ak:checkpoint` 스킬을 지원한다. 작업 현황은 `ak dashboard`, 기능별 한도는 `ak budget <id>`로 확인한다. 예산 소진(11)이면 위임을 중단한다. `ak recommend` 결과로 배정을 바꾸기 전에 사용자에게 확인한다. 재개 시 `ak checkpoint diff <id>`로 변경 목록을 비교하며 파일을 자동 복원하지 않는다.

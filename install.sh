@@ -33,7 +33,12 @@ info "Installed kit to $KIT_DIR"
 mkdir -p "$CLAUDE_DIR/agents"
 cp -R "$SRC/claude/agents/." "$CLAUDE_DIR/agents/"
 info "Installed subagents to $CLAUDE_DIR/agents"
-rm -rf "$KIT_DIR/skills"; mkdir -p "$KIT_DIR/skills"; cp -R "$SRC/claude/skills/." "$KIT_DIR/skills/"
+if command -v node >/dev/null 2>&1; then
+  node "$KIT_DIR/bin/skill-sync.js" "$SRC/claude/skills" "$KIT_DIR/skills"
+else
+  warn "Node.js 없음: 기존 스킬을 삭제하지 않고 복사합니다."
+  mkdir -p "$KIT_DIR/skills"; cp -R "$SRC/claude/skills/." "$KIT_DIR/skills/"
+fi
 chmod +x "$KIT_DIR/bin/ak" 2>/dev/null
 
 # 4. ak claude 용 키트 스킬 플러그인 + 1.23 까지의 전역 설치 정리 (~/.claude/CLAUDE.md 줄, 전역 스킬, ~/.codex/AGENTS.md 블록 등)

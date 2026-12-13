@@ -87,32 +87,38 @@ function codexSkill(t, name) {
   const m = s.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/);
   return m ? s.slice(0, m[0].length) + NOTE + s.slice(m[0].length) : NOTE + s;
 }
-function copyDir(src, dst, skillName) {
-  fs.mkdirSync(dst, { recursive: true });
-  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-    const s = path.join(src, e.name), d = path.join(dst, e.name);
-    if (e.isDirectory()) copyDir(s, d, skillName);
-    else if (e.name === 'SKILL.md') {
-      fs.writeFileSync(d, codexSkill(fs.readFileSync(s, 'utf8'), skillName));
-    } else fs.copyFileSync(s, d);
-  }
-}
+const sync = require('./skill-sync');
 function kitSkillNames() {
   if (!fs.existsSync(SKILLS_SRC)) return null;
+  const inventory = path.join(SKILLS_SRC, '.agent-kit-files.json');
+  if (!REMOVE && fs.existsSync(inventory)) {
+    const expected = Object.keys(JSON.parse(fs.readFileSync(inventory, 'utf8')));
+    for (const rel of expected) {
+      if (!fs.existsSync(path.join(SKILLS_SRC, rel))) {
+        bad('스킬 원본 누락 — 키트를 다시 설치하세요: ' + rel);
+        return null;
+      }
+    }
+  }
   return fs.readdirSync(SKILLS_SRC, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(SKILLS_SRC, e.name, 'SKILL.md'))).map((e) => e.name).sort();
 }
 function skills() {   // Codex: ~/.codex/skills 에 키트 스킬 (같은 이름의 사용자 스킬은 건드리지 않음)
   const names = kitSkillNames();
   if (!names) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
-  let done = 0; const skipped = [];
+  if (!names.length && !REMOVE) throw Error('빈 스킬 원본: ' + SKILLS_SRC);
+  let done = 0; const skipped = [], owned = [];
   for (const n of names) {
     const d = path.join(SKILLS_DST, n);
     const ours = !fs.existsSync(d) || fs.existsSync(path.join(d, MARK));
     if (CHECK) { if (!fs.existsSync(path.join(d, 'SKILL.md'))) skipped.push(n); else if (!ours) skipped.push(n + '(사용자 것)'); continue; }
     if (REMOVE) { if (ours && fs.existsSync(d)) { fs.rmSync(d, { recursive: true, force: true }); done++; } continue; }
     if (!ours) { skipped.push(n); continue; }
-    fs.rmSync(d, { recursive: true, force: true }); copyDir(path.join(SKILLS_SRC, n), d, n);
-    fs.writeFileSync(path.join(d, MARK), `agent-kit ${readVersion()}\n`); done++;
+    owned.push(n); done++;
+  }
+  if (!CHECK && !REMOVE) {
+    const files = sync.skills(SKILLS_SRC, owned, '', codexSkill);
+    for (const n of owned) files.set(n + '/' + MARK, 'agent-kit ' + readVersion() + '\n');
+    sync.sync(SKILLS_DST, files, MARK);
   }
   if (CHECK) {
     const mine = skipped.filter((x) => x.endsWith('(사용자 것)')), miss = skipped.filter((x) => !x.endsWith('(사용자 것)'));
@@ -203,14 +209,14 @@ function copilotPlugin() {
     else ok(`Copilot 키트 플러그인 (${COPILOT_PLUGIN}, /ak:* 스킬 ${names.length}개 · 에이전트 · 승인/안전 훅)`);
     return;
   }
-  fs.rmSync(COPILOT_PLUGIN, { recursive: true, force: true });
-  if (REMOVE) { ok('Copilot 키트 플러그인 지움'); return; }
-  if (!names) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
-  fs.mkdirSync(path.join(COPILOT_PLUGIN, 'agents'), { recursive: true });
-  fs.writeFileSync(pj, JSON.stringify(copilotPluginMeta(), null, 2) + '\n');
-  fs.writeFileSync(ag, copilotAgentText());
-  fs.writeFileSync(hk, JSON.stringify(copilotHooks(), null, 2) + '\n');
-  for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(COPILOT_PLUGIN, 'skills', n), { recursive: true });
+  if (REMOVE) { fs.rmSync(COPILOT_PLUGIN, { recursive: true, force: true }); ok('플러그인 지움: ' + COPILOT_PLUGIN); return; }
+  if (!names?.length) throw Error('스킬 원본 누락: ' + SKILLS_SRC);
+  const relative = f => path.relative(COPILOT_PLUGIN, f).split(path.sep).join('/');
+  const files = sync.skills(SKILLS_SRC, names, 'skills/');
+  files.set(relative(ag), copilotAgentText());
+  files.set(relative(hk), JSON.stringify(copilotHooks(), null, 2) + '\n');
+  files.set(relative(pj), JSON.stringify(copilotPluginMeta(), null, 2) + '\n');
+  sync.sync(COPILOT_PLUGIN, files);
   ok(`Copilot 키트 플러그인 ${names.length}개 스킬 + 에이전트 + 승인/안전 훅 (${COPILOT_PLUGIN}) — ak copilot 에서 /ak:<스킬> 자동완성`);
 }
 function copilotStatusLineCmd() {
@@ -271,15 +277,13 @@ function claudePlugin() {   // Claude Code: 키트 스킬 플러그인 (ak claud
     else ok(`키트 스킬 플러그인 (${PLUGIN}, 스킬 ${names.length}개)`);
     return;
   }
-  fs.rmSync(PLUGIN, { recursive: true, force: true });
-  if (REMOVE) { ok('키트 스킬 플러그인 지움'); return; }
-  if (!names) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
-  fs.mkdirSync(path.dirname(pj), { recursive: true });
-  fs.writeFileSync(pj, JSON.stringify(pluginMeta(), null, 2) + '\n');
-  for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(PLUGIN, 'skills', n), { recursive: true });
-  // 서브에이전트 기록 훅도 플러그인에 (1.25.0 까지는 프로젝트 settings.json 에 있어, 키트 없는 팀원 PC 에서 매번 훅 오류가 났음)
-  fs.mkdirSync(path.join(PLUGIN, 'hooks'), { recursive: true });
-  fs.writeFileSync(path.join(PLUGIN, 'hooks', 'hooks.json'), JSON.stringify(pluginHooks(), null, 2) + '\n');
+  if (REMOVE) { fs.rmSync(PLUGIN, { recursive: true, force: true }); ok('플러그인 지움: ' + PLUGIN); return; }
+  if (!names?.length) throw Error('스킬 원본 누락: ' + SKILLS_SRC);
+  const relative = f => path.relative(PLUGIN, f).split(path.sep).join('/');
+  const files = sync.skills(SKILLS_SRC, names, 'skills/');
+  files.set('hooks/hooks.json', JSON.stringify(pluginHooks(), null, 2) + '\n');
+  files.set(relative(pj), JSON.stringify(pluginMeta(), null, 2) + '\n');
+  sync.sync(PLUGIN, files);
   ok(`키트 스킬 플러그인 ${names.length}개 스킬 + 서브에이전트 기록 훅 (${PLUGIN}) — ak claude 로 연 세션에만 실림`);
 }
 function readVersion() { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (e) { return '?'; } }
@@ -555,25 +559,17 @@ function agyPlugin() {
     else ok(`agy 키트 스킬 플러그인 (${AGY_PLUGIN}, /ak:* 스킬 ${names.length}개${cross ? ', 규칙 포함' : ''})`);
     return;
   }
-  fs.rmSync(AGY_PLUGIN_WS, { recursive: true, force: true });
-  if (REMOVE) { ok('agy 키트 스킬 플러그인 지움'); return; }
-  if (!names) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
-  fs.mkdirSync(path.dirname(pj), { recursive: true });
-  fs.writeFileSync(pj, JSON.stringify(agyPluginMeta(), null, 2) + '\n');
-  for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(AGY_PLUGIN, 'skills', n), { recursive: true });
-  // Auto에서는 이미 열린 플러그인 작업 공간에 조회에 필요한 모듈만 배포한다.
-  const tools = path.join(AGY_PLUGIN_WS, 'tools');
-  fs.mkdirSync(tools, { recursive: true });
+  if (REMOVE) { fs.rmSync(AGY_PLUGIN_WS, { recursive: true, force: true }); ok('플러그인 지움: ' + AGY_PLUGIN_WS); return; }
+  if (!names?.length) throw Error('스킬 원본 누락: ' + SKILLS_SRC);
+  const relative = f => path.relative(AGY_PLUGIN_WS, f).split(path.sep).join('/');
+  const files = sync.skills(SKILLS_SRC, names, '.agents/plugins/ak/skills/');
   for (const file of ['agy-query.js', 'stats.js', 'checkpoint.js', 'project-tools.js', 'feature-state.js'])
-    fs.copyFileSync(path.join(KIT, 'bin', file), path.join(tools, file));
-  if (cross) {
-    // AGENT_KIT_HOME 과 AGY_CONFIG_HOME 이 다른 드라이브면 agent-kit.md 상대 경로를 못 쓰므로 플러그인 rules/ 로 폴백
-    const rdir = path.join(AGY_PLUGIN, 'rules');
-    fs.mkdirSync(rdir, { recursive: true });
-    for (const f of AGY_RULE_FILES) {
-      if (fs.existsSync(path.join(KIT, f))) fs.writeFileSync(path.join(rdir, f), agyPluginRuleText(f));
-    }
+    files.set('tools/' + file, fs.readFileSync(path.join(KIT, 'bin', file)));
+  if (cross) for (const f of AGY_RULE_FILES) {
+    if (fs.existsSync(path.join(KIT, f))) files.set('.agents/plugins/ak/rules/' + f, agyPluginRuleText(f));
   }
+  files.set(relative(pj), JSON.stringify(agyPluginMeta(), null, 2) + '\n');
+  sync.sync(AGY_PLUGIN_WS, files);
   ok(`agy 키트 스킬 플러그인 ${names.length}개 스킬${cross ? ' + 규칙(다른 드라이브 폴백)' : ''} (${AGY_PLUGIN}) — ak agy 에서 /ak:<스킬> 자동완성`);
 }
 function agyAgentText() {

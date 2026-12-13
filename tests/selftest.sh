@@ -1252,6 +1252,8 @@ g_repair() {
 }
 
 g_install() {
+  run node "$SRC/tests/skill-sync.js" "$(winp "$T/skill-sync")"
+  expect_rc 0 "스킬 재설치 중 읽기·변경 감지·실패 시 원본 보존·정리"
   section "설치·재설치·업그레이드"
   local mode root cfg bin engine script
   local -a installer isolated

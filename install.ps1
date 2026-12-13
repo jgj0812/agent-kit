@@ -51,9 +51,14 @@ New-Item -ItemType Directory -Force -Path $agentsDst | Out-Null
 Copy-Item -Path (Join-Path $Src 'claude\agents\*') -Destination $agentsDst -Force
 Info "Installed subagents to $agentsDst"
 $kitSkills = Join-Path $KitDir 'skills'
-if (Test-Path $kitSkills) { Remove-Item -Recurse -Force $kitSkills }
-New-Item -ItemType Directory -Force -Path $kitSkills | Out-Null
-Copy-Item -Path (Join-Path $Src 'claude\skills\*') -Destination $kitSkills -Recurse -Force
+if (Get-Command node -ErrorAction SilentlyContinue) {
+  node (Join-Path $KitDir 'bin\skill-sync.js') (Join-Path $Src 'claude\skills') $kitSkills
+  if ($LASTEXITCODE -ne 0) { throw "Skill sync failed. Check file permissions and retry." }
+} else {
+  Warn "Node.js missing: copying skills without cleanup."
+  New-Item -ItemType Directory -Force -Path $kitSkills | Out-Null
+  Copy-Item -Path (Join-Path $Src 'claude\skills\*') -Destination $kitSkills -Recurse -Force
+}
 Info "Kit skills: $kitSkills (loaded by ak sessions only)"
 
 # --- 5-1. Node.js on a stable PATH (fnm / nvm-windows) ----------------------

@@ -37,7 +37,7 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 - 확인된 본문을 `.agents/runs/github/pr-body.md` 에 쓴다.
 
 ## 3. 올리기
-토큰은 30분 동안만 유효하다. 2단계가 길어졌으면 `$G token push` 로 확인하고, 없으면 "`/ak:push` 를 다시 입력해 주세요"라고 하고 멈춘다 (초안은 남아 있으니 다시 쓰지 않는다).
+토큰은 30분 동안만 유효하다. solo는 `$G token push`, team은 `$G token push <id>`로 확인한다. 만료되거나 대상이 다르면 사용자가 직접 해당 명령을 다시 입력하도록 안내하고 멈춘다. team에서는 `/ak:push <id>`로 승인한 기능에 한해 미추적 파일까지 확인하고 재시도마다 설정된 전체 테스트를 실행한다.
 ```bash
 # solo:
 $G push --title '<제목>' --body .agents/runs/github/pr-body.md

@@ -1,7 +1,7 @@
 ---
 name: merge
 description: 사용자가 /push 로 만든 PR 을 GitHub 에서 머지할 때 직접 입력하는 명령. 에이전트는 호출할 수 없다.
-argument-hint: "[기능 id (team)] [merge|squash|rebase]"
+argument-hint: "[기능 id (team 필수)] [merge|squash|rebase]"
 disable-model-invocation: true
 ---
 
@@ -16,7 +16,7 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 
 ## 0. 확인
 - `$G status`: `off` 면 `/ak:github` 안내. "열린 키트 PR" 줄이 없으면 "머지할 PR 이 없어요. 먼저 `/ak:push`" 하고 멈춘다.
-- **team 모드**: 인자에 기능 id 가 있으면 그 PR 을, 없으면 열린 팀 PR 이 하나일 때 자동 선택(여러 개면 id 지정 안내). 머지 전에 "팀 모드에서는 보통 리뷰어가 GitHub 에서 머지합니다. 이 PR 을 지금 머지할까요?" 를 한 번 확인한다 (브랜치 보호가 있으면 GitHub 가 리뷰 승인 여부를 검사한다).
+- **team 모드**에서는 열린 PR이 하나여도 사용자가 직접 `/ak:merge <id>`로 승인한 기능만 머지한다. ID가 없으면 기능 목록을 보여 주고 다시 입력하도록 안내한다. 머지 전에 "팀 모드에서는 보통 리뷰어가 GitHub에서 머지합니다. 이 PR을 지금 머지할까요?"라고 한 번 확인한다.
 - 머지 방식: 인자(`merge`·`squash`·`rebase`)가 있으면 그것, 없으면 `merge`(머지 커밋 — 로컬 main 과 기록이 그대로 이어진다). 저장소 설정이 그 방식을 막아 두었으면 "머지 실패" 오류(10)가 난다 → 사용자에게 방식을 묻고 `/ak:merge squash` 처럼 다시 입력해 달라고 한다.
 
 ## 1. 머지

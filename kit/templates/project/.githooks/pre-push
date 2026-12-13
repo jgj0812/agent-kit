@@ -35,12 +35,17 @@ current_verified_engine() {
 }
 
 n=0
+feature=""
 while read -r lref lsha rref rsha; do
   [[ -n "${lref:-}" ]] || continue
   n=$((n+1))
   [[ "$lsha" == "$ZERO" ]] && fail "에이전트는 원격 브랜치를 지울 수 없습니다: $rref" "필요하면 사용자가 직접 하세요."
   [[ "$rref" == "refs/heads/$PUSH_BRANCH_PREFIX"* ]] || fail "에이전트는 '$PUSH_BRANCH_PREFIX' 브랜치에만 올릴 수 있습니다 (요청: ${rref#refs/heads/})" \
     "main 에는 PR 머지로만 들어갑니다 (/push → /merge)."
+  if [[ "${GITHUB_FLOW:-}" == team ]]; then
+    feature="${rref#"refs/heads/$PUSH_BRANCH_PREFIX"}"
+    [[ "$n" == 1 && "$feature" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "팀 push는 승인한 기능 하나만 가능합니다."
+  fi
   if [[ "$rsha" != "$ZERO" ]] && ! git merge-base --is-ancestor "$rsha" "$lsha" 2>/dev/null; then
     fail "강제 push(원격 기록 덮어쓰기)는 할 수 없습니다: ${rref#refs/heads/}" "필요하면 사용자가 직접 하세요."
   fi
@@ -51,8 +56,8 @@ done
   || fail "push 하려면 사용자가 직접 /ak:push (기존 /push 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남)." "Codex 에서는 \$ak:push (기존 \$push 호환)"
 grep -q '^approved-by=user$' "$TOKEN" || fail "push 토큰 형식이 올바르지 않습니다." "사용자가 직접 /ak:push 또는 \$ak:push 를 입력해 주세요."
 EXP_ENG="$(current_verified_engine)"
-if [[ -n "$EXP_ENG" ]] || grep -qE '^engine=(codex|agy|copilot)' "$TOKEN"; then
-  why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$TOKEN" main push "$EXP_ENG" 2>&1)" \
+if [[ -n "$feature" || -n "$EXP_ENG" ]] || grep -qE '^engine=(codex|agy|copilot)' "$TOKEN"; then
+  why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$TOKEN" main push "$EXP_ENG" "$feature" 2>&1)" \
     || fail "push 토큰을 확인하지 못했습니다: ${why:-대조 실패}"
 fi
 rm -f "$TOKEN"   # 한 번 = 한 번 사용

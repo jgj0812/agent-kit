@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 
-function projectCommands(dir) {
+function projectCommands(dir, { splitCommands = true } = {}) {
   const f = path.join(dir, 'AGENTS.md');
   if (!fs.existsSync(f)) return { cmds: [], note: `AGENTS.md 없음: ${f}` };
   const text = fs.readFileSync(f, 'utf8');
@@ -19,6 +19,7 @@ function projectCommands(dir) {
     for (const b of m[2].matchAll(/`([^`]+)`/g)) {
       const c = b[1].trim();
       if (!c || /\{\{|^-$|없음|해당 없음/.test(c)) continue;
+      if (!splitCommands) { cmds.push({ purpose: m[1], cmd: c }); continue; }
       // "npm run lint && npm run format" 처럼 이어진 명령은 나눠서 각각 허용
       for (const part of c.split(/\s*(?:&&|;|\|\|)\s*/)) if (part.trim()) cmds.push({ purpose: m[1], cmd: part.trim() });
     }

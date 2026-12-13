@@ -2,6 +2,12 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.39.1 (2026-12-13)
+- [프로젝트] 팀 push와 merge에서 승인한 기능 ID를 대조한다. 기존 프로젝트는 `/upgrade-project`로 pre-push 훅을 갱신한다.
+- 팀 push에서 미추적 파일을 확인하고 재시도마다 설정된 전체 테스트를 실행한다.
+- 예약 이름에 프로젝트 경로 해시를 붙인다. 기존 예약은 새 버전에서 프로젝트 경로를 확인해 해제할 수 있다.
+- Copilot 월간 사용량에서 이전 달 누적분을 제외하고 `ak resume`에서 Copilot 승인 기록을 대조한다.
+
 ## 1.39.0 (2026-12-13)
 - **GitHub Copilot CLI 지휘자(`ak copilot`) 추가 — 4지휘자 체제 완성**:
   - `conductor-setup.js copilot`·`conductor-launch.js copilot`·`CONDUCTOR-copilot.md`·`presets/copilot-conductor.conf`: 전역 `~/.copilot/` 을 전혀 건드리지 않는 세션 전용 플러그인(`~/.agent-kit/copilot-plugin/`, `name: "ak"`)을 생성해 `ak copilot` 이 `--plugin-dir` + `--agent ak:agent-kit` 으로 싣는다. 33개 키트 스킬 모두 **`/ak:<스킬>`** 자동완성 지원 (그냥 `copilot` 은 원래 동작 그대로).

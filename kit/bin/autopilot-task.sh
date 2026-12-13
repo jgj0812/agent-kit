@@ -90,11 +90,30 @@ if (( LIST )); then
 fi
 
 [[ -n "$PROJECT" && -d "$PROJECT" ]] || { echo "--project 경로가 필요합니다: ${PROJECT:-비어 있음}" >&2; exit 2; }
-PROJECT="$(cd "$PROJECT" && pwd)"
-NAME="$(safe_name "$PROJECT")"
+PROJECT="$(cd "$PROJECT" && pwd -P)" || exit 1
+key="$(printf '%s' "$PROJECT" | node -e 'process.stdout.write(require("crypto").createHash("sha256").update(require("fs").readFileSync(0)).digest("hex").slice(0,16))')" || exit 1
+legacy="$(safe_name "$PROJECT")"
+NAME="$legacy-$key"
 LABEL="com.agent-kit.$NAME"
 PLIST="$LA_DIR/$LABEL.plist"
 TAG="# agent-kit:$NAME"
+
+# 이전 이름은 프로젝트 경로까지 일치할 때만 이 프로젝트의 예약으로 인정한다.
+without_project() {
+  AK_JOB_PROJECT="--project $(sh_q "$PROJECT") " awk -v tag="$TAG" -v old="# agent-kit:$legacy" '
+    function ends(t) { return length($0)>=length(t) && substr($0,length($0)-length(t)+1)==t }
+    !ends(tag) && !(ends(old) && index($0,ENVIRON["AK_JOB_PROJECT"]))'
+}
+old_plist="$LA_DIR/com.agent-kit.$legacy.plist"
+if [[ "$BACKEND" == launchd && -f "$old_plist" ]] &&
+   grep -Fq "<string>$(xml_esc "$PROJECT")</string>" "$old_plist"; then
+  if (( REMOVE )); then
+    NAME="$legacy"; PLIST="$old_plist"
+  else
+    echo "기존 예약을 먼저 --remove 로 해제하세요: $old_plist" >&2
+    exit 2
+  fi
+fi
 
 # ---- 해제 (--remove) ----------------------------------------------------------------------
 if (( REMOVE )); then
@@ -102,7 +121,7 @@ if (( REMOVE )); then
     if (( !DRY_RUN )) && command -v launchctl >/dev/null 2>&1; then
       launchctl bootout "gui/$(id -u)" "$PLIST" >/dev/null 2>&1 || launchctl unload "$PLIST" >/dev/null 2>&1 || true
     fi
-    rm -f "$PLIST"
+    if (( !DRY_RUN )); then rm -f "$PLIST" || exit 1; fi
     echo "해제(launchd): $NAME"
   else
     cur=""
@@ -111,7 +130,7 @@ if (( REMOVE )); then
     else
       cur="$(crontab -l 2>/dev/null || true)"
     fi
-    next="$(grep -vF "$TAG" <<<"$cur" || true)"
+    next="$(without_project <<<"$cur")" || exit 1
     if (( !DRY_RUN )); then
       if [[ -n "$CRON_FILE" ]]; then
         mkdir -p "$(dirname "$CRON_FILE")"
@@ -224,7 +243,7 @@ else
     command -v crontab >/dev/null 2>&1 || { echo "crontab 명령을 찾지 못했습니다 (cron 설치 확인)." >&2; exit 1; }
     cur="$(crontab -l 2>/dev/null || true)"
   fi
-  kept="$(grep -vF "$TAG" <<<"$cur" || true)"
+  kept="$(without_project <<<"$cur")" || exit 1
   if [[ -n "$CRON_FILE" ]]; then
     mkdir -p "$(dirname "$CRON_FILE")"
     { [[ -n "$kept" ]] && printf '%s\n' "$kept"; printf '%s\n' "$entry"; } > "$CRON_FILE"

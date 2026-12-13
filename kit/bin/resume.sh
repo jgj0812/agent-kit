@@ -68,7 +68,7 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
   token=".agents/approvals/$id"
   if [[ -f "$token" ]]; then
     if [[ -z "$(find "$token" -mmin -1440 2>/dev/null)" ]]; then echo "  승인 기록 만료 — 승인으로 처리하지 않음"
-    elif grep -qE '^engine=(codex|agy)' "$token" && ! node "$bin/approval-verify.js" "$token" "$id" >/dev/null 2>&1; then
+    elif grep -qE '^engine=(codex|agy|copilot)$' "$token" && ! node "$bin/approval-verify.js" "$token" "$id" >/dev/null 2>&1; then
       echo "  승인 기록 대조 실패 — 승인으로 처리하지 않음"
     else echo "  미사용 승인 기록 있음 — /resume 에서는 사용하지 않음"; fi
   fi
@@ -95,7 +95,7 @@ if (( count > 1 )); then
 fi
 if [[ -n "$hold" ]]; then [[ -z "$engine" ]] || exit 10; exit 0; fi
 if [[ -z "$engine" ]]; then
-  echo "새 세션에서 이어 하기: ak resume '$selected' --engine codex (claude·agy 선택 가능)"
+  echo "새 세션에서 이어 하기: ak resume '$selected' --engine codex (claude·agy·copilot 선택 가능)"
   exit 0
 fi
 prompt="agent-kit의 resume 스킬로 기능 $selected 하나만 이어가세요. ak resume '$selected' 및 ak state 로 다시 진단하세요. 승인 대행 금지. 재위임·병합·삭제 전 사용자에게 확인하세요."

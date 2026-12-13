@@ -28,6 +28,7 @@
 /ak:autopilot schedule 01:00 6h once       → 한 번만
 /ak:autopilot schedule list | off
 ```
+- 1.39.1부터 전체 경로로 예약을 구분합니다. 이름이 같은 프로젝트도 따로 예약할 수 있습니다. 기존 예약을 변경하려면 해당 프로젝트에서 `/ak:autopilot schedule off`로 해제한 뒤 다시 등록하세요. 프로젝트를 이동하기 전에도 기존 경로에서 예약을 해제하세요.
 - OS 에 맞는 스케줄러에 자동 등록합니다: Windows 는 작업 스케줄러(`autopilot-task.ps1` → `autopilot-run.ps1`), macOS 는 `launchd`(`~/Library/LaunchAgents/com.agent-kit.autopilot-*.plist`), Linux 는 `crontab`(`# agent-kit:autopilot-*` 태그 줄만 관리, `autopilot-task.sh` → `autopilot-run.sh`).
 - Claude Code(`claude -p`)·Codex(`codex exec`)·Antigravity(`agy -p`)·GitHub Copilot(`copilot -p`)를 대화 없는 모드로 켜서 실행합니다. 도중에 한도나 오류로 끝나면, 마감 전이고 할 일이 남았으면 30분 뒤 다시 켜서 이어 갑니다 (최대 6회).
 - 대화 없는 모드에서는 권한을 물을 수 없어서, 프로젝트 허용 목록에 없는 명령은 거부됩니다. 예약하기 전에 시작 전 점검이 빠진 명령(예: 테스트 명령)을 알려 주니 추가해 두세요.

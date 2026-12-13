@@ -232,55 +232,50 @@ function copilot() {
     let text;
     try { text = fs.readFileSync(f, 'utf8'); } catch (_) { continue; }
 
-    let fileRecNano = 0, fileTodayNano = 0, filePru = 0, hasRec = false;
-    let fallbackNano = 0, fallbackMs = 0, fallbackPru = 0;
+    // 개별 기록이 없는 지표만 누적 스냅샷의 기간별 증가분으로 보완한다.
+    let nano = 0, today = 0, pru = 0, measuredNano = false, measuredPru = false;
+    let prevNano = 0, prevPru = 0, deltaNano = 0, deltaToday = 0, deltaPru = 0;
+    let last = 0;
+    const valid = n => Number.isFinite(n) && n >= 0;
     for (const line of text.split(/\r?\n/)) {
-      if (!line || (!line.includes('usage_record') && !line.includes('usage_checkpoint') && !line.includes('session.shutdown'))) continue;
+      if (!line.includes('session.usage_') && !line.includes('session.shutdown')) continue;
       let ev;
-      try { ev = JSON.parse(line); } catch (_) { continue; }
-      const ts = toMs(ev.timestamp) || st.mtimeMs;
-      if (ev.type === 'session.usage_record' && ev.data && ev.data.usage) {
-        const n = ev.data.usage.copilotUsage && ev.data.usage.copilotUsage.totalNanoAiu;
-        if (typeof n === 'number' && isFinite(n) && n > 0) {
-          hasRec = true;
-          if (ts >= monthStartMs) {
-            fileRecNano += n;
-            if (ts >= todayStartMs) fileTodayNano += n;
-            if (ts > latestMs) latestMs = ts;
-          }
+      try { ev = JSON.parse(line); } catch { continue; }
+      if (!ev?.data) continue;
+      const ts = toMs(ev.timestamp);
+      if (!Number.isFinite(ts) || ts <= 0 || ts >= nextMonthMs) continue;
+      const current = ts >= monthStartMs;
+      if (ev.type === 'session.usage_record' && current) {
+        const u = ev.data.usage, n = u?.copilotUsage?.totalNanoAiu;
+        if (valid(n)) {
+          measuredNano = true;
+          nano += n;
+          if (ts >= todayStartMs) today += n;
         }
-        if (typeof ev.data.usage.cost === 'number' && isFinite(ev.data.usage.cost) && ts >= monthStartMs) {
-          filePru += ev.data.usage.cost;
+        if (valid(u?.cost)) { measuredPru = true; pru += u.cost; }
+      } else if (ev.type === 'session.usage_checkpoint' || ev.type === 'session.shutdown') {
+        const { totalNanoAiu: n, totalPremiumRequests: p } = ev.data;
+        if (valid(n)) {
+          const inc = Math.max(0, n - prevNano);
+          if (current) deltaNano += inc;
+          if (current && ts >= todayStartMs) deltaToday += inc;
+          prevNano = Math.max(prevNano, n);
         }
-      } else if ((ev.type === 'session.usage_checkpoint' || ev.type === 'session.shutdown') && ev.data) {
-        if (typeof ev.data.totalNanoAiu === 'number' && isFinite(ev.data.totalNanoAiu) && ev.data.totalNanoAiu >= fallbackNano) {
-          fallbackNano = ev.data.totalNanoAiu;
-          fallbackMs = ts;
+        if (valid(p)) {
+          if (current) deltaPru += Math.max(0, p - prevPru);
+          prevPru = Math.max(prevPru, p);
         }
-        if (typeof ev.data.totalPremiumRequests === 'number' && isFinite(ev.data.totalPremiumRequests) && ev.data.totalPremiumRequests >= fallbackPru) {
-          fallbackPru = ev.data.totalPremiumRequests;
-        }
-      }
+      } else continue;
+      if (current) last = Math.max(last, ts);
     }
-
-    if (hasRec) {
-      if (fileRecNano > 0) {
-        monthNano += fileRecNano;
-        todayNano += fileTodayNano;
-        monthPru += fallbackPru || filePru;
-        sessions++;
-      }
-    } else if (fallbackNano > 0 && fallbackMs >= monthStartMs) {
-      monthNano += fallbackNano;
-      if (fallbackMs >= todayStartMs) todayNano += fallbackNano;
-      monthPru += fallbackPru;
-      if (fallbackMs > latestMs) latestMs = fallbackMs;
-      sessions++;
-    } else if (fallbackPru > 0 && st.mtimeMs >= monthStartMs) {
-      monthPru += fallbackPru;
-      if (st.mtimeMs > latestMs) latestMs = st.mtimeMs;
-      sessions++;
-    }
+    if (!measuredNano) { nano = deltaNano; today = deltaToday; }
+    if (!measuredPru) pru = deltaPru;
+    if (!nano && !pru) continue;
+    monthNano += nano;
+    todayNano += today;
+    monthPru += pru;
+    latestMs = Math.max(latestMs, last);
+    sessions++;
   }
 
   const monthAic = Number((monthNano / 1e9).toFixed(4));

@@ -17,7 +17,18 @@ if ($List) {
 }
 if (-not $Project) { throw "-Project 가 필요합니다" }
 $Project = (Resolve-Path -LiteralPath $Project).Path
-$name = 'autopilot-' + ((Split-Path $Project -Leaf) -replace '[^A-Za-z0-9_-]', '_')
+$sha = [Security.Cryptography.SHA256]::Create()
+try {
+  $bytes = [Text.Encoding]::UTF8.GetBytes($Project.TrimEnd('\').ToLowerInvariant())
+  $key = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').Substring(0, 16)
+} finally { $sha.Dispose() }
+$legacy = 'autopilot-' + ((Split-Path $Project -Leaf) -replace '[^A-Za-z0-9_-]', '_')
+$name = $legacy + '-' + $key
+$old = Get-ScheduledTask -TaskPath $folder -TaskName $legacy -ErrorAction SilentlyContinue
+if ($old -and $old.Actions.Count -eq 1 -and $old.Actions[0].WorkingDirectory -eq $Project) {
+  if (-not $Remove) { throw "기존 예약을 먼저 -Remove 로 해제하세요: $legacy" }
+  $name = $legacy
+}
 if ($Remove) { Unregister-ScheduledTask -TaskPath $folder -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue; "해제: $name"; exit 0 }
 if (-not $At) { throw "-At (예: 01:00) 이 필요합니다" }
 

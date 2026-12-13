@@ -151,7 +151,7 @@ Codex·Antigravity 지휘자의 승인은 [Codex](engines.md#codex-를-지휘자
 - **머지 `/merge` (solo)**: 사용자가 `/merge` 를 직접 입력하면 CI 가 통과한(또는 CI 가 없는) PR 을 머지하고 로컬 main 을 맞춥니다. 기본은 머지 커밋, `/merge squash`·`/merge rebase` 도 됩니다.
 - **안전장치**: `/push`·`/merge` 를 입력하면 30분짜리 토큰이 생기고 한 번 쓰면 사라집니다. 에이전트의 `git push` 는 pre-push 훅이 토큰을 확인하고, `push/` 브랜치에만, 강제 push·브랜치 삭제는 거부합니다. `gh pr create`·`gh pr merge`·`gh api` 같은 GitHub 쓰기 명령은 에이전트에게 막혀 있습니다. 사람이 터미널에서 직접 하는 push 는 막지 않습니다.
 - **GitHub 내용 읽어 정리**: `/github pr 12`, `/github issue 34`, `/github ci` — 키트가 내용을 받아 오고 github 역할이 정리합니다 (답글은 직접 올림). github 역할은 기본으로 Copilot(설치돼 있으면), 없으면 Claude 가 맡고 `/team github <엔진>` 으로 바꿉니다.
-- **team 모드**: 이번 버전은 동기화·설계 확인만 합니다. 팀 모드의 `/push`·`/merge`(기능별 PR, 리뷰어 머지)는 다음 버전 — 그때까지 올리기는 직접 `git push` 로 하세요.
+- **team 모드**에서는 `/ak:finish 003-search`로 준비한 기능을 `/ak:push 003-search`로 올립니다. 미추적 파일을 포함한 미커밋 변경이 남아 있으면 중단합니다. 재시도할 때도 `AGENTS.md`에 설정된 전체 테스트를 실행합니다. 리뷰어가 GitHub에서 머지하거나 사용자가 `/ak:merge 003-search`를 직접 입력합니다. 두 승인 모두 입력한 기능에만 유효하며 PR이 하나여도 ID가 필요합니다.
 - 키트를 안 쓰는 팀원에게는 영향이 없습니다 (그 사람의 git 은 이 설정을 읽지 않음).
 
 ## 회고 — 쓸수록 단단해지는 하네스 (`/retro`)

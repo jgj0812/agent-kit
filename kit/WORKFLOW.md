@@ -82,6 +82,7 @@
 - **저널**: `bash ~/.agent-kit/bin/journal.sh <id|-> <스킬> "<내용>"` — 스킬 시작·끝, 외부 위임 시작·결과, 승인 요청, 상태 변경 커밋, 사용자 결정 때.
 - **실수 신호도 저널에** (`/retro` 의 근거): 사용자가 바로잡으면 `journal.sh <id> 교정 "<무엇을 어떻게>"`, 지휘자 검증에서 문제를 찾으면 `journal.sh <id> 검증 실패 "<내용>"`. 훅 거부는 자동 기록된다.
 - **결정은 바로 파일에**: 사용자 답변·결정은 즉시 해당 파일(PRODUCT.md, spec.md, ADR, changes.md)에 쓴다.
+- 팀 모드에서는 사용자가 직접 `/ak:push <id>` 또는 `/ak:merge <id>`로 승인한 기능만 처리한다. Codex에서는 `$ak:push <id>`와 `$ak:merge <id>`를 쓴다.
 - **원격 동기화**: 프로젝트 `GITHUB_FLOW` 가 `solo`·`team` 이면 main 에서 새 작업을 시작하는 스킬이 먼저 `ak github sync` 를 한다 (fast-forward 만, 키트 밖 변경은 설계 확인). 절차: `~/.agent-kit/GITHUB.md`. push·PR·머지는 사용자가 직접 입력한 `/ak:push`·`/ak:merge` (Codex 는 `$ak:push`·`$ak:merge`, 기존 `/push`·`$push` 호환) 로만 (solo·team 모두 지원).
 - **새 대화의 첫 요청**: `bash ~/.agent-kit/bin/state.sh` 로 확인한다. 중단된 작업이 있으면 "중단된 작업이 있어요: … `/resume` 으로 이어갈까요?" 라고 한 줄 알리고, "키트 버전"이 낡음/기록 없음이면 `/upgrade-project` 를 한 줄 권한다 (지금 요청은 막지 않는다).
 

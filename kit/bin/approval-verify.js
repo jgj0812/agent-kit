@@ -3,11 +3,11 @@
 // 토큰에 적힌 세션 기록에서 사용자가 직접 입력한 approve/push/merge 를 찾고,
 // 세션 기록이 각 엔진의 자료 폴더 안에 있으며 입력 시각이 토큰 시각과 2분 안 + 유효 기간 안이어야 한다.
 //   approval-verify.js <토큰 파일> <id> [명령] [기대엔진]   → 종료코드 0 통과 / 1 거부 (이유는 stdout 한 줄)
-//   명령: approve(기본) | push | merge — push·merge 는 대상이 늘 main 이라 뒤의 낱말(옵션)은 보지 않는다
+//   명령: approve(기본) | push | merge. 팀 push·merge는 다섯 번째 인자로 기능 ID를 받는다.
 //   기대엔진: codex | agy | copilot (지정되면 토큰의 engine= 이 반드시 일치해야 한다 — engine 줄 생략 우회 차단)
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
-const [tokenFile, id, cmdArg, expectArg] = process.argv.slice(2);
+const [tokenFile, id, cmdArg, expectArg, feature] = process.argv.slice(2);
 const CMD = /^(approve|push|merge)$/.test(cmdArg || '') ? cmdArg : 'approve';
 const out = (msg, rc) => { if (msg) console.log(msg); process.exit(rc); };
 if (!tokenFile || !id) out('승인 검증 인자가 부족함', 1);
@@ -15,6 +15,8 @@ if (!tokenFile || !id) out('승인 검증 인자가 부족함', 1);
 let tok; try { tok = fs.readFileSync(tokenFile, 'utf8'); } catch (e) { out('토큰 없음', 1); }
 const kv = Object.fromEntries(tok.split(/\r?\n/).filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 const engine = (kv.engine || '').trim();
+if (feature && (kv.cmd !== CMD || (kv.args || '').trim().split(/\s+/)[0] !== feature))
+  out('승인 대상 불일치 — /ak:' + CMD + ' ' + feature + ' 입력 필요', 1);
 const VERIFIED = ['codex', 'agy', 'copilot'];
 const LABELS = { codex: 'Codex', agy: 'Antigravity', copilot: 'Copilot' };
 const envExpect = (() => {
@@ -48,8 +50,8 @@ const isUnder = (baseDir, targetReal) => {
 const mtime = fs.statSync(tokenFile).mtimeMs;
 const now = Date.now();
 const maxAgeMs = CMD === 'approve' ? 24 * 60 * 60 * 1000 : 30 * 60 * 1000;
-const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const ARG = CMD === 'approve' ? `\\s+${esc}` : '';   // /merge squash 도 /merge
+const esc = (feature || id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const ARG = CMD === 'approve' || feature ? '\\s+' + esc : '';
 let best = Infinity, seen = 0, validTs = 0;
 const near = (ts) => {
   if (isNaN(ts)) return;

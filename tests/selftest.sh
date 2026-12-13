@@ -1065,6 +1065,8 @@ g_resume() {
   has "승인 대기" "사용자 승인 대기" -
   has "만료 기록 확인" "승인 기록 만료" -
   has "승인 토큰 미소비" expired .agents/approvals/001-x
+  echo engine=copilot > .agents/approvals/001-x
+  run "${resume[@]}"; has "Copilot 세션 기록 없는 승인 불인정" '승인 기록 대조 실패' -
   run "${resume[@]}" ../bad; expect_rc 2 "경로 거부"
   run "${resume[@]}" 999-none; expect_rc 1 "없는 기능 거부"
   claude_approve slash_command approve 001-x
@@ -1499,6 +1501,16 @@ EOF
   run env COPILOT_HOME="$CPH_S" COPILOT_MONTHLY_AIC=200 AGENT_KIT_HOME="$KIT" node "$KIT/bin/usage.js" --engine copilot --json; expect_rc 0 "usage.js --engine copilot 로컬 합산"
   has "usage.js copilot monthAic 합산" '"monthAic": 1\.26' -
   has "usage.js copilot COPILOT_MONTHLY_AIC 월간 창 계산" '"label": "월간"' -
+  has "개별 요청량 우선" '"monthPru": 1,' -
+  mkdir -p "$CPH_S/session-state/boundary"
+  local boundary="$CPH_S/session-state/boundary/events.jsonl"
+  echo '{"type":"session.usage_checkpoint","timestamp":"2000-01-01T00:00:00Z","data":{"totalNanoAiu":4000000000,"totalPremiumRequests":7}}' > "$boundary"
+  printf '{"type":"session.shutdown","timestamp":"%s","data":{"totalNanoAiu":5000000000,"totalPremiumRequests":9}}\n' "$(iso_now)" >> "$boundary"
+  run env COPILOT_HOME="$CPH_S" AGENT_KIT_HOME="$KIT" node "$KIT/bin/usage.js" --engine copilot --json
+  has "이전 달 누적 AIC 제외" '"monthAic": 2\.26' -
+  has "이전 달 누적 요청 제외" '"monthPru": 3,' -
+  rm -f "$boundary"
+  run env COPILOT_HOME="$CPH_S" COPILOT_MONTHLY_AIC=200 AGENT_KIT_HOME="$KIT" node "$KIT/bin/usage.js" --engine copilot --json
   run env -u AK_STATUSLINE_CHECK COPILOT_HOME="$CPH_S" COPILOT_MONTHLY_AIC=200 AGENT_KIT_HOME="$KIT" node "$KIT/bin/statusline.js" --engine claude <<<'{"model":{"display_name":"Claude"},"context_window":{"used_percentage":10}}'
   has "ak claude 상태줄에 Copilot 월간 % 표시" "Copilot.*월 1% \(1\.26/200\)" -
   run env -u AK_STATUSLINE_CHECK -u COPILOT_MONTHLY_AIC COPILOT_HOME="$CPH_S" AGENT_KIT_HOME="$KIT" node "$KIT/bin/statusline.js" --engine agy <<<'{"model":{"display_name":"Agy"},"context_window":{"used_percentage":10}}'
@@ -1568,6 +1580,14 @@ EOF
   expect_rc 0 "autopilot-task.sh cron 해제"
   has "cron 해제 뒤에도 사용자 줄 보존" "keep-user-job" "$cfile"
   hasnt "cron 해제 뒤 키트 줄 제거" "# agent-kit:autopilot-" "$cfile"
+  local project
+  for project in "$T/one/app-api" "$T/one/app" "$T/two/app"; do
+    mkdir -p "$project"
+    run env AK_CRONTAB_FILE="$cfile" bash "$KIT/bin/autopilot-task.sh" --backend cron --project "$project" --at 02:15
+  done
+  is "이름과 접두어가 겹치는 예약 분리" "$(grep -cF '# agent-kit:' "$cfile")" 3
+  run env AK_CRONTAB_FILE="$cfile" bash "$KIT/bin/autopilot-task.sh" --backend cron --project "$T/one/app" --remove
+  is "대상 예약만 해제" "$(grep -cF '# agent-kit:' "$cfile")" 2
 
   section "예전 전역 설치 정리 (conductor-setup.js legacy)"
   rm -rf "$HOME/.claude" "$HOME/.agents" "$HOME/.codex" "$HOME/.gemini"
@@ -2078,6 +2098,8 @@ EOF
 
   section "GitHub 연동 — /push·/merge 흐름 (team)"
   sed -i 's/^GITHUB_FLOW=.*/GITHUB_FLOW="team"/' "$PROJ/.agents/project.conf"
+  printf '\n| 전체 테스트 | `true && test -z "$AK_TEST_FAIL"` |\n' >> "$PROJ/AGENTS.md"
+  git -C "$PROJ" add AGENTS.md
   git -C "$PROJ" commit -qam "chore: team 모드 전환" >/dev/null 2>&1
   git -C "$PROJ" push -q origin main 2>/dev/null
   # team 상태 전이 검사: draft → ready 차단은 유지, documented → ready → pushed 허용
@@ -2097,7 +2119,14 @@ EOF
   # 동료가 원격 main 에 커밋 → 첫 push 는 PUSH_SYNC=auto 로 rebase!
   mate pull -q; mate_commit "동료: 팀원 커밋 1" "src/mate-t1.js=m1"; mate push -q origin main
   run bash "$KIT/bin/github.sh" plan 001-x; has "원격 새 커밋 + 첫 push → auto=rebase" "^AK_PUSH_SYNC=rebase" -
+  claude_approve slash_command push "001-y"
+  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push 001-x
+  expect_rc 9 "다른 기능 push 승인 거부"
   claude_approve slash_command push "001-x"; : > "$FAKE_LOG"
+  touch "$TWT/src/new.js"
+  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push 001-x
+  expect_rc 5 "미추적 파일이 남으면 push 중단"
+  rm "$TWT/src/new.js"
   run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push 001-x --title "001-x 팀 기능" --body "$BODY"
   expect_rc 0 "team 첫 push: auto rebase 후 push/001-x PR 생성"
   has "team 첫 push rebase 안내" "다시 쌓았습니다 \(rebase\)" -
@@ -2112,13 +2141,20 @@ EOF
   run env CLAUDECODE=1 FAKE_GH_LINEAR=1 bash "$KIT/bin/github.sh" push 001-x
   expect_rc 6 "선형 기록 강제 + 이미 열린 PR 은 force push 대신 차단 (6)"
   has "차단 안내" "force push 없이 rebase 할 수 없습니다" -
-  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push 001-x
-  expect_rc 0 "이미 열린 PR 재push: auto=merge 로 안전하게 이어 올림"
+  run env CLAUDECODE=1 AK_TEST_FAIL=1 bash "$KIT/bin/github.sh" push 001-x
+  expect_rc 7 "동기화 뒤 테스트 실패 시 push 중단"
   has "열린 PR merge 안내" "합쳤습니다 \(merge\)" -
+  run env CLAUDECODE=1 AK_TEST_FAIL=1 bash "$KIT/bin/github.sh" push 001-x
+  expect_rc 7 "동기화 없는 재시도도 테스트 실패 시 중단"
+  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" push 001-x
+  expect_rc 0 "테스트 통과 후 열린 PR 재push"
   has "이어서 올림" "이어서 올렸습니다" -
   run bash "$KIT/bin/github.sh" ci 001-x; has "team ci 001-x 통과" "^AK_CI=pass" -
   run bash "$KIT/bin/github.sh" gather pr 001-x; expect_rc 0 "team gather pr <id> 자동 번호 해석"
   has "PR 자료 파일 생성" "pr-$TPR\.md" -
+  claude_approve slash_command merge "001-y"
+  run env CLAUDECODE=1 bash "$KIT/bin/github.sh" merge 001-x
+  expect_rc 9 "다른 기능 merge 승인 거부"
   claude_approve slash_command merge "001-x"
   run bash "$KIT/bin/github.sh" merge 001-x; expect_rc 0 "team merge 001-x"
   has "team merge 안내" "팀 모드: 보통 리뷰어가" -

@@ -282,12 +282,16 @@ current_verified_engine() {
   elif [[ -n "${CODEX_THREAD_ID:-}" ]]; then echo codex; fi
 }
 token_ok() {   # $1 push|merge → 30분 안의 사용자 토큰 (Codex·agy·Copilot 환경이거나 토큰이면 세션 기록과 대조)
-  local t="$MAIN/.agents/approvals/$1/main" why exp
+  local t="$MAIN/.agents/approvals/$1/main" why exp feature=""
+  if [[ "$GITHUB_FLOW" == team ]]; then
+    feature="${2:-}"
+    valid_id "$feature" || { TOKEN_WHY="팀 승인에는 기능 ID가 필요합니다"; return 1; }
+  fi
   [[ -f "$t" && -n "$(find "$t" -mmin -30 2>/dev/null)" ]] || return 1
   grep -q '^approved-by=user$' "$t" || { TOKEN_WHY="올바른 토큰 형식이 아님"; return 1; }
   exp="$(current_verified_engine)"
-  if [[ -n "$exp" ]] || grep -qE '^engine=(codex|agy|copilot)' "$t"; then
-    why="$(node "$BIN/approval-verify.js" "$t" main "$1" "$exp" 2>&1)" || { TOKEN_WHY="$why"; return 1; }
+  if [[ -n "$feature" || -n "$exp" ]] || grep -qE '^engine=(codex|agy|copilot)' "$t"; then
+    why="$(node "$BIN/approval-verify.js" "$t" main "$1" "$exp" "$feature" 2>&1)" || { TOKEN_WHY="$why"; return 1; }
   fi
   return 0
 }
@@ -297,7 +301,7 @@ need_clean_main() {
 }
 fetch_or_die() { GIT_TERMINAL_PROMPT=0 run_timeout 60 git -C "$MAIN" fetch --quiet origin || { echo "원격에 닿지 못했습니다." >&2; exit 8; }; }
 test_cmd() {   # 프로젝트 AGENTS.md 명령표의 전체 테스트 명령
-  node -e 'const {projectCommands}=require(process.argv[1]);const c=projectCommands(process.argv[2]).cmds;
+  node -e 'const {projectCommands}=require(process.argv[1]);const c=projectCommands(process.argv[2],{splitCommands:false}).cmds;
     const t=c.find(x=>/전체 테스트/.test(x.purpose))||c.find(x=>/테스트|test/i.test(x.purpose)&&!/단일|one|single/i.test(x.purpose));
     if(t)console.log(t.cmd)' "$BIN/project-commands.js" "$MAIN" 2>/dev/null
 }
@@ -386,7 +390,8 @@ cmd_push() {
     esac
   done
   need_flow; need_gh
-  token_ok push || { echo "push 하려면 사용자가 직접 /ak:push (Codex 는 \$ak:push, 기존 /push·\$push 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY})." >&2; exit 9; }
+  if [[ "$GITHUB_FLOW" == team && -z "$id" ]]; then echo "팀 모드에서는 기능 ID가 필요합니다." >&2; exit 2; fi
+  token_ok push "$id" || { echo "push 하려면 사용자가 직접 /ak:push (Codex 는 \$ak:push, 기존 /push·\$push 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY})." >&2; exit 9; }
   if [[ "$GITHUB_FLOW" == team ]]; then
     [[ -n "$id" ]] || { echo "팀 모드에서는 올릴 기능 id 를 지정하세요: github.sh push <id> --title … --body …" >&2; exit 2; }
     valid_id "$id" || { echo "기능 id 형식이 올바르지 않습니다: $id" >&2; exit 2; }
@@ -397,7 +402,9 @@ cmd_push() {
     mkdir -p "$STATE"
     local wt="" tmp_wt=""
     if wt="$(find_branch_worktree "$src_br")"; then
-      [[ -z "$(git -C "$wt" status --porcelain --untracked-files=no)" ]] || { echo "기능 '$id' worktree($wt)에 커밋 안 된 변경이 있습니다:" >&2; git -C "$wt" status --short --untracked-files=no >&2; exit 5; }
+      local dirty
+      dirty="$(git -C "$wt" status --porcelain --untracked-files=all)" || exit 5
+      [[ -z "$dirty" ]] || { echo "기능 '$id' worktree에 커밋 안 된 변경이 있습니다: $dirty" >&2; exit 5; }
     else
       tmp_wt="$STATE/push-wt-$id-$$"
       g worktree add --quiet "$tmp_wt" "$src_br" >/dev/null 2>&1 || { echo "임시 worktree 생성 실패 ($src_br)" >&2; exit 8; }
@@ -440,20 +447,26 @@ cmd_push() {
         fi
         echo "원격의 새 커밋 ${b}개를 $src_br 에 합쳤습니다 (merge)."
       fi
-      tc="$(test_cmd)"
-      if [[ -n "$tc" ]]; then
-        echo "맞춘 상태로 전체 테스트: $tc"
-        if ! (cd "$wt" && bash -c "$tc") > "$STATE.test.log" 2>&1; then
-          echo "맞춘 뒤 테스트가 실패했습니다 (push 하지 않음). 로그 끝:" >&2; tail -20 "$STATE.test.log" >&2
-          cleanup_push_wt; exit 7
-        fi
-      else echo "⚠ AGENTS.md 에 전체 테스트 명령이 없어 맞춘 뒤 테스트를 건너뜁니다."; fi
     fi
     if (( $(g rev-list --count "$REM..$src_br") == 0 )); then cleanup_push_wt; echo "올릴 것이 없습니다."; echo "AK_PR=none"; return; fi
     if [[ -z "$num" ]] && [[ -z "$title" || ! -f "$body" ]]; then
       cleanup_push_wt; echo "새 PR 을 만들려면 제목(--title)과 본문 파일(--body)이 필요합니다." >&2; exit 2
     fi
-    g branch -f "$br" "$src_br" >/dev/null
+    # 동기화 뒤 테스트가 실패했다면 재시도 때도 같은 커밋을 검증한다.
+    local tested
+    tested="$(git -C "$wt" rev-parse HEAD)" || { cleanup_push_wt; exit 7; }
+    tc="$(test_cmd)" || { cleanup_push_wt; exit 7; }
+    if [[ -n "$tc" ]]; then
+      echo "전체 테스트: $tc"
+      if ! (cd "$wt" && bash -c "$tc") > "$STATE.test.log" 2>&1; then
+        echo "테스트 실패 (push 하지 않음)" >&2; tail -20 "$STATE.test.log" >&2
+        cleanup_push_wt; exit 7
+      fi
+    else echo "⚠ AGENTS.md 에 전체 테스트 명령이 없어 건너뜁니다."; fi
+    if [[ "$(g rev-parse "$src_br")" != "$tested" ]] || ! git -C "$wt" diff --quiet "$tested" --; then
+      echo "테스트 중 기능 코드가 변경되었습니다." >&2; cleanup_push_wt; exit 7
+    fi
+    g branch -f "$br" "$tested" >/dev/null || { cleanup_push_wt; exit 8; }
     if ! g push -u origin "$br" 2>"$STATE.push.err"; then
       echo "push 실패:" >&2; cat "$STATE.push.err" >&2; cleanup_push_wt; exit 8
     fi
@@ -602,7 +615,7 @@ cmd_merge() {
     prf="$PRF"; num="$(pr_get number)"; br="$(pr_get branch)"
   fi
   [[ -n "$num" ]] || { echo "열린 키트 PR 이 없습니다 (/ak:push 먼저)." >&2; exit 10; }
-  token_ok merge || { echo "머지하려면 사용자가 직접 /ak:merge (Codex 는 \$ak:merge, 기존 /merge·\$merge 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY})." >&2; exit 9; }
+  token_ok merge "$fid" || { echo "머지하려면 사용자가 직접 /ak:merge (Codex 는 \$ak:merge, 기존 /merge·\$merge 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY})." >&2; exit 9; }
   need_clean_main
   mkdir -p "$STATE"
   st="$(ghc pr view "$num" --json state --jq .state 2>/dev/null)"
@@ -691,7 +704,7 @@ case "${1:-}" in
   ci-setup) shift; cmd_ci_setup "$@";;
   merge) shift; cmd_merge "$@";;
   gather) shift; cmd_gather "$@";;
-  token) [[ "${2:-}" =~ ^(push|merge)$ ]] || exit 2; if token_ok "$2"; then echo "토큰 있음"; else echo "토큰 없음${TOKEN_WHY:+: $TOKEN_WHY}"; exit 1; fi;;
+  token) [[ "${2:-}" =~ ^(push|merge)$ ]] || exit 2; if token_ok "$2" "${3:-}"; then echo "토큰 있음"; else echo "토큰 없음${TOKEN_WHY:+: $TOKEN_WHY}"; exit 1; fi;;
   mode) shift; cmd_mode "$@";;
   sync) cmd_sync;;
   design-check)

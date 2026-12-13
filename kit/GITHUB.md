@@ -55,6 +55,8 @@ bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/ex
 - push·PR·머지는 사용자가 직접 입력한 `/push`·`/merge` 로만 한다 (6절). 묻지 않고 하지 않는다.
 
 ## 6. /ak:push·/ak:merge (solo & team 모드)
+
+팀 모드에서는 사용자가 직접 `/ak:push <id>`와 `/ak:merge <id>`를 입력해야 한다. PR이 하나여도 기능 ID를 생략할 수 없다. 승인 확인에는 `ak github token push <id>` 또는 `ak github token merge <id>`를 쓴다. 미추적 파일도 push 전에 확인한다. 원격 변경이 없어도 팀 push를 재시도할 때마다 AGENTS.md에 설정된 전체 테스트를 실행한다.
 사용자가 `/ak:push`·`/ak:merge` (Codex 는 `$ak:push`·`$ak:merge`, 기존 `/push`·`$push` 호환)를 **직접 입력할 때만**. 자세한 순서는 `push`·`merge` 스킬.
 - 입력하면 훅이 토큰을 만든다: `.agents/approvals/push/main`, `merge/main` (30분, 한 번 쓰면 지움). 토큰을 만들거나 고치지 않는다.
 - **pre-push 훅**(에이전트 셸에서만): push 토큰이 있어야 하고, `PUSH_BRANCH_PREFIX`(기본 `push/`) 브랜치에만, 강제 push·원격 브랜치 삭제는 토큰이 있어도 거부. 사람이 터미널에서 하는 push 는 막지 않는다.

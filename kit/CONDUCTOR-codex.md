@@ -40,7 +40,7 @@
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
 | "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
 | 사용자가 `/approve <id>` 를 입력 | 사용자가 **`$ak:approve <id>`** (또는 `$approve <id>`·`/ak:approve <id>`) 를 직접 입력. Codex 의 UserPromptSubmit 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — 커밋 훅이 Codex 세션 기록과 대조해 가짜 토큰을 거부한다 |
-| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`$ak:push [id]`**·**`$ak:merge [id] [방식]`** (또는 `$push`·`$merge`) 를 직접 입력. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다. 토큰을 만들거나 고치지 않는다 |
+| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`$ak:push [id]`**·**`$ak:merge [id] [방식]`** (또는 `$push`·`$merge`) 를 직접 입력. 팀 모드에서는 ID가 필수이며 승인한 기능과 일치해야 한다. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다. 토큰을 만들거나 고치지 않는다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `~/.codex/rules/agent-kit.rules` (키트가 설치). 금지된 git 명령은 우회하지 않는다 |
 | Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Codex `/model`. `ak codex` 상태줄에 Codex·Claude·Agy 사용량과 외부 위임(`⚙`)이 나온다 (`ak statusline` 으로 켜기·끄기, 출력 오류는 `$ak:doctor`). 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
 | TaskCreate·할 일 목록 위젯 | 쓰지 않는다. 단계가 바뀔 때 한 줄로 알린다 |

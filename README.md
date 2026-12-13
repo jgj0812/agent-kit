@@ -37,6 +37,7 @@ Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, C
 | 기존 프로젝트를 새 키트로 올리기 | `/upgrade-project` |
 | GitHub 연동 켜기·끄기, 원격 동기화, CI 만들기·CI 없이 쓰기 | `/github` / `/github mode solo` / `/github ci-setup` |
 | GitHub 에 올리기(PR)·머지 (solo) | `/push` → `/merge` (사용자가 직접 입력할 때만) |
+| GitHub 기능별 PR·머지 (team) | `/ak:push 003-search` → `/ak:merge 003-search` (두 명령 모두 기능 ID 필수) |
 | 회고 (보통 자동) | `/retro <id>` / `/retro all` |
 
 **자세한 문서**

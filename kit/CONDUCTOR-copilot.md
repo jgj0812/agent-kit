@@ -41,7 +41,7 @@
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
 | "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
 | 사용자가 `/approve <id>` 를 입력 | 사용자가 **`/ak:approve <id>`** (또는 `/approve <id>`·`$approve <id>`) 를 직접 입력한다. 키트 플러그인의 `userPromptSubmitted` 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — `preToolUse` 훅과 `--deny-tool` 이 막고, 커밋 훅이 Copilot 세션 기록(`~/.copilot/session-state/<id>/events.jsonl`)과 대조해 가짜 토큰을 거부한다 |
-| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`/ak:push [id]`**·**`/ak:merge [id] [방식]`** (또는 `/push`·`/merge`) 를 직접 입력한다. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다 |
+| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`/ak:push [id]`**·**`/ak:merge [id] [방식]`** (또는 `/push`·`/merge`) 를 직접 입력한다. 팀 모드에서는 ID가 필수이며 승인한 기능과 일치해야 한다. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `ak copilot` 의 `--allow-tool`/`--deny-tool` 과 키트 플러그인 `preToolUse` 훅 (`copilot-guard-hook.js`: `--no-verify`·강제 push·`reset --hard`·`clean`·승인 토큰 쓰기·`gh` 쓰기 차단). 금지된 명령은 우회하지 않는다 |
 | Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Copilot `/model`, `/usage`(계정 전체 월간 한도 확인). `ak copilot` 상태줄에 모델·Copilot 세션 `AIC` + 이번 달 CLI 누적(`COPILOT_MONTHLY_AIC` 설정 시 `%`)·Claude·Codex·Agy 사용량과 외부 위임(`⚙`)이 나온다 (`ak statusline off copilot`·`on copilot`, 일반 `copilot` 은 무출력). 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
 | TaskCreate·할 일 목록 위젯 | `update_todo` 또는 단계가 바뀔 때 한 줄로 알린다 |

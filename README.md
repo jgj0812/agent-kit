@@ -2,6 +2,8 @@
 
 Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, Codex·Antigravity(agy)·Claude·Copilot 에게 테스트·구현·리뷰·문서를 나눠 맡기는 개발 환경 세트입니다. 여러 회사의 모델이 서로의 작업을 검증합니다 (기본: 테스트·리뷰 Codex, 구현·문서 agy — `/team` 으로 변경).
 키트는 터미널에 **`ak`** 를 입력해 엔진(Claude Code·Codex·Antigravity·GitHub Copilot)을 골라 연 세션에서만 동작합니다 (바로 열기: `ak claude`·`ak codex`·`ak agy`·`ak copilot`). 그냥 `claude`·`codex`·`agy`·`copilot` 으로 열면 키트 없이 원래 동작 그대로입니다.
+
+`ak codex`는 독립 모드로 실행하며 프로젝트 지침을 합쳐 최대 64 KiB까지 읽습니다. [긴 지침 관리](docs/engines.md#프로젝트-지침-관리)
 특정 플랫폼이나 언어에 묶이지 않습니다. 웹, 모바일, 데스크톱, CLI, 서버, 게임, 확장 프로그램, 스크립트 등 어떤 프로젝트든 같은 흐름으로 진행합니다.
 
 ```

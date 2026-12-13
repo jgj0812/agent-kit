@@ -57,6 +57,7 @@
 - 승인은 사용자가 직접 입력한 `/ak:approve` (또는 `$approve`) 로만, push·PR·머지는 `/ak:push`·`/ak:merge` (또는 `$push`·`$merge`) 로만 (같은 훅이 토큰을 만든다). 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
 - 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 agy 라도 `agy` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
+- `AGENTS.md`에 작업별로 연결된 상세 지침은 해당 작업 전에 읽는다.
 - 프로젝트 키트 버전이 1.23.0 보다 낡았으면(`/ak:status`·`/ak:doctor` 가 알림) 승인 전에 `/ak:upgrade-project` 를 권한다 — 예전 커밋 훅은 agy 승인 토큰을 세션 기록과 대조하지 않는다.
 
 `/ak:dashboard`·`/ak:budget`·`/ak:recommend`·`/ak:checkpoint` 스킬을 지원한다. 작업 현황은 `ak dashboard`, 기능별 한도는 `ak budget <id>`로 확인한다. 예산 소진(11)이면 위임을 중단한다. `ak recommend` 결과로 배정을 바꾸기 전에 사용자에게 확인한다. 재개 시 `ak checkpoint diff <id>`로 변경 목록을 비교하며 파일을 자동 복원하지 않는다.

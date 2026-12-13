@@ -58,6 +58,7 @@ if (engine === 'claude') {
   }
   out.push('-c', `developer_instructions=${devInstr}`);
   out.push('-c', `skills.config=[${names.map((n) => `{name=${JSON.stringify(n)},enabled=true}`).join(',')}]`);
+  out.push('-c', 'project_doc_max_bytes=65536');
   if (showUsage) out.push('-c', 'features.tui_extensions_statusline=true',
     '-c', 'mcp_servers.agent-kit-statusline={command="node",args=[' + JSON.stringify(script('codex-statusline.js')) + '],startup_timeout_sec=10}',
     '-c', 'tui.status_line_provider={server="agent-kit-statusline",tool="statusline"}');

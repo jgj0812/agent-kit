@@ -70,6 +70,8 @@ disable-model-invocation: true
    매뉴얼을 웹사이트로 만들고 싶다고 하면 MkDocs·VitePress·Docusaurus 같은 정적 사이트 도구를 제안하되, 기본은 Markdown 파일 그대로 둔다.
 
 ## 6. 프로젝트 정보 기록
+
+긴 절차는 `docs/`에 두고 `AGENTS.md`에 작업별로 읽을 문서를 연결한다.
 - `AGENTS.md` 의 `{{...}}` 자리를 모두 실제 값으로 채운다. (명령어는 실제로 실행해 확인한 것만 적는다.)
 - `.agents/project.conf` 의 `TEST_GLOBS` 를 이 스택의 실제 테스트 파일 규칙에 맞게 좁힌다. 너무 넓으면 일반 파일까지 막히고, 너무 좁으면 테스트 보호가 안 된다.
 - 품질 기준: "타입·lint 오류 0, 비밀값 검사 같은 기준을 지금 정할까요? (나중에 `/constraints` 로도 됩니다)" 를 묻고, 원하면 `constraints` 스킬 절차로 `CONSTRAINTS.md` 를 채운다. 원하지 않으면 템플릿의 바닥 규칙만 둔다.

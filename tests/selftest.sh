@@ -64,6 +64,7 @@ unset CLAUDE_CONFIG_DIR AGY_CONFIG_HOME AGY_SETTINGS ANTIGRAVITY_AGENT CLAUDECOD
 # 동작(FAKE_CODEX·FAKE_AGY·FAKE_CLAUDE): ok | fail | empty | sleep | touch | failtouch | touchdocs | deny
 cat > "$FAKEBIN/codex" <<'EOF'
 #!/usr/bin/env bash
+if [[ "${1:-}" == --help ]]; then echo "${FAKE_CODEX_HELP---no-daemon}"; exit 0; fi
 [[ "${1:-}" == exec ]] || { echo "codex-fake 0.0.0"; exit 0; }
 shift; out=""; dir="$PWD"; json=0; args=(); prompt="${@: -1}"
 while (( $# > 1 )); do case "$1" in
@@ -1373,7 +1374,8 @@ g_session() {
   run node "$KIT/bin/conductor-setup.js" codex --check; has "--check: 키트 스킬은 ak codex 에서만" "ak codex 로 연 세션에서만 켜짐|ak codex 에서만 켜짐" -
   run node "$KIT/bin/conductor-launch.js" codex; expect_rc 0 "conductor-launch.js codex"
   mapfile -t LA < "$LAST_OUT"
-  is "Codex 세션 인자" "${#LA[@]} ${LA[0]} ${LA[2]}" "10 -c -c"
+  is "Codex 세션 인자" "${#LA[@]} ${LA[0]} ${LA[2]}" "12 -c -c"
+  is "Codex 프로젝트 지침 64 KiB" "${LA[4]} ${LA[5]}" "-c project_doc_max_bytes=65536"
   has "Codex 세션 상태줄" '^tui.status_line_provider=.*agent-kit-statusline' -
   has "세션 MCP" '^mcp_servers.agent-kit-statusline=.*codex-statusline.js' -
   cat >> "$CH/config.toml" <<'EOF'
@@ -1489,6 +1491,11 @@ EOF
   node "$KIT/bin/conductor-setup.js" codex >/dev/null
   run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' codex --print"; expect_rc 0 "ak codex --print (프로젝트 안)"
   has "ak codex 기본 --sandbox workspace-write 포함" "'--sandbox' 'workspace-write'" -
+  has "지원하는 Codex는 독립 모드 명시" "'--no-daemon'" -
+  run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' codex --print --no-daemon"
+  is "독립 모드 중복 방지" "$(grep -o "'--no-daemon'" "$LAST_OUT" | wc -l)" "1"
+  run bash -c "cd '$PROJ' && FAKE_CODEX_HELP=legacy bash '$KIT/bin/ak' codex --print"
+  hasnt "구버전 Codex는 독립 모드 인자 생략" "'--no-daemon'" -
   has "ak codex worktree --add-dir 포함" "'--add-dir' '[^']*\.worktrees'" -
   run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' codex --print --sandbox read-only"; expect_rc 0 "ak codex --sandbox read-only 존중"
   hasnt "read-only 지정 시 --add-dir 생략" "'--add-dir'" -

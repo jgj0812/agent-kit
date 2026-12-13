@@ -25,6 +25,7 @@ cp -rn ~/.agent-kit/templates/project/. .
 
 ## 3. 기록
 - `AGENTS.md` 프로젝트 정보 채우기 (확인된 명령만).
+- 긴 절차는 `docs/`에 두고 `AGENTS.md`에 작업별로 읽을 문서를 연결한다.
 - `.agents/project.conf` 의 `TEST_GLOBS` 를 실제 테스트 파일 규칙에 맞게 조정.
 - 이미 `.mcp.json`·`.codex/config.toml`·`.agents/mcp_config.json` 이 있으면 무엇이 연결돼 있는지 알리고 그대로 둔다. 운영 DB·쓰기 권한 서버가 보이면 위험을 알린다. Context7 이 빠진 엔진이 있으면 `/mcp-setup context7` 을 제안한다.
 - 테스트가 DB 등 서비스를 쓰면(`docker-compose.yml`, 테스트 설정의 접속 주소, CI 설정의 services 로 확인) `SERVICES_UP`·`SERVICES_CHECK`·`SERVICES_NOTE` 를 채우고 `bash ~/.agent-kit/bin/services.sh up` 으로 확인한다.

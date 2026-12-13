@@ -102,6 +102,12 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 - **`ak codex` 상태줄**에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. 켜기·끄기: `ak statusline off codex` / `ak statusline on codex` (또는 `conductor-setup.js codex --statusline [--remove]`).
 - **다른 점**: Claude 의 서브에이전트 진행 보기는 없습니다(진행은 `ak runs` / Herdr 칸). 기본 모드에서 선택지 질문 창은 꺼져 있어 번호 목록으로 묻지만, `node ~/.agent-kit/bin/conductor-setup.js codex --choices` 로 `request_user_input` 선택지 창을 켤 수 있습니다(Codex 개발 중 기능). `$ak:doctor` 가 Codex 지휘자 설정을 점검합니다.
 
+세션마다 키트 설정을 전달하면 Codex는 독립 모드로 실행됩니다. `ak codex`는 CLI가 지원할 때 `--no-daemon`을 자동으로 붙여 공유 백그라운드 서버 경고가 나오지 않도록 합니다.
+
+### 프로젝트 지침 관리
+
+`ak codex`는 해당 세션에 `project_doc_max_bytes=65536`을 전달합니다. 프로젝트 지침 파일을 합쳐 64 KiB까지 읽으며 전역 설정 파일은 바꾸지 않습니다. 자주 쓰는 명령과 공통 규칙은 `AGENTS.md`에 두고 상세 절차는 `docs/`에 두세요. 어떤 작업 전에 어느 파일을 읽어야 하는지 `AGENTS.md`에 적어 두세요.
+
 ## Antigravity(agy) 를 지휘자로 쓰기
 Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 **`/ak:<스킬>`** 로 부르며 TUI `/` 자동완성과 `Tab` 완성을 지원합니다 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:plan` — `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌 없음; 기존 `$doctor`, `$spec` 도 호환 유지). 키트 규칙·스킬·상태줄은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
 - **설치**: `install.ps1` 이 "Also set up Antigravity (agy) as a conductor?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js agy` (지우기: `--remove`). 설치되는 것:

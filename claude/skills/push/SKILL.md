@@ -1,6 +1,6 @@
 ---
 name: push
-description: 사용자가 작업 결과를 GitHub 에 올리고 PR 을 만들 때 직접 입력하는 명령(solo: 로컬 main, team: 기능 id 별 브랜치 PR). 에이전트는 호출할 수 없다.
+description: "사용자가 작업 결과를 GitHub 에 올리고 PR 을 만들 때 직접 입력하는 명령(solo: 로컬 main, team: 기능 id 별 브랜치 PR). 에이전트는 호출할 수 없다."
 argument-hint: "[기능 id (team 모드 필수)]"
 disable-model-invocation: true
 ---

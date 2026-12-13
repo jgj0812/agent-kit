@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // 지휘자별 키트 상태줄 켜기·끄기·상태 확인 (ak statusline)
-//   ak statusline [status] [claude|codex|agy|all]
-//   ak statusline on|off [claude|codex|agy|all]
+//   ak statusline [status] [claude|codex|agy|copilot|all]
+//   ak statusline on|off [claude|codex|agy|copilot|all]
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
 const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
-const ENGINES = ['claude', 'codex', 'agy'];
-const LABEL = { claude: 'ak claude', codex: 'ak codex', agy: 'ak agy' };
+const ENGINES = ['claude', 'codex', 'agy', 'copilot'];
+const LABEL = { claude: 'ak claude', codex: 'ak codex', agy: 'ak agy', copilot: 'ak copilot' };
 
 const args = process.argv.slice(2);
 if (args.includes('-h') || args.includes('--help')) {
-  console.log('사용법: ak statusline [status|on|off] [claude|codex|agy|all]');
-  console.log('  ak statusline              세 지휘자 상태줄 켜짐/꺼짐 확인');
-  console.log('  ak statusline off agy      ak agy 상태줄 끄기');
-  console.log('  ak statusline on all       세 지휘자 상태줄 모두 켜기');
+  console.log('사용법: ak statusline [status|on|off] [claude|codex|agy|copilot|all]');
+  console.log('  ak statusline              네 지휘자 상태줄 켜짐/꺼짐 확인');
+  console.log('  ak statusline off copilot  ak copilot 상태줄 끄기');
+  console.log('  ak statusline on all       네 지휘자 상태줄 모두 켜기');
   process.exit(0);
 }
 
@@ -22,16 +22,16 @@ let target = 'all';
 if (args.length === 1) {
   if (['status', 'on', 'off'].includes(args[0])) action = args[0];
   else if ([...ENGINES, 'all'].includes(args[0])) target = args[0];
-  else { console.error(`알 수 없는 인자: ${args[0]} (사용법: ak statusline [status|on|off] [claude|codex|agy|all])`); process.exit(2); }
+  else { console.error(`알 수 없는 인자: ${args[0]} (사용법: ak statusline [status|on|off] [claude|codex|agy|copilot|all])`); process.exit(2); }
 } else if (args.length === 2) {
   action = args[0];
   target = args[1];
   if (!['status', 'on', 'off'].includes(action) || ![...ENGINES, 'all'].includes(target)) {
-    console.error('사용법: ak statusline [status|on|off] [claude|codex|agy|all]');
+    console.error('사용법: ak statusline [status|on|off] [claude|codex|agy|copilot|all]');
     process.exit(2);
   }
 } else if (args.length > 2) {
-  console.error('사용법: ak statusline [status|on|off] [claude|codex|agy|all]');
+  console.error('사용법: ak statusline [status|on|off] [claude|codex|agy|copilot|all]');
   process.exit(2);
 }
 

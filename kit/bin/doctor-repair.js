@@ -44,7 +44,7 @@ module.exports = function repair(c, preview) {
     console.error('✖ 키트 버전 또는 스킬 원본이 없습니다. 키트를 다시 설치하세요.');
     return 1;
   }
-  for (const f of ['agents.conf', 'bin/usage-bar.js', 'bin/statusline.sh', 'bin/statusline.js', 'bin/codex-statusline.js', 'bin/statusline-toggle.js', 'bin/claude-approve-hook.js']) {
+  for (const f of ['agents.conf', 'bin/usage-bar.js', 'bin/statusline.sh', 'bin/statusline.js', 'bin/codex-statusline.js', 'bin/statusline-toggle.js', 'bin/claude-approve-hook.js', 'bin/copilot-approve-hook.js', 'bin/copilot-guard-hook.js']) {
     if (!fs.existsSync(join(c.KIT, f))) warnings.push(f + ' 누락 — 키트를 다시 설치하세요.');
   }
   check(() => {
@@ -152,6 +152,31 @@ module.exports = function repair(c, preview) {
     } else if (entry?.enabled === false || !entry?.PreInvocation?.some(h => h.command === hook.command))
       warnings.push('agy 승인 훅 설정을 확인하세요: ' + c.AGY_HOOKS);
     else missing(root, c.AGY_AGENT, want, 'agy 키트 에이전트');
+  });
+  check(() => {
+    if (!c.COPILOT_PLUGIN || !fs.existsSync(c.COPILOT_PLUGIN)) return;
+    const cMeta = c.copilotPluginMeta();
+    const pj = join(c.COPILOT_PLUGIN, 'plugin.json');
+    const prevPj = read(pj);
+    let pluginOk = true;
+    if (prevPj !== null) {
+      const info = parse(prevPj, pj);
+      if (info.name !== cMeta.name || info.version !== cMeta.version) {
+        warnings.push('Copilot 플러그인 이름 또는 버전 불일치 — 재설치하세요: ' + pj);
+        pluginOk = false;
+      }
+    } else change(c.KIT, pj, null, json(cMeta), 'Copilot 플러그인 정보');
+    if (pluginOk) {
+      const ag = join(c.COPILOT_PLUGIN, 'agents', 'agent-kit.agent.md');
+      if (!fs.existsSync(ag)) missing(c.KIT, ag, c.copilotAgentText(), 'Copilot 키트 에이전트');
+      const hk = join(c.COPILOT_PLUGIN, 'hooks.json');
+      if (!fs.existsSync(hk)) missing(c.KIT, hk, json(c.copilotHooks()), 'Copilot 승인/안전 훅');
+      else if (json(parse(read(hk), hk)) !== json(c.copilotHooks())) warnings.push('Copilot 훅 설정이 원본과 다릅니다: ' + hk);
+      for (const n of names) {
+        const dest = join(c.COPILOT_PLUGIN, 'skills', n, 'SKILL.md');
+        if (!fs.existsSync(dest)) missing(c.KIT, dest, read(join(c.SKILLS_SRC, n, 'SKILL.md')), 'Copilot 스킬 ' + n);
+      }
+    }
   });
 
   console.log(preview ? '복구 미리보기 (파일 변경 없음)' : '키트 로컬 복구');

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Claude Code · Antigravity(agy) 공용 상태줄: stdin JSON 을 받아 한 줄 ANSI 로 출력한다.
-//   statusline.js [--engine claude|agy]
+// Claude Code · Antigravity(agy) · GitHub Copilot 공용 상태줄: stdin JSON 을 받아 한 줄 ANSI 로 출력한다.
+//   statusline.js [--engine claude|agy|copilot]
 //   출력 예: Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8%
 //   agy 예:  Gemini 4 Neon · ctx 14% │ Agy 5h 2% · 7d 6% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15%
+//   copilot: ak copilot(AK_CONDUCTOR=copilot) 세션에서만 출력, 일반 copilot 및 off 상태에서는 빈 출력으로 종료
 'use strict';
-const { buildStatusData, levelOf } = require('./usage-bar');
+const fs = require('fs'), path = require('path');
+const { buildStatusData, getKit, levelOf } = require('./usage-bar');
 
 const args = process.argv.slice(2);
 const ei = args.indexOf('--engine');
@@ -16,9 +18,15 @@ process.stdin.on('data', (d) => (input += d));
 process.stdin.on('end', () => {
   let j = {};
   try { j = JSON.parse(input.replace(/^\uFEFF/, '') || '{}'); } catch (_) {}
-  const engine = engineArg === 'agy' || engineArg === 'claude'
+  const engine = ['agy', 'claude', 'copilot'].includes(engineArg)
     ? engineArg
-    : (process.env.AK_CONDUCTOR === 'agy' || (j && 'quota' in j && !('rate_limits' in j)) ? 'agy' : 'claude');
+    : (process.env.AK_CONDUCTOR === 'copilot' ? 'copilot'
+      : (process.env.AK_CONDUCTOR === 'agy' || (j && 'quota' in j && !('rate_limits' in j)) ? 'agy' : 'claude'));
+  if (engine === 'copilot' && !process.env.AK_STATUSLINE_CHECK) {
+    if (process.env.AK_CONDUCTOR !== 'copilot' || fs.existsSync(path.join(getKit(), 'state', 'copilot-statusline.off'))) {
+      process.exit(0);
+    }
+  }
   const data = buildStatusData(engine, j);
   const out = [];
   if (data.autopilot) out.push(`\x1b[36m${data.autopilot}\x1b[0m`);

@@ -1,6 +1,6 @@
 ---
 name: quota
-description: Claude Code, Codex, Antigravity(agy)의 남은 사용량(5시간·주간 창, 초기화까지 남은 시간)을 한 번에 보여 주고, 부족한 엔진이 있으면 역할 배정 조정을 제안한다. 사용자가 "사용량", "남은 한도", "리밋" 을 물을 때도 사용한다.
+description: Claude Code, Codex, Antigravity(agy), GitHub Copilot(CLI)의 남은 사용량(5시간·주간·월간 창, 초기화까지 남은 시간)을 한 번에 보여 주고, 부족한 엔진이 있으면 역할 배정 조정을 제안한다. 사용자가 "사용량", "남은 한도", "리밋" 을 물을 때도 사용한다.
 ---
 
 # /quota — AI 남은 사용량
@@ -10,9 +10,9 @@ description: Claude Code, Codex, Antigravity(agy)의 남은 사용량(5시간·�
 ```bash
 bash ~/.agent-kit/bin/usage.sh
 ```
-결과 표를 그대로 보여주고, 아래를 덧붙인다:
+`usage.sh` 의 원본 출력(엔진별 제목·막대그래프 `░░░░░░░░░░`·세부 수치 줄 포함)을 **마크다운 표로 다시 바꾸거나 생략하지 말고 코드 블록(```` ```text ````)으로 그대로 보여준 뒤**, 아래 내용을 덧붙인다:
 
-1. **기준 시각**: 각 값이 언제 기록된 것인지 ("20분 전 기준") 함께 말한다. Claude 는 상태줄이, Codex 는 마지막 실행 기록이 출처라서 오래됐을 수 있다.
+1. **기준 시각**: 각 값이 언제 기록된 것인지 ("20분 전 기준") 함께 말한다. Claude 는 상태줄이, Codex 는 마지막 실행 기록이, Copilot 은 `~/.copilot/session-state` 로컬 합산이 출처라서 오래됐거나 웹·IDE 사용량이 빠질 수 있다.
 2. **경고**: 사용률이 `USAGE_WARN_PERCENT`(기본 90%) 이상인 창이 있으면, 그 엔진이 맡은 역할(`~/.agent-kit/agents.conf`)과 초기화까지 남은 시간을 짚는다.
 3. **제안** (필요할 때만, 바꾸기 전에 사용자에게 묻는다):
    - 지금 배정은 `bash ~/.agent-kit/bin/team.sh show` 로 확인한다.
@@ -22,6 +22,6 @@ bash ~/.agent-kit/bin/usage.sh
 4. 정보가 없다고 나온 엔진은 이유를 그대로 전한다 (예: Claude 는 상태줄이 켜져 있어야 기록됨).
 
 ## 참고
-- 상태줄에 상시 표시: `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 9%`
+- 상태줄에 상시 표시: `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 9% │ Copilot 월 1% (1.26/200)`
 - 기계용: `bash ~/.agent-kit/bin/usage.sh --json`
 - agy 는 **모델 그룹마다 한도가 따로**다 (예: Gemini 그룹, Claude·GPT 그룹). 같은 그룹의 모델끼리 5시간·주간 한도를 함께 쓴다. 상태줄은 그룹 중 가장 많이 쓴 값을 보여 주고, 표는 그룹별로 보여 준다. 한 그룹이 빠듯하면 다른 그룹 모델로 바꾸는 것(`/team model <역할> <다른 그룹 모델>`)도 선택지로 제안한다.

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// 키트 지휘자 세션을 여는 인자 (ak claude·ak codex·ak agy 와 자리 비움 실행기가 쓴다).
-// 키트 규칙·스킬은 이 인자로 연 세션에만 실린다 — 그냥 claude·codex·agy 로 열면 원래 동작 그대로.
-//   conductor-launch.js <claude|codex|agy>     인자를 한 줄에 하나씩 출력 (값에 줄바꿈 없음)
-//     claude: --plugin-dir <키트 스킬 플러그인> --append-system-prompt-file <WORKFLOW.md + LOCAL.md>
-//     codex : -c developer_instructions=<WORKFLOW.md + LOCAL.md + CONDUCTOR-codex.md> -c skills.config=[{name=…,enabled=true}…]
-//     agy   : --agent agent-kit --add-dir <키트 스킬 플러그인 워크스페이스> [--settings <세션 전용 상태줄 파일>]
+// 키트 지휘자 세션을 여는 인자 (ak claude·ak codex·ak agy·ak copilot 과 자리 비움 실행기가 쓴다).
+// 키트 규칙·스킬은 이 인자로 연 세션에만 실린다 — 그냥 claude·codex·agy·copilot 으로 열면 원래 동작 그대로.
+//   conductor-launch.js <claude|codex|agy|copilot>     인자를 한 줄에 하나씩 출력 (값에 줄바꿈 없음)
+//     claude : --plugin-dir <키트 스킬 플러그인> --append-system-prompt-file <WORKFLOW.md + LOCAL.md>
+//     codex  : -c developer_instructions=<WORKFLOW.md + LOCAL.md + CONDUCTOR-codex.md> -c skills.config=[{name=…,enabled=true}…]
+//     agy    : --agent agent-kit --add-dir <키트 스킬 플러그인 워크스페이스> [--settings <세션 전용 상태줄 파일>]
+//     copilot: --plugin-dir <키트 플러그인> --agent ak:agent-kit --disable-builtin-mcps --allow-tool=… --deny-tool=…
 //   conductor-launch.js <엔진> --run <실행 파일> [인자... @KIT@ ...]   키트 인자를 @KIT@ 자리(없으면 맨 앞)에 넣어 실행하고 그 종료코드로 끝난다.
 //     Windows PowerShell 5.1 은 따옴표가 든 인자(지침 문자열)를 네이티브 프로그램에 제대로 넘기지 못한다 → 자리 비움 실행기는 이것으로 실행.
 // 준비가 안 돼 있으면(설치·conductor-setup 전) 종료코드 3 과 안내.
@@ -87,7 +88,36 @@ if (engine === 'claude') {
     }, null, 2) + '\n');
     out.push('--settings', f);
   }
-} else { console.error('사용법: conductor-launch.js <claude|codex|agy>'); process.exit(2); }
+} else if (engine === 'copilot') {
+  const plugin = path.join(KIT, 'copilot-plugin');
+  if (!fs.existsSync(path.join(plugin, 'plugin.json'))) fail(`Copilot 키트 플러그인이 없음: ${plugin} — node ~/.agent-kit/bin/conductor-setup.js copilot`);
+  // LOCAL.md 변경이 재설치 없이 바로 반영되도록 에이전트 지침 파일을 매 시작 시 최신화한다
+  const agentFile = path.join(plugin, 'agents', 'agent-kit.agent.md');
+  fs.mkdirSync(path.dirname(agentFile), { recursive: true });
+  const body = instructions('CONDUCTOR-copilot.md');
+  fs.writeFileSync(agentFile, [
+    '---',
+    'description: agent-kit 지휘자 (ak copilot 로 시작). 키트 작업 규칙과 승인·안전 훅을 이 세션에만 싣는다.',
+    'disable-model-invocation: true',
+    'include-custom-instructions: true',
+    '---',
+    '',
+    body,
+    '',
+  ].join('\n'));
+  out.push('--plugin-dir', plugin, '--agent', 'ak:agent-kit', '--disable-builtin-mcps');
+  // 기본 허용·금지 규칙 (세부 차단: --no-verify·강제 push·승인 토큰 셸 접근·git push/config 확인은 플러그인 preToolUse 훅이 처리)
+  const allow = [
+    'write', 'shell(ak)', 'shell(ak:*)', 'context7',
+    'shell(git status)', 'shell(git diff)', 'shell(git log)', 'shell(git show)',
+    'shell(git add)', 'shell(git commit)', 'shell(git switch)', 'shell(git checkout)',
+    'shell(git branch)', 'shell(git merge)', 'shell(git worktree)',
+    'shell(git rev-parse)', 'shell(git ls-files)', 'shell(git fetch)',
+  ];
+  const deny = ['write(.agents/approvals/**)', 'shell(git reset)', 'shell(git clean)', 'shell(gh)'];
+  for (const a of allow) out.push(`--allow-tool=${a}`);
+  for (const d of deny) out.push(`--deny-tool=${d}`);
+} else { console.error('사용법: conductor-launch.js <claude|codex|agy|copilot>'); process.exit(2); }
 const ri = process.argv.indexOf('--run');
 if (ri < 0) { process.stdout.write(out.join('\n') + '\n'); process.exit(0); }
 const exe = process.argv[ri + 1], rest = process.argv.slice(ri + 2);

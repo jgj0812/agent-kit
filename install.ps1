@@ -1,13 +1,14 @@
 # Agent Kit installer for Windows (PowerShell 5.1+ / 7+)
-# Usage:  powershell -ExecutionPolicy Bypass -File .\install.ps1 [-RegisterCodexMcp] [-NoStatusLine] [-NoNodePath] [-NoUserPath] [-NoMcp] [-NoCodexConductor] [-NoAgyConductor]
+# Usage:  powershell -ExecutionPolicy Bypass -File .\install.ps1 [-RegisterCodexMcp] [-NoStatusLine] [-NoNodePath] [-NoUserPath] [-NoMcp] [-NoCodexConductor] [-NoAgyConductor] [-NoCopilotConductor]
 param(
   [switch]$RegisterCodexMcp,
   [switch]$NoStatusLine,   # disable the usage display in ak claude / ak codex / ak agy
   [switch]$NoNodePath,     # skip adding the fnm default Node folder to the user PATH
   [switch]$NoUserPath,     # leave the user PATH unchanged
   [switch]$NoMcp,          # don't offer to connect the Context7 MCP
-  [switch]$NoCodexConductor, # don't offer to set up Codex as a conductor
-  [switch]$NoAgyConductor    # don't offer to set up Antigravity (agy) as a conductor
+  [switch]$NoCodexConductor,   # don't offer to set up Codex as a conductor
+  [switch]$NoAgyConductor,     # don't offer to set up Antigravity (agy) as a conductor
+  [switch]$NoCopilotConductor  # don't offer to set up GitHub Copilot as a conductor
 )
 $ErrorActionPreference = 'Stop'
 
@@ -181,6 +182,20 @@ if (-not $NoAgyConductor -and (Get-Command node -ErrorAction SilentlyContinue) -
   } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js agy" }
 }
 
+# --- 6-3. GitHub Copilot as a conductor (session-only plugin: /ak:* skills, ak:agent-kit, hooks) ---
+$copilotExe = Join-Path $env:LOCALAPPDATA 'GitHubCopilotCLI\copilot.exe'
+if (-not $NoCopilotConductor -and (Get-Command node -ErrorAction SilentlyContinue) -and ((Get-Command copilot -ErrorAction SilentlyContinue) -or (Test-Path $copilotExe))) {
+  $setup = Join-Path $KitDir 'bin\conductor-setup.js'
+  $already = Test-Path (Join-Path $KitDir 'copilot-plugin\plugin.json')
+  $ans = 'y'
+  if (-not $already -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+    $ans = Read-Host "Also set up GitHub Copilot as a conductor (session-only plugin for ak copilot)? [Y/n]"
+  }
+  if ($ans -notmatch '^[nN]') {
+    Invoke-KitSetup copilot
+  } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js copilot" }
+}
+
 # --- 7. Context7 MCP (library docs) for Claude Code / Codex / agy ---------
 if (-not $NoMcp) {
   $bashExe = @($env:AK_GIT_BASH, "$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe", "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
@@ -201,9 +216,9 @@ if (-not $NoMcp) {
 
 Write-Host ""
 Info "Done (agent-kit $((Get-Content (Join-Path $KitDir 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1)))."
-Info "  Check everything:     run  ak claude / ak agy -> /ak:doctor  (ak codex -> `$ak:doctor)"
-Info "  Existing projects:    /upgrade-project inside each project"
-Info "  Kit sessions:         type  ak  in a project folder and pick an engine (or: ak claude / ak codex / ak agy)"
-Info "                        plain claude / codex / agy work as before, without the kit"
+Info "  Check everything:     run  ak claude / ak agy / ak copilot -> /ak:doctor  (ak codex -> `$ak:doctor)"
+Info "  Existing projects:    /ak:upgrade-project inside each project"
+Info "  Kit sessions:         type  ak  in a project folder and pick an engine (or: ak claude / ak codex / ak agy / ak copilot)"
+Info "                        plain claude / codex / agy / copilot work as before, without the kit"
 Info "  New project:          new terminal -> empty folder -> ak -> /new-project"
 Info "Edit $confPath to change which agent handles each role."

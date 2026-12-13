@@ -10,13 +10,14 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #                                종료코드: 끝났으면 그 작업의 종료코드, 아직이면 124 (다시 wait 하면 된다)
 #   ak which                     키트 위치·버전
 #   ak stats [id] [--days N] [--engine 이름] [--json] [--export 파일.json|파일.csv]   프로젝트별 위임 사용량·성과 통계
-#   ak resume [id] [--engine claude|codex|agy]   중단 지점 확인, 엔진을 지정하면 새 세션에서 이어 하기
-#   ak plan [id ...] [--engine claude|codex|agy] [--json]   역할·승인·병렬 구현 후보 미리보기
-#   ak statusline [status|on|off] [claude|codex|agy|all]    지휘자 상태줄 켜기·끄기·확인
+#   ak resume [id] [--engine claude|codex|agy|copilot]   중단 지점 확인, 엔진을 지정하면 새 세션에서 이어 하기
+#   ak plan [id ...] [--engine claude|codex|agy|copilot] [--json]   역할·승인·병렬 구현 후보 미리보기
+#   ak statusline [status|on|off] [claude|codex|agy|copilot|all]    지휘자 상태줄 켜기·끄기·확인
 #   ak claude [--print]          Claude Code 를 키트 지휘자로 시작 (키트 규칙·스킬을 이 세션에만 싣는다)
 #   ak codex [--print]           Codex 를 키트 지휘자로 시작 (+ worktree 폴더 쓰기 허용, 필요하면 네트워크)
 #   ak agy [--print]             Antigravity 를 키트 지휘자로 시작 (+ accept-edits 모드, /ak: 스킬 플러그인, 상태줄, worktree)
-#   키트 규칙·스킬은 이렇게 연 세션에만 실린다. 그냥 claude·codex·agy 로 열면 키트 없이 원래 동작 그대로.
+#   ak copilot [--print]         GitHub Copilot 을 키트 지휘자로 시작 (/ak: 스킬·에이전트·승인/안전 훅 플러그인, worktree)
+#   키트 규칙·스킬은 이렇게 연 세션에만 실린다. 그냥 claude·codex·agy·copilot 으로 열면 키트 없이 원래 동작 그대로.
 # Windows PowerShell 에서는 같은 폴더의 ak.cmd 가 Git Bash 로 이 파일을 실행한다.
 set -u
 KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
@@ -62,9 +63,9 @@ ps_print() {   # $1 환경변수 설정문, $2 실행 파일, 나머지 인자 �
 
 # ak 만 쳤을 때: 설치된 엔진을 선택지로 (ak-menu.js — 화살표·Enter). 준비 안 된 엔진은 이유와 함께 흐리게, 지난번 선택이 기본값
 pick_engine() {
-  local E=(claude codex agy) N=("Claude Code" "Codex" "Antigravity") items=() i e why last rc
+  local E=(claude codex agy copilot) N=("Claude Code" "Codex" "Antigravity" "GitHub Copilot") items=() i e why last rc
   last="$(tr -d '\r\n' 2>/dev/null < "$KIT_DIR/state/ak-last")"
-  for i in 0 1 2; do
+  for i in 0 1 2 3; do
     e="${E[i]}"; why=""
     if [[ $e == claude ]]; then command -v claude >/dev/null 2>&1 || why="설치 안 됨"
     else bash "$BIN/delegate.sh" --which "$e" >/dev/null 2>&1 || command -v "$e" >/dev/null 2>&1 || why="설치 안 됨"; fi
@@ -149,6 +150,18 @@ case "$tool" in
     export AK_CONDUCTOR=agy
     echo "ak: Antigravity 키트 지휘자 시작 (키트 에이전트 agent-kit · /ak: 스킬) — accept-edits 모드(샌드박스 없음, 권한 목록으로 제한), 작업 공간 추가: ${wt_note}" >&2
     exec "$AG" "${A[@]}" "$@";;
+  copilot)
+    # GitHub Copilot 을 지휘자로 시작: 세션 전용 플러그인(--plugin-dir, /ak: 스킬 · ak:agent-kit · 승인/안전 훅)과 worktree 폴더 추가.
+    #   ak copilot [--print] [copilot 인자...]   --print: 실행하지 않고 PowerShell 에 붙여 넣을 명령만 출력
+    conductor_prep copilot
+    CP="$(bash "$BIN/delegate.sh" --which copilot 2>/dev/null)" || CP="$(command -v copilot)" || { echo "ak copilot: copilot 을 찾지 못함" >&2; exit 2; }
+    A=("${L[@]}" ${WT[@]+"${WT[@]}"})
+    if [[ "${1:-}" == --print ]]; then shift
+      ps_print '$env:AK_CONDUCTOR="copilot";' "$CP" "${A[@]}" "$@"; exit 0
+    fi
+    export AK_CONDUCTOR=copilot
+    echo "ak: GitHub Copilot 키트 지휘자 시작 (키트 에이전트 ak:agent-kit · /ak: 스킬 · 승인/안전 훅) — 작업 공간 추가: ${wt_note}" >&2
+    exec "$CP" "${A[@]}" "$@";;
   bg)
     mkdir -p "$BG"
     id="bg-$(date +%H%M%S)-$$"   # 글자로 시작 (Codex 의 PowerShell 해석기는 숫자로 시작하는 인자를 해석하지 못함)

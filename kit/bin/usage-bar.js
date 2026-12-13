@@ -1,5 +1,5 @@
 'use strict';
-// 3개 지휘자(Claude Code · Codex · Antigravity) 상태줄 공통 코어.
+// 4개 지휘자(Claude Code · Codex · Antigravity · GitHub Copilot) 상태줄 공통 코어.
 // - 각 지휘자가 넘겨 주는 실시간 사용량을 캐시(~/.agent-kit/cache/*-usage.json)에 저장
 // - 다른 지휘자 캐시 읽기, 만료 창(0%) 보정, 3분 크로스-프로세스 락으로 백그라운드 usage.js 갱신
 // - 자리 비움(autopilot) 배지 및 진행 중 서브에이전트 요약
@@ -29,13 +29,20 @@ function levelOf(pct, warn = getWarn()) {
   return 'green';
 }
 
-function resolveAgyBin() {
-  if (process.env.AK_AGY) return process.env.AK_AGY;
+function readConfValue(key) {
+  if (process.env[key] != null && String(process.env[key]).trim() !== '') return String(process.env[key]).trim();
   try {
     const conf = fs.readFileSync(path.join(getKit(), 'agents.conf'), 'utf8');
-    const m = conf.match(/^AGY_BIN="([^"]+)"/m);
-    if (m && m[1]) return m[1].trim();
+    const m = conf.match(new RegExp(`^${key}=(?:"([^"]*)"|'([^']*)'|([^\\s#]+))`, 'm'));
+    if (m) return (m[1] ?? m[2] ?? m[3] ?? '').trim();
   } catch (_) {}
+  return null;
+}
+
+function resolveAgyBin() {
+  if (process.env.AK_AGY) return process.env.AK_AGY;
+  const fromConf = readConfValue('AGY_BIN');
+  if (fromConf) return fromConf;
   if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
     const exe = path.join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe');
     if (fs.existsSync(exe)) return exe;
@@ -360,6 +367,90 @@ function readActiveDelegates(cwd) {
   return null;
 }
 
+function fmtAic(v) {
+  return v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : String(Math.round(v));
+}
+
+function copilotSessionDir() {
+  const home = process.env.COPILOT_HOME || path.join(os.homedir(), '.copilot');
+  return path.join(home, 'session-state');
+}
+
+function copilotUsage(p, isCopilotConductor = false) {
+  const now = Date.now();
+  const dt = new Date(now);
+  const currentMonthKey = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+  const cp = readJson(path.join(getCache(), 'copilot-usage.json'));
+  if (fs.existsSync(copilotSessionDir())) {
+    refreshIfStale('copilot', cp, Number(process.env.COPILOT_USAGE_REFRESH_MIN || 5));
+  }
+  const sameMonth = !!(cp && cp.ok && (!cp.monthKey || cp.monthKey === currentMonthKey));
+  const cachedMonthAic = sameMonth && typeof cp.monthAic === 'number' && isFinite(cp.monthAic) ? cp.monthAic : null;
+  const cachedMonthPru = sameMonth && typeof cp.monthPru === 'number' && isFinite(cp.monthPru) ? cp.monthPru : null;
+  const confLimit = Number(readConfValue('COPILOT_MONTHLY_AIC') || 0);
+  const monthlyLimit = (isFinite(confLimit) && confLimit > 0)
+    ? confLimit
+    : (sameMonth && cp.monthlyLimit > 0 ? Number(cp.monthlyLimit) : 0);
+
+  if (!isCopilotConductor) {
+    if (cachedMonthAic == null && cachedMonthPru == null) return null;
+    if (monthlyLimit > 0) {
+      const aic = cachedMonthAic || 0;
+      const pct = Math.max(0, Math.min(100, Math.round((aic / monthlyLimit) * 100)));
+      return { label: 'Copilot', items: [{ text: `월 ${pct}% (${fmtAic(aic)}/${monthlyLimit})`, pct }], note: null };
+    }
+    if (cachedMonthAic > 0) {
+      return { label: 'Copilot', items: [{ text: `월 ${fmtAic(cachedMonthAic)} AIC`, pct: 0 }], note: null };
+    }
+    if (cachedMonthPru > 0) {
+      return { label: 'Copilot', items: [{ text: `월 ${cachedMonthPru} PRU`, pct: 0 }], note: null };
+    }
+    return null;
+  }
+
+  const items = [];
+  if (p && typeof p === 'object') {
+    const q = p.quota || p.plan || {};
+    const usedPct = q.used_percentage ?? q.usedPercent ?? p.quota_used_percentage ?? p.plan_used_percentage;
+    if (usedPct != null && !isNaN(Number(usedPct))) {
+      const pct = Math.max(0, Math.min(100, Math.round(Number(usedPct))));
+      items.push({ text: `Plan ${pct}%`, pct });
+    }
+    const aiUsed = p.ai_used && typeof p.ai_used === 'object' ? p.ai_used : null;
+    const formattedAic = aiUsed && typeof aiUsed.formatted === 'string' && aiUsed.formatted.trim();
+    const nanoAiu = (aiUsed && (aiUsed.total_nano_aiu ?? aiUsed.totalNanoAiu)) ?? p.total_nano_aiu ?? p.totalNanoAiu;
+    const rawAic = (p.usage && (p.usage.ai_credits ?? p.usage.aiCredits))
+      ?? (p.session && (p.session.ai_credits ?? p.session.aiCredits))
+      ?? p.ai_credits ?? p.aiCredits
+      ?? (nanoAiu != null && !isNaN(Number(nanoAiu)) ? Number(nanoAiu) / 1e9 : null);
+    let liveAic = null;
+    if (formattedAic) {
+      items.push({ text: /AIC$/i.test(formattedAic) ? formattedAic : `${formattedAic} AIC`, pct: 0 });
+      const m = formattedAic.match(/[\d.]+/);
+      if (m) liveAic = Number(m[0]);
+    } else if (rawAic != null && !isNaN(Number(rawAic))) {
+      liveAic = Number(rawAic);
+      items.push({ text: `${fmtAic(liveAic)} AIC`, pct: 0 });
+    }
+    const pr = (p.cost && (p.cost.total_premium_requests ?? p.cost.totalPremiumRequests))
+      ?? (p.usage && (p.usage.premium_requests ?? p.usage.premiumRequests))
+      ?? p.premium_requests ?? p.premiumRequests;
+    if (!items.length && pr != null && !isNaN(Number(pr))) {
+      items.push({ text: `${Number(pr)} PRU`, pct: 0 });
+    }
+    const effMonth = cachedMonthAic != null
+      ? (liveAic != null ? Math.max(cachedMonthAic, liveAic) : cachedMonthAic)
+      : null;
+    if (monthlyLimit > 0 && effMonth != null) {
+      const pct = Math.max(0, Math.min(100, Math.round((effMonth / monthlyLimit) * 100)));
+      items.push({ text: items.length ? `월 ${pct}%` : `월 ${pct}% (${fmtAic(effMonth)}/${monthlyLimit})`, pct });
+    } else if (effMonth != null && effMonth > 0 && (liveAic == null || effMonth > liveAic + 0.005)) {
+      items.push({ text: items.length ? `월 ${fmtAic(effMonth)}` : `월 ${fmtAic(effMonth)} AIC`, pct: 0 });
+    }
+  }
+  return items.length ? { label: 'Copilot', items, note: null } : null;
+}
+
 function buildStatusData(engine, payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
   const warn = getWarn();
@@ -375,11 +466,12 @@ function buildStatusData(engine, payload) {
     const ctx = th.usage && th.usage.context && th.usage.context.used_percentage;
     if (ctx != null) head.ctx = Math.round(Number(ctx));
     if (th.agent && th.agent.state && th.agent.state !== 'ready') head.state = th.agent.state;
-    // 자기 엔진 우선: Codex → Claude → Agy
+    // 자기 엔진 우선: Codex → Claude → Agy → Copilot(이번 달 기록 시)
     usages = [
       () => codexUsage(p.account && p.account.rate_limits),
       () => claudeUsage(null),
       () => agyUsage(null),
+      () => copilotUsage(null, false),
     ];
   } else if (engine === 'agy') {
     cwd = (p.workspace && (p.workspace.project_dir || p.workspace.current_dir)) || p.cwd || process.cwd();
@@ -390,23 +482,46 @@ function buildStatusData(engine, payload) {
     const ctx = p.context_window && p.context_window.used_percentage;
     if (ctx != null) head.ctx = Math.round(Number(ctx));
     if (p.agent_state && p.agent_state !== 'idle' && p.agent_state !== 'ready') head.state = p.agent_state;
-    // 자기 엔진 우선: Agy → Claude → Codex
+    // 자기 엔진 우선: Agy → Claude → Codex → Copilot(이번 달 기록 시)
     usages = [
       () => agyUsage(p.quota),
       () => claudeUsage(null),
       () => codexUsage(null),
+      () => copilotUsage(null, false),
     ];
     try { subagent = readAgySubagents(p); } catch (_) {}
+  } else if (engine === 'copilot') {
+    cwd = (p.workspace && (p.workspace.project_dir || p.workspace.current_dir))
+      || (p.session && p.session.cwd)
+      || p.cwd || p.directory || process.cwd();
+    const mName = typeof p.model === 'string'
+      ? p.model
+      : (p.model && (p.model.display_name || p.model.name || p.model.id));
+    head.model = mName || 'Copilot';
+    const cw = p.context_window || p.context || {};
+    let ctx = cw.used_percentage ?? p.context_percentage;
+    if (ctx == null && cw.current_tokens != null && cw.token_limit > 0) {
+      ctx = (Number(cw.current_tokens) / Number(cw.token_limit)) * 100;
+    }
+    if (ctx != null && !isNaN(Number(ctx))) head.ctx = Math.round(Number(ctx));
+    // 자기 엔진 우선: Copilot(세션 AIC + 이번 달 합산) → Claude → Codex → Agy
+    usages = [
+      () => copilotUsage(p, true),
+      () => claudeUsage(null),
+      () => codexUsage(null),
+      () => agyUsage(null),
+    ];
   } else {
     cwd = (p.workspace && (p.workspace.project_dir || p.workspace.current_dir)) || p.cwd || process.cwd();
     head.model = (p.model && (p.model.display_name || p.model.id)) || 'Claude Code';
     const ctx = p.context_window && p.context_window.used_percentage;
     if (ctx != null) head.ctx = Math.round(Number(ctx));
-    // 자기 엔진 우선: Claude → Codex → Agy
+    // 자기 엔진 우선: Claude → Codex → Agy → Copilot(이번 달 기록 시)
     usages = [
       () => claudeUsage(p.rate_limits),
       () => codexUsage(null),
       () => agyUsage(null),
+      () => copilotUsage(null, false),
     ];
     try { subagent = readClaudeSubagents(cwd); } catch (_) {}
   }
@@ -424,6 +539,7 @@ function buildStatusData(engine, payload) {
 
 module.exports = {
   buildStatusData,
+  getKit,
   levelOf,
   parseAgyQuota,
   resolveAgyBin,

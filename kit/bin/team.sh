@@ -13,7 +13,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   team.sh preset list | show <name> | apply <name> [--yes] | save <name>
 #   team.sh disable <engine>              엔진을 못 쓸 때: 그 엔진의 역할을 규칙에 맞게 다른 엔진으로 옮긴다 (전 배정은 보관)
 #   team.sh enable <engine>               다시 쓸 수 있을 때: 보관해 둔 배정으로 되돌린다
-#   team.sh conductor [codex|agy <프리셋|off>]  Codex·Antigravity 가 지휘할 때 쓸 배정 (agents.<지휘자>.conf, 없으면 agents.conf 그대로)
+#   team.sh conductor [codex|agy|copilot <프리셋|off>]  Codex·Antigravity·Copilot 이 지휘할 때 쓸 배정 (agents.<지휘자>.conf, 없으면 agents.conf 그대로)
 #   team.sh fallback <role> [--exclude e,e] [--tw e] [--im e] [--rv e] [--strict]   대신 맡을 엔진 하나 (delegate.sh 용, 없으면 종료코드 1)
 #
 # 종료코드: 0 성공, 2 사용법 오류, 3 규칙 위반으로 거부(테스트 작성자 = 구현자),
@@ -181,7 +181,7 @@ cmd_show() {
   echo "  (괄호 안 모델 = 역할별 지정 없음, 엔진 기본값)"
   local cd cl; cd="$(ak_conductor)"; cl="$(ak_conductor_label "$cd")"
   if [[ -n "$OVERLAY" ]]; then echo "  지휘자: $cl — $cl 지휘용 배정을 쓰는 중 ($OVERLAY). 바꾸기: team.sh conductor $cd <프리셋|off>"
-  elif [[ $cd == codex || $cd == agy ]]; then echo "  지휘자: $cl — Claude Code 와 같은 배정을 씀 ($cl 지휘용 따로: team.sh conductor $cd $cd-conductor)"; fi
+  elif [[ $cd == codex || $cd == agy || $cd == copilot ]]; then echo "  지휘자: $cl — Claude Code 와 같은 배정을 씀 ($cl 지휘용 따로: team.sh conductor $cd $cd-conductor)"; fi
   if [[ -n "${DISABLED_ENGINES:-}" ]]; then echo "  꺼진 엔진: ${DISABLED_ENGINES} (다시 쓰려면 team.sh enable <엔진>)"; fi
 }
 
@@ -368,12 +368,12 @@ case "$sub" in
     # team.sh conductor <codex|agy> off        그 지휘자가 지휘할 때도 agents.conf 를 그대로
     if [[ -z "${ARGS[0]:-}" ]]; then
       echo "지금 지휘자: $(ak_conductor)"
-      for c in codex agy; do OVF="$KIT_DIR/agents.$c.conf"; cl="$(ak_conductor_label "$c")"
+      for c in codex agy copilot; do OVF="$KIT_DIR/agents.$c.conf"; cl="$(ak_conductor_label "$c")"
         if [[ -f "$OVF" ]]; then echo "$cl 지휘용 배정: $OVF ($(sed -n 's/^# 프리셋: //p' "$OVF"))"; else echo "$cl 지휘용 배정: 없음 ($cl 가 지휘해도 agents.conf 배정)"; fi
       done
       exit 0
     fi
-    CD="${ARGS[0]}"; [[ $CD == codex || $CD == agy ]] || { echo "지휘자별 배정은 codex·agy 만 지원 (claude 는 agents.conf 그대로)" >&2; exit 2; }
+    CD="${ARGS[0]}"; [[ $CD == codex || $CD == agy || $CD == copilot ]] || { echo "지휘자별 배정은 codex·agy·copilot 만 지원 (claude 는 agents.conf 그대로)" >&2; exit 2; }
     OVF="$KIT_DIR/agents.$CD.conf"; CL="$(ak_conductor_label "$CD")"
     case "${ARGS[1]:-}" in
       off) rm -f "$OVF"; echo "✔ $CL 지휘 때도 agents.conf 배정을 씁니다";;

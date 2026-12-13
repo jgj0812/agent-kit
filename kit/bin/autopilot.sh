@@ -94,7 +94,7 @@ start)
     echo
     echo "- 시작: $(fmt "$(now)") / 마감: $(fmt "$DEADLINE") ($M분) / 방식: $([[ $SCHED == 1 ]] && echo 예약 실행 || echo 직접 시작) / 지휘자: $COND"
     echo "- 대상: ${IDS[*]:-tests-approved 이후 단계의 모든 기능}"
-    echo "- 역할 배정: $(cd "$ROOT" && AK_CONDUCTOR="$COND" bash "$KIT_DIR/bin/team.sh" show --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).map(r=>r.role+"="+r.engine).join(", "))}catch(e){console.log("?")}})')$( [[ "$COND" == codex && -f "$KIT_DIR/agents.codex.conf" ]] && echo " (Codex 지휘용 배정)"; [[ "$COND" == agy && -f "$KIT_DIR/agents.agy.conf" ]] && echo " (Antigravity 지휘용 배정)")"
+    echo "- 역할 배정: $(cd "$ROOT" && AK_CONDUCTOR="$COND" bash "$KIT_DIR/bin/team.sh" show --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).map(r=>r.role+"="+r.engine).join(", "))}catch(e){console.log("?")}})')$( [[ "$COND" == codex && -f "$KIT_DIR/agents.codex.conf" ]] && echo " (Codex 지휘용 배정)"; [[ "$COND" == agy && -f "$KIT_DIR/agents.agy.conf" ]] && echo " (Antigravity 지휘용 배정)"; [[ "$COND" == copilot && -f "$KIT_DIR/agents.copilot.conf" ]] && echo " (Copilot 지휘용 배정)")"
     echo "- 시작 시 사용량: $(usage_snapshot)"
   } > "$DIR/$RUN_ID.md"
   keep_awake_on "$((M + 30))"
@@ -115,6 +115,9 @@ preflight)
     out="$(node "$KIT_DIR/bin/conductor-setup.js" agy --check 2>&1)" || issues+=("agy-setup:$(grep -m1 '^✖' <<<"$out" | sed 's/^✖ //' | tr ' ' '_')")
     [[ "${AK_CONDUCTOR:-}" == agy ]] || issues+=("agy-mode")
     m="$(node "$KIT_DIR/bin/agy-perms.js" missing --project "$ROOT" 2>/dev/null | wc -l)"; (( m > 0 )) && issues+=("agy-perms:$m")
+  elif [[ "${CONDUCTOR:-claude}" == copilot ]]; then
+    out="$(node "$KIT_DIR/bin/conductor-setup.js" copilot --check 2>&1)" || issues+=("copilot-setup:$(grep -m1 '^✖' <<<"$out" | sed 's/^✖ //' | tr ' ' '_')")
+    [[ "${AK_CONDUCTOR:-}" == copilot ]] || issues+=("copilot-mode")
   else
   # 1) 지휘자(Claude Code)가 쓸 명령이 미리 허용돼 있는가 — 자리 비움 중에는 권한을 물을 수 없다
   issues+=( $(node - "$ROOT" <<'EOF' 2>/dev/null
@@ -143,6 +146,8 @@ EOF
       services:*) msg+="- ✖ 의존 서비스를 띄우지 못함: $(tr '_' ' ' <<<"${i#services:}") — 테스트 작성·구현 단계가 종료코드 9 로 멈춤"$'\n';;
       codex-setup:*) msg+="- ✖ Codex 지휘자 설정 문제: $(tr '_' ' ' <<<"${i#codex-setup:}") — node ~/.agent-kit/bin/conductor-setup.js codex"$'\n';;
       agy-setup:*) msg+="- ✖ Antigravity 지휘자 설정 문제: $(tr '_' ' ' <<<"${i#agy-setup:}") — node ~/.agent-kit/bin/conductor-setup.js agy"$'\n';;
+      copilot-setup:*) msg+="- ✖ Copilot 지휘자 설정 문제: $(tr '_' ' ' <<<"${i#copilot-setup:}") — node ~/.agent-kit/bin/conductor-setup.js copilot"$'\n';;
+      copilot-mode) msg+="- ⚠ ak copilot 으로 열지 않은 세션 (AK_CONDUCTOR=copilot 없음) — 프로젝트 폴더에서 ak copilot 으로 다시 열기"$'\n';;
       agy-mode) msg+="- ⚠ agy 를 'ak agy'(accept-edits 모드)로 시작하지 않았으면 터미널 샌드박스 때문에 키트 도구(ak)·커밋이 막힐 수 있음"$'\n';;
       codex-adddir) msg+="- ⚠ Codex 를 'ak codex' 로 시작하지 않았으면 worktree 폴더(../<저장소>.worktrees)에 쓸 수 없어 테스트·구현 검증이 막힐 수 있음"$'\n';;
       agy-perms:*) msg+="- ⚠ agy 허용 목록에 빠진 규칙 ${i#agy-perms:}개 (/doctor 로 추가)"$'\n';;

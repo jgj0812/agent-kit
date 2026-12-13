@@ -26,7 +26,7 @@ fail() {
 
 current_verified_engine() {
   case "${AK_CONDUCTOR:-}" in
-    codex|agy) echo "$AK_CONDUCTOR"; return;;
+    codex|agy|copilot) echo "$AK_CONDUCTOR"; return;;
     claude) return;;
   esac
   if [[ "${CLAUDECODE:-}" == 1 ]]; then return
@@ -51,7 +51,7 @@ done
   || fail "push 하려면 사용자가 직접 /ak:push (기존 /push 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남)." "Codex 에서는 \$ak:push (기존 \$push 호환)"
 grep -q '^approved-by=user$' "$TOKEN" || fail "push 토큰 형식이 올바르지 않습니다." "사용자가 직접 /ak:push 또는 \$ak:push 를 입력해 주세요."
 EXP_ENG="$(current_verified_engine)"
-if [[ -n "$EXP_ENG" ]] || grep -qE '^engine=(codex|agy)' "$TOKEN"; then
+if [[ -n "$EXP_ENG" ]] || grep -qE '^engine=(codex|agy|copilot)' "$TOKEN"; then
   why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$TOKEN" main push "$EXP_ENG" 2>&1)" \
     || fail "push 토큰을 확인하지 못했습니다: ${why:-대조 실패}"
 fi

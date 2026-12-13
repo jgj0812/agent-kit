@@ -1,7 +1,7 @@
 # Agent Kit — 스펙 주도 + TDD + 교차 리뷰 + worktree 병렬 개발 세트
 
-Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigravity(agy)에게 테스트·구현·리뷰·문서를 나눠 맡기는 개발 환경 세트입니다. 세 회사의 모델이 서로의 작업을 검증합니다 (기본: 테스트·리뷰 Codex, 구현·문서 agy — `/team` 으로 변경).
-키트는 터미널에 **`ak`** 를 입력해 엔진(Claude Code·Codex·Antigravity)을 골라 연 세션에서만 동작합니다 (바로 열기: `ak claude`·`ak codex`·`ak agy`). 그냥 `claude`·`codex`·`agy` 로 열면 키트 없이 원래 동작 그대로입니다.
+Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, Codex·Antigravity(agy)·Claude·Copilot 에게 테스트·구현·리뷰·문서를 나눠 맡기는 개발 환경 세트입니다. 여러 회사의 모델이 서로의 작업을 검증합니다 (기본: 테스트·리뷰 Codex, 구현·문서 agy — `/team` 으로 변경).
+키트는 터미널에 **`ak`** 를 입력해 엔진(Claude Code·Codex·Antigravity·GitHub Copilot)을 골라 연 세션에서만 동작합니다 (바로 열기: `ak claude`·`ak codex`·`ak agy`·`ak copilot`). 그냥 `claude`·`codex`·`agy`·`copilot` 으로 열면 키트 없이 원래 동작 그대로입니다.
 특정 플랫폼이나 언어에 묶이지 않습니다. 웹, 모바일, 데스크톱, CLI, 서버, 게임, 확장 프로그램, 스크립트 등 어떤 프로젝트든 같은 흐름으로 진행합니다.
 
 ```
@@ -10,7 +10,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 ```
 
 사람이 승인하는 곳은 **스펙+설계**와 **테스트** 두 군데입니다. 승인은 입력창에 **`/approve <id>` 를 직접 입력**해야만 됩니다 (에이전트가 스스로 승인할 수 없도록 잠겨 있음). 나머지는 지휘자가 진행하고 단계마다 "다음 단계로 진행할까요?" 라고 물으니, 보통은 "응 진행해" 로 이어 가면 됩니다.
-세 지휘자 모두 키트 스킬 이름은 **`ak:<스킬>`** 로 통일되어 있습니다. Claude Code(`ak claude`)·Antigravity(`ak agy`)에서는 **`/ak:<스킬>`** (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`), Codex(`ak codex`)에서는 **`$ak:<스킬>`** (`$ak:doctor`, `$ak:spec 003 검색`, `$ak:approve 003`) 로 입력하며 자동완성이 지원됩니다 (기존 `/명령`·`$명령` 도 호환).
+네 지휘자 모두 키트 스킬 이름은 **`ak:<스킬>`** 로 통일되어 있습니다. Claude Code(`ak claude`)·Antigravity(`ak agy`)·GitHub Copilot(`ak copilot`)에서는 **`/ak:<스킬>`** (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`), Codex(`ak codex`)에서는 **`$ak:<스킬>`** (`$ak:doctor`, `$ak:spec 003 검색`, `$ak:approve 003`) 로 입력하며 자동완성이 지원됩니다 (기존 `/명령`·`$명령` 도 호환).
 
 | 하려는 일 | 명령 |
 |---|---|
@@ -44,7 +44,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 | 문서 | 내용 |
 |---|---|
 | [docs/workflow.md](docs/workflow.md) | 승인 잠금, 의도 확인·되읽기 검사, 설계 문서, 설계 변경, 품질 기준, 문서화·스크린샷, 버그, 사소한 변경, GitHub 연동, 회고 |
-| [docs/engines.md](docs/engines.md) | `/team` 과 프리셋, 못 쓰는 엔진, 설정 파일, 사용량, Codex·Antigravity 지휘자, agy 주의, 의존 서비스(DB), MCP |
+| [docs/engines.md](docs/engines.md) | `/team` 과 프리셋, 못 쓰는 엔진, 설정 파일, 사용량, Codex·Antigravity·Copilot 지휘자, agy 주의, 의존 서비스(DB), MCP |
 | [docs/autopilot.md](docs/autopilot.md) | 자리 비움 실행과 예약, 중단했다가 이어 하기 |
 | [docs/watching.md](docs/watching.md) | 진행 화면 보기: 로그, Herdr 칸과 배치, `/runs`, 서브에이전트 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 처음 써볼 때 확인할 것, fnm·nvm, 한글 깨짐 |
@@ -54,7 +54,7 @@ Claude Code(또는 Codex·Antigravity)를 지휘자로 두고, Codex 와 Antigra
 
 ## 1. 설치 (한 번만)
 
-준비물: Git for Windows(Git Bash 포함), Claude Code CLI, Codex CLI, Antigravity CLI(`agy`) — 각각 한 번씩 대화형으로 실행해 로그인 완료. 쓰지 않을 엔진은 없어도 됩니다 (`/team disable <엔진>`). GitHub Copilot CLI(`copilot`)도 테스트·구현·문서 같은 일을 맡는 엔진으로 쓸 수 있습니다 (지휘자로는 안 됨, `/team implementer copilot`) → [docs/engines.md](docs/engines.md#github-copilotcopilot-을-일하는-엔진으로-쓰기).
+준비물: Git for Windows(Git Bash 포함), Claude Code CLI, Codex CLI, Antigravity CLI(`agy`), GitHub Copilot CLI(`copilot`) 중 쓸 엔진 — 각각 한 번씩 대화형으로 실행해 로그인 완료. 쓰지 않을 엔진은 없어도 됩니다 (`/team disable <엔진>`). GitHub Copilot CLI(`copilot`)도 지휘자(`ak copilot`)와 작업 엔진(`/team implementer copilot`) 모두 지원합니다 → [docs/engines.md](docs/engines.md#github-copilotcopilot-을-지휘자일하는-엔진으로-쓰기).
 
 ```powershell
 # 압축을 푼 폴더에서
@@ -66,7 +66,7 @@ macOS/Linux/Git Bash: `bash install.sh`
 
 | 설치 위치 | 내용 |
 |---|---|
-| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`, GitHub 절차 `GITHUB.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 33개(`skills/`, Claude Code 용 `claude-plugin/`, Antigravity 용 `agy-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
+| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`, GitHub 절차 `GITHUB.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 33개(`skills/`, Claude Code 용 `claude-plugin/`, Antigravity 용 `agy-plugin/`, Copilot 용 `copilot-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
 | `%USERPROFILE%\.claude\agents\` | 서브에이전트: test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier, github |
 | 사용자 PATH | `%USERPROFILE%\.agent-kit\bin` (`ak` 명령) |
 
@@ -74,9 +74,9 @@ macOS/Linux/Git Bash: `bash install.sh`
 - 1.23 이전 키트가 전역에 넣었던 것(`~/.claude/CLAUDE.md` 의 `@~/.agent-kit` 줄, `~/.claude/skills`·`~/.agents/skills` 의 키트 스킬, `~/.codex/AGENTS.md`·`~/.gemini/GEMINI.md` 의 키트 블록)은 설치가 지웁니다 (`.bak` 백업).
 - 승인 잠금(프로젝트의 git 훅·승인 훅)과 안전 규칙은 `ak` 없이 연 세션에서도 그대로 동작합니다.
 
-- 다시 설치하면 규칙·스킬이 최신으로 갱신되고, `agents.conf`·`agents.codex.conf`·`agents.agy.conf`·`LOCAL.md` 는 그대로 남습니다.
-- 설치 중 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다 → [Codex 를 지휘자로 쓰기](docs/engines.md#codex-를-지휘자로-쓰기). agy 가 있으면 Antigravity 지휘자도 묻습니다 → [Antigravity(agy) 를 지휘자로 쓰기](docs/engines.md#antigravityagy-를-지휘자로-쓰기)
-- 설치(또는 Codex·agy 재설치) 뒤에는 **`ak claude`**·**`ak agy`** 에서 **`/ak:doctor`** (`ak codex` 는 **`$ak:doctor`**) 로 한 번 점검하세요. `/ak:doctor` 는 켜진 키트 상태줄(`ak claude`·`ak codex`·`ak agy` 세션에서만 표시, `ak statusline` 으로 제어)에 예시 입력을 보내 출력도 확인합니다. 설치 중 지휘자 설정에 실패하면 해당 단계에서 중단됩니다 ([설정 백업과 복구](docs/troubleshooting.md#설정-백업과-복구)).
+- 다시 설치하면 규칙·스킬이 최신으로 갱신되고, `agents.conf`·`agents.codex.conf`·`agents.agy.conf`·`agents.copilot.conf`·`LOCAL.md` 는 그대로 남습니다.
+- 설치 중 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다 → [Codex 를 지휘자로 쓰기](docs/engines.md#codex-를-지휘자로-쓰기). agy·copilot 이 설치돼 있으면 Antigravity·Copilot 지휘자도 이어서 묻습니다 → [Antigravity(agy) 를 지휘자로 쓰기](docs/engines.md#antigravityagy-를-지휘자로-쓰기), [GitHub Copilot(copilot) 을 지휘자·일하는 엔진으로 쓰기](docs/engines.md#github-copilotcopilot-을-지휘자일하는-엔진으로-쓰기)
+- 설치(또는 Codex·agy·copilot 재설치) 뒤에는 **`ak claude`**·**`ak agy`**·**`ak copilot`** 에서 **`/ak:doctor`** (`ak codex` 는 **`$ak:doctor`**) 로 한 번 점검하세요. `/ak:doctor` 는 켜진 키트 상태줄(`ak claude`·`ak codex`·`ak agy`·`ak copilot` 세션에서만 표시, `ak statusline` 으로 제어)에 예시 입력을 보내 출력도 확인합니다. 설치 중 지휘자 설정에 실패하면 해당 단계에서 중단됩니다 ([설정 백업과 복구](docs/troubleshooting.md#설정-백업과-복구)).
 - 규칙을 고치고 싶으면 이 폴더의 `kit/WORKFLOW.md` 를 고친 뒤 다시 설치하세요. 내 교훈만 더하려면 `~/.agent-kit/LOCAL.md` 에 쓰면 됩니다.
 
 ### 키트 버전과 기존 프로젝트 올리기 (`/upgrade-project`)
@@ -152,6 +152,7 @@ agent-kit/
 │  ├─ GITHUB.md                    GitHub 동기화·설계 확인·/push·/merge 절차
 │  ├─ CONDUCTOR-codex.md           Codex 가 지휘할 때 스킬을 바꿔 읽는 법 (ak codex 가 함께 실음)
 │  ├─ CONDUCTOR-agy.md             Antigravity 가 지휘할 때 스킬을 바꿔 읽는 법 (ak agy 가 함께 실음)
+│  ├─ CONDUCTOR-copilot.md         GitHub Copilot 이 지휘할 때 스킬을 바꿔 읽는 법 (ak copilot 이 함께 실음)
 │  ├─ LOCAL.template.md            회고로 쌓는 전역 규칙(LOCAL.md)의 첫 모양
 │  ├─ VERSION, KIT_CHANGES.md      키트 버전과 변경 이력
 │  ├─ agents.conf                  역할 배정 (나머지 설정은 reference/agents-conf.md)

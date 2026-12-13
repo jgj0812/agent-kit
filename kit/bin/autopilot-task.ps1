@@ -1,9 +1,9 @@
 ﻿# 자리 비움 실행(/autopilot)을 Windows 작업 스케줄러에 등록·해제·조회한다. /autopilot schedule 이 부른다.
-#   등록:  autopilot-task.ps1 -Project <경로> -At 01:00 -Duration 6h [-Daily|-Weekdays|-Once] [-Conductor claude|codex|agy]
+#   등록:  autopilot-task.ps1 -Project <경로> -At 01:00 -Duration 6h [-Daily|-Weekdays|-Once] [-Conductor claude|codex|agy|copilot]
 #   해제:  autopilot-task.ps1 -Project <경로> -Remove
 #   조회:  autopilot-task.ps1 -List
 param(
-  [string]$Project, [string]$At, [string]$Duration = "6h", [ValidateSet('claude','codex','agy')][string]$Conductor = 'claude',
+  [string]$Project, [string]$At, [string]$Duration = "6h", [ValidateSet('claude','codex','agy','copilot')][string]$Conductor = 'claude',
   [switch]$Daily, [switch]$Weekdays, [switch]$Once, [switch]$Remove, [switch]$List
 )
 $ErrorActionPreference = 'Stop'

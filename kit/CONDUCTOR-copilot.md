@@ -1,0 +1,54 @@
+# GitHub Copilot 가 지휘자일 때 (스킬 바꿔 읽기)
+
+키트 스킬(원본 `~/.agent-kit/skills/*`)은 Claude Code 기준으로 쓰여 있다. **GitHub Copilot CLI(`copilot`)가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
+
+## 시작 방법
+- 사용자는 프로젝트 폴더에서 **`ak copilot`** 로 Copilot CLI 를 연다. `ak copilot` 은 세션 전용 키트 플러그인(`--plugin-dir ~/.agent-kit/copilot-plugin`), 키트 에이전트(`--agent ak:agent-kit`), worktree 폴더(`--add-dir ../<저장소>.worktrees`), 기본 허용·금지 규칙(`--allow-tool`/`--deny-tool`, `--disable-builtin-mcps`)을 이 세션에만 싣는다.
+- 그냥 `copilot` 으로 열면 키트 플러그인·에이전트·훅이 전혀 실리지 않는다 (전역 `~/.copilot/` 무오염).
+
+## 스킬 부르기 — `/ak:<스킬>` 자동완성
+- `ak copilot` 은 키트 스킬 33개를 플러그인 네임스페이스 **`/ak:<스킬>`** 로 싣는다. 입력창에 **`/ak:`** 를 치면 모든 키트 스킬이 자동완성된다 (`copilot` 내장 `/plan`·`/review`·`/resume`·`/usage`·`/skills` 와 충돌하지 않음). 예: **`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`**.
+- 사용자에게 다음 할 일을 안내할 때도 스킬에 `/spec`, `/approve 003` 처럼 적혀 있으면 **`/ak:spec`, `/ak:approve 003`** 으로 바꿔 말한다.
+
+## 명령 실행
+- 키트 도구는 **`ak`** 로 부른다. Windows PowerShell 에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
+  - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`
+  - `node ~/.agent-kit/bin/<도구>.js <인자>` → `ak <도구> <인자>`
+  - 예: `bash ~/.agent-kit/bin/delegate.sh implementer "$WT" ...` → `ak delegate implementer 'C:\...\003-search' ...`
+- 스킬의 다른 셸 코드(`$WT`, `$(...)`, `&&` 등 bash 문법)는 지금 셸에 맞게 옮겨 쓴다. 경로는 실제 값으로 펼쳐 쓴다. git 명령은 그대로 쓴다.
+- **자주 쓰는 키트 CLI**:
+  - 실행 전 계획: `ak plan` 또는 `ak plan '003-search' --engine copilot` (스킬: `/ak:plan`)
+  - 중단 지점 확인: `ak resume '003-search'` (현재 세션에서 이어 갈 때는 `/ak:resume` 스킬을 쓰고 새 엔진을 띄우지 않음)
+  - 프로젝트 위임 통계: `ak stats` 또는 `ak stats '003-search' --days '7' --export 'report.csv'` (스킬: `/ak:stats`, 계정 한도는 `/ak:quota`·`/usage`)
+  - 누락된 키트 파일 복구 미리보기·실행: `ak doctor --fix --dry-run` / 사용자가 요청하면 `ak doctor --fix`
+- **종료코드는 출력의 `[ak] 종료코드 N` 줄로 판단한다.** PowerShell 을 거치면 0 이 아닌 코드가 모두 1 로 보일 수 있다. 그 줄이 없으면 0 이다.
+
+## 오래 걸리는 위임 (delegate)
+- 외부 에이전트 실행은 수십 분 걸린다. **백그라운드로** 시작하고 기다린다:
+  ```
+  ak bg delegate <역할> <작업폴더> <프롬프트파일> <결과파일>     → 작업 번호 출력
+  ak wait <작업 번호> '600'                                      → 끝났으면 그 종료코드, 아직이면 124
+  ```
+  124 면 진행 상황 한 줄(출력의 "최근 진행")을 사용자에게 알리고 다시 `ak wait`. 여러 기능을 동시에 맡길 때는 `ak bg` 를 여러 번 한 뒤 차례로 `ak wait`.
+- 종료코드 처리는 `DELEGATE.md` 4절 그대로다. 단, **종료코드 3 은 나오지 않는다** — 역할이 `claude` 엔진이면 `delegate` 가 `claude -p` 를, `copilot` 엔진이면 별도의 `copilot -p` 를 실행한다.
+- **Copilot 자체의 서브에이전트(`task`)·`/fleet`·`run_dynamic_workflow` 로 키트 역할을 맡기지 않는다.** 역할 배정(`/ak:team`)·실행 기록(`/ak:runs`)·Herdr 칸·사용량 확인이 모두 `ak delegate` 를 거친다.
+
+## Claude 전용 표현 바꿔 읽기
+| 스킬에 적힌 것 | GitHub Copilot CLI 에서 |
+|---|---|
+| **AskUserQuestion** 으로 묻는다 | **`ask_user`** 도구로 묻는다 (선택지 창이 뜨고 답을 기다린다). 열린 질문은 글로 묻고 그 턴을 끝내 답을 기다린다 |
+| `<역할>` 서브에이전트에게 맡긴다 / Agent 도구 | `ak bg delegate <역할> ...` (엔진이 claude·copilot 여도 같다) |
+| `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
+| "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
+| 사용자가 `/approve <id>` 를 입력 | 사용자가 **`/ak:approve <id>`** (또는 `/approve <id>`·`$approve <id>`) 를 직접 입력한다. 키트 플러그인의 `userPromptSubmitted` 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — `preToolUse` 훅과 `--deny-tool` 이 막고, 커밋 훅이 Copilot 세션 기록(`~/.copilot/session-state/<id>/events.jsonl`)과 대조해 가짜 토큰을 거부한다 |
+| 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`/ak:push [id]`**·**`/ak:merge [id] [방식]`** (또는 `/push`·`/merge`) 를 직접 입력한다. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다 |
+| `.claude/settings.json` 의 허용·금지 목록 | `ak copilot` 의 `--allow-tool`/`--deny-tool` 과 키트 플러그인 `preToolUse` 훅 (`copilot-guard-hook.js`: `--no-verify`·강제 push·`reset --hard`·`clean`·승인 토큰 쓰기·`gh` 쓰기 차단). 금지된 명령은 우회하지 않는다 |
+| Claude Code `/model`, 상태줄, `/tasks`, 서브에이전트 진행 보기(🧩) | Copilot `/model`, `/usage`(계정 전체 월간 한도 확인). `ak copilot` 상태줄에 모델·Copilot 세션 `AIC` + 이번 달 CLI 누적(`COPILOT_MONTHLY_AIC` 설정 시 `%`)·Claude·Codex·Agy 사용량과 외부 위임(`⚙`)이 나온다 (`ak statusline off copilot`·`on copilot`, 일반 `copilot` 은 무출력). 진행 보기는 `ak runs`, `ak progress`, Herdr 칸 |
+| TaskCreate·할 일 목록 위젯 | `update_todo` 또는 단계가 바뀔 때 한 줄로 알린다 |
+| 자리 비움 `/autopilot` | 같은 스킬을 따른다. `autopilot.sh start`·`preflight` 는 `AK_CONDUCTOR=copilot` 을 자동 판별한다 (`--conductor copilot` 생략 가능). 예약(`schedule`)은 Windows 에서 `autopilot-task.ps1 ... -Conductor copilot`, macOS·Linux 에서 `autopilot-task.sh ... --conductor copilot` (예약 실행은 `copilot -p` 로 돈다). 대화 중 시작(`/ak:autopilot 6h`)은 이 세션이 끝날 때까지만 진행되므로 오래 맡길 때는 예약 실행을 권한다 |
+
+## 지키는 것 (Claude 와 같음)
+- 승인은 사용자가 직접 입력한 `/ak:approve` 로만, push·PR·머지는 `/ak:push`·`/ak:merge` 로만. 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
+- 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Copilot 이라도 `copilot` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
+- 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
+- 프로젝트 키트 버전이 1.39.0 보다 낡았으면(`/ak:status`·`/ak:doctor` 가 알림) 승인 전에 `/ak:upgrade-project` 를 권한다 — 예전 커밋 훅은 copilot 승인 토큰을 세션 기록과 대조하지 않는다.

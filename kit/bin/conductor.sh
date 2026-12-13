@@ -8,10 +8,10 @@ ak_conductor() {
   elif [[ -n "${CODEX_THREAD_ID:-}" ]]; then echo codex
   else echo claude; fi
 }
-ak_conductor_label() { case "${1:-$(ak_conductor)}" in codex) echo Codex;; agy) echo Antigravity;; *) echo "Claude Code";; esac; }
-ak_overlay_file() {   # Codex·Antigravity 지휘 중이고 agents.<지휘자>.conf 가 있으면 그 경로
+ak_conductor_label() { case "${1:-$(ak_conductor)}" in codex) echo Codex;; agy) echo Antigravity;; copilot) echo Copilot;; *) echo "Claude Code";; esac; }
+ak_overlay_file() {   # Codex·Antigravity·Copilot 지휘 중이고 agents.<지휘자>.conf 가 있으면 그 경로
   local c; c="$(ak_conductor)"
-  [[ $c == codex || $c == agy ]] || return 0
+  [[ $c == codex || $c == agy || $c == copilot ]] || return 0
   local f="${AGENT_KIT_HOME:-$HOME/.agent-kit}/agents.$c.conf"
   [[ -f "$f" ]] && echo "$f"
   return 0

@@ -5,7 +5,7 @@ param(
   [string]$Duration = "6h",
   [int]$MaxRestarts = 6,
   [int]$RetryWaitMinutes = 30,
-  [ValidateSet('claude','codex','agy')][string]$Conductor = 'claude'
+  [ValidateSet('claude','codex','agy','copilot')][string]$Conductor = 'claude'
 )
 $ErrorActionPreference = 'Continue'
 Set-Location -LiteralPath $Project
@@ -16,13 +16,16 @@ $PID | Set-Content (Join-Path $dir 'runner.pid')
 
 # 작업 스케줄러는 사용자 PATH 를 다 물려받지 않을 수 있다 → 사용자·시스템 PATH 와 흔한 위치를 보충
 $env:Path = @([Environment]::GetEnvironmentVariable('Path','Machine'), [Environment]::GetEnvironmentVariable('Path','User'),
-  "$env:APPDATA\npm", "$env:APPDATA\fnm\aliases\default", "$env:USERPROFILE\.local\bin", "$env:LOCALAPPDATA\agy\bin") -join ';'
+  "$env:APPDATA\npm", "$env:APPDATA\fnm\aliases\default", "$env:USERPROFILE\.local\bin", "$env:LOCALAPPDATA\agy\bin", "$env:LOCALAPPDATA\GitHubCopilotCLI") -join ';'
 $claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
 $codex = (Get-Command codex -ErrorAction SilentlyContinue).Source
 $agy = (Get-Command agy -ErrorAction SilentlyContinue).Source
+$copilot = (Get-Command copilot -ErrorAction SilentlyContinue).Source
+if (-not $copilot -and (Test-Path "$env:LOCALAPPDATA\GitHubCopilotCLI\copilot.exe")) { $copilot = "$env:LOCALAPPDATA\GitHubCopilotCLI\copilot.exe" }
 if ($Conductor -eq 'claude' -and -not $claude) { Log "claude 를 찾지 못했습니다 (PATH)"; exit 2 }
 if ($Conductor -eq 'codex' -and -not $codex) { Log "codex 를 찾지 못했습니다 (PATH)"; exit 2 }
 if ($Conductor -eq 'agy' -and -not $agy) { Log "agy 를 찾지 못했습니다 (PATH)"; exit 2 }
+if ($Conductor -eq 'copilot' -and -not $copilot) { Log "copilot 를 찾지 못했습니다 (PATH)"; exit 2 }
 $env:AK_CONDUCTOR = $Conductor
 # 키트 규칙·스킬을 이 실행에만 싣는다 (ak claude·ak codex·ak agy 와 같은 인자). 지침 문자열에 따옴표가 있어
 # Windows PowerShell 5.1 로는 그대로 넘길 수 없다 → conductor-launch.js --run 이 엔진을 실행한다 (@KIT@ 자리에 키트 인자)
@@ -48,6 +51,11 @@ if ($Conductor -eq 'agy') {
   New-Item -ItemType Directory -Force -Path $wtd | Out-Null
   $agyArgs = @('@KIT@', '--mode', 'accept-edits', '--add-dir', $wtd, '--output-format', 'stream-json')
 }
+if ($Conductor -eq 'copilot') {
+  $wtd = Join-Path (Split-Path $Project -Parent) ((Split-Path $Project -Leaf) + '.worktrees')
+  New-Item -ItemType Directory -Force -Path $wtd | Out-Null
+  $copilotArgs = @('@KIT@', '--add-dir', $wtd, '--no-ask-user', '--output-format', 'json')
+}
 $bash = @($env:AK_GIT_BASH, "$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe", "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
 if (-not $bash) { Log "Git Bash(bash.exe) 를 찾지 못했습니다 (AK_GIT_BASH 또는 Git for Windows 설치 확인)"; exit 2 }
 $env:CHERE_INVOKING = "1"                      # Git Bash 가 홈 폴더로 이동하지 않게
@@ -62,7 +70,7 @@ Add-Type -Namespace AgentKit -Name Power -MemberDefinition '[System.Runtime.Inte
 [AgentKit.Power]::SetThreadExecutionState([uint32]"0x80000001") | Out-Null
 
 $deadline = (Get-Date).AddMinutes([int]((& $bash -c "bash '$apQ' start '$durQ' --scheduled --conductor '$Conductor' >/dev/null; bash '$apQ' time-left") | Select-Object -Last 1))
-Log "시작: $Project, 마감 $deadline, 지휘자=$Conductor ($(switch ($Conductor) { 'codex' { $codex } 'agy' { $agy } default { $claude } }))"
+Log "시작: $Project, 마감 $deadline, 지휘자=$Conductor ($(switch ($Conductor) { 'codex' { $codex } 'agy' { $agy } 'copilot' { $copilot } default { $claude } }))"
 try {
   for ($i = 0; $i -le $MaxRestarts; $i++) {
     $argsTxt = if ($i -eq 0) { "$Duration --scheduled" } else { "--scheduled --resume" }
@@ -79,6 +87,12 @@ try {
       & node $launch agy --run $agy @agyArgs -p $prompt *> $out
       $runRc = $LASTEXITCODE
       Log "Antigravity 종료 (코드 $runRc)"
+    } elseif ($Conductor -eq 'copilot') {
+      $prompt = "/ak:autopilot $argsTxt`n`n(사용자는 자리에 없다.)"
+      Log "Copilot 실행 ($($i+1)회째): /ak:autopilot $argsTxt"
+      & node $launch copilot --run $copilot @copilotArgs -p $prompt *> $out
+      $runRc = $LASTEXITCODE
+      Log "Copilot 종료 (코드 $runRc)"
     } else {
       $prompt = "/ak:autopilot $argsTxt"
       Log "Claude Code 실행 ($($i+1)회째): $prompt"

@@ -18,7 +18,7 @@
 | `COPILOT_EFFORT_<역할>` | `none` · `minimal` · `low` · `medium` · `high` · `xhigh` · `max` | Copilot 추론 강도 (`--reasoning-effort`). 없으면 모델 기본 |
 | `DISABLED_ENGINES` | 엔진 이름들 | 꺼진 엔진. `/team disable`·`enable` 이 적음 |
 
-엔진 뜻: `claude` = Claude Code 서브에이전트 (Codex·Antigravity 가 지휘하면 `claude -p`), `codex` = `codex exec`, `agy` = `agy -p`, `copilot` = GitHub Copilot CLI `copilot -p` (커밋은 지휘자가 함), `custom` = `CUSTOM_<역할>_CMD` 명령.
+엔진 뜻: `claude` = Claude Code 서브에이전트 (Codex·Antigravity·Copilot 이 지휘하면 `claude -p`), `codex` = `codex exec`, `agy` = `agy -p`, `copilot` = GitHub Copilot CLI `copilot -p` (커밋은 지휘자가 함), `custom` = `CUSTOM_<역할>_CMD` 명령.
 규칙: 테스트 작성자 ≠ 구현자 (Codex 끼리는 확인 후 허용), 리뷰어도 구현자와 다르게.
 Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지휘할 때는 `~/.agent-kit/agents.agy.conf` 의 배정이 이 파일보다 우선합니다 (`/team conductor`).
 
@@ -36,8 +36,10 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 | `USAGE_CHECK` | `on` | 외부 엔진에 맡기기 전에 남은 사용량 확인 |
 | `STATS_ENABLED` | `on` | `off`이면 새 외부 위임 통계를 기록하지 않음. 기존 통계 조회와 서브에이전트 훅은 유지 |
 | `STATS_RETENTION_DAYS` | `0` | 양의 정수로 지정하면 다음 기록 때 해당 일수보다 오래된 외부 위임 통계를 삭제. 0은 무기한 보관 |
-| `USAGE_WARN_PERCENT` | `90` | 5시간·주간 창 중 하나라도 이 비율(%) 이상이면 경고 |
+| `USAGE_WARN_PERCENT` | `90` | 5시간·주간·월간 창 중 하나라도 이 비율(%) 이상이면 경고 |
 | `USAGE_BLOCK` | `no` | `yes` 면 경고 기준을 넘었을 때 맡기지 않고 멈춤 (종료코드 8) |
+| `COPILOT_MONTHLY_AIC` | 없음 | Copilot 월간 기본 크레딧(AIC) 한도 (예: Free `200`, Pro `1500`, Pro+ `7000`, Max `20000`). 적으면 4개 지휘자 상태줄과 `/ak:quota` 에 이번 달 CLI 로컬 합산 사용률(`%`)과 90% 경고를 표시. 비우면 누적 `AIC` 만 표시 |
+| `COPILOT_USAGE_REFRESH_MIN` | `5` | 상태줄이 `~/.copilot/session-state` 로컬 사용량 캐시를 다시 집계하는 간격(분) |
 
 ## 엔진 장애 때 대체
 
@@ -64,7 +66,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 | `COPILOT_TIMEOUT` | `30m` (구현 `60m`) | `copilot -p` 한 번 실행의 최대 시간. 역할별: `COPILOT_TIMEOUT_<역할>` |
 | `COPILOT_STREAM` | `auto` | node 가 있으면 `--output-format json` 으로 도구 실행·응답을 실시간 표시 / `off` 글 출력(`-s`)만 |
 | `COPILOT_EXTRA_ARGS` | 없음 | `copilot -p` 에 덧붙일 옵션. 키트는 `--allow-all-tools` 없이 허용 목록(파일 쓰기·읽기용 git·명령표의 빌드·테스트·lint)으로 연다. 더 허용하려면 예: `"--allow-tool=shell(make:*)"` |
-| `CLAUDE_TIMEOUT` | `30m` | Codex·Antigravity 가 지휘할 때 `claude -p` 실행 시간. 역할별: `CLAUDE_TIMEOUT_<역할>` |
+| `CLAUDE_TIMEOUT` | `30m` | Codex·Antigravity·Copilot 이 지휘할 때 `claude -p` 실행 시간. 역할별: `CLAUDE_TIMEOUT_<역할>` |
 | `CLAUDE_EXTRA_ARGS` | 없음 | `claude -p` 에 덧붙일 옵션 |
 | `CUSTOM_<역할>_CMD` | 없음 | `custom` 엔진 명령. `{WORKDIR}` 작업 폴더, `{PROMPT_FILE}` 역할 지침까지 합친 프롬프트, `{OUT_FILE}` 결과 파일이 치환됨. 예: `CUSTOM_REVIEWER_CMD='cd "{WORKDIR}" && my-agent run --prompt-file "{PROMPT_FILE}" > "{OUT_FILE}"'` |
 

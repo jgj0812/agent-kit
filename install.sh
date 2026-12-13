@@ -70,6 +70,12 @@ if [[ "${*:-}" != *--no-agy-conductor* ]] && command -v agy >/dev/null 2>&1 && c
   if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" agy; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js agy"; fi
 fi
 
+# 5-3. GitHub Copilot 을 지휘자로도 (ak copilot 용 세션 전용 플러그인 — 전역 ~/.copilot 무오염)
+if [[ "${*:-}" != *--no-copilot-conductor* ]] && command -v copilot >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+  ans=y; [[ -t 0 ]] && [[ ! -f "$KIT_DIR/copilot-plugin/plugin.json" ]] && read -r -p "GitHub Copilot 으로도 지휘할 수 있게 설정할까요 (ak copilot 용 세션 전용 플러그인)? [Y/n] " ans
+  if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" copilot; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js copilot"; fi
+fi
+
 # 6. Context7 MCP (라이브러리 최신 문서) — 설치된 엔진 중 빠진 곳에
 if [[ "${*:-}" != *--no-mcp* ]]; then
   missing="$(bash "$KIT_DIR/bin/mcp.sh" missing 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
@@ -79,4 +85,4 @@ if [[ "${*:-}" != *--no-mcp* ]]; then
   fi
 fi
 
-info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with ak claude/agy -> /ak:doctor (ak codex -> \$ak:doctor); existing projects: /ak:upgrade-project; new: empty folder -> ak -> /ak:new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy 로 시작 (그냥 claude 등은 키트 없이 원래대로)"
+info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with ak claude/agy/copilot -> /ak:doctor (ak codex -> \$ak:doctor); existing projects: /ak:upgrade-project; new: empty folder -> ak -> /ak:new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy·ak copilot 로 시작 (그냥 claude 등은 키트 없이 원래대로)"

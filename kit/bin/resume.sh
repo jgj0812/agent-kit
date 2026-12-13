@@ -3,12 +3,12 @@
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # 터미널에서 중단 지점을 읽는다. 실제 작업은 선택한 엔진의 resume 스킬이 재확인한다.
 set -u
-usage() { echo "사용법: ak resume [기능-id] [--engine claude|codex|agy]"; }
+usage() { echo "사용법: ak resume [기능-id] [--engine claude|codex|agy|copilot]"; }
 target=""; engine=""
 while (( $# )); do
   case "$1" in
     -h|--help) usage; echo "엔진을 생략하면 파일을 변경하지 않고 다음 단계만 표시합니다."; exit 0;;
-    --engine) [[ -z "$engine" && ${2:-} =~ ^(claude|codex|agy)$ ]] || { usage >&2; exit 2; }
+    --engine) [[ -z "$engine" && ${2:-} =~ ^(claude|codex|agy|copilot)$ ]] || { usage >&2; exit 2; }
       engine="$2"; shift;;
     *) [[ -z "$target" && $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { usage >&2; exit 2; }
       target="$1";;
@@ -100,4 +100,5 @@ if [[ -z "$engine" ]]; then
 fi
 prompt="agent-kit의 resume 스킬로 기능 $selected 하나만 이어가세요. ak resume '$selected' 및 ak state 로 다시 진단하세요. 승인 대행 금지. 재위임·병합·삭제 전 사용자에게 확인하세요."
 if [[ "$engine" == agy ]]; then exec bash "$bin/ak" agy --prompt-interactive "$prompt"; fi
+if [[ "$engine" == copilot ]]; then exec bash "$bin/ak" copilot -i "$prompt"; fi
 exec bash "$bin/ak" "$engine" "$prompt"

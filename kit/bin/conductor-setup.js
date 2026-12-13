@@ -9,6 +9,7 @@
 //   conductor-setup.js agy [--check|--remove]      Antigravity: 스킬 플러그인(~/.agent-kit/agy-plugin, ak agy 가 --add-dir 로 실음 → /ak:<스킬>),
 //                                                  키트 에이전트(~/.gemini/config/agents/agent-kit.md — 규칙·도구 제한),
 //                                                  승인 훅(~/.gemini/config/hooks.json), 권한 규칙(~/.gemini/antigravity-cli/settings.json), 역할 배정
+//   conductor-setup.js copilot [--check|--remove]  GitHub Copilot: 세션 전용 플러그인(~/.agent-kit/copilot-plugin — 에이전트·/ak:* 스킬·승인/안전 훅), 역할 배정
 //   conductor-setup.js legacy [--check]            1.23 까지 전역에 넣던 키트 규칙·스킬을 지운다 (~/.claude/CLAUDE.md 의 @~/.agent-kit 줄,
 //                                                  ~/.claude/skills·~/.agents/skills 의 키트 스킬, ~/.codex/AGENTS.md·~/.gemini/GEMINI.md 의 키트 블록)
 // 승인 훅·안전 규칙은 ak 없이 연 세션에도 남는다 (승인 잠금·금지 명령은 항상 켜 둔다).
@@ -24,6 +25,11 @@ const SKILLS_SRC = path.join(KIT, 'skills');
 const PLUGIN = path.join(KIT, 'claude-plugin');
 const AGY_PLUGIN_WS = path.join(KIT, 'agy-plugin');
 const AGY_PLUGIN = path.join(AGY_PLUGIN_WS, '.agents', 'plugins', 'ak');
+const COPILOT_HOME = process.env.COPILOT_HOME || path.join(os.homedir(), '.copilot');
+const COPILOT_SETTINGS = path.join(COPILOT_HOME, 'settings.json');
+const COPILOT_PLUGIN = path.join(KIT, 'copilot-plugin');
+const COPILOT_APPROVE_JS = path.join(KIT, 'bin', 'copilot-approve-hook.js');
+const COPILOT_GUARD_JS = path.join(KIT, 'bin', 'copilot-guard-hook.js');
 const HOOKS = path.join(CODEX, 'hooks.json');
 const RULES = path.join(CODEX, 'rules', 'agent-kit.rules');
 const MARK = '.agent-kit-skill';   // 키트가 설치한 스킬 폴더 표시 (사용자 스킬은 건드리지 않는다)
@@ -32,8 +38,8 @@ const args = process.argv.slice(2);
 const target = args.find((a) => !a.startsWith('--')) || 'codex';
 const CHECK = args.includes('--check'), REMOVE = args.includes('--remove'), STATUSLINE = args.includes('--statusline'), CHOICES = args.includes('--choices');
 const CONFIG = path.join(CODEX, 'config.toml');
-if (!['claude', 'codex', 'agy', 'legacy', 'repair'].includes(target)) { console.error(`지원하지 않는 대상: ${target} (claude, codex, agy, legacy)`); process.exit(2); }
-const LABEL = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', legacy: '' }[target];
+if (!['claude', 'codex', 'agy', 'copilot', 'legacy', 'repair'].includes(target)) { console.error(`지원하지 않는 대상: ${target} (claude, codex, agy, copilot, legacy)`); process.exit(2); }
+const LABEL = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', copilot: 'Copilot', legacy: '' }[target];
 
 const NOTE = '\n> **Codex 가 지휘자일 때**: `~/.agent-kit/CONDUCTOR-codex.md`(ak codex 세션에 함께 실림)대로 이 문서의 Claude 전용 표현(AskUserQuestion, 서브에이전트, `bash ~/.agent-kit/bin/...` 등)을 바꿔 읽는다.\n';
 
@@ -145,6 +151,103 @@ function pluginMeta() {
 }
 function agyPluginMeta() {
   return { name: 'ak', version: readVersion(), description: 'agent-kit 지휘자 스킬 (ak agy 로 연 세션에만 실림 — /ak:<스킬>)' };
+}
+function copilotPluginMeta() {
+  return {
+    name: 'ak',
+    version: readVersion(),
+    description: 'agent-kit 지휘자 플러그인 (ak copilot 로 연 세션에만 실림 — /ak:<스킬>)',
+    agents: 'agents/',
+    skills: 'skills/',
+    hooks: 'hooks.json',
+  };
+}
+function copilotHookEntry(script) {
+  return { type: 'command', command: `node "${script.replace(/\\/g, '/')}"`, timeoutSec: 15 };
+}
+function copilotHooks() {
+  return {
+    version: 1,
+    hooks: {
+      userPromptSubmitted: [copilotHookEntry(COPILOT_APPROVE_JS)],
+      preToolUse: [copilotHookEntry(COPILOT_GUARD_JS)],
+    },
+  };
+}
+function copilotAgentText() {
+  const rd = (f) => { try { return fs.readFileSync(path.join(KIT, f), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim(); } catch (_) { return ''; } };
+  const parts = ['# agent-kit 지휘자 세션', '이 세션은 `ak copilot` 으로 연 agent-kit 지휘자 세션이다. 아래 규칙을 따른다.', rd('WORKFLOW.md'), rd('LOCAL.md'), rd('CONDUCTOR-copilot.md')].filter(Boolean);
+  return [
+    '---',
+    'description: agent-kit 지휘자 (ak copilot 로 시작). 키트 작업 규칙과 승인·안전 훅을 이 세션에만 싣는다.',
+    'disable-model-invocation: true',
+    'include-custom-instructions: true',
+    '---',
+    '',
+    parts.join('\n\n'),
+    '',
+  ].join('\n');
+}
+function copilotPlugin() {
+  const pj = path.join(COPILOT_PLUGIN, 'plugin.json');
+  const ag = path.join(COPILOT_PLUGIN, 'agents', 'agent-kit.agent.md');
+  const hk = path.join(COPILOT_PLUGIN, 'hooks.json');
+  const names = kitSkillNames();
+  if (CHECK) {
+    let v = null; try { v = JSON.parse(fs.readFileSync(pj, 'utf8')).version; } catch (_) {}
+    if (!v) bad(`Copilot 키트 플러그인이 없음 (${COPILOT_PLUGIN}) — conductor-setup.js copilot`);
+    else if (v !== readVersion()) warn(`Copilot 키트 플러그인(${v})이 이 키트 버전(${readVersion()})과 다름 — conductor-setup.js copilot`);
+    else if (!fs.existsSync(ag)) bad(`Copilot 키트 에이전트 누락 (${ag}) — ak doctor --fix`);
+    else if (!fs.existsSync(hk)) bad(`Copilot 키트 훅 누락 (${hk}) — ak doctor --fix`);
+    else if (!names?.length || names.some((n) => !fs.existsSync(path.join(COPILOT_PLUGIN, 'skills', n, 'SKILL.md')))) bad('Copilot 키트 플러그인 스킬 누락 — ak doctor --fix');
+    else ok(`Copilot 키트 플러그인 (${COPILOT_PLUGIN}, /ak:* 스킬 ${names.length}개 · 에이전트 · 승인/안전 훅)`);
+    return;
+  }
+  fs.rmSync(COPILOT_PLUGIN, { recursive: true, force: true });
+  if (REMOVE) { ok('Copilot 키트 플러그인 지움'); return; }
+  if (!names) { bad(`스킬 원본이 없음: ${SKILLS_SRC} (키트를 다시 설치하세요)`); return; }
+  fs.mkdirSync(path.join(COPILOT_PLUGIN, 'agents'), { recursive: true });
+  fs.writeFileSync(pj, JSON.stringify(copilotPluginMeta(), null, 2) + '\n');
+  fs.writeFileSync(ag, copilotAgentText());
+  fs.writeFileSync(hk, JSON.stringify(copilotHooks(), null, 2) + '\n');
+  for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(COPILOT_PLUGIN, 'skills', n), { recursive: true });
+  ok(`Copilot 키트 플러그인 ${names.length}개 스킬 + 에이전트 + 승인/안전 훅 (${COPILOT_PLUGIN}) — ak copilot 에서 /ak:<스킬> 자동완성`);
+}
+function copilotStatusLineCmd() {
+  return `node "${path.join(KIT, 'bin', 'statusline.js').replace(/\\/g, '/')}" --engine copilot`;
+}
+function isKitCopilotStatusLine(sl) {
+  const cmd = String((sl && sl.command) || '');
+  return cmd.includes('statusline.js') && cmd.includes('--engine copilot');
+}
+function copilotStatusLine() {
+  let j;
+  try { j = readJson(COPILOT_SETTINGS); } catch (e) { bad(`${COPILOT_SETTINGS} 가 올바른 JSON 이 아님 — 직접 확인하세요`); return; }
+  const cur = j.statusLine;
+  const ours = isKitCopilotStatusLine(cur);
+  if (CHECK) {
+    if (ours) ok(`Copilot 상태줄 등록 (${COPILOT_SETTINGS} — ak copilot 세션에서만 출력)`);
+    else if (cur) ok(`Copilot 상태줄: 사용자 커스텀 설정 유지 (${COPILOT_SETTINGS})`);
+    else warn(`Copilot 상태줄 미등록 (${COPILOT_SETTINGS}) — node ~/.agent-kit/bin/conductor-setup.js copilot`);
+    return;
+  }
+  if (REMOVE) {
+    if (!ours) return;
+    delete j.statusLine;
+    if (Object.keys(j).length === 0) {
+      backup(COPILOT_SETTINGS);
+      fs.rmSync(COPILOT_SETTINGS, { force: true });
+    } else {
+      writeConfig(COPILOT_SETTINGS, JSON.stringify(j, null, 2) + '\n');
+    }
+    ok('Copilot 상태줄 지움');
+    return;
+  }
+  if (cur && !ours) { warn(`Copilot 사용자 상태줄 설정이 이미 있어 건드리지 않음 (${COPILOT_SETTINGS})`); return; }
+  j.statusLine = { type: 'command', command: copilotStatusLineCmd(), refreshInterval: 30 };
+  fs.mkdirSync(COPILOT_HOME, { recursive: true });
+  writeConfig(COPILOT_SETTINGS, JSON.stringify(j, null, 2) + '\n');
+  ok(`Copilot 상태줄 등록 (${COPILOT_SETTINGS} — ak copilot 세션에서만 출력, 일반 copilot 은 무출력)`);
 }
 function commandHook(script) {
   return { type: 'command', command: `node "${script.replace(/\\/g, '/')}"`, timeout: 10 };
@@ -312,7 +415,7 @@ function choices() {
 }
 
 if (CHOICES && target !== 'codex') { console.error('--choices 는 codex 지휘자용입니다'); process.exit(2); }
-if (STATUSLINE && !['claude', 'codex', 'agy', 'legacy'].includes(target)) { console.error('--statusline 은 claude·codex·agy·legacy 용입니다'); process.exit(2); }
+if (STATUSLINE && !['claude', 'codex', 'agy', 'copilot', 'legacy'].includes(target)) { console.error('--statusline 은 claude·codex·agy·copilot·legacy 용입니다'); process.exit(2); }
 if (STATUSLINE && target !== 'legacy') { statusline(target); process.exit(problems ? 1 : 0); }
 if (CHOICES) { choices(); process.exit(problems ? 1 : 0); }
 
@@ -545,7 +648,9 @@ function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없
   if (CHECK) { const p = fs.existsSync(f) ? (fs.readFileSync(f, 'utf8').match(/^# 프리셋: (.*)$/m) || [])[1] : null;
     ok(p ? `${LABEL} 지휘용 역할 배정: ${p}` : `${LABEL} 지휘용 역할 배정: 없음 (Claude Code 와 같은 배정)`); return; }
   if (REMOVE || fs.existsSync(f)) return;
-  const what = target === 'agy' ? '구현·문서·정리 codex, 테스트·리뷰·검토 Claude' : '구현·문서 agy, 테스트·리뷰·검토 Claude';
+  const what = target === 'agy' ? '구현·문서·정리 codex, 테스트·리뷰·검토 Claude'
+    : target === 'copilot' ? '구현·문서·정리 codex, 테스트·리뷰·검토 Claude, GitHub copilot'
+    : '구현·문서 agy, 테스트·리뷰·검토 Claude';
   try {
     require('child_process').execFileSync(require('./gitbash')(), [path.join(KIT, 'bin', 'team.sh'), 'conductor', target, preset], { windowsHide: true, stdio: 'ignore', env: { ...process.env, CHERE_INVOKING: '1' } });
     ok(`${LABEL} 지휘용 역할 배정 만듦 (프리셋 ${preset}: ${what}) — 바꾸기: ak team conductor ${target} <프리셋|off>`);
@@ -555,20 +660,21 @@ function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없
 if (target === 'repair') {
   if (args.length !== 2 || !['0', '1'].includes(args[1])) { console.error('사용법: ak doctor --fix [--dry-run]'); process.exit(2); }
   process.exitCode = require('./doctor-repair')({
-    KIT, PLUGIN, AGY_PLUGIN_WS, AGY_PLUGIN, SKILLS_SRC, CLAUDE_HOME, CONFIG, HOOKS, RULES, RULES_TEXT, SKILLS_DST, MARK,
-    AGY_HOOKS, AGY_HOOK_NAME, AGY_HOOK_JS, AGY_AGENT, HOOK_JS, skillBlock, codexSkill,
-    pluginMeta, agyPluginMeta, pluginHooks, kitSkillNames, codexHook, commandHook, agyAgentText, backup
+    KIT, PLUGIN, AGY_PLUGIN_WS, AGY_PLUGIN, COPILOT_PLUGIN, SKILLS_SRC, CLAUDE_HOME, CONFIG, HOOKS, RULES, RULES_TEXT, SKILLS_DST, MARK,
+    AGY_HOOKS, AGY_HOOK_NAME, AGY_HOOK_JS, AGY_AGENT, HOOK_JS, COPILOT_APPROVE_JS, COPILOT_GUARD_JS, skillBlock, codexSkill,
+    pluginMeta, agyPluginMeta, copilotPluginMeta, pluginHooks, copilotHooks, copilotAgentText, kitSkillNames, codexHook, commandHook, agyAgentText, backup
   }, args[1] === '1');
 } else if (target === 'legacy') {
   if (!CHECK && !REMOVE) {
     migrateStatuslines();
-    if (args.includes('--no-statusline')) for (const e of ['claude', 'codex', 'agy']) setStatusline(e, false);
-    else if (args.includes('--statusline')) for (const e of ['claude', 'codex', 'agy']) setStatusline(e, true);
+    if (args.includes('--no-statusline')) for (const e of ['claude', 'codex', 'agy', 'copilot']) setStatusline(e, false);
+    else if (args.includes('--statusline')) for (const e of ['claude', 'codex', 'agy', 'copilot']) setStatusline(e, true);
   }
   legacy();
 }
 else if (target === 'claude') { claudePlugin(); if (CHECK) statusline('claude'); }
 else if (target === 'agy') { agyPlugin(); agyAgent(); agyHooks(); agyPerms(); team(); if (CHECK) statusline('agy'); }
+else if (target === 'copilot') { copilotPlugin(); copilotStatusLine(); team(); if (CHECK) statusline('copilot'); }
 else { skills(); hooks(); rules(); team(); if (CHECK) { statusline('codex'); choices(); } }
 if (target !== 'repair') {
   if (!REMOVE && target !== 'legacy') akOnPath();

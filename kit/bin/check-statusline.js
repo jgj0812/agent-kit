@@ -23,6 +23,18 @@ function check(engine) {
     }).trim();
     return !/[\r\n]/.test(output) && output.includes('AK-check · ctx 37%') && output.includes('Agy') && output.includes('5h 15%');
   }
+  if (engine === 'copilot') {
+    const input = {
+      model: { name: 'AK-check' },
+      context_window: { current_tokens: 37000, token_limit: 100000 },
+      ai_used: { total_nano_aiu: 630000000 },
+    };
+    const output = execFileSync(process.execPath, [path.join(__dirname, 'statusline.js'), '--engine', 'copilot'], {
+      windowsHide: true, timeout: 5000, encoding: 'utf8', input: JSON.stringify(input) + '\n',
+      env: { ...process.env, AK_STATUSLINE_CHECK: '1', AK_CONDUCTOR: 'copilot' }
+    }).trim();
+    return !/[\r\n]/.test(output) && output.includes('AK-check · ctx 37%') && output.includes('0.63 AIC');
+  }
   const input = { jsonrpc: '2.0', id: 1, method: 'resources/read', params: { uri: 'ui://agent-kit/footer' } };
   const output = execFileSync(process.execPath, [path.join(__dirname, 'codex-statusline.js')], {
     windowsHide: true, timeout: 5000, encoding: 'utf8', input: JSON.stringify(input) + '\n',
@@ -36,7 +48,7 @@ function check(engine) {
 }
 
 try {
-  if (!['claude', 'codex', 'agy'].includes(process.argv[2])) throw new Error('사용법: check-statusline.js claude, codex 또는 agy');
+  if (!['claude', 'codex', 'agy', 'copilot'].includes(process.argv[2])) throw new Error('사용법: check-statusline.js claude, codex, agy 또는 copilot');
   if (!check(process.argv[2])) throw new Error('상태줄 출력이 예상한 형식과 다릅니다.');
 } catch (e) {
   console.error(e.message);

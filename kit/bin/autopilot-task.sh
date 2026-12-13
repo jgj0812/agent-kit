@@ -2,7 +2,7 @@
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # 자리 비움 실행(/ak:autopilot)을 macOS(launchd) 또는 Linux(cron) 예약에 등록·해제·조회한다.
-#   등록:  autopilot-task.sh --project <경로> --at 01:00 [--duration 6h] [--daily|--weekdays|--once] [--conductor claude|codex|agy]
+#   등록:  autopilot-task.sh --project <경로> --at 01:00 [--duration 6h] [--daily|--weekdays|--once] [--conductor claude|codex|agy|copilot]
 #   해제:  autopilot-task.sh --project <경로> --remove
 #   조회:  autopilot-task.sh --list
 #   옵션:  --backend auto|launchd|cron   --dry-run (등록 명령 호출 없이 파일/줄만 확인)
@@ -36,7 +36,7 @@ while (( $# )); do
   esac
 done
 
-[[ "$CONDUCTOR" =~ ^(claude|codex|agy)$ ]] || { echo "--conductor 는 claude·codex·agy 중 하나: $CONDUCTOR" >&2; exit 2; }
+[[ "$CONDUCTOR" =~ ^(claude|codex|agy|copilot)$ ]] || { echo "--conductor 는 claude·codex·agy·copilot 중 하나: $CONDUCTOR" >&2; exit 2; }
 [[ "$BACKEND" =~ ^(auto|launchd|cron)$ ]] || { echo "--backend 는 auto·launchd·cron 중 하나: $BACKEND" >&2; exit 2; }
 
 if [[ "$BACKEND" == auto ]]; then

@@ -21,7 +21,7 @@ rm -f "$CONSUME_FILE"
 
 current_verified_engine() {
   case "${AK_CONDUCTOR:-}" in
-    codex|agy) echo "$AK_CONDUCTOR"; return;;
+    codex|agy|copilot) echo "$AK_CONDUCTOR"; return;;
     claude) return;;
   esac
   if [[ "${CLAUDECODE:-}" == 1 ]]; then return
@@ -33,8 +33,8 @@ has_token() {  # 24시간 이내에 만들어진 승인 토큰이 있는지
   [[ -f "$APPROVALS/$1" ]] && [[ -n "$(find "$APPROVALS/$1" -mmin -1440 2>/dev/null)" ]] || return 1
   grep -q '^approved-by=user$' "$APPROVALS/$1" || { TOKEN_WHY="올바른 승인 토큰 형식이 아님"; return 1; }
   local exp; exp="$(current_verified_engine)"
-  # Codex·Antigravity 지휘자 환경이거나 토큰에 engine=codex|agy 가 있으면 세션 기록의 사용자 입력과 대조한다 (approval-verify.js)
-  if [[ -n "$exp" ]] || grep -qE '^engine=(codex|agy)' "$APPROVALS/$1"; then
+  # Codex·Antigravity·Copilot 지휘자 환경이거나 토큰에 engine=codex|agy|copilot 이 있으면 세션 기록의 사용자 입력과 대조한다 (approval-verify.js)
+  if [[ -n "$exp" ]] || grep -qE '^engine=(codex|agy|copilot)' "$APPROVALS/$1"; then
     local why; why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$APPROVALS/$1" "$1" approve "$exp" 2>&1)" || { TOKEN_WHY="${why:-대조 실패}"; return 1; }
   fi
   return 0

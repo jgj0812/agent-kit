@@ -274,19 +274,19 @@ find_branch_worktree() {   # $1 로컬 브랜치명 (예: impl/002-x) → 체크
 }
 current_verified_engine() {
   case "${AK_CONDUCTOR:-}" in
-    codex|agy) echo "$AK_CONDUCTOR"; return;;
+    codex|agy|copilot) echo "$AK_CONDUCTOR"; return;;
     claude) return;;
   esac
   if [[ "${CLAUDECODE:-}" == 1 ]]; then return
   elif [[ "${ANTIGRAVITY_AGENT:-}" == 1 ]]; then echo agy
   elif [[ -n "${CODEX_THREAD_ID:-}" ]]; then echo codex; fi
 }
-token_ok() {   # $1 push|merge → 30분 안의 사용자 토큰 (Codex·agy 환경이거나 토큰이면 세션 기록과 대조)
+token_ok() {   # $1 push|merge → 30분 안의 사용자 토큰 (Codex·agy·Copilot 환경이거나 토큰이면 세션 기록과 대조)
   local t="$MAIN/.agents/approvals/$1/main" why exp
   [[ -f "$t" && -n "$(find "$t" -mmin -30 2>/dev/null)" ]] || return 1
   grep -q '^approved-by=user$' "$t" || { TOKEN_WHY="올바른 토큰 형식이 아님"; return 1; }
   exp="$(current_verified_engine)"
-  if [[ -n "$exp" ]] || grep -qE '^engine=(codex|agy)' "$t"; then
+  if [[ -n "$exp" ]] || grep -qE '^engine=(codex|agy|copilot)' "$t"; then
     why="$(node "$BIN/approval-verify.js" "$t" main "$1" "$exp" 2>&1)" || { TOKEN_WHY="$why"; return 1; }
   fi
   return 0

@@ -2,6 +2,15 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.39.0 (2026-12-13)
+- **GitHub Copilot CLI 지휘자(`ak copilot`) 추가 — 4지휘자 체제 완성**:
+  - `conductor-setup.js copilot`·`conductor-launch.js copilot`·`CONDUCTOR-copilot.md`·`presets/copilot-conductor.conf`: 전역 `~/.copilot/` 을 전혀 건드리지 않는 세션 전용 플러그인(`~/.agent-kit/copilot-plugin/`, `name: "ak"`)을 생성해 `ak copilot` 이 `--plugin-dir` + `--agent ak:agent-kit` 으로 싣는다. 33개 키트 스킬 모두 **`/ak:<스킬>`** 자동완성 지원 (그냥 `copilot` 은 원래 동작 그대로).
+  - `copilot-approve-hook.js` (`userPromptSubmitted`) + `approval-verify.js` (`engine=copilot`): 사용자가 직접 입력한 `/ak:approve`·`/ak:push`·`/ak:merge` 토큰을 Copilot 세션 기록(`~/.copilot/session-state/<id>/events.jsonl` 의 `user.message`)과 대조 검증.
+  - `copilot-guard-hook.js` (`preToolUse`, fail-closed): `.agents/approvals` 파일/셸 접근, `git commit --no-verify`/`-n`, 강제 `git push`, `git reset --hard`, `git clean`, `gh` 쓰기 명령을 차단(`deny`), `git push`·`branch -D`·`config` 는 확인(`ask`).
+  - [프로젝트] `.githooks/pre-commit`·`.githooks/pre-push`: `AK_CONDUCTOR=copilot` 환경 및 `engine=copilot` 승인·push 토큰을 `approval-verify.js` 로 대조 검증.
+  - `ak`·`conductor.sh`·`team.sh`·`plan.sh`·`resume.sh`·`delegate.sh`·`github.sh`·`doctor.sh`·`doctor-repair.js`·`autopilot.sh`·`autopilot-run.{ps1,sh}`·`autopilot-task.{ps1,sh}`·`install.ps1`·`install.sh`: `copilot` 지휘자 선택 메뉴, 역할 배정(`agents.copilot.conf`), 진단·복구, 자리 비움 예약 실행 및 설치 통합.
+  - `usage.js`·`usage.sh`·`usage-bar.js`·`statusline.js`·`statusline-toggle.js`·`check-statusline.js`·`conductor-setup.js`·`/ak:quota`: `ak copilot` 상태줄 지원 (`~/.copilot/settings.json` 에 등록하되 `AK_CONDUCTOR=copilot` 세션에서만 출력, `ak statusline on/off copilot` 제어). `~/.copilot/session-state/*/events.jsonl` 의 이번 달(UTC) `totalNanoAiu` 로컬 합산을 `copilot-usage.json` 에 캐시해 **4개 지휘자 상태줄과 `/ak:quota` 모두**에 Copilot 사용량을 표시하며, `agents.conf` 의 `COPILOT_MONTHLY_AIC` 설정 시 월간 `%` 및 경고 기준까지 지원. `/ak:quota` 는 `usage.sh` 원본 막대그래프 출력을 코드 블록으로 그대로 표시하도록 통일. `claude/skills/push/SKILL.md` 의 YAML `description` 따옴표 보완(엄격한 YAML 파서 호환).
+
 ## 1.38.0 (2026-12-13)
 - **GitHub 팀 모드(`GITHUB_FLOW=team`) 기능별 PR 흐름 완성**:
   - [프로젝트] `.agents/project.conf`: `PUSH_SYNC="auto"` (`auto | merge | rebase`) 추가 및 `GITHUB_FLOW=team` 안내 갱신.

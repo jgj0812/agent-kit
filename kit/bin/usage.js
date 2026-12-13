@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// AI 남은 사용량 모아 보기: Claude Code / Codex / Antigravity(agy)
+// AI 남은 사용량 모아 보기: Claude Code / Codex / Antigravity(agy) / GitHub Copilot(CLI)
 //   node usage.js            사람이 읽는 표
 //   node usage.js --json     기계용 JSON
 //   node usage.js --engine codex --check   해당 엔진이 경고 기준 이상이면 종료코드 10 (위임 전 확인용)
 // 출처
-//   claude: 상태줄 스크립트(statusline.js)가 저장한 캐시  ~/.agent-kit/cache/claude-usage.json
-//   codex : ~/.codex/sessions/**/rollout-*.jsonl 의 마지막 rate_limits 기록 (CODEX_HOME 존중)
-//   agy   : `agy usage --json` (실패하면 텍스트 출력 그대로)
+//   claude : 상태줄 스크립트(statusline.js)가 저장한 캐시  ~/.agent-kit/cache/claude-usage.json
+//   codex  : ~/.codex/sessions/**/rollout-*.jsonl 의 마지막 rate_limits 기록 (CODEX_HOME 존중)
+//   agy    : `agy usage --json` (실패하면 텍스트 출력 그대로)
+//   copilot: ~/.copilot/session-state/*/events.jsonl 의 이번 달(UTC) totalNanoAiu 로컬 합산 (COPILOT_HOME·COPILOT_MONTHLY_AIC 존중)
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -30,6 +31,17 @@ const fmtLeft = (ms) => {
 };
 const fmtAgo = (ms) => { const m = Math.round((now - ms) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.round(m / 60)}시간 전`; };
 const toMs = (v) => (v == null ? null : typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v));
+const fmtAic = (v) => (v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : String(Math.round(v)));
+
+function readConf(key) {
+  if (process.env[key] != null && String(process.env[key]).trim() !== '') return String(process.env[key]).trim();
+  try {
+    const conf = fs.readFileSync(path.join(KIT, 'agents.conf'), 'utf8');
+    const m = conf.match(new RegExp(`^${key}=(?:"([^"]*)"|'([^']*)'|([^\\s#]+))`, 'm'));
+    if (m) return (m[1] ?? m[2] ?? m[3] ?? '').trim();
+  } catch (_) {}
+  return null;
+}
 
 // ---- Claude: 상태줄이 저장한 캐시 ------------------------------------------------
 function claude() {
@@ -189,10 +201,118 @@ function agy() {
   return { name: 'Antigravity (agy)', ok: true, asOf: now, windows, text: windows.length ? null : JSON.stringify(j).slice(0, 300) };
 }
 
+// ---- GitHub Copilot: ~/.copilot/session-state/*/events.jsonl 이번 달 로컬 합산 ----
+function copilotSessionDir() {
+  const home = process.env.COPILOT_HOME || path.join(HOME, '.copilot');
+  return path.join(home, 'session-state');
+}
+function copilot() {
+  const dir = copilotSessionDir();
+  const dt = new Date(now);
+  const utcY = dt.getUTCFullYear(), utcM = dt.getUTCMonth();
+  const monthStartMs = Date.UTC(utcY, utcM, 1);
+  const nextMonthMs = Date.UTC(utcY, utcM + 1, 1);
+  const monthKey = `${utcY}-${String(utcM + 1).padStart(2, '0')}`;
+  const todayStartMs = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+  const monthlyLimit = Number(readConf('COPILOT_MONTHLY_AIC') || 0);
+  const hasLimit = isFinite(monthlyLimit) && monthlyLimit > 0;
+
+  let ents;
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) {
+    return { name: 'GitHub Copilot (CLI)', ok: false, windows: [], note: `세션 기록 없음 (${dir})` };
+  }
+
+  let monthNano = 0, todayNano = 0, monthPru = 0, sessions = 0, latestMs = 0;
+  for (const e of ents) {
+    if (!e.isDirectory() || e.name.startsWith('.')) continue;
+    const f = path.join(dir, e.name, 'events.jsonl');
+    let st;
+    try { st = fs.statSync(f); } catch (_) { continue; }
+    if (st.mtimeMs < monthStartMs) continue;
+    let text;
+    try { text = fs.readFileSync(f, 'utf8'); } catch (_) { continue; }
+
+    let fileRecNano = 0, fileTodayNano = 0, filePru = 0, hasRec = false;
+    let fallbackNano = 0, fallbackMs = 0, fallbackPru = 0;
+    for (const line of text.split(/\r?\n/)) {
+      if (!line || (!line.includes('usage_record') && !line.includes('usage_checkpoint') && !line.includes('session.shutdown'))) continue;
+      let ev;
+      try { ev = JSON.parse(line); } catch (_) { continue; }
+      const ts = toMs(ev.timestamp) || st.mtimeMs;
+      if (ev.type === 'session.usage_record' && ev.data && ev.data.usage) {
+        const n = ev.data.usage.copilotUsage && ev.data.usage.copilotUsage.totalNanoAiu;
+        if (typeof n === 'number' && isFinite(n) && n > 0) {
+          hasRec = true;
+          if (ts >= monthStartMs) {
+            fileRecNano += n;
+            if (ts >= todayStartMs) fileTodayNano += n;
+            if (ts > latestMs) latestMs = ts;
+          }
+        }
+        if (typeof ev.data.usage.cost === 'number' && isFinite(ev.data.usage.cost) && ts >= monthStartMs) {
+          filePru += ev.data.usage.cost;
+        }
+      } else if ((ev.type === 'session.usage_checkpoint' || ev.type === 'session.shutdown') && ev.data) {
+        if (typeof ev.data.totalNanoAiu === 'number' && isFinite(ev.data.totalNanoAiu) && ev.data.totalNanoAiu >= fallbackNano) {
+          fallbackNano = ev.data.totalNanoAiu;
+          fallbackMs = ts;
+        }
+        if (typeof ev.data.totalPremiumRequests === 'number' && isFinite(ev.data.totalPremiumRequests) && ev.data.totalPremiumRequests >= fallbackPru) {
+          fallbackPru = ev.data.totalPremiumRequests;
+        }
+      }
+    }
+
+    if (hasRec) {
+      if (fileRecNano > 0) {
+        monthNano += fileRecNano;
+        todayNano += fileTodayNano;
+        monthPru += fallbackPru || filePru;
+        sessions++;
+      }
+    } else if (fallbackNano > 0 && fallbackMs >= monthStartMs) {
+      monthNano += fallbackNano;
+      if (fallbackMs >= todayStartMs) todayNano += fallbackNano;
+      monthPru += fallbackPru;
+      if (fallbackMs > latestMs) latestMs = fallbackMs;
+      sessions++;
+    } else if (fallbackPru > 0 && st.mtimeMs >= monthStartMs) {
+      monthPru += fallbackPru;
+      if (st.mtimeMs > latestMs) latestMs = st.mtimeMs;
+      sessions++;
+    }
+  }
+
+  const monthAic = Number((monthNano / 1e9).toFixed(4));
+  const todayAic = Number((todayNano / 1e9).toFixed(4));
+  const windows = hasLimit
+    ? [{ label: '월간', kind: '월간', used: Math.min(100, (monthAic / monthlyLimit) * 100), resetsAt: nextMonthMs }]
+    : [];
+  const summary = hasLimit
+    ? `이번 달  ${fmtAic(monthAic)} / ${monthlyLimit} AIC (오늘 ${fmtAic(todayAic)} AIC · 세션 ${sessions}개 · CLI 로컬 합산)`
+    : monthAic > 0 || sessions > 0
+      ? `이번 달  ${fmtAic(monthAic)} AIC (오늘 ${fmtAic(todayAic)} AIC · 세션 ${sessions}개 · CLI 로컬 합산)`
+      : null;
+  if (!hasLimit && monthAic === 0 && monthPru === 0) {
+    return {
+      name: 'GitHub Copilot (CLI)', ok: true, asOf: now, windows: [],
+      monthKey, monthAic: 0, todayAic: 0, monthPru: 0, sessions: 0, monthlyLimit: null,
+      note: '이번 달 CLI 사용 기록 없음 (계정 전체 잔여 한도는 copilot 안에서 /usage)',
+    };
+  }
+  return {
+    name: 'GitHub Copilot (CLI)', ok: true, asOf: latestMs || now, windows,
+    monthKey, monthAic, todayAic, monthPru, sessions, monthlyLimit: hasLimit ? monthlyLimit : null,
+    text: summary,
+    note: hasLimit ? null : '월간 한도 % 표시: agents.conf 에 COPILOT_MONTHLY_AIC="200" (Free 200 · Pro 1500) 추가 · 정확한 계정 한도는 /usage',
+  };
+}
+
 // ---- 실행 ---------------------------------------------------------------------------
-const providers = { claude, codex, agy };
+const providers = { claude, codex, agy, copilot };
 const engineArg = opt('--engine');
-const pick = engineArg ? [engineArg === 'agy' ? 'agy' : engineArg] : ['claude', 'codex', 'agy'];
+const hasCopilot = fs.existsSync(copilotSessionDir()) || Number(readConf('COPILOT_MONTHLY_AIC') || 0) > 0;
+const pick = engineArg ? [engineArg === 'agy' ? 'agy' : engineArg] : (hasCopilot ? ['claude', 'codex', 'agy', 'copilot'] : ['claude', 'codex', 'agy']);
 const results = pick.filter((k) => providers[k]).map((k) => ({ key: k, ...providers[k]() }));
 
 // 다른 도구(상태줄)가 빠르게 읽을 수 있게 codex·agy 결과를 캐시해 둔다

@@ -5,7 +5,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 # 지휘자(Claude Code·Codex·Antigravity)를 대화 없는 모드로 켜고 자리 비움 스킬을 실행한다.
 # 한도·오류로 도중에 끝나면 마감 전이고 할 일이 남았을 때 잠시 기다렸다가 다시 켠다.
 #
-#   autopilot-run.sh --project <경로> [--duration 6h] [--conductor claude|codex|agy] [--max-restarts 6] [--retry-wait 30]
+#   autopilot-run.sh --project <경로> [--duration 6h] [--conductor claude|codex|agy|copilot] [--max-restarts 6] [--retry-wait 30]
 set -u
 
 PROJECT=""
@@ -27,7 +27,7 @@ while (( $# )); do
 done
 
 [[ -n "$PROJECT" && -d "$PROJECT" ]] || { echo "--project 경로가 필요합니다: ${PROJECT:-비어 있음}" >&2; exit 2; }
-[[ "$CONDUCTOR" =~ ^(claude|codex|agy)$ ]] || { echo "--conductor 는 claude·codex·agy 중 하나: $CONDUCTOR" >&2; exit 2; }
+[[ "$CONDUCTOR" =~ ^(claude|codex|agy|copilot)$ ]] || { echo "--conductor 는 claude·codex·agy·copilot 중 하나: $CONDUCTOR" >&2; exit 2; }
 [[ "$MAX_RESTARTS" =~ ^[0-9]+$ && "$RETRY_WAIT" =~ ^[0-9]+$ ]] || { echo "--max-restarts·--retry-wait 는 정수여야 합니다" >&2; exit 2; }
 
 PROJECT="$(cd "$PROJECT" && pwd)"
@@ -83,6 +83,10 @@ elif [[ "$CONDUCTOR" == agy ]]; then
   wtd="$(dirname "$PROJECT")/$(basename "$PROJECT").worktrees"
   mkdir -p "$wtd"
   EXTRA_ARGS=('@KIT@' --mode accept-edits --add-dir "$wtd" --output-format stream-json)
+elif [[ "$CONDUCTOR" == copilot ]]; then
+  wtd="$(dirname "$PROJECT")/$(basename "$PROJECT").worktrees"
+  mkdir -p "$wtd"
+  EXTRA_ARGS=('@KIT@' --add-dir "$wtd" --no-ask-user --output-format json)
 fi
 
 AP_SH="$KIT_DIR/bin/autopilot.sh"
@@ -115,6 +119,11 @@ for (( i=0; i<=MAX_RESTARTS; i++ )); do
     log "Antigravity 실행 ($((i+1))회째): /ak:autopilot $args_txt"
     node "$LAUNCH" agy --run "$ENGINE_BIN" "${EXTRA_ARGS[@]}" -p "$prompt" >"$out" 2>&1 || run_rc=$?
     log "Antigravity 종료 (코드 $run_rc)"
+  elif [[ "$CONDUCTOR" == copilot ]]; then
+    prompt="/ak:autopilot $args_txt"$'\n\n'"(사용자는 자리에 없다.)"
+    log "Copilot 실행 ($((i+1))회째): /ak:autopilot $args_txt"
+    node "$LAUNCH" copilot --run "$ENGINE_BIN" "${EXTRA_ARGS[@]}" -p "$prompt" >"$out" 2>&1 || run_rc=$?
+    log "Copilot 종료 (코드 $run_rc)"
   else
     prompt="/ak:autopilot $args_txt"
     log "Claude Code 실행 ($((i+1))회째): $prompt"

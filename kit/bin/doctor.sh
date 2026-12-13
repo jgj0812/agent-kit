@@ -168,6 +168,18 @@ if command -v agy >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which agy >/dev/n
   else ok "Antigravity 지휘자" "설정 안 함 (Antigravity 로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js agy)"; fi
 fi
 
+# ---------------------------------------------------------------------------
+sec "5-0c. Copilot 지휘자"
+if command -v copilot >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which copilot >/dev/null 2>&1; then
+  if [[ -f "$KIT_DIR/copilot-plugin/plugin.json" ]]; then
+    check_statusline copilot
+    while IFS= read -r l; do
+      case "$l" in "✔ ak copilot 상태줄 "*) ;; "✔ "*) ok "Copilot 지휘자" "${l#✔ }";; "⚠ "*) warn "Copilot 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js copilot";; "✖ "*) bad "Copilot 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js copilot";; esac
+    done < <(node "$BIN/conductor-setup.js" copilot --check 2>&1)
+    ok "Copilot 지휘자" "시작은 프로젝트 폴더에서 ak copilot (플러그인 ak:agent-kit · /ak: 스킬 · 승인/안전 훅 · 상태줄)"
+  else ok "Copilot 지휘자" "설정 안 함 (GitHub Copilot 으로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js copilot)"; fi
+fi
+
 sec "5-1. MCP"
 mj="$(cd "${PROJ:-.}" 2>/dev/null && bash "$BIN/mcp.sh" status --json 2>/dev/null)"
 if [[ -z "$mj" ]]; then warn "MCP" "확인 실패" "bash ~/.agent-kit/bin/mcp.sh status"
@@ -238,7 +250,7 @@ else
   # 배정에 쓰인 (엔진, 모델) 조합마다 한 번씩
   declare -A SEEN=()
   CLAUDE_SUB_MODE=0
-  if [[ ( "${CLAUDECODE:-}" == 1 || "${AK_CONDUCTOR:-}" == claude ) && "${AK_CONDUCTOR:-}" != codex && "${AK_CONDUCTOR:-}" != agy ]]; then CLAUDE_SUB_MODE=1; fi
+  if [[ ( "${CLAUDECODE:-}" == 1 || "${AK_CONDUCTOR:-}" == claude ) && "${AK_CONDUCTOR:-}" != codex && "${AK_CONDUCTOR:-}" != agy && "${AK_CONDUCTOR:-}" != copilot ]]; then CLAUDE_SUB_MODE=1; fi
   for row in "${ROWS[@]}"; do
     IFS=$'\t' read -r role eng model <<<"$row"
     # claude: Claude Code 가 지휘자면 서브에이전트라 여기서 시험하지 않는다. 다른 지휘자(Codex·Antigravity)면 claude -p 외부 실행을 시험한다

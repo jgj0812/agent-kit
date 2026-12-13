@@ -17,16 +17,16 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 메인 체크아웃 경로를 `<P>` 로 (`git rev-parse --show-toplevel`, Windows 는 `cygpath -w`).
 - **Windows** (`uname -s` 가 `MINGW*`/`MSYS*`/`CYGWIN*`):
   - `schedule 01:00 6h daily` → `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w ~/.agent-kit/bin/autopilot-task.ps1)" -Project "<P>" -At 01:00 -Duration 6h -Daily` (`weekdays` → `-Weekdays`, `once` → `-Once`, 생략 시 매일)
-  - 예약을 등록하는 지휘자가 Codex 면 `-Conductor codex`, Antigravity 면 `-Conductor agy` 를 붙인다.
+  - 예약을 등록하는 지휘자가 Codex 면 `-Conductor codex`, Antigravity 면 `-Conductor agy`, Copilot 이면 `-Conductor copilot` 을 붙인다.
   - `schedule off` → `... -Project "<P>" -Remove` / `schedule list` → `... -List`
 - **macOS (`launchd`) · Linux (`cron`)**:
-  - `schedule 01:00 6h daily` → `bash ~/.agent-kit/bin/autopilot-task.sh --project "<P>" --at 01:00 --duration 6h --daily` (`weekdays` → `--weekdays`, `once` → `--once`, 지휘자 지정 `--conductor claude|codex|agy`)
+  - `schedule 01:00 6h daily` → `bash ~/.agent-kit/bin/autopilot-task.sh --project "<P>" --at 01:00 --duration 6h --daily` (`weekdays` → `--weekdays`, `once` → `--once`, 지휘자 지정 `--conductor claude|codex|agy|copilot`)
   - `schedule off` → `bash ~/.agent-kit/bin/autopilot-task.sh --project "<P>" --remove` / `schedule list` → `bash ~/.agent-kit/bin/autopilot-task.sh --list`
 등록 전에 `$A preflight` 를 실행해 보여 주고, 경고가 있으면 먼저 고칠지 묻는다 (예약 실행 중에는 권한을 물을 수 없다). 등록 결과와 주의(PC 가 꺼져 있으면 안 됨, 로그인 상태 필요, Windows 절전 해제 타이머)를 전한다. **예약 등록은 사용자가 이 명령으로 요청했을 때만** 한다.
 
 ## 1. 시작
 1. 메인 체크아웃(main 브랜치)인지 확인한다.
-2. `$A start <기간> [--scheduled] [id...]` — 기간이 없으면 8h. `AK_CONDUCTOR` 가 설정된 `ak` 세션이면 지휘자를 자동 판별하며, 필요하면 `--conductor <claude|codex|agy>` 를 직접 지정할 수 있다(`preflight` 도 같음). 이미 진행 중이면 이어 간다 (`--resume` 인자도 같은 뜻).
+2. `$A start <기간> [--scheduled] [id...]` — 기간이 없으면 8h. `AK_CONDUCTOR` 가 설정된 `ak` 세션이면 지휘자를 자동 판별하며, 필요하면 `--conductor <claude|codex|agy|copilot>` 을 직접 지정할 수 있다(`preflight` 도 같음). 이미 진행 중이면 이어 간다 (`--resume` 인자도 같은 뜻).
 3. `$A preflight` — 경고가 있으면:
    - 사용자가 아직 앞에 있으면(직접 시작, 예약 아님): 경고를 보여 주고 고칠지 묻는다. 고치거나 "그냥 진행" 이라고 하면 진행. **이 질문이 사용자에게 묻는 마지막 질문이다.**
    - 예약 실행이면: 보고서에 남았으니 그대로 진행한다. 거부되는 명령은 그때 그 기능을 멈춤 처리한다.

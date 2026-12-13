@@ -29,7 +29,7 @@
 /ak:autopilot schedule list | off
 ```
 - OS 에 맞는 스케줄러에 자동 등록합니다: Windows 는 작업 스케줄러(`autopilot-task.ps1` → `autopilot-run.ps1`), macOS 는 `launchd`(`~/Library/LaunchAgents/com.agent-kit.autopilot-*.plist`), Linux 는 `crontab`(`# agent-kit:autopilot-*` 태그 줄만 관리, `autopilot-task.sh` → `autopilot-run.sh`).
-- Claude Code(`claude -p`)·Codex(`codex exec`)·Antigravity(`agy -p`)를 대화 없는 모드로 켜서 실행합니다. 도중에 한도나 오류로 끝나면, 마감 전이고 할 일이 남았으면 30분 뒤 다시 켜서 이어 갑니다 (최대 6회).
+- Claude Code(`claude -p`)·Codex(`codex exec`)·Antigravity(`agy -p`)·GitHub Copilot(`copilot -p`)를 대화 없는 모드로 켜서 실행합니다. 도중에 한도나 오류로 끝나면, 마감 전이고 할 일이 남았으면 30분 뒤 다시 켜서 이어 갑니다 (최대 6회).
 - 대화 없는 모드에서는 권한을 물을 수 없어서, 프로젝트 허용 목록에 없는 명령은 거부됩니다. 예약하기 전에 시작 전 점검이 빠진 명령(예: 테스트 명령)을 알려 주니 추가해 두세요.
 - PC 가 **꺼져 있으면 안 되고**, 그 사용자로 **로그인돼 있어야** 합니다. Windows 설정 > 전원 옵션에서 "절전 해제 타이머 허용"이 켜져 있어야 절전에서 깨어납니다 (macOS·Linux 는 절전 중에는 실행되지 않거나 깨어난 뒤 실행됩니다).
 - 실행기 기록: `.agents/autopilot/runner-*.log`, 엔진 출력: `.agents/autopilot/<엔진>-*.jsonl`

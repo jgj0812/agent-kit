@@ -10,7 +10,7 @@
 - [Antigravity(agy) 사용 시 주의](#antigravityagy-사용-시-주의)
 - [의존 서비스 (DB 등)](#의존-서비스-db-등)
 - [MCP (`/mcp-setup`)](#mcp-mcp-setup)
-- [GitHub Copilot(copilot) 을 일하는 엔진으로 쓰기](#github-copilotcopilot-을-일하는-엔진으로-쓰기)
+- [GitHub Copilot(copilot) 을 지휘자·일하는 엔진으로 쓰기](#github-copilotcopilot-을-지휘자일하는-엔진으로-쓰기)
 
 ## 역할 배정 바꾸기 (`/team`)
 ```
@@ -39,6 +39,7 @@
 | `codex-conductor` | claude | agy | claude | agy | claude | claude · 구현과 같음 · 기본 | Codex 가 지휘할 때 기본 |
 | `codex-solo` | codex (high) | codex (medium) | codex (high) | codex | codex (high) | codex · codex · codex | Codex 만 쓸 때 |
 | `agy-conductor` | claude | codex | claude | codex | claude | claude · codex · 기본 | Antigravity 가 지휘할 때 기본 |
+| `copilot-conductor` | claude | codex | claude | codex | claude | claude · codex · copilot | GitHub Copilot 이 지휘할 때 기본 |
 
 프리셋 파일은 `~/.agent-kit/presets/*.conf` 입니다. `/quota` 에서 한도에 가까운 엔진이 보이면 맞는 프리셋을 제안하고, 바꾸기 전 배정을 `before-<날짜>` 로 저장해 되돌릴 수 있게 합니다.
 
@@ -82,8 +83,8 @@ AGY_TIMEOUT="45m"
 ■ Antigravity (agy)
    ...
 ```
-- **세 지휘자(`ak claude`·`ak codex`·`ak agy`) 상태줄**에 같은 형식으로 표시(자기 엔진 우선): 예 `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8% │ ⚙ 구현(codex) 18초 전`. 자기 엔진은 실시간 수집하고 캐시에 저장하며, 다른 엔진은 Codex 10분·agy 15분마다 뒤에서 다시 조회(`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN`). 진행 중인 외부 위임(`⚙`)도 세 지휘자 모두에 표시됩니다. 켜기·끄기·확인: `ak statusline [status|on|off] [claude|codex|agy|all]` (설치 시 `-NoStatusLine` 으로 세 지휘자 모두 끈 상태로 시작 가능).
-- 출처: Claude 는 상태줄이 받는 사용량(Pro/Max, 대화에서 응답이 한 번 와야 기록), Codex 는 상태줄 실시간 snapshot 및 `~/.codex/sessions` 기록, agy 는 상태줄 실시간 `quota` 및 `agy usage --json`.
+- **네 지휘자(`ak claude`·`ak codex`·`ak agy`·`ak copilot`) 상태줄**에 같은 형식으로 표시(자기 엔진 우선): 예 `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8% │ Copilot 월 1% (1.26/200) │ ⚙ 구현(codex) 18초 전`. 자기 엔진은 실시간 수집하고 캐시에 저장하며, 다른 엔진은 Codex 10분·agy 15분·Copilot 5분마다 뒤에서 다시 조회(`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN`, `COPILOT_USAGE_REFRESH_MIN`). Copilot 은 `~/.copilot/session-state` 의 이번 달 CLI 로컬 소모량(`AIC`)을 합산해 **네 지휘자 모두**에 표시하며, `agents.conf` 에 `COPILOT_MONTHLY_AIC` (예: Free `200`, Pro `1500`)를 넣으면 월간 `%` 와 90% 경고까지 함께 표시합니다 (계정 전체 잔여 한도는 Copilot 안 `/usage` 확인). 진행 중인 외부 위임(`⚙`)도 네 지휘자 모두에 표시됩니다. 켜기·끄기·확인: `ak statusline [status|on|off] [claude|codex|agy|copilot|all]` (설치 시 `-NoStatusLine` 으로 네 지휘자 모두 끈 상태로 시작 가능).
+- 출처: Claude 는 상태줄이 받는 사용량(Pro/Max, 대화에서 응답이 한 번 와야 기록), Codex 는 상태줄 실시간 snapshot 및 `~/.codex/sessions` 기록, agy 는 상태줄 실시간 `quota` 및 `agy usage --json`, Copilot 은 `statusLine` 세션 `AIC` 와 `~/.copilot/session-state/*/events.jsonl` 의 이번 달(UTC) 로컬 `totalNanoAiu` 합산.
 - **맡기기 전 자동 확인**: 외부 엔진에 넘기기 전에 사용량을 보고, 90% 넘은 창이 있으면 경고합니다. `USAGE_BLOCK="yes"` 면 멈추고 다른 엔진으로 바꿀지 묻습니다.
 - `/status` 에도 한 줄 요약이 나옵니다. 직접: `bash ~/.agent-kit/bin/usage.sh`
 
@@ -145,9 +146,16 @@ Codex·agy 는 샌드박스 안에서 돌아서 **docker 를 쓸 수 없습니�
 - 프로젝트 전용(선택): `/mcp-setup project db` — 지휘자만 쓰는 **읽기 전용** DB MCP(DBHub `--readonly`)를 `.mcp.json` 에, 접속 문자열은 환경변수로. 개발·테스트·시연 DB 만 대상입니다.
 - 권하지 않는 것: Filesystem·Git·메모리·범용 웹 검색 MCP (기본 기능·키트 스크립트와 겹침), 스크린샷용 브라우저 MCP (`/shots` 가 함).
 
-## GitHub Copilot(copilot) 을 일하는 엔진으로 쓰기
-- 준비: Copilot CLI 설치 후 한 번 `copilot login`. 배정: `/team implementer copilot`, 모델은 `/team model implementer gpt-5.4` (Copilot CLI 는 모델 목록 명령이 없어 이름을 그대로 저장).
-- 권한: `--allow-all-tools` 대신 허용 목록으로만 엽니다 — 파일 쓰기(리뷰·되읽기는 금지), 읽기용 git·rg, 프로젝트 `AGENTS.md` 명령표의 빌드·테스트·lint 명령. 허용되지 않은 명령은 묻지 않고 거부되고 종료코드 4 로 알립니다. 더 허용하려면 `COPILOT_EXTRA_ARGS="--allow-tool=shell(make:*)"`.
-- **커밋은 지휘자가 합니다** (Copilot 작업자에게는 커밋을 막음). 실행 중 승인 토큰이 생기면 무효로 돌리고 종료코드 4.
-- Codex 가 지휘할 때는 이름에 `TOKEN` 이 든 환경변수가 지워지므로 `GH_TOKEN` 대신 `copilot login` 으로 로그인해 두세요.
-- 아직 없는 것: Copilot 지휘자(`ak copilot`), `/quota`·상태줄 사용량 (copilot 안의 `/usage`).
+## GitHub Copilot(copilot) 을 지휘자·일하는 엔진으로 쓰기
+- **준비**: Copilot CLI 설치 후 한 번 `copilot login`.
+- **지휘자로 쓰기 (`ak copilot`)**:
+  - 설치: `install.ps1`·`install.sh` 가 자동 안내, 나중에 `node ~/.agent-kit/bin/conductor-setup.js copilot` (지우기: `--remove`).
+  - **전역 `~/.copilot/` 무오염**: `~/.agent-kit/copilot-plugin/` 에 플러그인(`plugin.json` `name: "ak"`, `agents/agent-kit.agent.md`, 33개 스킬, `hooks.json`)을 만들고 `ak copilot` 이 `--plugin-dir` + `--agent ak:agent-kit` 으로 그 세션에만 싣습니다. 그냥 `copilot` 으로 열면 원래 동작 그대로입니다.
+  - **쓰는 법**: 프로젝트 폴더에서 **`ak copilot`** 으로 엽니다. 스킬은 **`/ak:<스킬>`** 로 `/` 자동완성되며 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`), worktree 폴더(`--add-dir`)와 기본 허용/금지 규칙이 함께 실립니다.
+  - **승인 잠금·안전 가드**: 플러그인의 `userPromptSubmitted` 훅(`copilot-approve-hook.js`)이 토큰에 Copilot 세션 기록(`~/.copilot/session-state/<id>/events.jsonl`)을 남기고 커밋/push 훅이 대조합니다. `preToolUse` 훅(`copilot-guard-hook.js`, fail-closed)이 `.agents/approvals` 수정·`git commit --no-verify`·강제 push·`gh` 쓰기를 차단합니다. 예전 키트 프로젝트는 먼저 `/ak:upgrade-project` 하세요.
+  - **역할 배정**: `agents.copilot.conf` (기본 프리셋 `copilot-conductor`: 구현·문서·정리 codex, 테스트·리뷰·설계검토 Claude, GitHub copilot). 바꾸기: `/ak:team conductor` 또는 `ak team conductor copilot <프리셋|off>`.
+  - **자리 비움·상태줄·사용량**: `/ak:autopilot 6h` 및 `/ak:autopilot schedule ...` (`--conductor copilot`) 지원. `~/.copilot/settings.json` 의 `statusLine` 으로 `ak copilot` 세션에서만 상태줄(Copilot 세션 `AIC` + 이번 달 CLI 누적 · Claude · Codex · Agy · 외부 위임 `⚙`)을 표시하며(`ak statusline off copilot`·`on copilot`), 그냥 `copilot` 에서는 출력하지 않습니다. `~/.copilot/session-state` 로컬 합산은 다른 지휘자(`ak claude`·`ak codex`·`ak agy`) 상태줄과 `/ak:quota` 에도 함께 표시되며, `agents.conf` 에 `COPILOT_MONTHLY_AIC="200"` (Free 200 · Pro 1500)을 넣으면 월간 `%` 와 경고까지 지원합니다 (VS Code 채팅·웹 포함 계정 전체 한도는 Copilot 안 `/usage` 로 확인).
+- **일하는 엔진으로 쓰기**: 배정 `/ak:team implementer copilot`, 모델 `/ak:team model implementer gpt-5.4` (Copilot CLI 는 모델 목록 명령이 없어 이름을 그대로 저장).
+  - 권한: `--allow-all-tools` 대신 허용 목록으로만 엽니다 — 파일 쓰기(리뷰·되읽기는 금지), 읽기용 git·rg, 프로젝트 `AGENTS.md` 명령표의 빌드·테스트·lint 명령. 허용되지 않은 명령은 묻지 않고 거부되고 종료코드 4 로 알립니다. 더 허용하려면 `COPILOT_EXTRA_ARGS="--allow-tool=shell(make:*)"`.
+  - **커밋은 지휘자가 합니다** (Copilot 작업자에게는 커밋을 막음). 실행 중 승인 토큰이 생기면 무효로 돌리고 종료코드 4.
+  - Codex 가 지휘할 때는 이름에 `TOKEN` 이 든 환경변수가 지워지므로 `GH_TOKEN` 대신 `copilot login` 으로 로그인해 두세요.

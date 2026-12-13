@@ -33,6 +33,9 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 
 | 이름 | 기본값 | 설명 |
 |---|---|---|
+| `BUDGET_DAILY` | `0` | 기능별 UTC 하루 외부 위임 시도 한도. 0은 무제한 |
+| `BUDGET_RETRIES` | 미설정 | 위임 한 건의 자동 엔진 대체 횟수 상한. 0이면 자동 재시도 없음 |
+| `BUDGET_CLAUDE` · `BUDGET_CODEX` · `BUDGET_AGY` · `BUDGET_COPILOT` | 미설정 | 사용률 1~100 정수. 지정 시 기존 경고·차단 설정에 우선하며 기준 이상인 엔진을 차단 |
 | `USAGE_CHECK` | `on` | 외부 엔진에 맡기기 전에 남은 사용량 확인 |
 | `STATS_ENABLED` | `on` | `off`이면 새 외부 위임 통계를 기록하지 않음. 기존 통계 조회와 서브에이전트 훅은 유지 |
 | `STATS_RETENTION_DAYS` | `0` | 양의 정수로 지정하면 다음 기록 때 해당 일수보다 오래된 외부 위임 통계를 삭제. 0은 무기한 보관 |
@@ -57,6 +60,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 | `CODEX_TIMEOUT` | `20m` | 한 번 실행의 최대 시간 (넘으면 종료코드 7). 역할별: `CODEX_TIMEOUT_<역할>` |
 | `CODEX_NETWORK_<역할>` | `auto` | 샌드박스 안 네트워크. `auto` 는 의존 서비스(DB 등)를 쓰는 테스트 작성·구현에서만 켬 / `on` / `off` |
 | `CODEX_EXTRA_ARGS` | 없음 | `codex exec` 에 덧붙일 옵션 (역할별 모델이 있으면 그쪽이 우선) |
+| `AGY_CONDUCTOR_MODE` | `accept-edits` | 대화형 `ak agy`의 시작 모드. `auto`, `plan`, `accept-edits` 지원. 명령줄 `--mode` 우선 |
 | `AGY_BIN` | 자동으로 찾음 | 못 찾을 때만 `(Get-Command agy).Source` |
 | `AGY_TIMEOUT` | `30m` (구현 `60m`) | agy 는 기본 시간 제한이 없어서 키트가 정함. 이 값을 적으면 모든 역할에 적용. 역할별: `AGY_TIMEOUT_<역할>` |
 | `AGY_STREAM` | `auto` | node 가 있으면 도구 실행·응답을 실시간 표시 / `off` 끝날 때 결과만 |

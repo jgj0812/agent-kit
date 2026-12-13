@@ -29,7 +29,7 @@ function add(s, row) {
   s.attempts++;
   s.codes[row.code] = (s.codes[row.code] || 0) + 1;
   if (row.code === 0) s.success++;
-  else if ([3, 8].includes(row.code)) s.skipped++;
+  else if ([3, 8, 11].includes(row.code)) s.skipped++;
   else s.failed++;
   if (row.attempt > 1) s.retries++;
   if (row.engine !== row.assigned) s.replacements++;
@@ -73,6 +73,7 @@ async function report(filters) {
   const root = path.dirname(common), dir = path.join(root, '.agents', 'runs');
   const file = path.join(dir, 'stats.jsonl');
   const total = empty(), groups = { engines: new Map(), roles: new Map(), features: new Map() };
+  if (filters.pairs) groups.pairs = new Map();
   const cutoff = filters.days ? Date.now() / 1000 - filters.days * 86400 : 0;
   let invalid = 0;
   const target = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -89,7 +90,7 @@ async function report(filters) {
       if (row.ended < cutoff || (filters.engine && filters.engine !== row.engine) ||
           (filters.feature && filters.feature !== row.feature)) continue;
       add(total, row);
-      for (const [map, name] of [[groups.engines, row.engine], [groups.roles, row.role], [groups.features, row.feature || '기타']]) {
+      for (const [map, name] of [...(groups.pairs && ![3,8,11].includes(row.code) ? [[groups.pairs,row.role+'/'+row.engine]] : []),[groups.engines, row.engine], [groups.roles, row.role], [groups.features, row.feature || '기타']]) {
         if (!map.has(name)) map.set(name, empty());
         add(map.get(name), row);
       }
@@ -115,7 +116,7 @@ function show(p) {
   console.log('시도 ' + s.attempts + '회 · 성공 ' + s.success + ' · 실패 ' + s.failed + ' · 미실행 ' + s.skipped +
     ' · 성공률 ' + (s.successRate === null ? '—' : s.successRate + '%') +
     ' · 자동 재시도 ' + s.retries + ' · 엔진 대체 ' + s.replacements);
-  const reasons = { 1: '실행 오류', 2: '설정 오류', 3: '서브에이전트 전환', 4: '권한 경고', 5: '리뷰 중 수정', 6: '문서 범위 위반', 7: '시간 초과', 8: '사용량 제한', 130: '중단' };
+  const reasons = { 1: '실행 오류', 2: '설정 오류', 3: '서브에이전트 전환', 4: '권한 경고', 5: '리뷰 중 수정', 6: '문서 범위 위반', 7: '시간 초과', 8: '사용량 제한', 11: '기능 예산 소진', 130: '중단' };
   if (s.failed || s.skipped) console.log(Object.entries(s.codes).filter(([rc]) => rc !== '0')
     .map(([rc, n]) => (reasons[rc] || '종료코드 ' + rc) + ' ' + n + '회').join(' · '));
   console.log('누적 ' + number(s.seconds) + '초 · 입력 ' + number(s.input) + ' / 출력 ' + number(s.output) +
@@ -140,6 +141,8 @@ function csv(p) {
   }
   return '\uFEFF' + rows.join('\r\n') + '\r\n';
 }
+module.exports = { report };
+if (require.main === module) {
 const { exportFile, ...filters } = options(process.argv.slice(2));
 report(filters).then(p => {
   if (exportFile) {
@@ -150,3 +153,5 @@ report(filters).then(p => {
   else show(p);
 })
   .catch(e => { console.error('통계 조회 실패 — ' + (e.status === 128 ? 'Git 저장소에서 실행하세요.' : e.message)); process.exitCode = 1; });
+
+}

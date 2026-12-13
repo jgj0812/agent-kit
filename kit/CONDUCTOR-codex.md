@@ -50,3 +50,5 @@
 - 승인은 사용자가 직접 입력한 `$ak:approve` (또는 `$approve`) 로만, push·PR·머지는 `$ak:push`·`$ak:merge` (또는 `$push`·`$merge`) 로만. 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
 - 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Codex 라도 `codex` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
+
+`$ak:dashboard`·`$ak:budget`·`$ak:recommend`·`$ak:checkpoint` 스킬을 지원한다. 작업 현황은 `ak dashboard`, 기능별 한도는 `ak budget <id>`로 확인한다. 예산 소진(11)이면 위임을 중단한다. `ak recommend` 결과로 배정을 바꾸기 전에 사용자에게 확인한다. 재개 시 `ak checkpoint diff <id>`로 변경 목록을 비교하며 파일을 자동 복원하지 않는다.

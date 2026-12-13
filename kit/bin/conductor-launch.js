@@ -68,7 +68,8 @@ if (engine === 'claude') {
   if (!fs.existsSync(path.join(agyPluginWs, '.agents', 'plugins', 'ak', 'plugin.json'))) {
     fail(`agy 키트 스킬 플러그인이 없음: ${agyPluginWs} — node ~/.agent-kit/bin/conductor-setup.js agy`);
   }
-  out.push('--agent', 'agent-kit', '--add-dir', agyPluginWs);
+  // agy는 첫 번째 명시된 작업 공간을 터미널 시작 폴더로 선택할 수 있다.
+  out.push('--agent', 'agent-kit', '--add-dir', process.cwd(), '--add-dir', agyPluginWs);
   if (showUsage) {
     const dir = path.join(KIT, 'state'); fs.mkdirSync(dir, { recursive: true });
     const f = path.join(dir, 'agy-settings.json');

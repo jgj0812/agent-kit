@@ -9,13 +9,17 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   ak wait <번호|결과파일> [초]   끝날 때까지 최대 N초(기본 600) 기다리고 상태를 출력
 #                                종료코드: 끝났으면 그 작업의 종료코드, 아직이면 124 (다시 wait 하면 된다)
 #   ak which                     키트 위치·버전
+#   ak budget [id] [--engine 이름] [--check] [--json]
+#   ak recommend [역할] [--days N] [--json]
+#   ak dashboard [--watch 초] [--json]
+#   ak checkpoint [save|list|diff] [id] [--json]
 #   ak stats [id] [--days N] [--engine 이름] [--json] [--export 파일.json|파일.csv]   프로젝트별 위임 사용량·성과 통계
 #   ak resume [id] [--engine claude|codex|agy|copilot]   중단 지점 확인, 엔진을 지정하면 새 세션에서 이어 하기
 #   ak plan [id ...] [--engine claude|codex|agy|copilot] [--json]   역할·승인·병렬 구현 후보 미리보기
 #   ak statusline [status|on|off] [claude|codex|agy|copilot|all]    지휘자 상태줄 켜기·끄기·확인
 #   ak claude [--print]          Claude Code 를 키트 지휘자로 시작 (키트 규칙·스킬을 이 세션에만 싣는다)
 #   ak codex [--print]           Codex 를 키트 지휘자로 시작 (+ worktree 폴더 쓰기 허용, 필요하면 네트워크)
-#   ak agy [--print]             Antigravity 를 키트 지휘자로 시작 (+ accept-edits 모드, /ak: 스킬 플러그인, 상태줄, worktree)
+#   ak agy [--print] [--mode auto|accept-edits|plan]   Antigravity 지휘자 (기본 accept-edits)
 #   ak copilot [--print]         GitHub Copilot 을 키트 지휘자로 시작 (/ak: 스킬·에이전트·승인/안전 훅 플러그인, worktree)
 #   키트 규칙·스킬은 이렇게 연 세션에만 실린다. 그냥 claude·codex·agy·copilot 으로 열면 키트 없이 원래 동작 그대로.
 # Windows PowerShell 에서는 같은 폴더의 ak.cmd 가 Git Bash 로 이 파일을 실행한다.
@@ -83,8 +87,8 @@ pick_engine() {
 case "$tool" in
   "") # 사람이 터미널에서 친 경우만 메뉴 (에이전트가 부르면 답할 사람이 없으니 도움말). AK_MENU=1 로 강제(시험용)
     if [[ -t 0 || -n "${AK_MENU:-}" ]]; then pick_engine; exec bash "$0" "$PICK"; fi
-    sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
-  -h|--help|help) sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    sed -n '4,/^# Windows PowerShell/{ /^# Windows PowerShell/!p; }' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+  -h|--help|help) sed -n '4,/^# Windows PowerShell/{ /^# Windows PowerShell/!p; }' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
   which) echo "$KIT_DIR (버전 $(cat "$KIT_DIR/VERSION" 2>/dev/null || echo ?))"; exit 0;;
   statusline) exec node "$BIN/statusline-toggle.js" "$@";;
   claude)
@@ -137,18 +141,38 @@ case "$tool" in
     echo "ak: Codex 키트 지휘자 시작 (키트 규칙·스킬 실음) — 쓰기 허용 추가: ${wt_note}${net_msg}" >&2
     exec "$CX" "${A[@]}" "$@";;
   agy)
-    # Antigravity 를 지휘자로 시작: accept-edits 모드(터미널 샌드박스 없음 — 기본 auto 모드의 샌드박스에서는 Git Bash 인 ak 와
-    # .git 쓰기(커밋)가 막힌다), 명령은 권한 목록(허용·확인·금지, conductor-setup.js agy 가 넣음)으로만 제한.
+    # 시작 모드는 명령줄 > 환경 > agents.conf 순서다. 실행 중 전환은 agy가 담당한다.
+    mode=""; preview=0
+    while (( $# )); do
+      case "$1" in
+        --print) preview=1;;
+        --mode|--mode=*)
+          [[ -z "$mode" ]] || { echo "모드는 한 번만 지정하세요." >&2; exit 2; }
+          if [[ "$1" == --mode ]]; then shift; mode="${1:-}"; else mode="${1#*=}"; fi
+          [[ -n "$mode" ]] || { echo "--mode 값이 필요합니다." >&2; exit 2; };;
+        *) break;;
+      esac
+      shift
+    done
+    for arg in "$@"; do
+      [[ "$arg" == -- ]] && break
+      case "$arg" in --mode|--mode=*) echo "--mode는 agy 바로 뒤에 지정하세요." >&2; exit 2;; esac
+    done
+    if [[ -z "$mode" ]]; then
+      mode="$( [[ -f "$KIT_DIR/agents.conf" ]] && source <(tr -d '\r' < "$KIT_DIR/agents.conf"); printf '%s' "${AGY_CONDUCTOR_MODE:-accept-edits}" )"
+      mode="${AGY_CONDUCTOR_MODE:-$mode}"
+    fi
+    case "$mode" in auto|accept-edits|plan) ;; *) echo "지원 모드: auto, accept-edits, plan" >&2; exit 2;; esac
     # 이 프로젝트의 worktree 폴더(../<저장소>.worktrees)를 작업 공간에 더한다.
     #   ak agy [--print] [agy 인자...]   --print: 실행하지 않고 PowerShell 에 붙여 넣을 명령만 출력
     conductor_prep agy
     AG="$(bash "$BIN/delegate.sh" --which agy 2>/dev/null)" || AG="$(command -v agy)" || { echo "ak agy: agy 를 찾지 못함" >&2; exit 2; }
-    A=("${L[@]}" --mode accept-edits ${WT[@]+"${WT[@]}"})
-    if [[ "${1:-}" == --print ]]; then shift
+    A=("${L[@]}" --mode "$mode" ${WT[@]+"${WT[@]}"})
+    if (( preview )); then
       ps_print '$env:AK_CONDUCTOR="agy";' "$AG" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=agy
-    echo "ak: Antigravity 키트 지휘자 시작 (키트 에이전트 agent-kit · /ak: 스킬) — accept-edits 모드(샌드박스 없음, 권한 목록으로 제한), 작업 공간 추가: ${wt_note}" >&2
+    echo "ak: Antigravity 지휘자 · 요청 모드 $mode · 작업 공간 추가: ${wt_note}" >&2
     exec "$AG" "${A[@]}" "$@";;
   copilot)
     # GitHub Copilot 을 지휘자로 시작: 세션 전용 플러그인(--plugin-dir, /ak: 스킬 · ak:agent-kit · 승인/안전 훅)과 worktree 폴더 추가.

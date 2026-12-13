@@ -65,6 +65,8 @@ bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/ex
 - **solo 흐름**: `ak github plan` → github 역할이 PR 초안 → 사용자 확인(올리기/고치기/취소) → `ak github push --title … --body …` → `ak github ci --wait '20'` → (사용자 `/ak:merge`) → `ak github merge`. 로컬 main 을 `push/<날짜>` 브랜치로 올려 PR 하나로 관리.
 - **team 흐름**: `/ak:finish <id>` 가 로컬 main 에 머지하지 않고 `ready` 표시만 남긴다 → `ak github plan <id>` → PR 초안·사용자 확인 → `ak github push <id> --title … --body …` (`impl/<id>` 를 `push/<id>` 로 올려 기능별 PR 생성, 상태 `pushed`) → `ak github ci <id> --wait '20'` → 리뷰 코멘트는 `ak github gather pr <id>` 로 정리 → 리뷰어가 GitHub 에서 머지하거나 필요 시 사용자가 `/ak:merge <id>` 입력 (`ak github merge <id>`).
 - **원격 main 에 새 커밋이 있을 때(`PUSH_SYNC`)**: `auto`(기본)는 저장소에 선형 기록 강제가 있거나 team 첫 push 면 `rebase`, 이미 원격에 올라간 브랜치는 `merge`(선형 기록 강제 또는 `PUSH_SYNC=rebase` 면 force push 대신 중단하고 사용자에게 안내). 맞춘 뒤 전체 테스트를 실행해 통과해야 push 한다.
+- solo와 team 모두 원격 변경이 없는 재시도에도 전체 테스트를 실행한다. 테스트 명령이 없으면 건너뛴 사실을 보고한다. 종료코드 7이면 로그와 변경 파일을 확인하고 재시도한다.
+- CI 조회 전 PR의 `headRefOid`를 읽고 머지 시 `--match-head-commit`으로 같은 SHA를 요구한다. 조회 실패나 불일치로 중단되면 최신 변경과 검사 결과를 다시 확인한다. 지휘자가 직접 머지 명령을 실행하지 않는다.
 - merge 는 CI 통과(또는 CI 없음)·충돌 없음일 때만. 기본은 머지 커밋. squash·rebase 머지 뒤에도 내용이 같으면 로컬 main 을 원격에 맞춘다.
 
 ## 7. github 역할 (GitHub 자료 정리)

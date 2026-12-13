@@ -25,3 +25,5 @@ bash ~/.agent-kit/bin/usage.sh
 - 상태줄에 상시 표시: `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 9% │ Copilot 월 1% (1.26/200)`
 - 기계용: `bash ~/.agent-kit/bin/usage.sh --json`
 - agy 는 **모델 그룹마다 한도가 따로**다 (예: Gemini 그룹, Claude·GPT 그룹). 같은 그룹의 모델끼리 5시간·주간 한도를 함께 쓴다. 상태줄은 그룹 중 가장 많이 쓴 값을 보여 주고, 표는 그룹별로 보여 준다. 한 그룹이 빠듯하면 다른 그룹 모델로 바꾸는 것(`/team model <역할> <다른 그룹 모델>`)도 선택지로 제안한다.
+
+`ak budget <id>`로 기능별 일일 예산과 엔진별 차단 여부를 확인한다.

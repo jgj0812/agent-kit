@@ -14,9 +14,34 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 let buf = '';
 const done = () => { try { process.stdout.write('{}'); } catch (e) {} process.exit(0); };
+process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => (buf += d));
 process.stdin.on('end', () => { try { main(); } catch (e) {} done(); });
 setTimeout(done, 5000).unref();
+
+// agy가 --add-dir로 실은 플러그인을 cwd와 첫 워크스페이스로 보고할 수 있다.
+function projectRoot(h) {
+  const dirs = new Set([h.cwd, ...(Array.isArray(h.workspacePaths) ? h.workspacePaths : [])]
+    .filter(p => typeof p === 'string' && p.trim()));
+  if (!dirs.size) dirs.add(process.cwd());
+  const plugin = path.resolve(__dirname, '..', 'agy-plugin');
+  const roots = new Set();
+  for (const dir of dirs) {
+    if (!path.isAbsolute(dir)) continue;
+    const rel = path.relative(plugin, dir);
+    if (!rel || (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..')) continue;
+    let common;
+    try {
+      common = execFileSync('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+        { windowsHide: true, encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch { continue; }
+    const root = fs.realpathSync.native(path.dirname(common));
+    if (!fs.lstatSync(path.join(root, '.agents'), { throwIfNoEntry: false })?.isDirectory()) continue;
+    roots.add(root);
+    if (roots.size > 1) return null;
+  }
+  return roots.values().next().value;
+}
 
 function main() {
   const h = JSON.parse(buf.replace(/^﻿/, '') || '{}');
@@ -32,13 +57,8 @@ function main() {
   if (cmd === 'approve' && !m[2]) return;
   const id = cmd === 'approve' ? m[2] : 'main';
   if (!/^[A-Za-z0-9._-]+$/.test(id) || id === '.' || id === '..') return;
-  const cwd = h.cwd || (h.workspacePaths || [])[0] || process.cwd();
-  let root;
-  try {
-    const common = execFileSync('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    root = path.dirname(common);
-  } catch (e) { return; }
-  if (!fs.existsSync(path.join(root, '.agents'))) return;
+  const root = projectRoot(h);
+  if (!root) return;
   const dir = path.join(root, '.agents', 'approvals', ...(cmd === 'approve' ? [] : [cmd]));
   fs.mkdirSync(dir, { recursive: true });
   const at = new Date(); const pad = (n) => String(n).padStart(2, '0');

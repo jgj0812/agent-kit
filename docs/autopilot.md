@@ -1,7 +1,7 @@
 # 자리 비움 실행과 이어 하기
 
 - [자리 비움 실행 (`/autopilot`, `/endpilot`)](#자리-비움-실행-autopilot-endpilot)
-- [예약 실행 (작업 스케줄러)](#예약-실행-작업-스케줄러)
+- [예약 실행 (작업 스케줄러)](#예약-실행-windows-작업-스케줄러--macos-launchd--linux-cron)
 - [중단했다가 이어 하기 (`/resume`)](#중단했다가-이어-하기-resume)
 
 ## 자리 비움 실행 (`/autopilot`, `/endpilot`)
@@ -35,6 +35,12 @@
 - PC 가 **꺼져 있으면 안 되고**, 그 사용자로 **로그인돼 있어야** 합니다. Windows 설정 > 전원 옵션에서 "절전 해제 타이머 허용"이 켜져 있어야 절전에서 깨어납니다 (macOS·Linux 는 절전 중에는 실행되지 않거나 깨어난 뒤 실행됩니다).
 - 실행기 기록: `.agents/autopilot/runner-*.log`, 엔진 출력: `.agents/autopilot/<엔진>-*.jsonl`
 - Codex·Antigravity 로도 됩니다: [Codex 지휘자](engines.md#codex-를-지휘자로-쓰기) · [Antigravity 지휘자](engines.md#antigravityagy-를-지휘자로-쓰기)
+
+### 예산과 예약 오류 대응
+
+- **엔진 한도**에 걸리면 기존 자동 대체 규칙을 따릅니다. **기능별 일일 예산**이 소진되면 다음 외부 위임이 종료코드 11로 끝나고 자리 비움 실행에 중단을 요청합니다. 이미 실행 중인 작업은 강제 종료하지 않습니다. `ak budget 003-search`로 횟수를 확인하고 UTC 자정(한국 시각 오전 9시) 이후 `ak resume 003-search`로 진행 상태를 확인하세요. [예산 설정](watching.md#예산과-작업-현황)
+- Linux에서 cron 조회가 실패하면 예약 변경을 중단합니다. 저장 오류가 나면 `crontab -l`에서 기존 작업과 프로젝트 경로를 확인하고 권한이나 서비스 문제를 해결한 뒤 다시 등록하세요. 전체 예약을 지울 필요는 없습니다.
+- macOS와 Linux에서 `autopilot-task.sh --dry-run`은 예약을 변경하지 않습니다. 등록할 때와 같은 프로젝트 경로와 시각을 지정해 생성될 내용을 확인하세요.
 
 ## 중단했다가 이어 하기 (`/resume`)
 창이 닫히거나, 사용량 한도에 걸리거나, PC 를 껐다 켜도 이어갈 수 있습니다.

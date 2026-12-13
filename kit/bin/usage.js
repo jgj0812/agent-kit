@@ -311,10 +311,10 @@ const pick = engineArg ? [engineArg === 'agy' ? 'agy' : engineArg] : (hasCopilot
 const results = pick.filter((k) => providers[k]).map((k) => ({ key: k, ...providers[k]() }));
 
 // 다른 도구(상태줄)가 빠르게 읽을 수 있게 codex·agy 결과를 캐시해 둔다
-try { fs.mkdirSync(CACHE, { recursive: true }); for (const r of results) if (r.key !== 'claude' && r.ok) fs.writeFileSync(path.join(CACHE, `${r.key}-usage.json`), JSON.stringify({ ...r, saved_ms: now })); } catch (_) {}
+if (!has("--no-cache")) try { fs.mkdirSync(CACHE, { recursive: true }); for (const r of results) if (r.key !== 'claude' && r.ok) fs.writeFileSync(path.join(CACHE, `${r.key}-usage.json`), JSON.stringify({ ...r, saved_ms: now })); } catch (_) {}
 
 if (has('--check')) {
-  const hot = results.flatMap((r) => r.windows.filter((w) => w.used >= WARN).map((w) => `${r.name} ${w.label} ${Math.round(w.used)}% 사용 (초기화까지 ${(w.resetsAt != null && fmtLeft(w.resetsAt - now)) || '알 수 없음'})`));
+  const hot = results.flatMap((r) => r.windows.filter((w) => !w.idle && w.used >= WARN).map((w) => `${r.name} ${w.label} ${Math.round(w.used)}% 사용 (초기화까지 ${(w.resetsAt != null && fmtLeft(w.resetsAt - now)) || '알 수 없음'})`));
   if (hot.length) { console.error(`[agent-kit] 사용량 경고: ${hot.join(', ')}`); process.exit(10); }
   process.exit(0);
 }

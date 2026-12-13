@@ -561,6 +561,11 @@ function agyPlugin() {
   fs.mkdirSync(path.dirname(pj), { recursive: true });
   fs.writeFileSync(pj, JSON.stringify(agyPluginMeta(), null, 2) + '\n');
   for (const n of names) fs.cpSync(path.join(SKILLS_SRC, n), path.join(AGY_PLUGIN, 'skills', n), { recursive: true });
+  // Auto에서는 이미 열린 플러그인 작업 공간에 조회에 필요한 모듈만 배포한다.
+  const tools = path.join(AGY_PLUGIN_WS, 'tools');
+  fs.mkdirSync(tools, { recursive: true });
+  for (const file of ['agy-query.js', 'stats.js', 'checkpoint.js', 'project-tools.js', 'feature-state.js'])
+    fs.copyFileSync(path.join(KIT, 'bin', file), path.join(tools, file));
   if (cross) {
     // AGENT_KIT_HOME 과 AGY_CONFIG_HOME 이 다른 드라이브면 agent-kit.md 상대 경로를 못 쓰므로 플러그인 rules/ 로 폴백
     const rdir = path.join(AGY_PLUGIN, 'rules');

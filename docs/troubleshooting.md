@@ -21,8 +21,30 @@
 ## Codex 샌드박스
 Codex 의 Windows 샌드박스 동작은 버전에 따라 다를 수 있습니다. `/write-tests` 첫 실행에서 샌드박스 관련 오류가 나면 Codex 설정 문서를 확인하고 `agents.conf` 의 `CODEX_EXTRA_ARGS` 로 조정하세요. 해결 전까지는 `/team test-writer claude` 로 바꿔 써도 됩니다.
 
-## Antigravity 지휘 중 "액세스가 거부되었습니다" / `index.lock: Permission denied`
-agy 가 auto 모드(기본값)면 터미널 샌드박스 안에서 명령이 돕니다. 샌드박스에서는 Git Bash 가 돌지 않아 `ak` 가 "액세스가 거부되었습니다"(종료코드 1, 출력 없음)로 끝나고, `.git` 에 쓸 수 없어 `git commit` 이 `.git/index.lock: Permission denied` 로 실패합니다. 프로젝트 폴더에서 **`ak agy`** 로 열거나(accept-edits 모드로 엶), agy 안에서 Shift+Tab 으로 accept-edits 모드로 바꾸세요. ([Antigravity 를 지휘자로 쓰기](engines.md#antigravityagy-를-지휘자로-쓰기))
+## Antigravity Auto 문제 해결
+
+`ak agy`의 기본 시작 모드는 `accept-edits`입니다. 설정이나 세션 중 전환에 따라 달라질 수 있으니 먼저 화면의 모드 표시를 확인하세요.
+
+**작업 폴더가 `agy-plugin`이거나 `not a git repository`가 표시될 때**
+
+1. PowerShell에서 `Get-Location`으로 현재 위치를 확인합니다. `agy-plugin`은 키트 스킬을 불러오는 폴더입니다. 여기서 Git 저장소를 초기화하지 마세요.
+2. 아래 예시의 `C:/dev/app`을 프로젝트 메인 체크아웃의 절대 경로로 바꿉니다. 첫 명령의 결과가 의도한 저장소와 일치하는지 확인하세요.
+
+```powershell
+git -C "C:/dev/app" rev-parse --show-toplevel
+node "$HOME/.agent-kit/agy-plugin/tools/agy-query.js" "C:/dev/app" stats --json
+node "$HOME/.agent-kit/agy-plugin/tools/agy-query.js" "C:/dev/app" checkpoint list
+```
+
+**`ak.cmd`에서 액세스가 거부되거나 `.git/index.lock: Permission denied`가 표시될 때**
+
+Auto의 터미널 샌드박스가 명령 실행이나 Git 쓰기를 제한할 수 있습니다. 조회만 필요하면 위 도구를 사용하세요. Node나 프로젝트 경로에도 접근할 수 없다면 중단하고 권한을 확인하세요. Git 쓰기가 필요하고 권한 범위를 바꿔도 된다면 직접 Shift+Tab으로 `accept-edits`를 선택하거나 프로젝트 폴더에서 `ak agy --mode accept-edits`로 다시 여세요. 권한 오류만 보고 잠금 파일을 삭제하지 마세요.
+
+**`/ak:push` 승인 기록이 없을 때**
+
+서로 다른 키트 저장소가 여러 개 열려 있으면 승인 훅이 대상을 선택하지 않습니다. 대상 프로젝트 하나만 열고 사용자가 직접 `/ak:push` 또는 팀 모드의 `/ak:push <id>`를 다시 입력하세요. 기존 PR 초안은 재사용할 수 있습니다. 모드 전환만으로 승인 기록이 생성되지는 않습니다.
+
+[실행 모드별 용도와 검증 범위](engines.md#실행-모드-선택)
 
 ## fnm·nvm 으로 Node 를 설치한 경우
 버전 관리자가 창마다 임시 PATH 를 만들기 때문에, Herdr 칸이나 Claude Code 의 Git Bash 에서 `node`·`npm`·`codex` 가 안 보일 수 있습니다. 두 겹으로 대응합니다.

@@ -74,22 +74,43 @@ function inspect(requested = [], mode = 'plan') {
   if (fs.existsSync('.agents/upgrade')) global.push('업그레이드 충돌 — /upgrade-project 확인');
   if (mode !== 'queue' && fs.existsSync('.agents/autopilot/current.env')) global.push('자리 비움 기록 확인 필요 — ak autopilot status');
   const active = new Set((process.env.AK_ACTIVE_RUNS || '').split('\n'));
-  const visited = new Set(), cycles = new Map(), stack = [];
-  function visit(id) {
-    const pos = stack.indexOf(id);
-    if (pos >= 0) {
-      const loop = stack.slice(pos);
-      const reason = '의존성 순환 ' + [...loop, id].join(' → ') + ' — depends_on에서 순환 연결을 해제하세요';
-      for (const member of loop) cycles.set(member, reason);
-      return;
-    }
-    if (visited.has(id)) return;
-    visited.add(id);
-    stack.push(id);
-    for (const dep of get(id)?.dependencies || []) visit(dep);
-    stack.pop();
-  }
   const targets = selected.length ? selected : ids;
+  const cycles = new Map(), index = new Map(), low = new Map(), open = new Set(), stack = [];
+  function visit(id) {
+    if (index.has(id)) return;
+    index.set(id, index.size);
+    low.set(id, index.get(id));
+    stack.push(id);
+    open.add(id);
+    const deps = get(id)?.dependencies || [];
+    for (const dep of deps) {
+      if (!index.has(dep)) {
+        visit(dep);
+        low.set(id, Math.min(low.get(id), low.get(dep)));
+      } else if (open.has(dep)) low.set(id, Math.min(low.get(id), index.get(dep)));
+    }
+    if (low.get(id) !== index.get(id)) return;
+    const group = new Set();
+    do {
+      const node = stack.pop();
+      open.delete(node);
+      group.add(node);
+    } while (!group.has(id));
+    if (group.size === 1 && !deps.includes(id)) return;
+    for (const member of group) {
+      const seen = new Set();
+      function pathToStart(node) {
+        seen.add(node);
+        for (const next of get(node).dependencies) {
+          if (next === member) return [node, member];
+          if (!group.has(next) || seen.has(next)) continue;
+          const tail = pathToStart(next);
+          if (tail) return [node, ...tail];
+        }
+      }
+      cycles.set(member, '의존성 순환 ' + pathToStart(member).join(' → ') + ' — depends_on 확인');
+    }
+  }
   targets.forEach(visit);
   return targets.map(id => {
     const f = get(id);
@@ -126,7 +147,7 @@ function inspect(requested = [], mode = 'plan') {
   });
 }
 
-module.exports = { inspect, start };
+module.exports = { inspect, start, spec };
 if (require.main === module) {
   const [mode, target] = process.argv.slice(2);
   try {

@@ -720,6 +720,20 @@ g_approval() {
   fresh_kit; new_project; TOK="$PROJ/.agents/approvals/001-x"
   local AD="$HOME/.gemini/antigravity-cli/brain/c1/.system_generated/logs"; mkdir -p "$AD"
   local ATR="$AD/transcript_full.jsonl"
+  local plug="$KIT/agy-plugin" second="$T/agy other" push_file="$PROJ/.agents/approvals/push/main"
+  mkdir -p "$plug/.agents" "$second/.agents"
+  git -C "$second" init -q
+  agy_line USER_EXPLICIT USER_INPUT "$(iso_now)" '/ak:push' > "$ATR"
+  agy_multi_push() {
+    printf '{"cwd":"%s","workspacePaths":["%s","%s","%s"],"lastUserInput":"/ak:push","transcriptPath":"%s"}' \
+      "$(winp "$plug")" "$(winp "$plug")" "$(winp "$PROJ")" "$(winp "$1")" "$(winp "$ATR")" | node "$KIT/bin/agy-approve-hook.js" > "$T/agy-hook.out"
+  }
+  agy_multi_push "$second"
+  [[ ! -f "$push_file" && ! -f "$second/.agents/approvals/push/main" ]] && ok "agy 복수 프로젝트 승인 보류" || bad "agy 승인 대상 모호"
+  agy_multi_push "$PROJ/src"
+  run node "$KIT/bin/approval-verify.js" "$push_file" main push agy
+  expect_rc 0 "agy 플러그인이 cwd여도 두 번째 프로젝트의 push 승인 대조"
+  [[ ! -e "$plug/.agents/approvals" ]] && ok "플러그인에 승인 미기록" || bad "플러그인에 승인 기록"
   agy_line MODEL PLANNER_RESPONSE "$(iso_now)" '확인' > "$ATR"
   agy_approve '설명\n/approve 001-x' "$ATR"
   [[ ! -f "$TOK" ]] && ok "첫 줄이 아닌 /approve 는 무시" || { bad "붙여 넣은 글 중간의 /approve 로 토큰 생성"; rm -f "$TOK"; }
@@ -949,6 +963,24 @@ g_stats() {
   has "파싱 실패한 행 보존" 'bad' "$file"
   conf STATS_ENABLED off
   dl test-writer AK_ENGINE=codex; expect_rc 0 "통계 꺼도 위임 성공"
+  run node "$KIT/bin/checkpoint.js" save 001-x; expect_rc 0 "복구 지점 저장"
+  run node "$KIT/bin/checkpoint.js" diff 001-x --json; has "동일 상태 비교" '"changed":\[\]' -
+  run node "$KIT/bin/recommend.js" --days 30 --json; expect_rc 0 "추천 조회"
+  has "소량 표본은 추천 보류" '표본 부족' -
+  run node "$KIT/bin/dashboard.js" --json; expect_rc 0 "대시보드 조회"
+  has "대시보드 7일 통계" '"days":7' -
+  if command -v cygpath >/dev/null 2>&1; then
+    run env AK_CONDUCTOR=agy AK_GIT_BASH="$(winp "$PROJ/AGENTS.md")" "$KIT/bin/ak.cmd" stats --json
+    expect_rc 0 "Windows agy에서 Bash 없이 통계 조회"
+    has "네이티브 전달 인자 보존" '"attempts":' -
+  fi
+  run node "$KIT/bin/dashboard.js" --watch 0; expect_rc 2 "잘못된 갱신 주기 거부"
+  run node -e 'const {eligible}=require(process.argv[1]),a={successRate:80,averageSeconds:10};if(!eligible(a,{successRate:85,averageSeconds:11})||!eligible(a,{successRate:80,averageSeconds:8})||eligible(a,{successRate:79,averageSeconds:5}))process.exit(1)' "$(winp "$KIT/bin/recommend.js")"
+  expect_rc 0 "추천 성공률 및 시간 경계"
+  conf BUDGET_DAILY 1
+  dl test-writer AK_ENGINE=codex; expect_rc 0 "첫 예산 예약"
+  dl test-writer AK_ENGINE=codex; expect_rc 11 "통계 비활성 상태에서도 일일 예산 제한"
+  run node "$KIT/bin/budget.js" 001-x --check --engine codex; expect_rc 8 "일일 예산 소진 조회"
   is "끄면 추가 기록 없음" "$(wc -l < "$file" | tr -d ' ')" 10
   cd "$start" || return
 }
@@ -1177,10 +1209,24 @@ g_repair() {
   run "${fix[@]}"; expect_rc 0 "기존 승인 훅으로 agy 에이전트 복원"
   has "agy 에이전트 내용" "name: agent-kit" "$ag/agents/agent-kit.md"
   run "${isolated[@]}" node "$KIT/bin/conductor-setup.js" copilot; expect_rc 0 "Copilot 복구 시험 준비"
+  local query="$KIT/agy-plugin/tools/agy-query.js"
+  new_project || return
+  run node "$query" "$(winp "$PROJ")" state; has "Auto 지정 저장소 상태" "001-x" -
+  run node "$query" "$(winp "$PROJ")" stats --json; expect_rc 0 "Auto 명시적 프로젝트 통계"
+  run node "$query" "$(winp "$PROJ")" checkpoint list; expect_rc 0 "Auto 명시적 프로젝트 복구 목록"
+  run node "$query" "$(winp "$PROJ")" checkpoint save 001-x; expect_rc 2 "Auto 조회 도구 저장 거부"
   rm "$KIT/copilot-plugin/skills/plan/SKILL.md" "$KIT/copilot-plugin/hooks.json"
   run "${fix[@]}"; expect_rc 0 "누락된 Copilot 플러그인 스킬·훅 복구"
   has "Copilot 스킬 복구" "name: plan" "$KIT/copilot-plugin/skills/plan/SKILL.md"
   has "Copilot 훅 복구" "copilot-guard-hook" "$KIT/copilot-plugin/hooks.json"
+  local skill_dir skill_name expected_name
+  for skill_dir in "$KIT/claude-plugin/skills" "$cx/skills" "$KIT/agy-plugin/.agents/plugins/ak/skills" "$KIT/copilot-plugin/skills"; do
+    for skill_name in budget recommend dashboard checkpoint; do
+      expected_name="$skill_name"
+      [[ "$skill_dir" == "$cx/skills" ]] && expected_name="\"ak:$skill_name\""
+      has "운영 스킬 등록 $skill_dir/$skill_name" "^name: $expected_name$" "$skill_dir/$skill_name/SKILL.md"
+    done
+  done
   rm -rf "$KIT/copilot-plugin"
   echo '# custom' > "$cx/rules/agent-kit.rules"
   run "${fix[@]}"; expect_rc 10 "변경된 권한 규칙은 직접 확인"
@@ -1372,7 +1418,19 @@ EOF
   mkdir -p "$KIT/agy-plugin/.agents/plugins/ak"; echo '{"name":"ak","version":"1.0.0"}' > "$KIT/agy-plugin/.agents/plugins/ak/plugin.json"
   run node "$KIT/bin/conductor-launch.js" agy; expect_rc 0 "에이전트·플러그인이 있으면 0"
   has "agy --agent 포함" "^--agent$" -
+  run bash "$KIT/bin/ak" agy --print; has "agy 기존 기본값" "'--mode' 'accept-edits'" -
+  conf AGY_CONDUCTOR_MODE auto
+  run bash "$KIT/bin/ak" agy --print; has "agy 설정으로 Auto 시작" "'--mode' 'auto'" -
+  run bash "$KIT/bin/ak" agy --mode=plan --print; has "agy 명령줄 우선" "'--mode' 'plan'" -
+  run bash "$KIT/bin/ak" agy --print --mode auto -i 'hello world'
+  has "Auto 프롬프트 유지" "'-i' 'hello world'" -
+  is "모드 중복 없음" "$(grep -o -- '--mode' "$LAST_OUT" | wc -l | tr -d ' ')" 1
+  run bash "$KIT/bin/ak" agy --mode auto --mode plan; expect_rc 2 "중복 모드 거부"
+  run bash "$KIT/bin/ak" agy --mode invalid; expect_rc 2 "잘못된 모드 거부"
+  conf AGY_CONDUCTOR_MODE accept-edits
+  run node "$KIT/bin/conductor-launch.js" agy
   has "agy --add-dir 플러그인 포함" "agy-plugin$" -
+  is "agy 첫 작업 공간은 실행 폴더" "$(sed -n '/^--add-dir$/{n;p;q;}' "$LAST_OUT" | tr -d '\r')" "$(node -p 'process.cwd()' | tr -d '\r')"
   has "agy --settings 상태줄 파일 포함" "agy-settings\.json$" -
   has "agy-settings.json 에 statusLine(stack_with_default=false)" '"stack_with_default": false' "$KIT/state/agy-settings.json"
   if command -v cygpath >/dev/null 2>&1; then
@@ -1557,10 +1615,14 @@ EOF
   hasnt "mcp.sh 실패 출력에서 API 키 마스킹" "my-super-secret-999" -
   has "mcp.sh 실패 출력에 마스킹 표시" '\*\*\*' -
   bash -n "$KIT/bin/autopilot-run.sh" && bash -n "$KIT/bin/autopilot-task.sh" && ok "autopilot-run.sh·autopilot-task.sh 문법 정상" || bad "POSIX autopilot 스크립트 문법 오류"
+  run env -u AK_CRONTAB_FILE bash -c 'crontab(){ return 2; }; source "$1" --backend cron --project "$2" --at 02:15' _ "$KIT/bin/autopilot-task.sh" "$PROJ"
+  expect_rc 1 "cron 조회 실패 시 중단"
   local ladir="$T/launchagents" cfile="$T/crontab.txt"
   printf '0 9 * * * echo keep-user-job\n' > "$cfile"
   run env AGENT_KIT_HOME="$KIT" AK_LAUNCHAGENTS_DIR="$ladir" bash "$KIT/bin/autopilot-task.sh" --backend launchd --project "$PROJ" --at 01:30 --duration 4h --weekdays --conductor codex
   expect_rc 0 "autopilot-task.sh launchd 등록"
+  run env AGENT_KIT_HOME="$KIT" AK_LAUNCHAGENTS_DIR="$T/no-create" bash "$KIT/bin/autopilot-task.sh" --backend launchd --project "$PROJ" --at 01:30 --dry-run
+  [[ ! -d "$T/no-create" ]] && ok "예약 미리보기 부작용 없음" || bad "예약 미리보기 폴더 생성"
   local plist; plist="$(ls "$ladir"/com.agent-kit.autopilot-*.plist 2>/dev/null | head -1)"
   [[ -f "$plist" ]] && ok "launchd plist 생성" || bad "launchd plist 없음"
   has "launchd plist 에 평일 요일(Weekday 5)" "<key>Weekday</key><integer>5</integer>" "$plist"
@@ -1963,10 +2025,10 @@ case "$1 $2" in
     num=$(( $(cat "$st-seq" 2>/dev/null || echo 6) + 1 )); echo "$num" > "$st-seq"
     echo OPEN > "$st-$num-state"; echo "$br" > "$st-$num-branch"; echo OPEN > "$st-state"; echo "$br" > "$st-branch"
     echo "https://github.com/me/proj/pull/$num";;
-  "pr view") pnum="$3"; case "$*" in *mergeable*) echo "${FAKE_GH_MERGEABLE:-MERGEABLE}";; *state*) cat "$st-$pnum-state" 2>/dev/null || cat "$st-state" 2>/dev/null || echo OPEN;; *) echo "{\"number\":${pnum:-7}}";; esac;;
+  "pr view") pnum="$3"; case "$*" in *headRefOid*) git rev-parse HEAD;; *mergeable*) echo "${FAKE_GH_MERGEABLE:-MERGEABLE}";; *state*) cat "$st-$pnum-state" 2>/dev/null || cat "$st-state" 2>/dev/null || echo OPEN;; *) echo "{\"number\":${pnum:-7}}";; esac;;
   "pr checks") case "${FAKE_GH_CHECKS:-pass}" in pass) echo "test	pass	1m"; exit 0;; pending) echo "test	pending"; exit 8;;
                  none) echo "no checks reported on the 'x' branch" >&2; exit 1;; *) echo "test	fail	1m"; exit 1;; esac;;
-  "pr merge") pnum="$3"; br="$(cat "$st-$pnum-branch" 2>/dev/null || cat "$st-branch")"; w="$FAKE_DIR/gh-merge-$RANDOM"
+  "pr merge") [[ "$*" == *--match-head-commit* ]] || exit 1; pnum="$3"; br="$(cat "$st-$pnum-branch" 2>/dev/null || cat "$st-branch")"; w="$FAKE_DIR/gh-merge-$RANDOM"
     git clone -q "$FAKE_GH_ORIGIN" "$w" && git -C "$w" fetch -q origin "$br" \
       && case "$*" in *--squash*) git -C "$w" merge -q --squash FETCH_HEAD >/dev/null && git -C "$w" commit -qm "squash PR #$pnum";;
                       *) git -C "$w" merge -q --no-ff -m "Merge pull request #$pnum" FETCH_HEAD;; esac \

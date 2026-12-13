@@ -65,6 +65,7 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
     last="$(awk -F ' [|] ' -v id="$id" '$2==id {line=$0} END {print line}' .agents/journal.md)"
     [[ -z "$last" ]] || echo "  최근 기록  $last"
   fi
+  if [[ -d ".agents/runs/checkpoints/$id" ]]; then node "$bin/checkpoint.js" resume "$id"; fi
   token=".agents/approvals/$id"
   if [[ -f "$token" ]]; then
     if [[ -z "$(find "$token" -mmin -1440 2>/dev/null)" ]]; then echo "  승인 기록 만료 — 승인으로 처리하지 않음"

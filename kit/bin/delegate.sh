@@ -14,6 +14,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   5 reviewer/design-reviewer 가 작업 폴더를 수정함 → 변경을 되돌리고 리뷰 결과를 의심할 것
 #   6 doc-writer 가 docs/manual/, CHANGELOG.md 밖의 파일을 수정함 → 그 변경을 되돌릴 것
 #   7 시간 초과 → <out_file>.log 로 어디까지 했는지 확인
+#   11 기능 예산 소진
 #   8 사용량 기준 초과로 위임하지 않음 (USAGE_BLOCK=yes 일 때만)
 #
 # 진행 기록: <out_file>.log  (사람이 읽는 한 줄 요약. 다른 창에서 실시간으로 볼 수 있다)
@@ -105,6 +106,14 @@ if [[ -z "$WHICH" && -z "${AK_FB_CHILD:-}" && "${AK_ENGINE:-}" != watch ]]; then
     autopilot) [[ -n "$FB_MAIN" && -f "$FB_MAIN/.agents/autopilot/current.env" ]] && FB_AUTO=1;;
   esac
   : > "$LOG_FILE"   # 지난 실행의 대체 안내가 이번 실행에 섞이지 않게 (실제 실행이 헤더를 쓰고 이 실행의 안내를 다시 붙인다)
+  retries=0
+  if [[ -n "${BUDGET_RETRIES:-}" && ! "$BUDGET_RETRIES" =~ ^[0-9]+$ ]]; then echo "BUDGET_RETRIES 설정 확인" >&2; exit 2; fi
+  checkpoint_run() {
+    [[ "$ROLE" != doctor && "$FB_PRE" != "$OUT_FILE" && -d "$FB_MAIN/.agents" ]] || return 0
+    local id; id="$(basename "$FB_PRE")"
+    [[ -f "$FB_MAIN/specs/$id/spec.md" ]] || return 0
+    (cd "$WORKDIR" && node "$KIT_DIR/bin/checkpoint.js" save "$id" "$@" >/dev/null) || echo "복구 지점 기록 실패" >&2
+  }
   FB_PRE="${OUT_FILE%-$ROLE.out.md}"
   fb_used() {   # 역할 → 이 기능에서 실제로 쓴 엔진 (기록이 없으면 지금 배정)
     if [[ "$FB_PRE" != "$OUT_FILE" && -f "$FB_PRE-$1.out.md.engine" ]]; then head -1 "$FB_PRE-$1.out.md.engine" | tr -d '\r'
@@ -140,8 +149,10 @@ if [[ -z "$WHICH" && -z "${AK_FB_CHILD:-}" && "${AK_ENGINE:-}" != watch ]]; then
       stats_before="$(git --no-optional-locks -C "$WORKDIR" status --porcelain --untracked-files=all 2>/dev/null)" || stats_before="?"
       stats_start="$(date +%s)"
     fi
+    checkpoint_run before "$ROLE"
     if [[ "$FB_ENG" == "$ENGINE" ]]; then AK_FB_CHILD=1 AK_ENGINE="$FB_ENG" bash "$0" "$ROLE" "$WORKDIR" "$PROMPT_FILE" "$OUT_FILE"; rc=$?
     else AK_FB_CHILD=1 AK_ENGINE="$FB_ENG" AK_MODEL="" bash "$0" "$ROLE" "$WORKDIR" "$PROMPT_FILE" "$OUT_FILE"; rc=$?; fi
+    checkpoint_run after "$ROLE" "$rc"
     if [[ -n "$STATS_DIR" ]]; then
       # 사후 검사까지 반영한 종료코드를 기록한다. 다음 시도가 원본 이벤트를 덮어쓰기 전이다.
       printf '%s' "$stats_before" | node "$KIT_DIR/bin/stats-record.js" "$STATS_DIR" "$WORKDIR" "$OUT_FILE" \
@@ -155,6 +166,8 @@ if [[ -z "$WHICH" && -z "${AK_FB_CHILD:-}" && "${AK_ENGINE:-}" != watch ]]; then
       fb_note "$ROLE: '$FB_ENG' 실행이 실패했지만 작업 폴더에 변경이 남아 있어 다른 엔진으로 넘기지 않음 — 변경을 확인하세요"; exit $rc
     fi
     n="$(fb_next "$FB_TRIED" auto)" || { fb_note "$ROLE: '$FB_ENG' 실행 실패, 규칙을 지키며 대신할 엔진 없음 (시도: $FB_TRIED) — 사람이 정해야 함"; exit $rc; }
+    if [[ -n "${BUDGET_RETRIES:-}" ]] && (( retries >= 10#$BUDGET_RETRIES )); then fb_note "재시도 예산 소진"; exit "$rc"; fi
+    retries=$((retries+1))
     if (( FB_AUTO )); then
       fb_note "$ROLE: '$FB_ENG' 실행 실패(종료코드 $rc) → $n 이(가) 대신 맡음$([[ $n == claude ]] && echo ' (Claude 서브에이전트)')"; FB_ENG="$n"
     else
@@ -309,13 +322,15 @@ set_kv_file() {   # $1 파일, $2 키, $3 값 (GNU/BSD sed -i 차이 회피)
 
 # --- 사용량 확인 (codex·agy): 경고 기준(USAGE_WARN_PERCENT, 기본 90%) 이상이면 알린다 --------
 # USAGE_BLOCK="yes" 면 맡기지 않고 종료코드 8 로 멈춘다 (지휘자가 사용자에게 다른 엔진으로 바꿀지 묻는다)
-if [[ "$ENGINE" == "codex" || "$ENGINE" == "agy" ]] && [[ "${USAGE_CHECK:-on}" != "off" ]] && command -v node >/dev/null 2>&1; then
-  UWARN="$( AK_AGY="$(resolve_bin agy "${AGY_BIN:-}" 2>/dev/null)" USAGE_WARN_PERCENT="${USAGE_WARN_PERCENT:-90}" \
+budget_key="BUDGET_$(printf %s "$ENGINE" | tr a-z A-Z)"
+if [[ -n "${!budget_key:-}" && ! "${!budget_key}" =~ ^([1-9][0-9]?|100)$ ]]; then fail "사용량 기준 1~100 확인" 2; fi
+if [[ "$ENGINE" =~ ^(codex|agy|claude|copilot)$ ]] && [[ "${USAGE_CHECK:-on}" != off || -n "${!budget_key:-}" ]] && command -v node >/dev/null 2>&1; then
+  UWARN="$( AK_AGY="$(resolve_bin agy "${AGY_BIN:-}" 2>/dev/null)" USAGE_WARN_PERCENT="${!budget_key:-${USAGE_WARN_PERCENT:-90}}" \
             run_timeout 30 node "$KIT_DIR/bin/usage.js" --engine "$ENGINE" --check 2>&1 >/dev/null )"; URC=$?
   if [[ $URC == 10 ]]; then
     log "⚠ ${UWARN#\[agent-kit\] }"
     echo "$UWARN" >&2
-    if [[ "${USAGE_BLOCK:-no}" == "yes" ]]; then log "사용량 기준 초과로 위임하지 않음 (USAGE_BLOCK=yes)"; LOGGED_END=1; exit 8; fi
+    if [[ "${USAGE_BLOCK:-no}" == "yes" || -n "${!budget_key:-}" ]]; then log "사용량 기준 초과로 위임하지 않음 (USAGE_BLOCK=yes)"; LOGGED_END=1; exit 8; fi
   fi
 fi
 
@@ -650,6 +665,18 @@ if [[ ( "$ENGINE" != "claude" || $CLAUDE_CLI == 1 ) && "$ENGINE" != watch && "${
   (( waited_slot > 0 )) && log "대기 끝 (${waited_slot}초)"
 fi
 
+if [[ "$ROLE" != doctor && "$ENGINE" != watch && "${BUDGET_DAILY:-0}" != 0 ]]; then
+  [[ "$OUT_FILE" == *-"$ROLE".out.md ]] || fail "기능 예산에는 <id>-$ROLE.out.md 이름이 필요합니다" 2
+  feature_id="$(basename "${OUT_FILE%-$ROLE.out.md}")"
+  (cd "$WORKDIR" && BUDGET_DAILY="$BUDGET_DAILY" node "$KIT_DIR/bin/budget.js" --reserve "$feature_id") || {
+    rc=$?
+    if [[ $rc == 11 ]]; then
+      (cd "$WORKDIR" && bash "$KIT_DIR/bin/autopilot.sh" stop) >/dev/null 2>&1
+      log "기능 일일 예산 소진"
+    fi
+    exit "$rc"
+  }
+fi
 # --- 엔진별 실행 -------------------------------------------------------------
 # 칸(Herdr) 없이 실행할 때는 표준 입력을 닫는다(< /dev/null). 지휘자 도구 셸(ak agy·ak codex·ak bg)처럼 터미널이 아닌 곳에서
 # 부르면 codex exec 가 "Reading additional input from stdin..." 으로 입력 끝을 기다리며 제한시간까지 멈춘다.

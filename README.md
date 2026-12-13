@@ -27,6 +27,7 @@ Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, C
 | 자리 비움 실행 예약 (작업 스케줄러) | `/autopilot schedule 01:00 6h` |
 | 역할·모델 배정 보기와 바꾸기 | `/team` |
 | 남은 AI 사용량 | `/quota` |
+| [예산·추천·현황·복구 지점](docs/watching.md#예산과-작업-현황) | `ak budget` · `ak recommend` · `ak dashboard` · `ak checkpoint` |
 | [프로젝트 사용량·성과 통계](docs/watching.md#위임-통계) | `/stats` · 터미널에서 `ak stats` (최근 7일 저장은 `ak stats --days '7' --export 'week.csv'`) |
 | 품질 기준 정하기·바꾸기·예외 | `/constraints` |
 | 리뷰 통과 후 동작은 그대로 두고 정리 | `/simplify <id>` |
@@ -53,6 +54,48 @@ Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, C
 
 ---
 
+### 예산과 작업 현황 빠르게 확인하기
+
+Claude Code·Antigravity·Copilot에서는 **/ak:dashboard**, Codex에서는 **$ak:dashboard**로 시작하세요. 나머지 세 스킬도 같은 접두어를 씁니다.
+
+| 목적 | 세션에서 입력 | 터미널에서 실행 |
+|---|---|---|
+| 전체 현황 | `/ak:dashboard` | `ak dashboard --watch 30` |
+| 기능별 예산 확인 | `/ak:budget 003-search` | `ak budget 003-search --engine codex --check` |
+| 구현 엔진 비교 | `/ak:recommend implementer` | `ak recommend implementer --days 30` |
+| 변경 목록 비교 | `/ak:checkpoint diff 003-search` | `ak checkpoint diff 003-search` |
+
+아래는 가상 프로젝트의 출력 예시입니다. 대시보드는 최근 7일 성과와 30일 추천을 구분합니다.
+
+```text
+$ ak dashboard
+Agent Kit 1.44.0 · sample
+003-search [4/20] · implementing · 구현
+7일 · 시도 28 · 실패 2 · 성공률 92.9%
+
+$ ak budget 003-search --engine codex
+codex 86% 차단
+기능별 일일 한도(UTC) 20 사용 4 재시도 1
+
+$ ak recommend implementer
+implementer · agy 85% 60초 (20회) · 성공률 또는 시간 개선 → claude 95% 48초 (20회) · ak team set implementer claude
+
+$ ak checkpoint list 003-search
+복구 지점 003-search 2026-12-13T02:15:00.000Z impl/003-search 12abc345de implementing after implementer 0
+```
+
+처음에는 자주 쓰는 엔진 하나에 기준을 적용하고, 실제 사용량을 보며 조정하세요. 예를 들어 `<홈>/.agent-kit/agents.conf`에 다음 값을 추가하면 Codex 사용률 85%부터 위임을 막고 각 기능에 UTC 하루 20회, 위임 한 건에 자동 재시도 1회를 허용합니다.
+
+```sh
+BUDGET_CODEX=85
+BUDGET_DAILY=20
+BUDGET_RETRIES=1
+```
+
+추천은 배정을 자동 변경하지 않습니다. 복구 지점에는 파일 내용이 저장되지 않습니다. [판정 기준과 기록 범위](docs/watching.md#예산과-작업-현황)를 확인하세요.
+
+Antigravity를 Auto로 시작하려면 `ak agy --mode auto`를 사용하세요. 기본값은 `accept-edits`입니다. [모드 전환과 Windows 제약](docs/engines.md)을 확인하세요.
+
 ## 1. 설치 (한 번만)
 
 준비물: Git for Windows(Git Bash 포함), Claude Code CLI, Codex CLI, Antigravity CLI(`agy`), GitHub Copilot CLI(`copilot`) 중 쓸 엔진 — 각각 한 번씩 대화형으로 실행해 로그인 완료. 쓰지 않을 엔진은 없어도 됩니다 (`/team disable <엔진>`). GitHub Copilot CLI(`copilot`)도 지휘자(`ak copilot`)와 작업 엔진(`/team implementer copilot`) 모두 지원합니다 → [docs/engines.md](docs/engines.md#github-copilotcopilot-을-지휘자일하는-엔진으로-쓰기).
@@ -67,7 +110,7 @@ macOS/Linux/Git Bash: `bash install.sh`
 
 | 설치 위치 | 내용 |
 |---|---|
-| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`, GitHub 절차 `GITHUB.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 33개(`skills/`, Claude Code 용 `claude-plugin/`, Antigravity 용 `agy-plugin/`, Copilot 용 `copilot-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
+| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`, GitHub 절차 `GITHUB.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 37개(`skills/`, Claude Code 용 `claude-plugin/`, Antigravity 용 `agy-plugin/`, Copilot 용 `copilot-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
 | `%USERPROFILE%\.claude\agents\` | 서브에이전트: test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier, github |
 | 사용자 PATH | `%USERPROFILE%\.agent-kit\bin` (`ak` 명령) |
 

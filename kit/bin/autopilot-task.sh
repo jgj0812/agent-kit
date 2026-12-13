@@ -8,6 +8,12 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   옵션:  --backend auto|launchd|cron   --dry-run (등록 명령 호출 없이 파일/줄만 확인)
 set -u
 
+read_cron() {
+  local data
+  if data="$(LC_ALL=C crontab -l 2>&1)"; then printf '%s' "$data"
+  elif [[ "$data" == "no crontab for "* ]]; then return 0
+  else echo "예약 조회 실패: $data" >&2; return 1; fi
+}
 PROJECT=""
 AT=""
 DURATION="6h"
@@ -81,7 +87,7 @@ if (( LIST )); then
     if [[ -n "$CRON_FILE" ]]; then
       [[ -f "$CRON_FILE" ]] && cur="$(cat "$CRON_FILE")"
     else
-      cur="$(crontab -l 2>/dev/null || true)"
+      cur="$(read_cron)" || exit 1
     fi
     hits="$(grep '# agent-kit:autopilot-' <<<"$cur" || true)"
     if [[ -n "$hits" ]]; then echo "$hits"; else echo "(등록된 cron 예약 없음)"; fi
@@ -128,7 +134,7 @@ if (( REMOVE )); then
     if [[ -n "$CRON_FILE" ]]; then
       [[ -f "$CRON_FILE" ]] && cur="$(cat "$CRON_FILE")"
     else
-      cur="$(crontab -l 2>/dev/null || true)"
+      cur="$(read_cron)" || exit 1
     fi
     next="$(without_project <<<"$cur")" || exit 1
     if (( !DRY_RUN )); then
@@ -136,7 +142,7 @@ if (( REMOVE )); then
         mkdir -p "$(dirname "$CRON_FILE")"
         if [[ -n "$next" ]]; then printf '%s\n' "$next" > "$CRON_FILE"; else : > "$CRON_FILE"; fi
       else
-        if [[ -n "$next" ]]; then printf '%s\n' "$next" | crontab -; else crontab -r 2>/dev/null || true; fi
+        printf '%s\n' "$next" | crontab - || exit 1
       fi
     fi
     echo "해제(cron): $NAME"
@@ -179,7 +185,7 @@ if [[ "$BACKEND" == launchd ]]; then
     cmd_run="$cmd_run; bash $(sh_q "$TASK_SH") --project $(sh_q "$PROJECT") --remove --backend launchd"
   fi
 
-  mkdir -p "$LA_DIR" "$PROJECT/.agents/autopilot"
+  (( DRY_RUN )) || mkdir -p "$LA_DIR" "$PROJECT/.agents/autopilot" || exit 1
   plist_body="$(cat <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -241,14 +247,14 @@ else
     [[ -f "$CRON_FILE" ]] && cur="$(cat "$CRON_FILE")"
   else
     command -v crontab >/dev/null 2>&1 || { echo "crontab 명령을 찾지 못했습니다 (cron 설치 확인)." >&2; exit 1; }
-    cur="$(crontab -l 2>/dev/null || true)"
+    cur="$(read_cron)" || exit 1
   fi
   kept="$(without_project <<<"$cur")" || exit 1
   if [[ -n "$CRON_FILE" ]]; then
     mkdir -p "$(dirname "$CRON_FILE")"
     { [[ -n "$kept" ]] && printf '%s\n' "$kept"; printf '%s\n' "$entry"; } > "$CRON_FILE"
   else
-    { [[ -n "$kept" ]] && printf '%s\n' "$kept"; printf '%s\n' "$entry"; } | crontab -
+    { [[ -n "$kept" ]] && printf '%s\n' "$kept"; printf '%s\n' "$entry"; } | crontab - || exit 1
   fi
   echo "등록(cron): $NAME — 시각 $AT ($FREQ), 기간 $DURATION, 지휘자 $CONDUCTOR"
   echo "주의: PC 가 켜져 있고 cron 데몬이 실행 중이어야 합니다. 절전 중에는 실행되지 않습니다."

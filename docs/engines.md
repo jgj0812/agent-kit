@@ -105,20 +105,36 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 ## Antigravity(agy) 를 지휘자로 쓰기
 Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 **`/ak:<스킬>`** 로 부르며 TUI `/` 자동완성과 `Tab` 완성을 지원합니다 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:plan` — `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌 없음; 기존 `$doctor`, `$spec` 도 호환 유지). 키트 규칙·스킬·상태줄은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
 - **설치**: `install.ps1` 이 "Also set up Antigravity (agy) as a conductor?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js agy` (지우기: `--remove`). 설치되는 것:
-  - 세션 전용 키트 스킬 플러그인(`~/.agent-kit/agy-plugin/.agents/plugins/ak/`): `ak agy` 가 `--add-dir` 로 이 세션에만 실어 33개 키트 스킬을 `/ak:<스킬>` 로 노출
+  - 세션 전용 키트 스킬 플러그인(`~/.agent-kit/agy-plugin/.agents/plugins/ak/`): `ak agy` 가 `--add-dir` 로 이 세션에만 실어 37개 키트 스킬을 `/ak:<스킬>` 로 노출
   - 키트 에이전트(`~/.gemini/config/agents/agent-kit.md`): 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-agy.md`)과 도구 제한을 이 에이전트에만 싣습니다. `ak agy` 가 `--agent agent-kit` 로 고릅니다. 도구 목록(명령 실행·파일 수정·질문 등)을 직접 적어 두므로 agy 가 도구 이름을 바꾸면 `ak agy` 가 시작하지 못할 수 있습니다 → 키트를 갱신하세요
   - 승인 훅(`~/.gemini/config/hooks.json` 의 `agent-kit` → PreInvocation). 기존 훅(Herdr 등)은 그대로
   - 권한 규칙(`~/.gemini/antigravity-cli/settings.json` 의 `permissions`): 허용 `ak`·키트가 쓰는 git, 확인 push·브랜치 강제 삭제·git 설정, 금지 강제 push·`reset --hard`·`clean`·`--no-verify`·승인 토큰(`.agents/approvals`) 쓰기. 바꾸기 전 `.bak-<시각>` 백업
   - 역할 배정 `~/.agent-kit/agents.agy.conf` (프리셋 `agy-conductor`)
-- **쓰는 법**: 프로젝트 폴더에서 **`ak agy`** 로 엽니다. `ak agy` 는 키트 에이전트·스킬 플러그인·세션 전용 상태줄(`--settings`)을 싣고, agy 를 **accept-edits 모드**로 열고 worktree 폴더(`../<저장소>.worktrees`)를 작업 공간에 더합니다. 스킬은 `/ak:new-project`, `/ak:spec 003 검색`, `/ak:implement 003`, 승인은 사용자가 직접 **`/ak:approve 003`** (또는 `$approve 003`), push·머지는 **`/ak:push`**·**`/ak:merge`**.
-  - **왜 `ak agy` 인가**: agy 1.5.7 부터 기본 모드(auto)가 터미널 샌드박스를 켭니다. 샌드박스 안에서는 Git Bash 가 돌지 않아 키트 도구(`ak`)가 "액세스가 거부되었습니다"로 실패하고, `.git` 에 쓸 수 없어 커밋도 실패합니다. accept-edits 모드는 샌드박스 없이 위 권한 규칙(허용·확인·금지)으로만 막습니다 — Claude Code 지휘자와 같은 방식입니다.
+- **쓰는 법**: 프로젝트 폴더에서 **`ak agy`** 로 엽니다. `ak agy` 는 키트 에이전트·스킬 플러그인·세션 전용 상태줄(`--settings`)을 싣고, 기본적으로 **accept-edits 모드**로 열고 worktree 폴더(`../<저장소>.worktrees`)를 작업 공간에 더합니다. 스킬은 `/ak:new-project`, `/ak:spec 003 검색`, `/ak:implement 003`, 승인은 사용자가 직접 **`/ak:approve 003`** (또는 `$approve 003`), push·머지는 **`/ak:push`**·**`/ak:merge`**.
+  - **시작 모드**는 `ak agy --mode auto`, `ak agy --mode plan`, `ak agy --mode accept-edits` 중에서 고릅니다. `ak agy --print --mode auto`로 실행 인자만 확인할 수 있습니다. 모드 옵션은 다른 agy 인자보다 앞에 둡니다.
+  - **기본값 변경**은 `~/.agent-kit/agents.conf`에 `AGY_CONDUCTOR_MODE=auto`를 추가합니다. 명령줄, 환경변수, 설정 파일 순으로 우선합니다. 예약 실행과 작업자 설정은 유지됩니다.
+  - **세션 중 전환**은 입력창에서 Shift+Tab을 누릅니다. [공식 실행 모드 안내](https://antigravity.google/docs/cli/modes/)에 따라 Auto가 지원되지 않으면 건너뜁니다. 시작 안내는 요청값이므로 실제 모드는 화면에서 확인하세요.
+  - **Windows Auto**에서는 터미널이 플러그인 폴더에서 시작하거나 `ak.cmd`와 Git Bash가 차단될 수 있습니다. 이때 플러그인에 포함된 조회 도구에 메인 체크아웃의 절대 경로를 지정합니다. 예를 들어 PowerShell에서 `node "$HOME/.agent-kit/agy-plugin/tools/agy-query.js" "C:/dev/app" stats --json`을 사용합니다. 마지막 인자는 `state`, `checkpoint list`, `checkpoint diff 003-search`로 바꿀 수 있습니다. 이 도구는 기능 상태와 통계·복구 기록 조회용입니다. 샌드박스에서 접근할 수 없는 경로, Git 쓰기, 위임 실행은 보장하지 않습니다. 승인 훅은 모든 모드에서 유지됩니다.
 - **승인 잠금**: 사용자가 `/ak:approve <id>` (또는 `$approve <id>`) 를 입력하면 훅이 토큰에 agy 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 사용자가 직접 입력한 줄(`USER_EXPLICIT`)이 있는지(시각까지) 대조합니다. 세션 기록이 agy 자료 폴더(`~/.gemini/antigravity*`) 밖에 있으면 거부합니다. 권한 규칙이 토큰 폴더 쓰기도 막습니다. 예전 키트 버전의 프로젝트는 커밋 훅이 agy 토큰을 대조하지 않으므로 먼저 `/ak:upgrade-project` 하세요.
 - **역할 배정은 지휘자별로**: agy 가 지휘할 때는 `agents.agy.conf` (기본 프리셋 `agy-conductor`: 구현·문서·정리 codex, 테스트·리뷰·설계 검토·되읽기 Claude — agy 한도는 지휘에). 바꾸기: `/ak:team conductor` 또는 `ak team conductor agy <프리셋|off>`. `agy` 역할을 줘도 지휘자와 별도의 `agy -p` 로 실행됩니다 (agy 자체의 서브에이전트·`/swarm` 은 키트 역할에 쓰지 않음).
 - **자리 비움**: `/ak:autopilot 6h` (이 agy 세션이 끝날 때까지) 또는 `/ak:autopilot schedule 01:00 6h daily` (예약 실행이 `agy -p` accept-edits 모드로 돌고, 도중에 끝나면 다시 켬). 대화 없는 실행이라 허용 목록에 없는 명령은 거부되니, 시작 전 점검(`ak autopilot preflight --conductor agy`)이 빠진 규칙을 알려 줍니다.
 - **`ak agy` 상태줄**: `✈ autopilot │ 모델 · ctx │ Agy 5h · 7d │ Claude 5h · 7d │ Codex 5h · 7d` (세션 전용 `--settings`, 전역 설정 건드리지 않음). 켜기·끄기: `ak statusline off agy` / `ak statusline on agy`.
 - **다른 점**: 질문은 agy 의 `ask_question` 선택지 창으로 합니다. 외부 엔진 진행은 `ak runs` / Herdr 칸에서 봅니다. `/ak:doctor` 가 Antigravity 지휘자 설정과 상태줄을 점검합니다.
 
+### 실행 모드 선택
+
+| 시작 명령 | 권장 용도 | 확인할 점 |
+|---|---|---|
+| `ak agy --mode accept-edits` | 파일 수정, 테스트, 외부 엔진 위임 등 일반 개발 | 키트 기본값입니다. 명령 권한 규칙과 Git 승인 훅이 적용됩니다. |
+| `ak agy --mode auto` | 터미널 샌드박스를 유지한 분석과 조회 | Windows에서 `ak.cmd` 실행이 거부될 수 있습니다. 프로젝트 경로를 지정하는 조회 도구를 사용하세요. |
+| `ak agy --mode plan` | 구현 전 작업 범위와 순서 검토 | 실행 계획을 검토한 뒤 실제 작업에 맞는 모드로 전환하세요. |
+
+**Windows 검증 범위** · Antigravity CLI 1.5.30의 Auto 세션에서 빈 임시 저장소를 지정해 `stats --json`과 `checkpoint list`가 성공하는 것을 확인했습니다. 같은 환경에서 `ak.cmd stats --json`은 접근이 거부됐습니다. `state`는 임시 저장소 자체 시험으로 확인했습니다. Auto 세션의 커밋·push·외부 엔진 위임과 macOS·Linux에서의 동작은 이번 실기 시험에 포함하지 않았습니다.
+
+오류가 나면 [작업 폴더 확인과 접근 거부 대응](troubleshooting.md#antigravity-auto-문제-해결)을 참고하세요.
+
 ## Antigravity(agy) 사용 시 주의
+- **승인 대상 확인** · `agy-plugin`이 첫 작업 공간이어도 훅은 작업 폴더와 전체 워크스페이스에서 키트 저장소를 찾습니다. 같은 저장소의 worktree는 하나로 셉니다. 서로 다른 키트 저장소가 여러 개면 승인 기록을 만들지 않습니다. 대상 프로젝트에서만 `ak agy`를 다시 열고 `/ak:push` 또는 팀 모드의 `/ak:push <id>`를 직접 입력하세요.
 - agy 는 승인이 필요한데 받을 수 없는 동작을 **조용히 거부하고 성공(종료코드 0)으로 끝낼 수 있습니다.** 호출 스크립트가 거부 흔적을 찾으면 종료코드 4 로 알리고, 지휘자가 결과를 직접 다시 확인합니다.
 - 리뷰어가 파일을 고치면(작업 폴더 상태가 바뀌면) 종료코드 5 로 알리고 리뷰를 무효 처리합니다.
 - **권한 자동 설정**: agy 가 구현하려면 파일 수정과 테스트 실행 권한이 필요합니다. agy 에 역할이 배정돼 있으면 `/new-project`·`/adopt`·`/team`·`/doctor` 가 프로젝트 `AGENTS.md` 의 명령표(빌드·테스트·lint)와 키트가 쓰는 git 명령(push 제외)을 읽어 빠진 규칙을 보여 주고, 승낙하면 `~/.gemini/antigravity-cli/settings.json` 의 `permissions.allow` 에 추가합니다 (먼저 `.bak-<시각>` 으로 백업).
@@ -150,7 +166,7 @@ Codex·agy 는 샌드박스 안에서 돌아서 **docker 를 쓸 수 없습니�
 - **준비**: Copilot CLI 설치 후 한 번 `copilot login`.
 - **지휘자로 쓰기 (`ak copilot`)**:
   - 설치: `install.ps1`·`install.sh` 가 자동 안내, 나중에 `node ~/.agent-kit/bin/conductor-setup.js copilot` (지우기: `--remove`).
-  - **전역 `~/.copilot/` 무오염**: `~/.agent-kit/copilot-plugin/` 에 플러그인(`plugin.json` `name: "ak"`, `agents/agent-kit.agent.md`, 33개 스킬, `hooks.json`)을 만들고 `ak copilot` 이 `--plugin-dir` + `--agent ak:agent-kit` 으로 그 세션에만 싣습니다. 그냥 `copilot` 으로 열면 원래 동작 그대로입니다.
+  - **세션 전용 플러그인**: `~/.agent-kit/copilot-plugin/` 에 플러그인(`plugin.json` `name: "ak"`, `agents/agent-kit.agent.md`, 37개 스킬, `hooks.json`)을 만들고 `ak copilot` 이 `--plugin-dir` + `--agent ak:agent-kit` 으로 그 세션에만 싣습니다. 그냥 `copilot` 으로 열면 원래 동작 그대로입니다.
   - **쓰는 법**: 프로젝트 폴더에서 **`ak copilot`** 으로 엽니다. 스킬은 **`/ak:<스킬>`** 로 `/` 자동완성되며 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`), worktree 폴더(`--add-dir`)와 기본 허용/금지 규칙이 함께 실립니다.
   - **승인 잠금·안전 가드**: 플러그인의 `userPromptSubmitted` 훅(`copilot-approve-hook.js`)이 토큰에 Copilot 세션 기록(`~/.copilot/session-state/<id>/events.jsonl`)을 남기고 커밋/push 훅이 대조합니다. `preToolUse` 훅(`copilot-guard-hook.js`, fail-closed)이 `.agents/approvals` 수정·`git commit --no-verify`·강제 push·`gh` 쓰기를 차단합니다. 예전 키트 프로젝트는 먼저 `/ak:upgrade-project` 하세요.
   - **역할 배정**: `agents.copilot.conf` (기본 프리셋 `copilot-conductor`: 구현·문서·정리 codex, 테스트·리뷰·설계검토 Claude, GitHub copilot). 바꾸기: `/ak:team conductor` 또는 `ak team conductor copilot <프리셋|off>`.

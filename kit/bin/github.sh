@@ -379,6 +379,24 @@ cmd_plan() {
   echo "AK_PLAN_FILE=$f"
 }
 
+verify_push() {
+    local wt="$1" src_br="$2" br="$3" tested tc
+    tested="$(git -C "$wt" rev-parse HEAD)" || { return 7; }
+    tc="$(test_cmd)" || { return 7; }
+    if [[ -n "$tc" ]]; then
+      echo "전체 테스트: $tc"
+      if ! (cd "$wt" && bash -c "$tc") > "$STATE.test.log" 2>&1; then
+        echo "테스트 실패 (push 하지 않음)" >&2; tail -20 "$STATE.test.log" >&2
+        return 7
+      fi
+    else echo "⚠ AGENTS.md 에 전체 테스트 명령이 없어 건너뜁니다."; fi
+    if [[ "$(g rev-parse "$src_br")" != "$tested" ]] || ! git -C "$wt" diff --quiet "$tested" --; then
+      echo "테스트 중 기능 코드가 변경되었습니다." >&2; return 7
+    fi
+    if [[ -n "$tc" && "$GITHUB_FLOW" == team ]]; then (cd "$wt" && node "$BIN/checkpoint.js" save "$id" verified tests 0 >/dev/null) || echo "복구 지점 기록 실패" >&2; fi
+    g branch -f "$br" "$tested" >/dev/null || { return 8; }
+}
+
 cmd_push() {
   local title="" body="" id=""
   while (( $# )); do
@@ -453,20 +471,7 @@ cmd_push() {
       cleanup_push_wt; echo "새 PR 을 만들려면 제목(--title)과 본문 파일(--body)이 필요합니다." >&2; exit 2
     fi
     # 동기화 뒤 테스트가 실패했다면 재시도 때도 같은 커밋을 검증한다.
-    local tested
-    tested="$(git -C "$wt" rev-parse HEAD)" || { cleanup_push_wt; exit 7; }
-    tc="$(test_cmd)" || { cleanup_push_wt; exit 7; }
-    if [[ -n "$tc" ]]; then
-      echo "전체 테스트: $tc"
-      if ! (cd "$wt" && bash -c "$tc") > "$STATE.test.log" 2>&1; then
-        echo "테스트 실패 (push 하지 않음)" >&2; tail -20 "$STATE.test.log" >&2
-        cleanup_push_wt; exit 7
-      fi
-    else echo "⚠ AGENTS.md 에 전체 테스트 명령이 없어 건너뜁니다."; fi
-    if [[ "$(g rev-parse "$src_br")" != "$tested" ]] || ! git -C "$wt" diff --quiet "$tested" --; then
-      echo "테스트 중 기능 코드가 변경되었습니다." >&2; cleanup_push_wt; exit 7
-    fi
-    g branch -f "$br" "$tested" >/dev/null || { cleanup_push_wt; exit 8; }
+    verify_push "$wt" "$src_br" "$br" || { local failure=$?; cleanup_push_wt; exit "$failure"; }
     if ! g push -u origin "$br" 2>"$STATE.push.err"; then
       echo "push 실패:" >&2; cat "$STATE.push.err" >&2; cleanup_push_wt; exit 8
     fi
@@ -494,13 +499,6 @@ cmd_push() {
       g diff --name-only --diff-filter=U >&2; g merge --abort 2>/dev/null; exit 6
     fi
     echo "원격의 새 커밋 ${b}개를 로컬 $MB 에 합쳤습니다 (merge)."
-    tc="$(test_cmd)"
-    if [[ -n "$tc" ]]; then
-      echo "합친 상태로 전체 테스트: $tc"
-      if ! (cd "$MAIN" && bash -c "$tc") > "$STATE.test.log" 2>&1; then
-        echo "합친 뒤 테스트가 실패했습니다 (push 하지 않음). 로그 끝:" >&2; tail -20 "$STATE.test.log" >&2; exit 7
-      fi
-    else echo "⚠ AGENTS.md 에 전체 테스트 명령이 없어 합친 뒤 테스트를 건너뜁니다."; fi
   fi
   if (( $(g rev-list --count "$REM..$MB") == 0 )); then echo "올릴 것이 없습니다."; echo "AK_PR=none"; return; fi
   local num br state="" i=2 url
@@ -513,7 +511,7 @@ cmd_push() {
       br="$PUSH_BRANCH_PREFIX$(date +%Y-%m-%d)-$i"; i=$((i+1))
     done
   fi
-  g branch -f "$br" "$MB" >/dev/null
+  verify_push "$MAIN" "$MB" "$br" || exit $?
   if ! g push -u origin "$br" 2>"$STATE.push.err"; then echo "push 실패:" >&2; cat "$STATE.push.err" >&2; exit 8; fi
   rm -f "$MAIN/.agents/approvals/push/main"   # 한 번 = 한 번 사용 (에이전트 셸이면 pre-push 훅이 이미 지움)
   if [[ -z "$num" ]]; then
@@ -622,6 +620,9 @@ cmd_merge() {
   if [[ "$st" != OPEN ]]; then
     echo "PR #$num 이 열려 있지 않습니다 (${st:-확인 실패})." >&2; [[ "$st" == MERGED || "$st" == CLOSED ]] && rm -f "$prf"; exit 10
   fi
+  local head_oid
+  head_oid="$(ghc pr view "$num" --json headRefOid --jq .headRefOid)" || exit 10
+  [[ "$head_oid" =~ ^[0-9a-f]{40,64}$ ]] || exit 10
   ghc pr checks "$num" > "$STATE.checks" 2>&1; rc=$?
   if (( rc != 0 )) && ! grep -qi "no checks" "$STATE.checks"; then
     if (( rc == 8 )); then echo "PR #$num 의 CI 가 아직 진행 중입니다. 머지하지 않습니다." >&2; else echo "PR #$num 의 CI 가 실패했습니다. 머지하지 않습니다." >&2; fi
@@ -630,7 +631,7 @@ cmd_merge() {
   mg="$(ghc pr view "$num" --json mergeable --jq .mergeable 2>/dev/null)"
   [[ "$mg" == CONFLICTING ]] && { echo "PR #$num 이 $MB 와 충돌합니다. 머지하지 않습니다 (/ak:push${fid:+ $fid} 로 합쳐 다시 올리기)." >&2; exit 10; }
   rm -f "$MAIN/.agents/approvals/merge/main"   # 한 번 = 한 번 사용
-  ghc pr merge "$num" "--$method" > "$STATE.merge.log" 2>&1 || { echo "머지 실패:" >&2; cat "$STATE.merge.log" >&2; exit 10; }
+  ghc pr merge "$num" "--$method" --match-head-commit "$head_oid" > "$STATE.merge.log" 2>&1 || { echo "머지 실패:" >&2; cat "$STATE.merge.log" >&2; exit 10; }
   echo "PR #$num 을 머지했습니다 ($method)."; journal "merge: PR #$num${fid:+ ($fid)} ($method)"
   rm -f "$prf"
   fetch_or_die

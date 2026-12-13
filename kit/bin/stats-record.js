@@ -11,7 +11,7 @@ async function usage() {
   const file = out + '.jsonl';
   // 서브에이전트 전환·인자 오류 등은 직전 실행 파일이 남아 있을 수 있다.
   const source = fs.lstatSync(file, { throwIfNoEntry: false });
-  if ([2, 3, 8].includes(rc) || !source?.isFile() || source.mtimeMs < Number(start) * 1000) return result;
+  if ([2, 3, 8, 11].includes(rc) || !source?.isFile() || source.mtimeMs < Number(start) * 1000) return result;
   const lines = readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity });
   for await (const line of lines) {
     let event;
@@ -47,14 +47,23 @@ function changed(before) {
 // 병렬 위임 중 정리와 추가 기록이 겹치지 않도록 모든 작성자가 같은 잠금을 사용한다.
 async function append(file, row) {
   const lock = file + '.lock', tmp = file + '.' + process.pid + '.tmp';
+  const owner = process.pid + "\n" + Date.now() + "\n" + require("crypto").randomUUID();
   for (let n = 0; ; n++) {
-    try { fs.writeFileSync(lock, `${process.pid}\n${Date.now()}\n`, { flag: 'wx', mode: 0o600 }); break; }
+    try { fs.writeFileSync(lock, owner, { flag: 'wx', mode: 0o600 }); break; }
     catch (e) {
       // 비정상 종료로 남은 오래된 잠금(30초 초과)은 회수한다
       if (e.code === 'EEXIST') {
         try {
           const st = fs.statSync(lock);
-          if (Date.now() - st.mtimeMs > 30000) { fs.unlinkSync(lock); continue; }
+          if (Date.now() - st.mtimeMs > 30000) {
+            const old = fs.readFileSync(lock, 'utf8'), pid = Number(old.split('\n')[0]);
+            if (Number.isSafeInteger(pid) && pid > 0) {
+              try { process.kill(pid, 0); }
+              catch (err) {
+                if (err.code === 'ESRCH' && fs.readFileSync(lock, 'utf8') === old) { fs.unlinkSync(lock); continue; }
+              }
+            }
+          }
         } catch (_) {}
       }
       // Windows에서는 다른 작성자가 잠금을 삭제하는 순간 EPERM이 발생할 수 있다.
@@ -77,7 +86,7 @@ async function append(file, row) {
     fs.writeFileSync(tmp, keep.join('\n'), { flag: 'wx', mode: 0o600 });
     try { fs.renameSync(tmp, file); }
     catch (e) { try { fs.unlinkSync(tmp); } catch (_) {} throw e; }
-  } finally { try { fs.unlinkSync(lock); } catch (_) {} }
+  } finally { try { if (fs.readFileSync(lock, "utf8") === owner) fs.unlinkSync(lock); } catch (_) {} }
 }
 
 async function main() {

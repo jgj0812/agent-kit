@@ -2,6 +2,10 @@
 rem ak - agent-kit tool runner for PowerShell / cmd (Codex conductor on Windows).
 rem Runs %USERPROFILE%\.agent-kit\bin\ak with Git Bash (not WSL bash).
 setlocal
+rem Keep native commands usable when the agy terminal sandbox cannot launch Git Bash.
+if /i "%AK_CONDUCTOR%"=="agy" (
+  for %%T in (stats budget checkpoint dashboard recommend) do if "%~1"=="%%T" goto native
+)
 set "AK_BASH="
 if defined AK_GIT_BASH if exist "%AK_GIT_BASH%" set "AK_BASH=%AK_GIT_BASH%"
 if not defined AK_BASH if exist "%ProgramFiles%\Git\bin\bash.exe" set "AK_BASH=%ProgramFiles%\Git\bin\bash.exe"
@@ -15,4 +19,9 @@ rem kit folder from this file's location (works even when the sandbox user has a
 if not defined AGENT_KIT_HOME for %%I in ("%~dp0..") do set "AGENT_KIT_HOME=%%~fI"
 set "PYTHONUTF8=1"
 "%AK_BASH%" "%~dp0ak" %*
+exit /b %ERRORLEVEL%
+
+:native
+if not defined AGENT_KIT_HOME for %%I in ("%~dp0..") do set "AGENT_KIT_HOME=%%~fI"
+node "%~dp0agy-native.js" %*
 exit /b %ERRORLEVEL%

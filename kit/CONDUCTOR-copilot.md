@@ -10,6 +10,10 @@
 - `ak copilot` 은 키트 스킬 37개를 플러그인 네임스페이스 **`/ak:<스킬>`** 로 싣는다. 입력창에 **`/ak:`** 를 치면 모든 키트 스킬이 자동완성된다 (`copilot` 내장 `/plan`·`/review`·`/resume`·`/usage`·`/skills` 와 충돌하지 않음). 예: **`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`**.
 - 사용자에게 다음 할 일을 안내할 때도 스킬에 `/spec`, `/approve 003` 처럼 적혀 있으면 **`/ak:spec`, `/ak:approve 003`** 으로 바꿔 말한다.
 
+`/ak:docs dev` 는 요청 시 개발자 유지보수 매뉴얼만 전체 생성·갱신한다. 위임 프롬프트 첫 두 줄은 docs 스킬 그대로 유지한다.
+
+`/ak:team auto` 는 `ak team auto copilot` 로 미리 보고 사용자가 선택해야 `--yes` 로 적용한다.
+
 ## 명령 실행
 - 키트 도구는 **`ak`** 로 부른다. Windows PowerShell 에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
   - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`

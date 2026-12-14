@@ -14,6 +14,10 @@
 - 사용자가 접두사 없이 `/스킬` 을 글로 적어 물으면(예: "`/doctor` 가 안 돼") **`/ak:doctor`** (또는 `$doctor`) 로 입력하라고 알려 준다.
 - 사용자에게 다음 할 일을 안내할 때도 스킬에 `/spec`, `/approve 003` 처럼 적혀 있으면 **`/ak:spec`, `/ak:approve 003`** 으로 바꿔 말한다.
 
+`/ak:docs dev` 는 요청 시 개발자 유지보수 매뉴얼만 전체 생성·갱신한다. 위임 프롬프트 첫 두 줄은 docs 스킬 그대로 유지한다.
+
+`/ak:team auto` 는 `ak team auto agy` 로 미리 보고 사용자가 선택해야 `--yes` 로 적용한다.
+
 ## 명령 실행
 - 키트 도구는 **`ak`** 로 부른다. agy 의 셸(Windows 는 PowerShell)에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
   - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`

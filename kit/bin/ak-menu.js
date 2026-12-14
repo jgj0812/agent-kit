@@ -8,6 +8,7 @@
 // 시험용: AK_MENU_KEYS="down,down,enter" (up·down·enter·q·1~9) — 키 입력 창 없이 선택지 창 동작을 흉내
 'use strict';
 const [title, def, ...raw] = process.argv.slice(2);
+const suffix = id => process.env.AK_TEAM_START === '1' ? '' : ' ak ' + id;
 const items = raw.map((s) => { const [id, name, why] = s.split('|'); return { id: id || '', name: name || id || '', why: why || '' }; });
 const ok = items.filter((x) => !x.why);
 const err = process.stderr;
@@ -18,7 +19,7 @@ const done = (code, id) => { if (id) process.stdout.write(id + '\n'); process.ex
 const SIM = process.env.AK_MENU_KEYS;
 if (!process.stdin.isTTY && !SIM) {   // 줄 입력
   err.write(`${title}\n`);
-  ok.forEach((x, i) => err.write(`  ${i + 1}) ${x.name.padEnd(12)} ak ${x.id}\n`));
+  ok.forEach((x, i) => err.write(`  ${i + 1}) ${x.name.padEnd(12)}${suffix(x.id)}\n`));
   items.filter((x) => x.why).forEach((x) => err.write(`     ${x.name.padEnd(12)} (${x.why})\n`));
   err.write(`번호나 이름 (Enter=${ok[cur].id}, q=그만): `);
   let buf = '';
@@ -43,9 +44,9 @@ if (!process.stdin.isTTY && !SIM) {   // 줄 입력
     for (const x of items) {
       if (x.why) { s += `\x1b[2K    ${DIM}${x.name.padEnd(12)} ${x.why}${OFF}\n`; continue; }
       const i = ok.indexOf(x), on = i === cur;
-      s += `\x1b[2K  ${on ? `${CYAN}❯ ${BOLD}` : '  '}${i + 1}. ${x.name.padEnd(12)}${OFF}${DIM} ak ${x.id}${OFF}\n`;
+      s += `\x1b[2K  ${on ? `${CYAN}❯ ${BOLD}` : '  '}${i + 1}. ${x.name.padEnd(12)}${OFF}${DIM}${suffix(x.id)}${OFF}\n`;
     }
-    s += `\x1b[2K${DIM}  ↑↓ 이동 · Enter 시작 · q 그만${OFF}\n`;
+    s += `\x1b[2K${DIM}  ↑↓ 이동 · Enter 선택 · q 그만${OFF}\n`;
     err.write(s); drawn = true;
   };
   const finish = (code, id) => { if (!SIM && process.stdin.isTTY) { try { process.stdin.setRawMode(false); } catch (_) {} } err.write('\x1b[?25h'); done(code, id); };

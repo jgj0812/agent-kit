@@ -1,7 +1,7 @@
 ---
 name: docs
-description: 리뷰를 통과한 기능의 사용자 매뉴얼(docs/manual)과 CHANGELOG 를 갱신한다. 리뷰 통과 직후 자동으로 이어지며, `/docs all` 로 매뉴얼 전체를 현재 코드와 대조해 고칠 수도 있다.
-argument-hint: "<기능 id> | all"
+description: 리뷰 통과 후 사용자 매뉴얼과 CHANGELOG 를 갱신한다. all 은 사용자 매뉴얼 전체 점검, dev 는 요청 시 개발자 유지보수 매뉴얼 전체 생성·갱신이다.
+argument-hint: "<기능 id> | all | dev"
 ---
 
 # /docs
@@ -9,6 +9,31 @@ argument-hint: "<기능 id> | all"
 대상: $ARGUMENTS
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 너는 지휘자다. 문서는 DOC_WRITER 에게 맡긴다.
+
+인자가 정확히 `dev` 이면 아래 절만 실행하고 끝낸다. 리뷰·버그 수정·자동 진행 중에는 dev 를 호출하지 않는다.
+
+## 개발자 유지보수 매뉴얼 (`/docs dev`)
+
+1. 메인 체크아웃이 main 이고 작업 폴더가 깨끗한지 확인한다. 아니면 변경을 보존하고 중단한다. 기준 커밋(`git rev-parse HEAD`)과 날짜를 기록하고 새 브랜치 `docs/maintenance-<YYYYMMDD-HHmmss>` 를 만든다. 기존 프로젝트도 템플릿 업그레이드나 스펙 없이 진행한다.
+2. `~/.agent-kit/reference/maintenance.md` 를 읽는다. 아래 첫 두 줄을 그대로 유지해 UTF-8(BOM 없음)으로 `$REPO/.agents/runs/maintenance-doc-writer.prompt.md` 를 쓴다.
+
+```
+ROLE: doc-writer
+모드: dev
+작업 폴더: <메인 체크아웃 절대경로>
+분석 날짜: <YYYY-MM-DD>
+기준 커밋: <SHA>
+수정 가능 범위: docs/maintenance/ 아래 Markdown만
+프로젝트 전체를 조사해 개발자 유지보수 매뉴얼을 생성하거나 갱신한다.
+```
+
+```bash
+bash ~/.agent-kit/bin/delegate.sh doc-writer "$REPO" "$REPO/.agents/runs/maintenance-doc-writer.prompt.md" "$REPO/.agents/runs/maintenance-doc-writer.out.md"
+```
+
+3. 종료코드는 DELEGATE.md 4절을 따른다. 3이면 같은 머리말과 작업 내용으로 doc-writer 서브에이전트에 맡긴다. 범위 위반이나 BLOCKED 는 커밋하지 않고 보고한다.
+4. `git status --porcelain --no-renames -uall` 로 새 파일까지 확인한다. 기준 커밋이 그대로이고 변경이 docs/maintenance/ 아래 Markdown뿐인지 검사한다. 목차와 상대 링크, 실제 소스 경로·함수, 실행·테스트 명령을 코드와 설정에 대조한다. 운영 메모 보존과 비밀값 노출 여부도 검토한다. 문제는 같은 모드로 고친 뒤 재검사한다.
+5. 새 파일 내용까지 포함해 변경 내역과 확인 필요 사항을 보여 준다. 변경이 없으면 main 으로 돌아간다. 사용자가 승인하면 검토한 문서만 커밋하고 일반 로컬 흐름에서는 main 에 병합한다. 팀 모드에서는 브랜치를 남기고 기존 push·PR·머지 승인 규칙을 따른다. 승인 전에는 브랜치와 변경을 보존한다. 스펙 상태·사용자 매뉴얼·CHANGELOG 는 그대로 두고 스크린샷은 찍지 않는다.
 
 ## A. 기능 하나 (`/docs <id>`)
 

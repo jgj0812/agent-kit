@@ -4,6 +4,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 # 역할 배정(엔진·모델) 보기와 바꾸기. /team 스킬이 쓴다. 설정은 ~/.agent-kit/agents.conf 에 저장된다.
 #
 #   team.sh show [--json]                 배정표 (역할 · 엔진 · 모델 · 추론 강도)
+#   team.sh auto [claude|codex|agy|copilot] [--yes]  실행 환경별 추천 (기본 미리보기)
 #   team.sh get <role>                    "엔진<TAB>모델" 한 줄 (모델이 없으면 비어 있음) — 스킬·스크립트용
 #   team.sh resolve <role> <줄임말>       'neon high' → 그 역할 엔진의 실제 모델 id (이번 한 번만 쓸 때)
 #   team.sh set <role> <engine> [model] [--yes]   역할의 엔진(과 모델)을 바꾼다
@@ -84,7 +85,8 @@ set_conf() {
 
 installed() {   # 엔진 실행 파일이 보이는가 (delegate.sh 만큼 꼼꼼하진 않음: 못 찾아도 경고만)
   local e="$1" given
-  [[ "$e" == claude || "$e" == custom ]] && return 0
+  [[ "$e" == custom ]] && return 0
+  if [[ "$e" == claude ]]; then command -v claude >/dev/null 2>&1 || command -v claude.exe >/dev/null 2>&1; return; fi
   local gv; gv="$(echo "$e" | tr 'a-z' 'A-Z')_BIN"; given="${!gv:-}"   # CODEX_BIN · AGY_BIN · COPILOT_BIN
   [[ -n "$given" && -f "$(cygpath -u "$given" 2>/dev/null || echo "$given")" ]] && return 0
   for c in "$e" "$e.cmd" "$e.exe"; do command -v "$c" >/dev/null 2>&1 && return 0; done
@@ -137,7 +139,11 @@ model_known() {   # 0 = 확인됨, 1 = 목록에 없음, 2 = 목록을 못 얻�
 # 규칙 검사. 인자로 가상의 배정(ROLE=ENGINE ...)을 받아 그 결과를 검사한다
 check_rules() {
   local tw="$1" im="$2" rv="$3" bad=0
-  if [[ "$tw" == "$im" && ( "$tw" == claude || "$tw" == codex ) ]]; then
+  # 직접 지정한 단독 배정에서만 agy·copilot 의 별도 실행을 허용한다.
+  if [[ "$tw" == "$im" && "$im" == "$rv" && ( "$im" == agy || "$im" == copilot ) &&
+        "${TEST_WRITER:-}" == "$im" && "${IMPLEMENTER:-}" == "$im" && "${REVIEWER:-}" == "$im" ]]; then
+    echo "⚠ $im 단독 구성은 테스트·구현·리뷰를 별도 실행으로 분리합니다." >&2; bad=4
+  elif [[ "$tw" == "$im" && ( "$tw" == claude || "$tw" == codex ) ]]; then
     # Claude 서브에이전트·codex exec 는 실행마다 맥락이 따로라 테스트 작성과 구현을 나눌 수는 있다 (한 엔진만 쓸 때)
     echo "⚠ 테스트 작성자와 구현자가 둘 다 $tw 입니다. 서로 다른 실행이라 TDD 는 유지되지만, 같은 모델 계열이라 테스트의 빈틈을 함께 놓칠 수 있습니다." >&2; bad=4
   elif [[ "$tw" == "$im" && "$tw" != custom ]]; then
@@ -331,6 +337,26 @@ sub="${1:-show}"; shift || true
 YES=0; ARGS=(); for a in "$@"; do [[ "$a" == --yes ]] && YES=1 || ARGS+=("$a"); done
 case "$sub" in
   show)   cmd_show "${ARGS[@]+"${ARGS[@]}"}";;
+  auto)
+    cd_name="${ARGS[0]:-$(ak_conductor)}"
+    case "$cd_name" in claude|codex|agy|copilot) ;; *) echo "지휘자 이름을 확인하세요." >&2; exit 2;; esac
+    (( ${#ARGS[@]} <= 1 )) || exit 2
+    if [[ "$cd_name" != "$(ak_conductor)" ]]; then
+      AK_CONDUCTOR="$cd_name" exec bash "$0" auto $([[ $YES == 1 ]] && echo --yes)
+    fi
+    mode=preview
+    if [[ $YES == 1 ]]; then mode=apply
+    elif [[ "${AK_TEAM_START:-}" == 1 && -t 0 && -t 2 ]]; then mode=start; fi
+    args=()
+    for e in claude codex agy copilot; do
+      if is_disabled "$e"; then args+=(off)
+      elif [[ "$e" == claude ]]; then
+        if installed claude; then args+=(on); else args+=(missing); fi
+      elif bash "$KIT_DIR/bin/delegate.sh" --which "$e" >/dev/null 2>&1; then args+=(on)
+      else args+=(missing); fi
+    done
+    for r in "${ROLES[@]}"; do args+=("$(engine_of "$r")"); done
+    node "$KIT_DIR/bin/team-auto.js" "$mode" "$cd_name" "${USAGE_WARN_PERCENT:-90}" "${args[@]}";;
   resolve) need_role "${ARGS[0]:-}"; [[ -n "${ARGS[1]:-}" ]] || exit 2   # 줄임말 → 실제 모델 이름 (AK_MODEL 용)
           expand_model "$(engine_of "${ARGS[0]}")" "${ARGS[1]}";;
   get)    need_role "${ARGS[0]:-}"; e="$(engine_of "${ARGS[0]}")"; printf '%s\t%s\n' "$e" "$(model_of "$e" "${ARGS[0]}")";;

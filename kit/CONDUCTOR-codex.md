@@ -5,6 +5,10 @@
 ## 시작 방법
 - 사용자는 프로젝트 폴더에서 **`ak codex`** 로 Codex 를 연다. `ak codex` 가 이 문서와 키트 작업 규칙(WORKFLOW·LOCAL)을 지침으로 싣고, 키트 스킬(`ak:*`)을 이 세션에서만 켜고(그냥 `codex` 로 열면 꺼져 있음), `--sandbox workspace-write` 와 키트 프로젝트의 worktree 폴더 `../<저장소>.worktrees` 쓰기 허용을 추가하고, 의존 서비스나 GitHub 연동(`GITHUB_FLOW=solo|team`)을 쓰는 프로젝트면 네트워크도 켠다.
 
+`$ak:docs dev` 는 요청 시 개발자 유지보수 매뉴얼만 전체 생성·갱신한다. 위임 프롬프트 첫 두 줄은 docs 스킬 그대로 유지한다.
+
+`$ak:team auto` 는 `ak team auto codex` 로 미리 보고 사용자가 선택해야 `--yes` 로 적용한다.
+
 ## 명령 실행
 - 키트 도구는 **`ak`** 로 부른다. PowerShell 에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
   - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`

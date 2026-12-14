@@ -31,12 +31,14 @@ Node.js가 있으면 재설치 때 공통 스킬과 엔진별 스킬·플러그�
 | 자리를 비우는 동안 맡기기 / 돌아와서 확인 | `/autopilot [기간]` / `/endpilot` |
 | 자리 비움 실행 예약 (작업 스케줄러) | `/autopilot schedule 01:00 6h` |
 | 역할·모델 배정 보기와 바꾸기 | `/team` |
+| [설치 환경에 맞는 팀 추천](docs/engines.md#설치-환경에-맞는-팀-추천) | `/ak:team auto` (Codex `$ak:team auto`) 또는 터미널에서 `ak team auto codex` |
 | 남은 AI 사용량 | `/quota` |
 | [예산·추천·현황·복구 지점](docs/watching.md#예산과-작업-현황) | `ak budget` · `ak recommend` · `ak dashboard` · `ak checkpoint` |
 | [프로젝트 사용량·성과 통계](docs/watching.md#위임-통계) | `/stats` · 터미널에서 `ak stats` (최근 7일 저장은 `ak stats --days '7' --export 'week.csv'`) |
 | 품질 기준 정하기·바꾸기·예외 | `/constraints` |
 | 리뷰 통과 후 동작은 그대로 두고 정리 | `/simplify <id>` |
 | 매뉴얼 스크린샷 / MCP 연결 | `/shots` / `/mcp-setup` |
+| 개발자 유지보수 매뉴얼 전체 생성·갱신 | `/ak:docs dev` (Codex `$ak:docs dev`) → [사용법](docs/workflow.md#개발자-유지보수-매뉴얼) |
 | 닫힌 Herdr 칸 내용 다시 보기 | `/runs [기능id] [역할]` |
 | 키트 점검 (설치·엔진·권한·실제 실행) | `/doctor` |
 | 누락된 스킬·플러그인·승인 훅 [복구](docs/troubleshooting.md#키트-자동-복구) | 터미널에서 `ak doctor --fix --dry-run`으로 미리 보고 `ak doctor --fix` 실행 |
@@ -174,7 +176,7 @@ ak            # 엔진 선택지 (↑↓·Enter). 바로 열기: ak claude
 - **승인 잠금**: 사용자가 직접 입력한 `/approve <id>` 만 승인 토큰을 만들고, 상태를 `approved`/`tests-approved` 로 바꾸는 커밋은 git 훅이 그 토큰을 확인합니다 → [자세히](docs/workflow.md#승인-잠금-approve)
 - **보호 훅**: `impl/*`, `quick/*` 브랜치에서 테스트 파일(`TEST_GLOBS`)이나 설계 문서·스펙(`DESIGN_GLOBS`)이 바뀐 커밋은 거부됩니다. 설계 변경 B등급처럼 테스트를 바꿔야 할 때는 `/approve <id>` 토큰이 있을 때만 허용됩니다. main 을 병합하는 커밋(설계 변경 동기화)은 통과합니다.
 - **품질 바닥**: 검사 끄기 주석, 빈 구현, 테스트 건너뛰기, 설정 완화, 비밀값을 diff 에서 기계적으로 찾아 리뷰 전에 되돌립니다.
-- **엔진 격리**: Codex 는 테스트 작성 시 `--sandbox workspace-write`(작업 폴더 안에서만 쓰기), 리뷰어로 쓸 땐 `read-only`. 어떤 엔진이든 리뷰 전후로 작업 폴더 상태를 비교해 수정 여부를 검사하고, 문서 작성자는 `docs/manual/`·`CHANGELOG.md` 밖을 고치면 거부됩니다.
+- **엔진 격리**: Codex 는 테스트 작성 시 `--sandbox workspace-write`(작업 폴더 안에서만 쓰기), 리뷰어로 쓸 땐 `read-only`. 어떤 엔진이든 리뷰 전후로 작업 폴더 상태를 비교해 수정 여부를 검사하고, 문서 작성자는 모드별 범위(dev 는 `docs/maintenance/`, 그 외는 `docs/manual/`·`CHANGELOG.md`) 밖을 고치면 거부됩니다.
 - **Claude Code 권한 템플릿**(`.claude/settings.json`): 로컬 git 작업과 키트 스크립트만 자동 허용하고, `push` 는 매번 확인, GitHub 에 쓰는 `gh` 명령(`gh pr create`·`gh pr merge`·`gh api` 등)과 `push --force`·`reset --hard`·`clean`·`--no-verify` 커밋은 차단합니다. 빌드·테스트 명령은 스택을 정한 뒤 **그 명령만** 좁게 추가합니다. worktree 폴더는 `.claude/settings.local.json` 의 `additionalDirectories` 로 엽니다 (컴퓨터별 경로라 git 에 올리지 않음).
 - **머지**: `--no-commit` 으로 먼저 합쳐 보고 main 기준 전체 테스트가 통과할 때만 확정합니다.
 - `.gitattributes` 로 훅·셸 스크립트의 LF 줄바꿈을 고정해 Windows 에서도 훅이 깨지지 않게 합니다.

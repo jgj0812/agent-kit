@@ -14,6 +14,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   plan      실행 전 계획·배정·의존성·병렬 후보
 #   stats     위임 사용량·성과·대체·기록 제외
 #   rules     꼭 지킬 규칙: 문법 검사, PATH 보충 줄, .cmd CRLF, .ps1 BOM, install.ps1 ASCII, 문서 연결·설정 목록
+#   auto      실행 환경별 팀 구성·미리보기·저장
 #   roles     역할 배정 (team.sh): 규칙 거부·확인, 모델 줄임말, 프리셋, 끄기·켜기, 대체 후보, Codex·Antigravity 지휘자 배정
 #   delegate  위임 (delegate.sh): 엔진별 실행(copilot 허용 목록·승인 토큰 감시 포함), 종료코드 3·4·5·6·7, 역할 지침·LOCAL.md 전달
 #   fallback  엔진 대체: 꺼진 엔진, 실패 시 자동 대체·후보 안내, 작업 폴더 변경 시 중단, 테스트 작성자 ≠ 구현자 유지
@@ -33,7 +34,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules install repair resume plan stats roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -98,9 +99,12 @@ echo "agy ${args[*]} (cwd=$(basename "$PWD"))" >> "$FAKE_LOG"
 printf '%s' "$prompt" > "$FAKE_DIR/agy.prompt"
 case "${FAKE_AGY:-ok}" in
   fail) echo "fake agy: 서버 오류" >&2; exit 1;;
+  authfail) echo "login required" >&2; exit 1;;
   sleep) exec sleep 30;;
   touch) echo x > "touched-by-agy.txt";;
   touchdocs) mkdir -p docs/manual; echo x > docs/manual/new.md;;
+  touchdev) mkdir -p docs/maintenance; echo x > docs/maintenance/인수.md;;
+  touchlog) echo x >> CHANGELOG.md;;
   failtouch) echo x > "touched-by-agy.txt"; echo "fake agy: 중간에 실패" >&2; exit 1;;
   deny) echo "tool run_command: permission denied by policy" >&2;;
   empty) exit 0;;
@@ -327,6 +331,51 @@ g_rules() {
 }
 
 # ==========================================================================================
+g_auto() {
+  section "실행 환경별 팀 추천"
+  fresh_kit
+  run node "$SRC/tests/team-auto-check.js" "$KIT"
+  expect_rc 0 "설치 조합 15개·인증·사용량·사용자 지정 배정"
+  conf DISABLED_ENGINES "claude agy copilot"
+  cp "$KIT/agents.conf" "$T/auto-base"
+  run "${TEAM[@]}" auto codex
+  expect_rc 0 "Codex 단독 미리보기"
+  [[ ! -e "$KIT/agents.codex.conf" && ! -e "$KIT/state" ]] && ok "미리보기는 저장하지 않음" || bad "미리보기가 파일 생성"
+  run "${TEAM[@]}" auto codex --yes
+  expect_rc 0 "Codex 단독 적용"
+  is "Codex 전용 배정 8개" "$(grep -c '=codex$' "$KIT/agents.codex.conf")" 8
+  cmp -s "$KIT/agents.conf" "$T/auto-base" && ok "공통 설정 보존" || bad "공통 설정 변경"
+  conf DISABLED_ENGINES "codex copilot"
+  cp "$KIT/agents.conf" "$T/auto-prior"
+  run "${TEAM[@]}" auto claude --yes
+  expect_rc 0 "Claude + Antigravity 적용"
+  has "테스트는 Claude" '^TEST_WRITER=claude' "$KIT/agents.conf"
+  has "구현은 agy" '^IMPLEMENTER=agy' "$KIT/agents.conf"
+  has "기존 설정 유지" '^USE_HERDR="off"' "$KIT/agents.conf"
+  cmp -s "$T/auto-prior" "$KIT"/agents.conf.before-* && ok "원래 설정 사본" || bad "원래 설정 사본 없음"
+  has "사용자가 비워 둔 정리 설정 보존" '^SIMPLIFIER=""' "$KIT/agents.conf"
+  conf DISABLED_ENGINES "claude codex copilot"
+  run "${TEAM[@]}" auto agy --yes
+  expect_rc 0 "Antigravity 단독 적용"
+  run env AK_CONDUCTOR=agy "${TEAM[@]}" check
+  expect_rc 4 "명시한 단독 구성은 교차 검증 경고"
+  conf DISABLED_ENGINES "claude codex copilot agy"
+  run "${TEAM[@]}" auto --yes
+  expect_rc 2 "후보가 없으면 중단"
+
+  fresh_kit
+  local start=(node "$KIT/bin/team-auto.js" start copilot 90 missing missing missing on codex agy codex agy codex claude agy claude)
+  run env AK_TEAM_START=1 AK_MENU_KEYS=enter "${start[@]}"
+  expect_rc 0 "시작 메뉴 기본값 유지"
+  [[ ! -f "$KIT/agents.copilot.conf" ]] && ok "유지 선택 시 설정 미생성" || bad "유지 선택 시 설정 변경"
+  run env AK_TEAM_START=1 AK_MENU_KEYS=1 "${start[@]}"
+  [[ ! -s "$LAST_OUT" ]] && ok "동일 환경에서 반복 안내 안 함" || bad "메뉴 반복"
+  fresh_kit
+  run env AK_TEAM_START=1 AK_MENU_KEYS=1 node "$KIT/bin/team-auto.js" start copilot 90 missing missing missing on codex agy codex agy codex claude agy claude
+  expect_rc 0 "메뉴에서 Copilot 단독 구성 선택"
+  is "Copilot 전용 배정 8개" "$(grep -c '=copilot$' "$KIT/agents.copilot.conf")" 8
+}
+
 g_roles() {
   section "역할 배정 (team.sh)"
   fresh_kit
@@ -495,10 +544,26 @@ g_delegate() {
   dl reviewer FAKE_CODEX=touch; expect_rc 5 "리뷰어가 작업 폴더를 고치면 5"
   rm -f "$PROJ/touched-by-codex.txt"
   conf DOC_WRITER agy
+  dl doc-writer FAKE_AGY=authfail AK_ENGINE=agy
+  has "인증 오류 시각만 기록" '^[0-9]{13}$' "$KIT/cache/agy-auth-failed"
+  dl doc-writer FAKE_AGY=ok AK_ENGINE=agy
+  [[ ! -e "$KIT/cache/agy-auth-failed" ]] && ok "성공하면 인증 오류 해제" || bad "인증 오류 해제 실패"
   dl doc-writer FAKE_AGY=touch; expect_rc 6 "문서 작성자가 docs/manual·CHANGELOG 밖을 고치면 6"
   rm -f "$PROJ/touched-by-agy.txt"
   dl doc-writer FAKE_AGY=touchdocs; expect_rc 0 "docs/manual 안 수정은 허용"
   rm -rf "$PROJ/docs/manual/new.md"
+  dl doc-writer FAKE_AGY=touchdev; expect_rc 6 "일반 문서 모드에서 유지보수 문서 변경 거부"
+  rm -f "$PROJ/docs/maintenance/인수.md"
+  old_prompt="$PROMPT"; PROMPT="$T/dev.prompt.md"
+  printf 'ROLE: doc-writer\r\n모드: dev\r\n' > "$PROMPT"
+  dl doc-writer FAKE_AGY=touchdev; expect_rc 0 "dev 모드는 유지보수 문서 허용"
+  has "유지보수 작성 지침 전달" "handover.md" "$OUTF.prompt"
+  rm -f "$PROJ/docs/maintenance/인수.md"
+  dl doc-writer FAKE_AGY=touchdocs; expect_rc 6 "dev 모드는 사용자 문서 거부"
+  rm -f "$PROJ/docs/manual/new.md"
+  dl doc-writer FAKE_AGY=touchlog; expect_rc 6 "dev 모드는 변경 이력 거부"
+  rm -f "$PROJ/CHANGELOG.md"
+  PROMPT="$old_prompt"
   dl implementer FAKE_AGY=deny; expect_rc 4 "agy 가 거부된 동작을 남기면 4"
   conf CODEX_TIMEOUT 2s
   dl test-writer FAKE_CODEX=sleep; expect_rc 7 "시간 초과 7"

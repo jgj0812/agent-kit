@@ -11,6 +11,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   ak which                     키트 위치·버전
 #   ak budget [id] [--engine 이름] [--check] [--json]
 #   ak recommend [역할] [--days N] [--json]
+#   ak team auto [지휘자] [--yes]   설치된 엔진으로 팀 구성 추천 · --yes 로 적용
 #   ak dashboard [--watch 초] [--json]
 #   ak checkpoint [save|list|diff] [id] [--json]
 #   ak stats [id] [--days N] [--engine 이름] [--json] [--export 파일.json|파일.csv]   프로젝트별 위임 사용량·성과 통계
@@ -84,6 +85,12 @@ pick_engine() {
   mkdir -p "$KIT_DIR/state" && echo "$PICK" > "$KIT_DIR/state/ak-last"
 }
 
+# 인자 없는 대화형 시작에서만 추천한다. 출력 전용·자동화 호출은 그대로 둔다.
+suggest_team() {
+  [[ $# == 0 && -t 0 && -t 2 && -z "${AK_MENU_KEYS:-}" ]] || return 0
+  AK_TEAM_START=1 bash "$BIN/team.sh" auto >&2 || true
+}
+
 case "$tool" in
   "") # 사람이 터미널에서 친 경우만 메뉴 (에이전트가 부르면 답할 사람이 없으니 도움말). AK_MENU=1 로 강제(시험용)
     if [[ -t 0 || -n "${AK_MENU:-}" ]]; then pick_engine; exec bash "$0" "$PICK"; fi
@@ -102,6 +109,7 @@ case "$tool" in
       ps_print '$env:AK_CONDUCTOR="claude";' "$CL" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=claude
+    suggest_team "$@"
     echo "ak: Claude Code 키트 지휘자 시작 (키트 규칙·스킬 실음) — 작업 폴더 추가: ${wt_note}" >&2
     exec "$CL" "${A[@]}" "$@";;
   codex)
@@ -144,6 +152,7 @@ case "$tool" in
       ps_print '$env:AK_CONDUCTOR="codex"; $env:AK_CODEX_ADDDIR="1";' "$CX" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=codex AK_CODEX_ADDDIR=1
+    suggest_team "$@"
     echo "ak: Codex 키트 지휘자 시작 (키트 규칙·스킬 실음) — 쓰기 허용 추가: ${wt_note}${net_msg}" >&2
     exec "$CX" "${A[@]}" "$@";;
   agy)
@@ -178,6 +187,7 @@ case "$tool" in
       ps_print '$env:AK_CONDUCTOR="agy";' "$AG" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=agy
+    suggest_team "$@"
     echo "ak: Antigravity 지휘자 · 요청 모드 $mode · 작업 공간 추가: ${wt_note}" >&2
     exec "$AG" "${A[@]}" "$@";;
   copilot)
@@ -190,6 +200,7 @@ case "$tool" in
       ps_print '$env:AK_CONDUCTOR="copilot";' "$CP" "${A[@]}" "$@"; exit 0
     fi
     export AK_CONDUCTOR=copilot
+    suggest_team "$@"
     echo "ak: GitHub Copilot 키트 지휘자 시작 (키트 에이전트 ak:agent-kit · /ak: 스킬 · 승인/안전 훅) — 작업 공간 추가: ${wt_note}" >&2
     exec "$CP" "${A[@]}" "$@";;
   bg)

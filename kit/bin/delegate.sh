@@ -12,7 +12,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   3 claude 엔진으로 설정됨 → Claude Code 서브에이전트로 처리할 것
 #   4 완료됐지만 권한 거부 등 경고가 있음 → <out_file>.err 확인 후 결과를 신뢰할지 판단
 #   5 reviewer/design-reviewer 가 작업 폴더를 수정함 → 변경을 되돌리고 리뷰 결과를 의심할 것
-#   6 doc-writer 가 docs/manual/, CHANGELOG.md 밖의 파일을 수정함 → 그 변경을 되돌릴 것
+#   6 doc-writer 가 해당 모드의 문서 범위를 벗어남
 #   7 시간 초과 → <out_file>.log 로 어디까지 했는지 확인
 #   11 기능 예산 소진
 #   8 사용량 기준 초과로 위임하지 않음 (USAGE_BLOCK=yes 일 때만)
@@ -197,6 +197,12 @@ fi
 # --- 역할 지침을 프롬프트 앞에 붙인다 ---------------------------------------
 # 외부 에이전트는 작업 폴더 밖(~/.agent-kit)을 못 읽을 수 있으므로 내용을 직접 넣는다.
 ROLE_FILE="$KIT_DIR/roles/$ROLE.md"
+# 작업 전 머리말로 범위를 고정한다. 본문에 인용된 모드는 무시한다.
+DOC_ALLOWED='^(docs/manual/|CHANGELOG\.md$)'
+if [[ "$ROLE" == doc-writer && "$(head -n 2 "$PROMPT_FILE" | tr -d '\r')" == $'ROLE: doc-writer\n모드: dev' ]]; then
+  ROLE_FILE="$KIT_DIR/reference/maintenance.md"
+  DOC_ALLOWED='^docs/maintenance/'
+fi
 [[ -f "$ROLE_FILE" || "$ENGINE" == watch ]] || { echo "role file not found: $ROLE_FILE" >&2; exit 2; }
 FULL_PROMPT="$(cat "$PROMPT_FILE")
 
@@ -894,6 +900,14 @@ if [[ $RC -eq 124 ]]; then
   exit 7
 fi
 
+# 추천에 쓸 최근 인증 오류 시각만 보관한다. 오류 내용이나 자격 증명은 저장하지 않는다.
+auth_marker="$KIT_DIR/cache/$ENGINE-auth-failed"
+if [[ $RC == 0 && -s "$OUT_FILE" && -f "$auth_marker" ]]; then
+  rm -f "$auth_marker"
+elif [[ $RC != 0 ]] && grep -Eiq 'not logged in|login required|authentication required|please (log in|sign in)|로그인이 필요' "$ERR_FILE"; then
+  mkdir -p "$KIT_DIR/cache" && date +%s000 > "$auth_marker"
+fi
+
 if [[ $RC -ne 0 ]]; then
   echo "engine '$ENGINE' failed (exit $RC). stderr: $ERR_FILE" >&2
   tail -n 20 "$ERR_FILE" >&2
@@ -915,10 +929,11 @@ if [[ $IS_REVIEWER == 1 ]]; then
 fi
 
 if [[ "$ROLE" == "doc-writer" ]]; then
-  OUTSIDE="$(git -C "$WORKDIR" status --porcelain --untracked-files=all 2>/dev/null \
-             | cut -c4- | sed 's/.* -> //' | grep -vE '^(docs/manual/|CHANGELOG\.md$)' || true)"
+  # 이동 전 경로도 검사하고 한글 파일명을 그대로 받는다.
+  DOC_STATUS="$(git -C "$WORKDIR" -c core.quotePath=false status --porcelain --no-renames --untracked-files=all)" || exit 6
+  OUTSIDE="$(cut -c4- <<< "$DOC_STATUS" | grep -vE "$DOC_ALLOWED" || true)"
   if [[ -n "$OUTSIDE" ]]; then
-    echo "WARNING: doc-writer modified files outside docs/manual/ and CHANGELOG.md:" >&2
+    echo "WARNING: doc-writer 가 허용 범위 밖의 파일을 변경했습니다 ($DOC_ALLOWED)" >&2
     echo "$OUTSIDE" | sed 's/^/   - /' >&2
     exit 6
   fi

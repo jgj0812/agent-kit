@@ -1,0 +1,4 @@
+*.cmd text eol=crlf
+*.sh text eol=lf
+kit/bin/ak text eol=lf
+kit/templates/project/.githooks/* text eol=lf

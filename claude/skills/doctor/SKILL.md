@@ -6,6 +6,8 @@ argument-hint: "[quick | herdr | --fix [--dry-run]]"
 
 # /doctor — 키트 점검
 
+- `--prerequisites` 요청은 `ak doctor --prerequisites`로 설치 환경만 확인한다. `--json`을 함께 요청하면 그대로 전달한다. 결과와 수동 설치 방법을 안내하고 종료한다.
+
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.
 
 ## 1. 실행

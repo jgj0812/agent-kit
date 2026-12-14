@@ -5,7 +5,7 @@ Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, C
 
 `ak codex`는 독립 모드로 실행하며 프로젝트 지침을 합쳐 최대 64 KiB까지 읽습니다. [긴 지침 관리](docs/engines.md#프로젝트-지침-관리)
 
-Node.js가 있으면 재설치 때 공통 스킬과 엔진별 스킬·플러그인에서 달라진 파일만 교체합니다. [재설치와 복구](docs/troubleshooting.md#설정-백업과-복구)
+재설치 때 공통 스킬과 엔진별 스킬·플러그인에서 달라진 파일만 교체합니다. [재설치와 복구](docs/troubleshooting.md#설정-백업과-복구)
 선택형 질문에는 동기식 또는 비동기식 선택지 창을 사용합니다. 두 도구가 모두 없을 때만 번호 목록으로 묻습니다.
 특정 플랫폼이나 언어에 묶이지 않습니다. 웹, 모바일, 데스크톱, CLI, 서버, 게임, 확장 프로그램, 스크립트 등 어떤 프로젝트든 같은 흐름으로 진행합니다.
 
@@ -104,6 +104,10 @@ BUDGET_RETRIES=1
 Antigravity를 Auto로 시작하려면 `ak agy --mode auto`를 사용하세요. 기본값은 `accept-edits`입니다. [모드 전환과 Windows 제약](docs/engines.md)을 확인하세요.
 
 ## 1. 설치 (한 번만)
+
+1.49.0부터 설치와 재설치 전에 Git 2.31 이상, Bash 4 이상, Node.js 18 이상을 확인합니다. AI 엔진은 나중에 설치해도 됩니다. Windows에서는 누락된 도구를 선택해 설치할 수 있습니다. [설치 옵션과 복구 방법](docs/releases.md)을 참고하세요.
+
+설정 변경 없이 확인하려면 압축을 푼 폴더에서 Windows는 `.\install.ps1 -CheckOnly`, macOS와 Linux는 `bash install.sh --check-only`를 실행하세요. 설치 후에는 `ak doctor --prerequisites`를 사용합니다.
 
 [최신 정식 릴리스](https://github.com/jgj0812/agent-kit/releases/latest)에서 `agent-kit-<버전>.zip`을 내려받아 압축을 푸세요. 1.47.0 이하에서는 설치 스크립트를 한 번 실행해야 새 업데이트 명령이 생깁니다. 1.48.0부터는 일반 터미널에서 `ak version`으로 설치 버전을 보고 `ak update --check`로 최신 버전을 확인한 뒤 `ak update`로 설치하세요. [다운로드 검증과 롤백](docs/releases.md)
 

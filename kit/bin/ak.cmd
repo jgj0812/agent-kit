@@ -2,6 +2,8 @@
 rem ak - agent-kit tool runner for PowerShell / cmd (Codex conductor on Windows).
 rem Runs %USERPROFILE%\.agent-kit\bin\ak with Git Bash (not WSL bash).
 setlocal
+if /i "%~1"=="update" goto prerequisites
+if /i "%~1"=="doctor" if "%~2"=="--prerequisites" goto prerequisites
 rem Keep native commands usable when the agy terminal sandbox cannot launch Git Bash.
 if /i "%AK_CONDUCTOR%"=="agy" (
   for %%T in (stats budget checkpoint dashboard recommend) do if "%~1"=="%%T" goto native
@@ -24,4 +26,12 @@ exit /b %ERRORLEVEL%
 :native
 if not defined AGENT_KIT_HOME for %%I in ("%~dp0..") do set "AGENT_KIT_HOME=%%~fI"
 node "%~dp0agy-native.js" %*
+exit /b %ERRORLEVEL%
+
+:prerequisites
+if not exist "%~dp0bootstrap.ps1" (
+  echo ak: Reinstall from the latest Agent Kit ZIP. 1>&2
+  exit /b 2
+)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap.ps1" %*
 exit /b %ERRORLEVEL%

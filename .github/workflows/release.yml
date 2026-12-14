@@ -14,11 +14,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: 자체 시험
         run: bash tests/selftest.sh
 
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: PowerShell 5.1과 7 설치 환경 점검
+        shell: pwsh
+        run: |
+          foreach ($shell in 'powershell.exe','pwsh.exe') {
+            & $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tests/prerequisites.ps1 -Root "$env:RUNNER_TEMP\ak-$shell"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
   draft:
-    needs: verify
+    needs: [verify, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

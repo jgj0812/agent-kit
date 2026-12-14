@@ -10,6 +10,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #                                종료코드: 끝났으면 그 작업의 종료코드, 아직이면 124 (다시 wait 하면 된다)
 #   ak which                     키트 위치·버전
 #   ak version                   설치 버전
+#   ak doctor --prerequisites [--json]     설치 환경 점검
 #   ak update [--check|--yes|--rollback]   정식 버전 확인·설치·이전 파일 복구
 #   ak budget [id] [--engine 이름] [--check] [--json]
 #   ak recommend [역할] [--days N] [--json]
@@ -93,6 +94,15 @@ suggest_team() {
   AK_TEAM_START=1 bash "$BIN/team.sh" auto >&2 || true
 }
 
+if [[ $tool == update || ( $tool == doctor && ${1:-} == --prerequisites ) ]] &&
+   [[ ${OSTYPE:-} == msys* ]] && command -v powershell.exe >/dev/null; then
+  exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$BIN/bootstrap.ps1" "$tool" "$@"
+fi
+if [[ $tool == doctor && ${1:-} == --prerequisites ]]; then
+  shift
+  [[ $# == 0 || ( $# == 1 && $1 == --json ) ]] || exit 2
+  exec bash "$BIN/prerequisites.sh" install "$@"
+fi
 case "$tool" in
   "") # 사람이 터미널에서 친 경우만 메뉴 (에이전트가 부르면 답할 사람이 없으니 도움말). AK_MENU=1 로 강제(시험용)
     if [[ -t 0 || -n "${AK_MENU:-}" ]]; then pick_engine; exec bash "$0" "$PICK"; fi
@@ -100,7 +110,13 @@ case "$tool" in
   -h|--help|help) sed -n '4,/^# Windows PowerShell/{ /^# Windows PowerShell/!p; }' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
   which) echo "$KIT_DIR (버전 $(cat "$KIT_DIR/VERSION" 2>/dev/null || echo ?))"; exit 0;;
   version) cat "$KIT_DIR/VERSION";;
-  update) exec node "$BIN/update.js" "$@";;
+  update)
+    phase=update
+    for opt in "$@"; do
+      case "$opt" in --rollback) phase=rollback;; --check) phase=check;; esac
+    done
+    bash "$BIN/prerequisites.sh" "$phase" || exit 1
+    exec node "$BIN/update.js" "$@";;
   statusline) exec node "$BIN/statusline-toggle.js" "$@";;
   claude)
     # Claude Code 를 키트 지휘자로 시작: 키트 스킬 플러그인(--plugin-dir)과 작업 규칙(--append-system-prompt-file)을 이 세션에만 싣고,

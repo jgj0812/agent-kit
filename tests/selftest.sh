@@ -54,6 +54,7 @@ export FAKE_DIR FAKE_LOG="$FAKE_DIR/calls.log" FAKE_HERDR_DIR="$FAKE_DIR/herdr"
 export HOME="$T/home" APPDATA="$T/appdata" LOCALAPPDATA="$T/localappdata"
 # Windows 의 node 는 os.homedir() 를 USERPROFILE 에서 읽는다 → 같은 임시 폴더로 (conductor-setup.js·approval-verify.js)
 [[ -n "${USERPROFILE:-}" ]] && export USERPROFILE="$(cygpath -w "$T/home" 2>/dev/null || echo "$T/home")"
+if command -v cygpath >/dev/null; then export PSModuleAnalysisCachePath="$(cygpath -w "$T/ModuleAnalysisCache")"; fi
 export PATH="$FAKEBIN:$REAL_PATH"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$T/gitconfig"
 printf '[user]\n\tname = selftest\n\temail = selftest@example.invalid\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n\tsafecrlf = false\n[advice]\n\tdetachedHead = false\n' > "$GIT_CONFIG_GLOBAL"
@@ -273,6 +274,27 @@ engine_used() { head -1 "$OUTF.engine" 2>/dev/null | tr -d '\r'; }
 
 # ==========================================================================================
 g_update() {
+  fresh_kit
+  section "설치 환경 점검"
+  run bash "$SRC/install.sh" --check-only
+  expect_rc 0 "설치 전 Bash 점검"
+  mkdir -p "$T/no-node"
+  printf '#!/bin/sh\nexit 1\n' > "$T/no-node/node"
+  chmod +x "$T/no-node/node"
+  run env PATH="$T/no-node:$PATH" HOME="$T/no-node" bash "$SRC/install.sh" --check-only
+  expect_rc 1 "Node 실행 불가 시 설치 전 중단"
+  has "Node 수동 설치 안내" "Node.js LTS" -
+  [[ ! -d "$T/no-node/.agent-kit" ]] && ok "점검 전용은 파일을 만들지 않음" || bad "점검 중 설치 발생"
+  run bash "$KIT/bin/ak" doctor --prerequisites --json
+  expect_rc 0 "doctor JSON 점검"
+  has "필수 환경 정상" '"ok":true' -
+  if command -v cygpath >/dev/null; then
+    run powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(winp "$SRC/tests/prerequisites.ps1")" -Root "$(winp "$T/check-windows")"
+    expect_rc 0 "빈 Windows·가짜 WinGet·fnm·버전 관리자·프로필 보존"
+    run "$KIT/bin/ak.cmd" doctor --prerequisites --json
+    expect_rc 0 "Windows 실행기에서 JSON 점검"
+    has "Windows 환경" '"platform":"win32"' -
+  fi
   section "정식 릴리스와 자체 업데이트"
   run node "$SRC/tests/update-check.js" "$T"
   expect_rc 0 "패키지 생성·버전 비교·체크섬·실패 복구·설정 보존·롤백"
@@ -1387,9 +1409,11 @@ EOF
       mv "$script.orig" "$script"
     done
     mkdir -p "$root/.agent-kit/state/claude-statusline.off"
+    echo 1.48.0 > "$root/.agent-kit/VERSION"
     run "${isolated[@]}" "${installer[@]}"
     [[ $RC != 0 ]] && ok "$mode 설정 실패 시 중단" || bad "$mode 설정 오류 무시"
     hasnt "$mode 실패 시 완료 메시지 없음" 'Done .*agent-kit' -
+    is "$mode 실패 시 이전 키트 복구" "$(tr -d '\r\n' < "$root/.agent-kit/VERSION")" "1.48.0"
   done
 }
 

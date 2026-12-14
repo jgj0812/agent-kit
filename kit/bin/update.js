@@ -21,6 +21,26 @@ function newer(a,b) {
   const old = version(b);
   return (version(a).map((n,i) => n-old[i]).find(n => n !== 0) || 0) > 0;
 }
+function verifyAccess() {
+  const options = {timeout:30000,stdio:'ignore',env:{...process.env,GH_PROMPT_DISABLED:'1'}};
+  try { execFileSync('gh',['auth','status','--hostname','github.com'],{...options,windowsHide:true}); }
+  catch { throw Error('GitHub 인증 실패. gh auth login 후 gh auth status로 확인하세요.'); }
+  try { execFileSync('gh',['repo','view',repo,'--json','name'],{...options,windowsHide:true}); }
+  catch { throw Error(repo+' 비공개 저장소 읽기 권한과 네트워크 연결을 확인하세요.'); }
+  console.log('✅ GitHub 인증 및 저장소 접근 확인');
+}
+
+function verifyRelease(src) {
+  const manifest = join(src,'kit','reference','prerequisites.json');
+  const win = process.platform === 'win32';
+  const args = win
+    ? ['-NoProfile','-ExecutionPolicy','Bypass','-File',join(__dirname,'bootstrap.ps1'),'release',manifest]
+    : [join(__dirname,'prerequisites.sh'),'update','--manifest='+manifest];
+  try {
+    execFileSync(win ? 'powershell.exe' : require('./gitbash')(),args,{windowsHide:true,stdio:'inherit'});
+  } catch { throw Error('새 버전 요구사항을 확인하지 못했습니다. 기존 키트를 유지합니다.'); }
+}
+
 function gh(...args) {
   try {
     return execFileSync('gh', ['release', ...args, '--repo', repo],
@@ -45,7 +65,8 @@ function unpack(dir, v) {
   const src = join(dir,'agent-kit');
   if (text(join(src,'kit','VERSION')) !== v) throw Error('배포 버전 불일치');
   for (const f of ['kit/bin/ak','kit/bin/update.js','kit/bin/conductor-setup.js','kit/WORKFLOW.md',
-      'claude/skills/team/SKILL.md','claude/agents/doc-writer.md'])
+      'kit/bin/bootstrap.ps1','kit/bin/prerequisites.ps1','kit/bin/prerequisites.sh','kit/bin/prerequisites.js',
+      'kit/reference/prerequisites.json','claude/skills/team/SKILL.md','claude/agents/doc-writer.md'])
     if (!text(join(src,f))) throw Error('배포 파일 누락: '+f);
   return src;
 }
@@ -130,6 +151,7 @@ async function main(args) {
   const undo = mode[0] === '--rollback';
   const saved = undo && stat(last) ? JSON.parse(text(last)) : null;
   if (undo && saved?.to !== from) throw Error('현재 설치 버전에 맞는 복구 기록이 없습니다.');
+  if (!undo) verifyAccess();
   const tag = undo ? 'v'+saved.from : gh('view','--json','tagName','--jq','.tagName');
   if (!tag.startsWith('v')) throw Error('정식 릴리스 태그가 아닙니다.');
   const to = tag.slice(1);
@@ -138,7 +160,7 @@ async function main(args) {
   if (!undo && !newer(to,from)) { console.log('업데이트가 필요하지 않습니다.'); return; }
   if (mode[0] === '--check') { console.log('업데이트 가능 · ak update'); return; }
   if (!yes) {
-    if (!process.stdin.isTTY) throw Error('대화형 터미널에서 실행하거나 확인 후 --yes 를 사용하세요.');
+    if (process.env.CI || !process.stdin.isTTY) throw Error('대화형 터미널에서 실행하거나 확인 후 --yes 를 사용하세요.');
     const rl = require('readline').createInterface({input:process.stdin,output:process.stdout});
     const answer = await new Promise(done => {
       rl.once('close',()=>done(''));
@@ -163,7 +185,9 @@ async function main(args) {
       const dir = fs.mkdtempSync(join(os.tmpdir(),'agent-kit-release-'));
       try {
         gh('download',tag,'--pattern','agent-kit-'+to+'.zip','--pattern','SHA256SUMS.txt','--dir',dir);
-        install(unpack(dir,to),from,to);
+        const src = unpack(dir,to);
+        verifyRelease(src);
+        install(src,from,to);
       } finally { fs.rmSync(dir,{recursive:true,force:true}); }
     }
   } finally { fs.rmdirSync(lock); }

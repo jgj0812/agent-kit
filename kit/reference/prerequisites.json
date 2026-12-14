@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "minimum": {"git":"2.31.0","bash":"4.0.0","node":"18.0.0"},
+  "install": ["git","bash","node"],
+  "optional": ["npm","gh","unzip"],
+  "update": ["git","bash","node","gh","unzip"],
+  "check": ["node","gh"],
+  "rollback": ["node"],
+  "engines": ["codex","claude","agy","copilot"]
+}

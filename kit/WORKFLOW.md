@@ -2,6 +2,8 @@
 
 > 사용자가 회고로 쌓은 전역 규칙은 `~/.agent-kit/LOCAL.md` 에 있다. 이 문서와 충돌하면 LOCAL.md 를 따른다.
 
+설치와 업데이트에 필요한 도구는 `ak doctor --prerequisites`로 점검한다. 프로그램 설치와 로그인은 사용자가 선택한다.
+
 이 규칙은 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 으로 연 지휘자 세션에 실린다 (그냥 연 세션에는 실리지 않는다). 사용자에게는 한국어로 응답한다. 키트 사용량 상태줄은 네 지휘자(`ak claude`·`ak codex`·`ak agy`·`ak copilot`) 세션에서만 표시하며(`ak statusline` 으로 켜기·끄기), 설치·상태줄·훅 복구는 `/ak:doctor`(`ak doctor --fix --dry-run` → `ak doctor --fix`)를 쓴다.
 
 ## 0. 내가 지금 어떤 모드인지 먼저 판단한다

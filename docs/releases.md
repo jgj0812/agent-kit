@@ -3,12 +3,32 @@
 ## 처음 설치하거나 1.47.0 이하에서 올릴 때
 
 1. [정식 릴리스](https://github.com/jgj0812/agent-kit/releases/latest)에서 `agent-kit-<버전>.zip`과 `SHA256SUMS.txt`를 같은 폴더에 받습니다. Private 저장소에 접근할 수 있는 계정이 필요합니다.
-2. Windows에서는 `Get-FileHash .\agent-kit-1.48.0.zip -Algorithm SHA256` 결과를 체크섬 파일과 비교하세요. 파일명은 받은 버전에 맞춥니다. macOS에서는 `shasum -a 256 -c SHA256SUMS.txt`, Linux에서는 `sha256sum -c SHA256SUMS.txt`를 사용합니다. 값이 다르면 설치하지 마세요.
+2. Windows에서는 `Get-FileHash .\agent-kit-1.49.0.zip -Algorithm SHA256` 결과를 체크섬 파일과 비교하세요. 파일명은 받은 버전에 맞춥니다. macOS에서는 `shasum -a 256 -c SHA256SUMS.txt`, Linux에서는 `sha256sum -c SHA256SUMS.txt`를 사용합니다. 값이 다르면 설치하지 마세요.
 3. 압축을 풀고 `agent-kit` 폴더에서 Windows는 `powershell -ExecutionPolicy Bypass -File .\install.ps1`, macOS/Linux는 `bash install.sh`를 실행합니다. 새 터미널에서 `ak version`을 확인합니다.
+
+## 설치 전에 환경 확인하기
+
+1.49.0부터 새 설치와 재설치 모두 Git 2.31 이상, Bash 4 이상, Node.js 18 이상을 확인합니다. npm, GitHub CLI, unzip, AI 엔진이 없어도 설치할 수 있습니다. 필수 항목을 사용할 수 없으면 점검 명령은 종료 코드 1을 반환합니다.
+
+| Windows 설치 옵션 | 동작 |
+|---|---|
+| `.\install.ps1 -CheckOnly` | 설치 없이 점검. `-Json`을 붙이면 JSON만 출력 |
+| `.\install.ps1 -InstallMissing` | 빠진 필수 프로그램의 WinGet 설치 허용 |
+| `.\install.ps1 -InstallMissing -NodeMethod fnm` | 기존 fnm을 우선 사용해 LTS 설치 |
+| `.\install.ps1 -InstallMissing -NodeMethod direct` | Node.js LTS 직접 설치 |
+| `.\install.ps1 -InstallMissing -IncludeRecommended` | GitHub CLI도 설치 |
+
+기존 Node.js가 호환되면 설치 방식을 묻지 않습니다. fnm에 버전만 있고 기본값이 없으면 `fnm list`에서 고른 버전을 `fnm default <버전>`으로 지정하세요. 새 fnm 설정 때 현재 PowerShell 버전의 프로필과 Git Bash의 `~/.bashrc`는 각각 동의한 경우에만 수정합니다. 기존 파일은 같은 폴더의 `.ak-*.bak`으로 백업합니다. 사용자 PATH 변경을 생략하려면 `-NoUserPath`를 붙이세요.
+
+macOS와 Linux에서는 `bash install.sh --check-only`로 확인하고 패키지 관리자로 누락된 도구를 설치하세요. macOS의 기본 Bash가 오래됐으면 `brew install bash` 후 새 Bash로 설치 스크립트를 실행하세요. 설치 후에는 모든 OS에서 `ak doctor --prerequisites` 또는 `ak doctor --prerequisites --json`을 사용합니다. `ak team auto`로 감지한 엔진에 맞는 팀 구성을 미리 볼 수 있습니다.
 
 ## 1.48.0부터
 
-Git Bash 또는 Bash, Node.js, unzip, GitHub CLI가 필요합니다. `gh auth status`로 저장소 읽기 권한이 있는 계정으로 로그인했는지 확인하세요.
+1.48.0에서 1.49.0으로 올릴 때는 기존 업데이트 프로그램이 실행됩니다. 실행이 안 되면 1.49.0 ZIP으로 재설치하세요. 1.49.0부터는 내려받은 ZIP에서 요구사항 JSON만 읽어 파일을 교체하기 전에 다시 점검합니다. 호환되지 않거나 설치를 취소하면 기존 키트를 유지합니다.
+
+`--check`는 Node.js와 GitHub CLI, `--rollback`은 Node.js만 확인합니다. 두 모드에서는 외부 프로그램 설치를 제안하지 않습니다. 일반 업데이트는 Git, Bash, Node.js, GitHub CLI와 unzip이 필요합니다. `--yes`는 키트 적용 확인만 생략합니다. CI에서는 미리 도구를 준비하세요. 복구해도 별도로 설치한 프로그램은 유지됩니다.
+
+`gh auth status`로 로그인 상태를 확인하고 필요하면 직접 `gh auth login`을 실행하세요. 로그인 후에도 조회가 실패하면 `gh repo view jgj0812/agent-kit`으로 비공개 저장소 접근 권한을 확인하세요.
 
 | 명령 | 동작 |
 |---|---|
@@ -25,7 +45,7 @@ Git Bash 또는 Bash, Node.js, unzip, GitHub CLI가 필요합니다. `gh auth st
 
 ## 유지보수자가 릴리스를 만들 때
 
-1. `kit/VERSION`과 `kit/KIT_CHANGES.md` 첫 항목을 맞추고 변경을 커밋합니다. 배포할 버전의 커밋에 `v1.48.0` 형식의 태그를 붙입니다.
+1. `kit/VERSION`과 `kit/KIT_CHANGES.md` 첫 항목을 맞추고 변경을 커밋합니다. 배포할 버전의 커밋에 `v1.49.0` 형식의 태그를 붙입니다.
 2. 태그와 master를 푸시하면 Release 워크플로가 자체 시험, 패키징, 체크섬 검증과 임시 설치를 거쳐 초안을 생성합니다. 태그와 버전이 다르면 배포를 중단합니다.
 3. [릴리스 목록](https://github.com/jgj0812/agent-kit/releases)에서 변경 이력과 두 첨부 파일을 검토하고 정식 게시합니다. 이미 게시한 태그의 파일을 교체할 때는 새 패치 버전을 사용하세요.
-4. 로컬에서 같은 ZIP을 만들려면 태그가 가리키는 커밋에서 `node scripts/release.js v1.48.0`을 실행합니다. 출력은 `dist/v1.48.0/`에 생깁니다. 설치용 ZIP은 Git에 기록한 키트, 에이전트와 스킬, 문서, 설치 스크립트만 포함합니다.
+4. 로컬에서 같은 ZIP을 만들려면 태그가 가리키는 커밋에서 `node scripts/release.js v1.49.0`을 실행합니다. 출력은 `dist/v1.49.0/`에 생깁니다. 설치용 ZIP은 Git에 기록한 키트, 에이전트와 스킬, 문서, 설치 스크립트만 포함합니다.

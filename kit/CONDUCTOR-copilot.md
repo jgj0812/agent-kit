@@ -1,5 +1,7 @@
 # GitHub Copilot 가 지휘자일 때 (스킬 바꿔 읽기)
 
+실행 환경만 확인할 때는 `ak doctor --prerequisites`를 사용한다.
+
 키트 스킬(원본 `~/.agent-kit/skills/*`)은 Claude Code 기준으로 쓰여 있다. **GitHub Copilot CLI(`copilot`)가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
 
 ## 시작 방법

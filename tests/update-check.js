@@ -16,6 +16,14 @@ fs.mkdirSync(repo);
 for (const p of ['kit','scripts','claude','.gitattributes','docs','install.sh','install.ps1','README.md'])
   fs.cpSync(join(src,p),join(repo,p),{recursive:true});
 const v = read(join(repo,'kit','VERSION'));
+const manifest = join(repo,'kit','reference','prerequisites.json');
+const originalSpec = read(manifest);
+const fakebin = join(base,'fake');
+fs.mkdirSync(fakebin);
+env.PATH = fakebin+path.delimiter+env.PATH;
+env.CI = '1';
+write(join(fakebin,'gh.cmd'),'@echo gh version 2.99.0\r\n');
+fs.writeFileSync(join(fakebin,'gh'),'#!/bin/sh\necho gh version 2.99.0\n',{mode:0o755});
 const git = (...args) => run('git',args);
 git('init','-q');
 git('add','.');
@@ -29,7 +37,7 @@ assert.equal(read(sum).split(' ')[0],crypto.createHash('sha256').update(fs.readF
 fs.mkdirSync(home);
 fs.cpSync(join(repo,'kit'),kit,{recursive:true});
 const version = join(kit,'VERSION'), conf = join(kit,'agents.conf');
-write(version,'0.9.0\n');
+write(version,'1.48.0\n');
 write(conf,'IMPLEMENTER=custom\n');
 write(join(kit,'LOCAL.md'),'내 규칙');
 const plugin = join(kit,'claude-plugin','.claude-plugin','plugin.json');
@@ -40,6 +48,8 @@ write(stub,`const cp = require('child_process'), fs = require('fs'), path = requ
 const original = cp.execFileSync;
 cp.execFileSync = (cmd,args,opts) => {
   if(cmd !== 'gh') return original(cmd,args,opts);
+  if(args[0] === process.env.FAIL_GH) throw Error('mock');
+  if(args[0] === 'auth' || args[0] === 'repo') return '';
   if(args[1] === 'view') return 'v${v}';
   const dir = args[args.indexOf('--dir')+1];
   for(const f of ['agent-kit-${v}.zip','SHA256SUMS.txt'])
@@ -48,9 +58,29 @@ cp.execFileSync = (cmd,args,opts) => {
 };`);
 const update = (...args) => run(process.execPath,['-r',stub,join(kit,'bin','update.js'),...args],
   {env:{...env, ASSET_DIR:assets},stdio:['ignore','pipe','pipe']});
-assert.equal(run(bash,[join(kit,'bin','ak'),'version']),'0.9.0');
+assert.equal(run(bash,[join(kit,'bin','ak'),'version']),'1.48.0');
+env.FAIL_GH = 'auth';
+assert.throws(()=>update('--check'),/gh auth login/);
+env.FAIL_GH = 'repo';
+assert.throws(()=>update('--check'),/읽기 권한/);
+delete env.FAIL_GH;
 assert.match(update('--check'),/업데이트 가능/);
-assert.equal(read(version),'0.9.0');
+assert.equal(read(version),'1.48.0');
+const originalZip = fs.readFileSync(zip);
+const originalSum = read(sum);
+const incompatible = JSON.parse(originalSpec);
+incompatible.minimum.node = '999.0.0';
+write(manifest,JSON.stringify(incompatible));
+write(join(repo,'kit','bin','prerequisites.js'),'process.exit(0)');
+git('add','kit');
+git('commit','-qm','higher requirements');
+git('archive','--format=zip','--prefix=agent-kit/','--output='+zip,'HEAD','kit','claude');
+write(sum,crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex')+'  '+path.basename(zip));
+assert.throws(()=>update('--yes'),/새 버전 요구사항/);
+assert.equal(read(join(kit,'reference','prerequisites.json')),originalSpec);
+assert.equal(read(version),'1.48.0');
+write(zip,originalZip);
+write(sum,originalSum);
 const good = read(sum);
 write(sum,'bad');
 assert.throws(()=>update('--yes'),/SHA-256/);
@@ -59,7 +89,7 @@ const inventory = join(kit,'skills','.agent-kit-files.json');
 const original = read(inventory);
 write(inventory,'{');
 assert.throws(()=>update('--yes'),/이전 파일을 복구/);
-assert.equal(read(version),'0.9.0');
+assert.equal(read(version),'1.48.0');
 write(inventory,original);
 update('--yes');
 assert.equal(read(version),v);
@@ -69,10 +99,32 @@ assert.equal(read(join(kit,'LOCAL.md')),'내 규칙');
 assert.match(update('--check'),/필요하지 않습니다/);
 write(conf,'IMPLEMENTER=claude');
 update('--rollback','--yes');
-assert.equal(read(version),'0.9.0');
-assert.equal(JSON.parse(read(plugin)).version,'0.9.0');
+assert.equal(read(version),'1.48.0');
+assert.equal(JSON.parse(read(plugin)).version,'1.48.0');
 assert.equal(read(conf),'IMPLEMENTER=claude');
 assert.throws(()=>update('--rollback','--yes'),/복구 기록/);
+// 태그가 있는 체크아웃에서는 당시 실행기와 스크립트로도 전환한다.
+const tag = 'refs/tags/v1.48.0';
+if (run('git',['tag','--list','v1.48.0'],{cwd:src})) {
+  const previous = join(base,'previous');
+  fs.mkdirSync(previous);
+  run('git',['archive','--format=zip','--output='+join(previous,'old.zip'),tag,'kit','claude'],{cwd:src});
+  run(bash,['-c','unzip -q old.zip'],{cwd:previous});
+  fs.renameSync(kit,join(base,'saved'));
+  fs.renameSync(join(previous,'kit'),kit);
+  write(conf,'IMPLEMENTER=custom');
+  write(join(kit,'LOCAL.md'),'내 규칙');
+  run(process.execPath,[join(kit,'bin','skill-sync.js'),join(previous,'claude','skills'),join(kit,'skills')]);
+  run(process.execPath,[join(kit,'bin','conductor-setup.js'),'claude']);
+  assert(!fs.existsSync(join(kit,'reference','prerequisites.json')));
+  update('--yes');
+  assert.equal(read(version),v);
+  assert.equal(read(join(kit,'reference','prerequisites.json')),originalSpec);
+  assert.equal(read(conf),'IMPLEMENTER=custom');
+  update('--rollback','--yes');
+  assert.equal(read(version),'1.48.0');
+  assert(!fs.existsSync(join(kit,'bin','bootstrap.ps1')));
+}
 const {newer} = require('../kit/bin/update');
 assert(newer('1.10.0','1.9.9'));
 assert(!newer('1.0.0','2.0.0'));

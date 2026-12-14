@@ -11,7 +11,14 @@ CODEX_DIR="$HOME/.codex"
 info() { printf '\033[36m[agent-kit]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[agent-kit]\033[0m %s\n' "$*"; }
 
-for c in git claude codex; do command -v "$c" >/dev/null 2>&1 || warn "'$c' not found in PATH"; done
+bash "$SRC/kit/bin/prerequisites.sh" install
+if [[ " $* " == *" --check-only "* ]]; then exit 0; fi
+snapshot=''
+if [[ -d "$KIT_DIR" ]]; then
+  backup_tool="$SRC/kit/bin/install-backup.js"
+  snapshot="$(node "$backup_tool" save)"
+  trap 'node "$backup_tool" restore "$snapshot"' EXIT
+fi
 
 # 1. kit
 mkdir -p "$KIT_DIR"
@@ -33,20 +40,14 @@ info "Installed kit to $KIT_DIR"
 mkdir -p "$CLAUDE_DIR/agents"
 cp -R "$SRC/claude/agents/." "$CLAUDE_DIR/agents/"
 info "Installed subagents to $CLAUDE_DIR/agents"
-if command -v node >/dev/null 2>&1; then
-  node "$KIT_DIR/bin/skill-sync.js" "$SRC/claude/skills" "$KIT_DIR/skills"
-else
-  warn "Node.js 없음: 기존 스킬을 삭제하지 않고 복사합니다."
-  mkdir -p "$KIT_DIR/skills"; cp -R "$SRC/claude/skills/." "$KIT_DIR/skills/"
-fi
+node "$KIT_DIR/bin/skill-sync.js" "$SRC/claude/skills" "$KIT_DIR/skills"
 chmod +x "$KIT_DIR/bin/ak" 2>/dev/null
 
 # 4. ak claude 용 키트 스킬 플러그인 + 1.23 까지의 전역 설치 정리 (~/.claude/CLAUDE.md 줄, 전역 스킬, ~/.codex/AGENTS.md 블록 등)
-if command -v node >/dev/null 2>&1; then
-  node "$KIT_DIR/bin/conductor-setup.js" claude
-  if [[ " $* " == *" --no-statusline "* ]]; then opts=(--no-statusline); else opts=(--statusline); fi
-  node "$KIT_DIR/bin/conductor-setup.js" legacy "${opts[@]}"
-else warn "node not found: 나중에 node ~/.agent-kit/bin/conductor-setup.js claude 와 legacy 를 실행하세요"; fi
+node "$KIT_DIR/bin/conductor-setup.js" claude
+if [[ " $* " == *" --no-statusline "* ]]; then opts=(--no-statusline); else opts=(--statusline); fi
+node "$KIT_DIR/bin/conductor-setup.js" legacy "${opts[@]}"
+
 
 # 5. optional MCP
 if [[ " $* " == *" --register-codex-mcp "* ]]; then
@@ -56,12 +57,12 @@ if [[ " $* " == *" --register-codex-mcp "* ]]; then
 fi
 
 # 5-1. Codex 를 지휘자로도 (스킬·승인 훅·규칙)
-if [[ "${*:-}" != *--no-codex-conductor* ]] && command -v codex >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+if [[ "${*:-}" != *--no-codex-conductor* ]] && command -v codex >/dev/null 2>&1; then
   cx_home="${CODEX_HOME:-$HOME/.codex}"
-  ans=y; [[ -t 0 && ! -f "$cx_home/skills/spec/.agent-kit-skill" ]] && read -r -p "Codex 로도 지휘할 수 있게 설정할까요 (ak codex 용 스킬·승인 훅·안전 규칙)? [Y/n] " ans
+  ans=y; [[ -z "${CI:-}" && -t 0 && ! -f "$cx_home/skills/spec/.agent-kit-skill" ]] && read -r -p "Codex 로도 지휘할 수 있게 설정할까요 (ak codex 용 스킬·승인 훅·안전 규칙)? [Y/n] " ans
   if [[ ! "$ans" =~ ^[nN] ]]; then
     node "$KIT_DIR/bin/conductor-setup.js" codex
-    if [[ -t 0 ]] && ! grep -qE 'default_mode_request_user_input[[:space:]]*=[[:space:]]*true' "$cx_home/config.toml" 2>/dev/null; then
+    if [[ -z "${CI:-}" && -t 0 ]] && ! grep -qE 'default_mode_request_user_input[[:space:]]*=[[:space:]]*true' "$cx_home/config.toml" 2>/dev/null; then
       read -r -p "Codex 가 선택지 창(request_user_input, 개발 중 기능)으로 질문하게 할까요? [y/N] " ans3
       [[ "$ans3" =~ ^[yY] ]] && node "$KIT_DIR/bin/conductor-setup.js" codex --choices
     fi
@@ -70,24 +71,31 @@ fi
 case ":$PATH:" in *":$KIT_DIR/bin:"*) ;; *) warn "ak 명령(키트 세션 시작: ak claude)을 쓰려면 PATH 에 추가: export PATH=\"\$HOME/.agent-kit/bin:\$PATH\" (~/.bashrc)";; esac
 
 # 5-2. Antigravity(agy) 를 지휘자로도 (ak agy 용 키트 에이전트·승인 훅·권한 규칙)
-if [[ "${*:-}" != *--no-agy-conductor* ]] && command -v agy >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  ans=y; [[ -t 0 ]] && ! grep -q 'agy-approve-hook.js' "$HOME/.gemini/config/hooks.json" 2>/dev/null && read -r -p "Antigravity(agy) 로도 지휘할 수 있게 설정할까요 (ak agy 용 키트 에이전트·승인 훅·안전 규칙)? [Y/n] " ans
+if [[ "${*:-}" != *--no-agy-conductor* ]] && command -v agy >/dev/null 2>&1; then
+  ans=y; [[ -z "${CI:-}" && -t 0 ]] && ! grep -q 'agy-approve-hook.js' "$HOME/.gemini/config/hooks.json" 2>/dev/null && read -r -p "Antigravity(agy) 로도 지휘할 수 있게 설정할까요 (ak agy 용 키트 에이전트·승인 훅·안전 규칙)? [Y/n] " ans
   if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" agy; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js agy"; fi
 fi
 
 # 5-3. GitHub Copilot 을 지휘자로도 (ak copilot 용 세션 전용 플러그인 — 전역 ~/.copilot 무오염)
-if [[ "${*:-}" != *--no-copilot-conductor* ]] && command -v copilot >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  ans=y; [[ -t 0 ]] && [[ ! -f "$KIT_DIR/copilot-plugin/plugin.json" ]] && read -r -p "GitHub Copilot 으로도 지휘할 수 있게 설정할까요 (ak copilot 용 세션 전용 플러그인)? [Y/n] " ans
+if [[ "${*:-}" != *--no-copilot-conductor* ]] && command -v copilot >/dev/null 2>&1; then
+  ans=y; [[ -z "${CI:-}" && -t 0 ]] && [[ ! -f "$KIT_DIR/copilot-plugin/plugin.json" ]] && read -r -p "GitHub Copilot 으로도 지휘할 수 있게 설정할까요 (ak copilot 용 세션 전용 플러그인)? [Y/n] " ans
   if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" copilot; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js copilot"; fi
 fi
 
 # 6. Context7 MCP (라이브러리 최신 문서) — 설치된 엔진 중 빠진 곳에
-if [[ "${*:-}" != *--no-mcp* ]]; then
+if [[ "${*:-}" != *--no-mcp* && -z "${CI:-}" && -t 0 ]]; then
   missing="$(bash "$KIT_DIR/bin/mcp.sh" missing 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
   if [[ -n "$missing" ]]; then
-    ans=y; [[ -t 0 ]] && read -r -p "Context7 MCP(라이브러리 최신 문서)를 연결할까요? [$missing] [Y/n] " ans
+    ans=y; [[ -z "${CI:-}" && -t 0 ]] && read -r -p "Context7 MCP(라이브러리 최신 문서)를 연결할까요? [$missing] [Y/n] " ans
     if [[ ! "$ans" =~ ^[nN] ]]; then bash "$KIT_DIR/bin/mcp.sh" setup context7 --engines "$missing"; else info "건너뜀. 나중에: Claude Code 에서 /mcp-setup"; fi
   fi
 fi
 
+if [[ -n "${snapshot:-}" ]]; then
+  trap - EXIT
+  node "$backup_tool" discard "$snapshot"
+fi
+if [[ -z "${CI:-}" && -t 0 ]]; then AGENT_KIT_HOME="$KIT_DIR" bash "$KIT_DIR/bin/team.sh" auto || true; fi
 info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with ak claude/agy/copilot -> /ak:doctor (ak codex -> \$ak:doctor); existing projects: /ak:upgrade-project; new: empty folder -> ak -> /ak:new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy·ak copilot 로 시작 (그냥 claude 등은 키트 없이 원래대로)"
+
+info "감지한 엔진으로 팀 추천 보기: ak team auto"

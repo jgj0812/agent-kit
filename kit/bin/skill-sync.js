@@ -52,7 +52,7 @@ function skills(src, names, prefix = '', transform = t => t) {
 }
 
 // 이전 설치에서 기록한 내용과 여전히 같은 파일만 정리한다.
-function sync(root, files, mark) {
+function sync(root, files, mark, write) {
   root = path.resolve(root);
   const manifest = check(root, '.agent-kit-files.json');
   const old = stat(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')) : {};
@@ -68,6 +68,14 @@ function sync(root, files, mark) {
     const file = check(root, rel);
     if (mark && !stat(check(root, rel.split('/')[0] + '/' + mark))) continue;
     if (stat(file)?.isFile() && hash(fs.readFileSync(file)) === digest) stale.push(file);
+  }
+  // 업데이트는 일반 설치와 같은 파일 집합을 백업 가능한 쓰기 함수에 넘긴다.
+  if (write) {
+    for (const args of pending) write(...args);
+    for (const file of stale) write(file, null);
+    for (const args of last) write(...args);
+    write(manifest, Buffer.from(JSON.stringify(next, null, 2) + '\n'));
+    return;
   }
   for (const args of pending) replace(...args);
   for (const file of stale) {

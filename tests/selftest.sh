@@ -9,6 +9,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #
 # 묶음
 #   install   임시 홈에 설치·재설치·업그레이드, 설치 실패, 상태줄 진단
+#   update    배포 ZIP·업데이트·체크섬·복구
 #   repair    ak doctor --fix 미리보기·복구·충돌 보존
 #   resume    중단 지점·승인 대기·결과 재사용·세션 연결
 #   plan      실행 전 계획·배정·의존성·병렬 후보
@@ -34,7 +35,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -271,6 +272,12 @@ dl() {
 engine_used() { head -1 "$OUTF.engine" 2>/dev/null | tr -d '\r'; }
 
 # ==========================================================================================
+g_update() {
+  section "정식 릴리스와 자체 업데이트"
+  run node "$SRC/tests/update-check.js" "$T"
+  expect_rc 0 "패키지 생성·버전 비교·체크섬·실패 복구·설정 보존·롤백"
+}
+
 g_rules() {
   section "꼭 지킬 규칙 (CLAUDE.md)"
   local f bad_list=""

@@ -1,0 +1,78 @@
+// 실제 gh와 사용자 설치를 건드리지 않고 Git ZIP → 업데이트 → 롤백을 확인한다.
+'use strict';
+const fs = require('fs'), path = require('path'), assert = require('assert/strict');
+const crypto = require('crypto'), cp = require('child_process');
+const {join} = path;
+const src = path.resolve(__dirname,'..');
+const base = fs.mkdtempSync(join(path.resolve(process.argv[2]),'release-'));
+const home = join(base,'home'), kit = join(home,'.agent-kit'), repo = join(base,'src');
+const env = {...process.env, HOME:home, USERPROFILE:home, AGENT_KIT_HOME:kit,
+  CODEX_HOME:join(home,'.codex'), CLAUDE_CONFIG_DIR:join(home,'.claude')};
+const bash = require('../kit/bin/gitbash')();
+const run = (cmd,args,opts={}) => cp.execFileSync(cmd,args,{windowsHide:true,encoding:'utf8',env,cwd:repo,...opts}).trim();
+const read = f => fs.readFileSync(f,'utf8').trim();
+const write = (f,s) => fs.writeFileSync(f,s);
+fs.mkdirSync(repo);
+for (const p of ['kit','scripts','claude','.gitattributes','docs','install.sh','install.ps1','README.md'])
+  fs.cpSync(join(src,p),join(repo,p),{recursive:true});
+const v = read(join(repo,'kit','VERSION'));
+const git = (...args) => run('git',args);
+git('init','-q');
+git('add','.');
+git('commit','-qm','release');
+git('tag','v'+v);
+run(process.execPath,[join(repo,'scripts','release.js'),'v'+v]);
+const assets = join(repo,'dist','v'+v);
+const zip = join(assets,'agent-kit-'+v+'.zip');
+const sum = join(assets,'SHA256SUMS.txt');
+assert.equal(read(sum).split(' ')[0],crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex'));
+fs.mkdirSync(home);
+fs.cpSync(join(repo,'kit'),kit,{recursive:true});
+const version = join(kit,'VERSION'), conf = join(kit,'agents.conf');
+write(version,'0.9.0\n');
+write(conf,'IMPLEMENTER=custom\n');
+write(join(kit,'LOCAL.md'),'내 규칙');
+const plugin = join(kit,'claude-plugin','.claude-plugin','plugin.json');
+run(process.execPath,[join(kit,'bin','skill-sync.js'),join(repo,'claude','skills'),join(kit,'skills')]);
+run(process.execPath,[join(kit,'bin','conductor-setup.js'),'claude']);
+const stub = join(base,'mock-gh.js');
+write(stub,`const cp = require('child_process'), fs = require('fs'), path = require('path');
+const original = cp.execFileSync;
+cp.execFileSync = (cmd,args,opts) => {
+  if(cmd !== 'gh') return original(cmd,args,opts);
+  if(args[1] === 'view') return 'v${v}';
+  const dir = args[args.indexOf('--dir')+1];
+  for(const f of ['agent-kit-${v}.zip','SHA256SUMS.txt'])
+    fs.copyFileSync(path.join(process.env.ASSET_DIR,f),path.join(dir,f));
+  return '';
+};`);
+const update = (...args) => run(process.execPath,['-r',stub,join(kit,'bin','update.js'),...args],
+  {env:{...env, ASSET_DIR:assets},stdio:['ignore','pipe','pipe']});
+assert.equal(run(bash,[join(kit,'bin','ak'),'version']),'0.9.0');
+assert.match(update('--check'),/업데이트 가능/);
+assert.equal(read(version),'0.9.0');
+const good = read(sum);
+write(sum,'bad');
+assert.throws(()=>update('--yes'),/SHA-256/);
+write(sum,good);
+const inventory = join(kit,'skills','.agent-kit-files.json');
+const original = read(inventory);
+write(inventory,'{');
+assert.throws(()=>update('--yes'),/이전 파일을 복구/);
+assert.equal(read(version),'0.9.0');
+write(inventory,original);
+update('--yes');
+assert.equal(read(version),v);
+assert.equal(JSON.parse(read(plugin)).version,v);
+assert.equal(read(conf),'IMPLEMENTER=custom');
+assert.equal(read(join(kit,'LOCAL.md')),'내 규칙');
+assert.match(update('--check'),/필요하지 않습니다/);
+write(conf,'IMPLEMENTER=claude');
+update('--rollback','--yes');
+assert.equal(read(version),'0.9.0');
+assert.equal(JSON.parse(read(plugin)).version,'0.9.0');
+assert.equal(read(conf),'IMPLEMENTER=claude');
+assert.throws(()=>update('--rollback','--yes'),/복구 기록/);
+const {newer} = require('../kit/bin/update');
+assert(newer('1.10.0','1.9.9'));
+assert(!newer('1.0.0','2.0.0'));

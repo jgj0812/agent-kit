@@ -34,7 +34,7 @@ const HOOKS = path.join(CODEX, 'hooks.json');
 const RULES = path.join(CODEX, 'rules', 'agent-kit.rules');
 const MARK = '.agent-kit-skill';   // 키트가 설치한 스킬 폴더 표시 (사용자 스킬은 건드리지 않는다)
 const HOOK_JS = path.join(KIT, 'bin', 'codex-approve-hook.js');
-const args = process.argv.slice(2);
+const args = require.main === module ? process.argv.slice(2) : [];
 const target = args.find((a) => !a.startsWith('--')) || 'codex';
 const CHECK = args.includes('--check'), REMOVE = args.includes('--remove'), STATUSLINE = args.includes('--statusline'), CHOICES = args.includes('--choices');
 const CONFIG = path.join(CODEX, 'config.toml');
@@ -88,6 +88,7 @@ function codexSkill(t, name) {
   return m ? s.slice(0, m[0].length) + NOTE + s.slice(m[0].length) : NOTE + s;
 }
 const sync = require('./skill-sync');
+let updateWrite;
 function kitSkillNames() {
   if (!fs.existsSync(SKILLS_SRC)) return null;
   const inventory = path.join(SKILLS_SRC, '.agent-kit-files.json');
@@ -110,6 +111,7 @@ function skills() {   // Codex: ~/.codex/skills 에 키트 스킬 (같은 이름
   for (const n of names) {
     const d = path.join(SKILLS_DST, n);
     const ours = !fs.existsSync(d) || fs.existsSync(path.join(d, MARK));
+    if (updateWrite && !fs.existsSync(d)) throw Error('새 Codex 스킬 등록을 위해 릴리스 ZIP으로 재설치하세요.');
     if (CHECK) { if (!fs.existsSync(path.join(d, 'SKILL.md'))) skipped.push(n); else if (!ours) skipped.push(n + '(사용자 것)'); continue; }
     if (REMOVE) { if (ours && fs.existsSync(d)) { fs.rmSync(d, { recursive: true, force: true }); done++; } continue; }
     if (!ours) { skipped.push(n); continue; }
@@ -118,7 +120,7 @@ function skills() {   // Codex: ~/.codex/skills 에 키트 스킬 (같은 이름
   if (!CHECK && !REMOVE) {
     const files = sync.skills(SKILLS_SRC, owned, '', codexSkill);
     for (const n of owned) files.set(n + '/' + MARK, 'agent-kit ' + readVersion() + '\n');
-    sync.sync(SKILLS_DST, files, MARK);
+    sync.sync(SKILLS_DST, files, MARK, updateWrite);
   }
   if (CHECK) {
     const mine = skipped.filter((x) => x.endsWith('(사용자 것)')), miss = skipped.filter((x) => !x.endsWith('(사용자 것)'));
@@ -128,6 +130,7 @@ function skills() {   // Codex: ~/.codex/skills 에 키트 스킬 (같은 이름
     if (stale) warn('Codex 용 키트 스킬이 이 키트 버전보다 오래됨 — conductor-setup.js codex');
   } else if (REMOVE) ok(`Codex 용 키트 스킬 ${done}개 지움`);
   else { ok(`Codex 용 키트 스킬 ${done}개 설치 (${SKILLS_DST})`); if (skipped.length) warn(`같은 이름의 사용자 스킬이 있어 건너뜀: ${skipped.join(', ')}`); }
+  if (updateWrite) return;
   const userOwned = names.filter((n) => fs.existsSync(path.join(SKILLS_DST, n)) && !fs.existsSync(path.join(SKILLS_DST, n, MARK)));   // 같은 이름의 사용자 스킬: 끄지 않는다
   codexSkillToggle(names.filter((n) => !userOwned.includes(n)));
 }
@@ -216,7 +219,7 @@ function copilotPlugin() {
   files.set(relative(ag), copilotAgentText());
   files.set(relative(hk), JSON.stringify(copilotHooks(), null, 2) + '\n');
   files.set(relative(pj), JSON.stringify(copilotPluginMeta(), null, 2) + '\n');
-  sync.sync(COPILOT_PLUGIN, files);
+  sync.sync(COPILOT_PLUGIN, files, undefined, updateWrite);
   ok(`Copilot 키트 플러그인 ${names.length}개 스킬 + 에이전트 + 승인/안전 훅 (${COPILOT_PLUGIN}) — ak copilot 에서 /ak:<스킬> 자동완성`);
 }
 function copilotStatusLineCmd() {
@@ -283,7 +286,7 @@ function claudePlugin() {   // Claude Code: 키트 스킬 플러그인 (ak claud
   const files = sync.skills(SKILLS_SRC, names, 'skills/');
   files.set('hooks/hooks.json', JSON.stringify(pluginHooks(), null, 2) + '\n');
   files.set(relative(pj), JSON.stringify(pluginMeta(), null, 2) + '\n');
-  sync.sync(PLUGIN, files);
+  sync.sync(PLUGIN, files, undefined, updateWrite);
   ok(`키트 스킬 플러그인 ${names.length}개 스킬 + 서브에이전트 기록 훅 (${PLUGIN}) — ak claude 로 연 세션에만 실림`);
 }
 function readVersion() { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (e) { return '?'; } }
@@ -569,7 +572,7 @@ function agyPlugin() {
     if (fs.existsSync(path.join(KIT, f))) files.set('.agents/plugins/ak/rules/' + f, agyPluginRuleText(f));
   }
   files.set(relative(pj), JSON.stringify(agyPluginMeta(), null, 2) + '\n');
-  sync.sync(AGY_PLUGIN_WS, files);
+  sync.sync(AGY_PLUGIN_WS, files, undefined, updateWrite);
   ok(`agy 키트 스킬 플러그인 ${names.length}개 스킬${cross ? ' + 규칙(다른 드라이브 폴백)' : ''} (${AGY_PLUGIN}) — ak agy 에서 /ak:<스킬> 자동완성`);
 }
 function agyAgentText() {
@@ -658,7 +661,19 @@ function team() {   // 지휘자별 역할 배정 (agents.<지휘자>.conf): 없
   } catch (_) { warn(`${LABEL} 지휘용 역할 배정을 만들지 못함 — ak team conductor ${target} ${preset}`); }
 }
 
-if (target === 'repair') {
+if (require.main !== module) {
+  // 등록한 엔진의 생성 파일만 갱신한다. 전역 설정과 PATH는 유지한다.
+  module.exports = function refresh(write) {
+    updateWrite = write;
+    try {
+      if (fs.existsSync(PLUGIN)) claudePlugin();
+      if (fs.existsSync(AGY_PLUGIN_WS)) agyPlugin();
+      if (fs.existsSync(COPILOT_PLUGIN)) copilotPlugin();
+      if (fs.existsSync(path.join(SKILLS_DST, '.agent-kit-files.json'))) skills();
+      if (problems) throw Error('엔진별 스킬 갱신 실패');
+    } finally { updateWrite = undefined; }
+  };
+} else if (target === 'repair') {
   if (args.length !== 2 || !['0', '1'].includes(args[1])) { console.error('사용법: ak doctor --fix [--dry-run]'); process.exit(2); }
   process.exitCode = require('./doctor-repair')({
     KIT, PLUGIN, AGY_PLUGIN_WS, AGY_PLUGIN, COPILOT_PLUGIN, SKILLS_SRC, CLAUDE_HOME, CONFIG, HOOKS, RULES, RULES_TEXT, SKILLS_DST, MARK,
@@ -677,7 +692,7 @@ else if (target === 'claude') { claudePlugin(); if (CHECK) statusline('claude');
 else if (target === 'agy') { agyPlugin(); agyAgent(); agyHooks(); agyPerms(); team(); if (CHECK) statusline('agy'); }
 else if (target === 'copilot') { copilotPlugin(); copilotStatusLine(); team(); if (CHECK) statusline('copilot'); }
 else { skills(); hooks(); rules(); team(); if (CHECK) { statusline('codex'); choices(); } }
-if (target !== 'repair') {
+if (require.main === module && target !== 'repair') {
   if (!REMOVE && target !== 'legacy') akOnPath();
   process.exitCode = problems ? 1 : 0;
 }

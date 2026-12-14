@@ -105,6 +105,8 @@ Antigravity를 Auto로 시작하려면 `ak agy --mode auto`를 사용하세요. 
 
 ## 1. 설치 (한 번만)
 
+[최신 정식 릴리스](https://github.com/jgj0812/agent-kit/releases/latest)에서 `agent-kit-<버전>.zip`을 내려받아 압축을 푸세요. 1.47.0 이하에서는 설치 스크립트를 한 번 실행해야 새 업데이트 명령이 생깁니다. 1.48.0부터는 일반 터미널에서 `ak version`으로 설치 버전을 보고 `ak update --check`로 최신 버전을 확인한 뒤 `ak update`로 설치하세요. [다운로드 검증과 롤백](docs/releases.md)
+
 준비물: Git for Windows(Git Bash 포함), Claude Code CLI, Codex CLI, Antigravity CLI(`agy`), GitHub Copilot CLI(`copilot`) 중 쓸 엔진 — 각각 한 번씩 대화형으로 실행해 로그인 완료. 쓰지 않을 엔진은 없어도 됩니다 (`/team disable <엔진>`). GitHub Copilot CLI(`copilot`)도 지휘자(`ak copilot`)와 작업 엔진(`/team implementer copilot`) 모두 지원합니다 → [docs/engines.md](docs/engines.md#github-copilotcopilot-을-지휘자일하는-엔진으로-쓰기).
 
 ```powershell

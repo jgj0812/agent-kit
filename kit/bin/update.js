@@ -1,0 +1,173 @@
+'use strict';
+// GitHub의 최신 정식 릴리스만 사용한다. 인증은 gh에 맡긴다.
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
+const {execFileSync} = require('child_process');
+const {join, resolve, dirname, relative, sep} = path;
+const kit = resolve(__dirname, '..');
+const codex = join(process.env.CODEX_HOME || join(os.homedir(), '.codex'), 'skills');
+const agents = join(os.homedir(), '.claude', 'agents');
+const state = join(kit, 'state', 'update');
+const last = join(state, 'last.json');
+const repo = 'jgj0812/agent-kit';
+const text = file => fs.readFileSync(file, 'utf8').trim();
+const hash = data => data === null ? null : crypto.createHash('sha256').update(data).digest('hex');
+const stat = f => fs.lstatSync(f, {throwIfNoEntry:false});
+const bytes = f => stat(f) ? fs.readFileSync(f) : null;
+const version = s => {
+  if (!/^\d+\.\d+\.\d+$/.test(s)) throw Error('버전 형식 오류');
+  return s.split('.').map(Number);
+};
+function newer(a,b) {
+  const old = version(b);
+  return (version(a).map((n,i) => n-old[i]).find(n => n !== 0) || 0) > 0;
+}
+function gh(...args) {
+  try {
+    return execFileSync('gh', ['release', ...args, '--repo', repo],
+      {windowsHide:true,encoding:'utf8',timeout:120000,stdio:['ignore','pipe','pipe']}).trim();
+  } catch {
+    throw Error('GitHub 릴리스 조회·다운로드 실패. gh 설치와 gh auth status, 저장소 읽기 권한, 배포 파일을 확인하세요.');
+  }
+}
+
+function unpack(dir, v) {
+  version(v);
+  const name = 'agent-kit-' + v + '.zip';
+  const digest = hash(fs.readFileSync(join(dir,name)));
+  if (text(join(dir,'SHA256SUMS.txt')) !== digest + '  ' + name) throw Error('SHA-256 불일치');
+  const unzip = (...args) => execFileSync(require('./gitbash')(),
+    ['-c', 'unset UNZIP UNZIPOPT ZIPINFO ZIPINFOOPT; exec unzip "$@"', 'ak', ...args],
+    {windowsHide:true, cwd:dir, encoding:'utf8', timeout:60000});
+  const names = unzip('-Z1',name).trimEnd().split(/\r?\n/);
+  if (names.some(n => !/^agent-kit\/[a-zA-Z0-9._/-]*$/.test(n) || n.split('/').some(p => p === '..' || p === '.')) ||
+      /^l/m.test(unzip('-Z','-l',name))) throw Error('배포 ZIP 경로 오류');
+  unzip('-q',name);
+  const src = join(dir,'agent-kit');
+  if (text(join(src,'kit','VERSION')) !== v) throw Error('배포 버전 불일치');
+  for (const f of ['kit/bin/ak','kit/bin/update.js','kit/bin/conductor-setup.js','kit/WORKFLOW.md',
+      'claude/skills/team/SKILL.md','claude/agents/doc-writer.md'])
+    if (!text(join(src,f))) throw Error('배포 파일 누락: '+f);
+  return src;
+}
+
+function safe(file) {
+  const root = [kit,codex,agents].find(r => file.startsWith(r+sep));
+  if (!root || resolve(file) !== file) throw Error('설치 경로를 확인하세요.');
+  const rel = relative(root,file).split(sep).join('/');
+  if (root === kit && !/^(bin|templates|roles|reference|presets|skills|claude-plugin|agy-plugin|copilot-plugin)\/|^(VERSION|WORKFLOW\.md|GITHUB\.md|DELEGATE\.md|KIT_CHANGES\.md|LOCAL\.template\.md|CONDUCTOR-[a-z]+\.md)$/.test(rel))
+    throw Error('보호된 경로: '+file);
+  if (root === codex && rel !== '.agent-kit-files.json' && !stat(join(root,rel.split('/')[0],'.agent-kit-skill'))?.isFile())
+    throw Error('사용자 스킬은 변경할 수 없습니다: '+file);
+  for (let p=file; ; p=dirname(p)) {
+    if (stat(p)?.isSymbolicLink()) throw Error('링크 경로는 직접 확인하세요: '+p);
+    if (p === root) break;
+  }
+}
+function replace(file, data, mode) {
+  if (data === null) { fs.rmSync(file,{force:true}); return; }
+  fs.mkdirSync(dirname(file),{recursive:true});
+  const tmp = file + '.tmp-' + crypto.randomBytes(8).toString('hex');
+  try {
+    fs.writeFileSync(tmp,data,{flag:'wx',mode});
+    fs.renameSync(tmp,file);
+  } finally { fs.rmSync(tmp,{force:true}); }
+}
+
+function restore(snapshot) {
+  for (const item of snapshot.files) {
+    safe(item.file);
+    const digest = hash(bytes(item.file));
+    if (digest !== item.after && digest !== hash(item.before === null ? null : Buffer.from(item.before,'base64')))
+      throw Error('업데이트 뒤 수정된 파일을 확인하세요: '+item.file);
+  }
+  for (const {file,before,mode} of snapshot.files.slice().reverse())
+    replace(file,before === null ? null : Buffer.from(before,'base64'),mode);
+}
+
+function install(src, from, to) {
+  const snapshot = {from,to,files:[]};
+  function write(file, data) {
+    safe(file);
+    const old = bytes(file);
+    if (hash(old) === hash(data)) return;
+    const mode = stat(file)?.mode & 0o777 || (/[/\\](ak|[^/\\]+\.sh)$|\.githooks[/\\]/.test(file) ? 0o755 : 0o644);
+    snapshot.files.push({file,before:old === null ? null : old.toString('base64'),after:hash(data),mode});
+    replace(file,data,mode);
+  }
+  function copy(dir,dest) {
+    for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+      const file = join(dir,entry.name), target = join(dest,entry.name);
+      if (target === join(kit,'agents.conf')) continue;
+      if (entry.isDirectory()) copy(file,target);
+      else if (entry.isFile()) write(target,fs.readFileSync(file));
+      else throw Error('지원하지 않는 배포 파일: '+file);
+    }
+  }
+  try {
+    copy(join(src,'kit'),kit);
+    copy(join(src,'claude','agents'),agents);
+    const sync = require('./skill-sync');
+    const skills = join(src,'claude','skills');
+    sync.sync(join(kit,'skills'),sync.skills(skills,fs.readdirSync(skills)),undefined,write);
+    require('./conductor-setup')(write);
+    const check = (cmd,args) => execFileSync(cmd,args,{windowsHide:true,encoding:'utf8',timeout:30000}).trim();
+    check(process.execPath,['--check',join(kit,'bin','update.js')]);
+    if (check(require('./gitbash')(),[join(kit,'bin','ak'),'version']) !== to) throw Error('설치 후 버전 확인 실패');
+    for (const item of snapshot.files) if (hash(bytes(item.file)) !== item.after) throw Error('설치 후 파일 확인 실패');
+    replace(last,Buffer.from(JSON.stringify(snapshot)),0o600);
+  } catch (err) {
+    restore(snapshot);
+    throw Error('업데이트 실패로 이전 파일을 복구했습니다. '+err.message);
+  }
+}
+
+async function main(args) {
+  const yes = args.includes('--yes');
+  const mode = args.filter(a => a !== '--yes');
+  if (mode.length > 1 || (mode.length && !['--check','--rollback'].includes(mode[0])))
+    throw Error('사용법: ak update [--check|--rollback] [--yes]');
+  const from = text(join(kit,'VERSION'));
+  const undo = mode[0] === '--rollback';
+  const saved = undo && stat(last) ? JSON.parse(text(last)) : null;
+  if (undo && saved?.to !== from) throw Error('현재 설치 버전에 맞는 복구 기록이 없습니다.');
+  const tag = undo ? 'v'+saved.from : gh('view','--json','tagName','--jq','.tagName');
+  if (!tag.startsWith('v')) throw Error('정식 릴리스 태그가 아닙니다.');
+  const to = tag.slice(1);
+  version(to);
+  console.log('설치 버전 '+from+' / '+(undo ? '복구 버전 ' : '최신 정식 버전 ')+to);
+  if (!undo && !newer(to,from)) { console.log('업데이트가 필요하지 않습니다.'); return; }
+  if (mode[0] === '--check') { console.log('업데이트 가능 · ak update'); return; }
+  if (!yes) {
+    if (!process.stdin.isTTY) throw Error('대화형 터미널에서 실행하거나 확인 후 --yes 를 사용하세요.');
+    const rl = require('readline').createInterface({input:process.stdin,output:process.stdout});
+    const answer = await new Promise(done => {
+      rl.once('close',()=>done(''));
+      rl.question('다른 ak 세션을 닫고 '+(undo?'복구':'업데이트')+'할까요? [y/N] ',done);
+    });
+    rl.close();
+    if (!/^y(es)?$/i.test(answer.trim())) return;
+  }
+  if (!stat(join(kit,'LOCAL.md'))?.isFile() || !stat(join(kit,'skills'))?.isDirectory())
+    throw Error('설치된 키트에서 실행하세요. 설치가 불완전하면 정식 ZIP으로 다시 설치하세요.');
+  for (const dir of [kit, dirname(state), state])
+    if (stat(dir)?.isSymbolicLink()) throw Error('설치·복구 경로의 링크를 확인하세요.');
+  fs.mkdirSync(state,{recursive:true,mode:0o700});
+  const lock = join(state,'lock');
+  fs.mkdirSync(lock);
+  try {
+    if (text(join(kit,'VERSION')) !== from) throw Error('설치 버전이 바뀌었습니다. 다시 실행하세요.');
+    if (undo) {
+      restore(saved);
+      fs.unlinkSync(last);
+    } else {
+      const dir = fs.mkdtempSync(join(os.tmpdir(),'agent-kit-release-'));
+      try {
+        gh('download',tag,'--pattern','agent-kit-'+to+'.zip','--pattern','SHA256SUMS.txt','--dir',dir);
+        install(unpack(dir,to),from,to);
+      } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+    }
+  } finally { fs.rmdirSync(lock); }
+  console.log('Agent Kit '+to+' 적용 완료. 새 세션에서 실행하세요.');
+}
+if (require.main === module) main(process.argv.slice(2)).catch(e => {console.error(e.message);process.exitCode=1;});
+module.exports = {newer,unpack,install,restore};

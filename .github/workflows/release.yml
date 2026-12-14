@@ -1,0 +1,47 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 자체 시험
+        run: bash tests/selftest.sh
+
+  draft:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 배포 파일 생성과 설치 확인
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/release.js "$TAG"
+          cd "dist/$TAG"
+          sha256sum -c SHA256SUMS.txt
+          unzip -q "agent-kit-${TAG#v}.zip"
+          export HOME="$RUNNER_TEMP/ak-home"
+          mkdir -p "$HOME"
+          bash agent-kit/install.sh --no-mcp --no-codex-conductor --no-agy-conductor --no-copilot-conductor
+          test "$(bash "$HOME/.agent-kit/bin/ak" version)" = "${TAG#v}"
+      - name: 릴리스 초안 생성
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --verify-tag --draft --title "Agent Kit $TAG" \
+            --notes-file "dist/$TAG/notes.md" "dist/$TAG/agent-kit-${TAG#v}.zip" "dist/$TAG/SHA256SUMS.txt"

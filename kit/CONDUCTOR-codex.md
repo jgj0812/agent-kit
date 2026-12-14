@@ -10,6 +10,7 @@
 `$ak:team auto` 는 `ak team auto codex` 로 미리 보고 사용자가 선택해야 `--yes` 로 적용한다.
 
 ## 명령 실행
+- 설치 버전은 `ak version`, 정식 릴리스 확인은 `ak update --check`를 사용한다. 실행 중인 세션에서 키트 파일을 교체하지 않는다.
 - 키트 도구는 **`ak`** 로 부른다. PowerShell 에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
   - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`
   - `node ~/.agent-kit/bin/<도구>.js <인자>` → `ak <도구> <인자>`

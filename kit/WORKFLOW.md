@@ -27,6 +27,8 @@
 
 개발자 유지보수 매뉴얼은 명시적으로 `/docs dev` 를 요청할 때만 `docs/maintenance/` 에 전체 생성·갱신한다. 기능 상태는 바꾸지 않는다.
 
+키트 자체는 `ak version`과 `ak update --check`로 확인한다. `ak update`와 `ak update --rollback`은 다른 세션을 닫은 뒤 일반 터미널에서 실행한다. 프로젝트 템플릿은 `/upgrade-project`로 따로 갱신한다.
+
 ### 절대 규칙
 1. **`approved` 전에는 구현 코드를 쓰지 않는다.** 요청이 아무리 간단해 보여도 마찬가지다.
 2. **승인은 사용자가 직접 입력한 `/approve <id>` 로만 한다.** "좋아요" 같은 답은 승인이 아니다. `approved`·`tests-approved` 커밋은 git 훅이 승인 토큰을 확인하며, 토큰을 직접 만들거나 훅을 우회하려 해서는 안 된다.

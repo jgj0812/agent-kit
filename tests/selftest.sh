@@ -303,6 +303,17 @@ g_update() {
 g_rules() {
   section "꼭 지킬 규칙 (CLAUDE.md)"
   local f bad_list=""
+  # Windows에서는 파일 시스템의 -x 검사만으로 Git 실행 비트 누락을 찾지 못한다.
+  for f in pre-commit post-commit pre-push; do
+    local hook="kit/templates/project/.githooks/$f"
+    if [[ -e "$SRC/.git" && "$(git -C "$SRC" ls-files --stage -- "$hook")" != "100755 "* ]]; then
+      bad "$hook 실행 권한 누락 — git update-index --chmod=+x -- $hook"
+    elif [[ ! -x "$SRC/$hook" ]]; then
+      bad "$hook 체크아웃 파일에 실행 권한이 없음"
+    else
+      ok "$f 실행 권한"
+    fi
+  done
   for f in "$SRC"/kit/bin/*.sh "$SRC/kit/bin/ak" "$SRC"/kit/templates/project/.githooks/* "$SRC"/kit/templates/project/.agents/hooks/*.sh "$SRC/install.sh" "$0"; do
     bash -n "$f" 2>>"$T/syntax.err" || bad_list+="$f "
   done

@@ -28,9 +28,9 @@ if has_file '(auth|login|session|token|password|crypto|permission|admin|middlewa
   pick security "인증·권한·입력 처리·쿼리·업로드 같은 보안 민감 코드가 바뀜"
 fi
 # 성능: 쿼리·반복·캐시·대량 처리
-if has_file '(migration|\.sql$|repository|repo\.|query|cache|worker|job|batch|index)' \
+if has_file '\.(tsx|jsx|vue|svelte|html|astro|css|scss)$' || has_file '(migration|\.sql$|repository|repo\.|query|cache|worker|job|batch|index)' \
    || has_text '(SELECT |JOIN |GROUP BY|ORDER BY|CREATE INDEX|\.findMany|\.findAll|for .* in .*:|\.forEach\(|\.map\(.*await|await .* for |Promise\.all|useEffect|useMemo|useCallback|setInterval|paginat|LIMIT |OFFSET |bulk|batch|cache|N\+1|\.clone\(\)|Vec::with_capacity|collect::<)'; then
-  pick performance "쿼리·반복 처리·캐시·대량 처리 코드가 바뀜"
+  pick performance "화면 또는 쿼리·반복 처리·캐시·대량 처리 코드가 바뀜"
 fi
 # 접근성: 화면
 if has_file '\.(tsx|jsx|vue|svelte|html|astro|css|scss)$'; then
@@ -75,6 +75,10 @@ if [[ ${#LENS[@]} -gt 0 ]]; then
     [[ -f "$f" ]] || continue
     echo
     echo "#### 관점: ${LENS[$i]} — ${WHY[$i]}"
+    case "${LENS[$i]}" in
+      performance) echo "같은 조건의 변경 전후 측정값과 단위를 대조한다. 자료가 부족하면 성능 변화는 미검증으로 남긴다.";;
+      accessibility) echo "자동 검사 결과와 키보드 이동·포커스·읽기 순서·모션 감소 수동 확인을 구분하고 확인하지 못한 항목을 명시한다.";;
+    esac
     grep -v '^<!-- 출처' "$f"
   done
   echo

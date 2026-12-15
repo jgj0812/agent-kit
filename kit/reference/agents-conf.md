@@ -101,10 +101,13 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 |---|---|---|---|
 | spec-review | WORKFLOW_SPEC_REVIEW | on, off, ask | on |
 | design-review | WORKFLOW_DESIGN_REVIEW | on, off, ask | on |
+| browser-test | WORKFLOW_BROWSER_TEST | auto, on, off | auto |
 | review | WORKFLOW_REVIEW | on, off, ask | on |
 | simplify | WORKFLOW_SIMPLIFY | auto, off, ask | ask |
 | docs | WORKFLOW_DOCS | delegate, direct | delegate |
 | github | WORKFLOW_GITHUB | delegate, direct | delegate |
+
+`browser-test`는 웹 UI 변경 감지(auto), 명시적 검증 요청(on), 추가 검증 생략(off)을 선택합니다. 필수 E2E와 품질 검사는 유지합니다. `.agents/project.conf`에서 시연 앱·데이터·서비스가 격리된 경우에만 `SHOT_DEMO=yes`를 설정합니다(기본 no, 앱별 `SHOT_<앱>_DEMO`). [검증 절차](frontend.md)를 참고하세요.
 
 전역 정리 설정은 기존 `SIMPLIFY_AFTER_REVIEW`도 읽습니다. `ak workflow preset full`은 기본값을 명시하고 `ak workflow reset`은 프로젝트의 진행 설정과 대기 중인 일회 설정을 지웁니다. 이미 작업에 지정한 값은 재개를 위해 유지합니다.
 `ak workflow review on --once` 등은 로컬 `.agents/runs/workflow/state.json`에 대기합니다. 지휘자가 `ak workflow begin '003-search'`로 귀속한 뒤 `ak workflow show '003-search'`로 읽습니다. 작업마다 고유 ID를 쓰세요. 같은 ID는 재개로 취급합니다.

@@ -32,6 +32,7 @@ Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, C
 | 자리 비움 실행 예약 (작업 스케줄러) | `/autopilot schedule 01:00 6h` |
 | 역할·모델 배정 보기와 바꾸기 | `/team` |
 | [변경에 맞는 설계 점검](docs/workflow.md#변경에-맞는-설계-점검) | `ak design-check '003-search'`로 선택한 설계 항목의 누락 확인. `--guide`로 해당 지침만 조회 |
+| [웹 UI 동작 검증](docs/workflow.md#웹-ui-동작-검증) | `ak browser-test`로 시연 환경에서 사용자 흐름과 화면 상태, 브라우저·네트워크 오류 확인 |
 | [작업 단위 구현과 재개](docs/workflow.md#작업-단위-구현과-재개) | `ak steps '003-search'`로 승인된 계획과 완료 커밋·남은 작업 확인. `ak stats`로 키트 버전별 시간·토큰·재시도 비교 |
 | [검토와 문서 작성 방식](docs/workflow.md#프로젝트별-진행-방식) | `ak workflow` · `/ak:workflow` (Codex `$ak:workflow`). Codex 단독 구성에는 `ak workflow preset balanced`를 추천합니다. 자동 적용하지 않습니다. |
 | [설치 환경에 맞는 팀 추천](docs/engines.md#설치-환경에-맞는-팀-추천) | `/ak:team auto` (Codex `$ak:team auto`) 또는 터미널에서 `ak team auto codex` |

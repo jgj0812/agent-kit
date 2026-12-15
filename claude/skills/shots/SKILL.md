@@ -26,7 +26,7 @@ argument-hint: "[setup | run [id,...] | missing | screens <화면id,...> | check
 4. **webview 만**: 데스크톱 기능(파일 열기, Rust/Node 명령)은 브라우저에서 없다. `~/.agent-kit/reference/shots/mock-tauri.js`(또는 `mock-electron.js`)를 `docs/manual/shots-mock.js` 로 복사하고, 앱이 화면을 그릴 때 부르는 명령(코드에서 `invoke(` / `ipcRenderer.invoke(` 검색)에 시연용 응답을 채운다. `SHOT_MOCK="docs/manual/shots-mock.js"`.
 5. **도구** (web·webview): `bash ~/.agent-kit/bin/shots.sh status` 에서 Playwright 가 없으면 설치할지 묻는다 → `bash ~/.agent-kit/bin/shots.sh install` (키트 캐시에 설치, 프로젝트 의존성은 건드리지 않음. Windows 는 설치된 Edge 를 쓰므로 브라우저를 받지 않는다). android 는 `adb`, ios 는 `xcrun` 이 있는지 확인만 한다.
 6. `docs/manual/shots.yml` 이 없으면 템플릿(`~/.agent-kit/templates/project/docs/manual/shots.yml`)을 복사한다.
-7. **시험 한 장**: 첫 화면 하나를 shots.yml 에 넣고 `shots.sh run --only <id>` → 그림을 Read 로 열어 사용자에게 보여 준다. 괜찮으면 project.conf·shots.yml·(mock)을 커밋: `chore: screenshot setup`.
+7. **시험 한 장**: 첫 화면 하나를 shots.yml 에 넣고 `shots.sh run --only <id>` → 그림을 Read 로 확인하고 안전할 때만 사용자에게 보여 준다. 모든 촬영에서 개인정보가 있거나 안전을 확인하지 못한 이미지는 문서 반영·커밋을 보류한다. 괜찮으면 project.conf·shots.yml·(mock)을 커밋: `chore: screenshot setup`.
 8. 기존 매뉴얼에 `<!-- SCREENSHOT: ... -->` 표시가 있으면 "이 자리들을 자동 캡처로 바꿀까요?" 를 묻고, 예면 `/docs all` 에서 doc-writer 가 shots.yml 항목으로 바꾸게 한다.
 
 ## run / missing / screens
@@ -50,3 +50,7 @@ bash ~/.agent-kit/bin/shots.sh run --app studio          # 앱 하나만
 - 비밀번호·토큰·이메일이 보이는 자리는 `mask`.
 - 자리 비움(autopilot) 중에는 설치·설정 변경을 하지 않는다. 이미 설정된 프로젝트에서 찍기만 한다.
 - 키트가 띄운 앱만 끈다 (이미 떠 있던 dev 서버는 그대로 둔다).
+
+## 웹 UI
+
+기능 확인은 `~/.agent-kit/reference/frontend.md`에 따라 `ak browser-test`로 실행한다. checks는 캡처하지 않는다. 기존 shots 항목에 expect를 붙이면 캡처와 검증에서 공유한다.

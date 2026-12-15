@@ -58,3 +58,7 @@ bash ~/.agent-kit/bin/delegate.sh reviewer "$WT" "$REPO/.agents/runs/$ID-reviewe
 - 리뷰어 지적이 스펙 자체의 문제라면(스펙이 틀렸거나 빠짐) 구현을 고치지 말고 사용자에게 스펙 수정 여부를 묻는다.
 - 리뷰 결과에 **설계 이탈**이 있으면: 구현을 설계에 맞출지, 설계를 구현에 맞게 바꿀지 리뷰어 의견과 함께 사용자에게 묻는다.
   구현 수정 → `CHANGES_REQUIRED` 와 같이 구현자에게 되돌림. 설계 갱신 → `design-change` 스킬.
+
+## 웹 UI
+
+웹 UI는 `~/.agent-kit/reference/frontend.md` 기준으로 설계 차이와 최신 시나리오별 결과, 미검증 범위를 리뷰 자료에 포함한다. 로그 원문과 시연 데이터는 제외한다.

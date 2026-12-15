@@ -39,3 +39,7 @@ git switch main && git switch -c quick/<짧은-이름>
 ```bash
 git switch main && git merge --no-ff quick/<짧은-이름> -m "chore: <요약>" -m "Agent-Kit: quick" && git branch -d quick/<짧은-이름>
 ```
+
+## 웹 UI
+
+웹 UI 변경 시 `~/.agent-kit/reference/frontend.md`에 따라 설계와 구현 화면을 대조하고 구현 폴더에서 `ak browser-test '<id>' --ui`를 실행한다. 미검증 사유를 보고하고 필수 E2E·품질 검사를 유지한다.

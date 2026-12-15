@@ -3,6 +3,7 @@
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # 매뉴얼 스크린샷 자동 캡처: 의존 서비스 → 시연 데이터 → 앱 실행 → 캡처 → 앱 종료. 메인 체크아웃이나 worktree 에서 실행.
 #   shots.sh run [--only id,id] [--screens S-03,L-05] [--missing] [--app 이름]   찍기 (기본: 전부)
+#   shots.sh test [id] [--ui] [--app 이름]  격리된 시연 환경의 화면 상태 검증
 #   shots.sh check                 매뉴얼의 이미지 자리와 shots.yml·파일이 맞는지 (찍지 않음)
 #   shots.sh status                설정·도구 준비 상태
 #   shots.sh install               Playwright 설치 (키트 캐시, 브라우저는 설치된 Edge·Chrome 을 씀)
@@ -41,12 +42,77 @@ kill_tree() {   # $1 pid — 앱과 그 자식까지 (Windows 는 taskkill /T)
 wait_url() {   # $1 주소, $2 최대 초
   local u="$1" t="${2:-120}" i
   for ((i=0; i<t; i+=2)); do
-    node -e 'fetch(process.argv[1]).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))' "$u" 2>/dev/null && return 0
+    node -e 'fetch(process.argv[1],process.argv[2]==="test"?{redirect:"manual",signal:AbortSignal.timeout(3000)}:{}).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))' "$u" "$sub" 2>/dev/null && return 0
     sleep 2
   done; return 1
 }
 
+# 기능 검증은 캡처용 파일을 만들지 않고 앱별 독립 시연 환경만 사용한다.
+check_browser_app() (
+  local a="$1" drv="$2" start seed wait_s pid="" report
+  cd "$ROOT" || exit 2
+  export SHOT_DRIVER="$drv" SHOT_URL="$(app_var "$a" URL)" SHOT_MOCK="$(app_var "$a" MOCK)"
+  export SHOT_VIEWPORT="$(app_var "$a" VIEWPORT)" SHOT_DEMO="$(app_var "$a" DEMO)"
+  export SHOT_BROWSER="$(app_var "$a" BROWSER)" SHOT_TIMEOUT="$(app_var "$a" TIMEOUT)"
+  report="$RUNS/browser-$task-$a.json"
+  local -a params=("$MANIFEST" "$a" "${APPS[0]}" "$report")
+  node "$KIT_DIR/bin/browser-check.js" preflight "${params[@]}" || exit $?
+  start="$(app_var "$a" START)"; seed="$(app_var "$a" SEED)"; wait_s="$(app_var "$a" WAIT)"
+  if [[ -n "$start" ]] && wait_url "$SHOT_URL" 1; then echo "미검증 — 시연 포트가 이미 사용 중입니다"; exit 3; fi
+  bash "$KIT_DIR/bin/services.sh" up >/dev/null 2>&1
+  if [[ $? == 1 ]]; then echo "미검증 — 의존 서비스 준비 실패"; exit 3; fi
+  if [[ -n "$seed" ]]; then bash -c "$seed" >/dev/null 2>&1 || { echo "미검증 — 시연 데이터 준비 실패"; exit 3; }; fi
+  if [[ -n "$start" ]]; then
+    trap 'kill_tree "$pid"' EXIT
+    trap 'exit 130' INT TERM HUP
+    bash -c "$start" >/dev/null 2>&1 & pid=$!
+  fi
+  [[ -n "$start" ]] || wait_s="${wait_s:-1}"
+  wait_url "$SHOT_URL" "${wait_s:-120}" || { echo "미검증 — 시연 앱 응답 없음"; exit 3; }
+  node "$KIT_DIR/bin/browser-check.js" run "${params[@]}"
+)
+
 case "$sub" in
+test)
+  task=""; ui=no; only=""
+  while (( $# )); do
+    case "$1" in
+      --ui) ui=yes;;
+      --app) [[ ${2:-} =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2; only="$2"; shift;;
+      *) [[ -z "$task" && "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 2; task="$1";;
+    esac
+    shift
+  done
+  cd "$ROOT" || exit 2
+  if [[ -z "$task" ]]; then
+    branch="$(git branch --show-current)"
+    if [[ "$branch" =~ ^impl/([a-zA-Z0-9][a-zA-Z0-9._-]*)$ ]]; then task="${BASH_REMATCH[1]}"; fi
+  fi
+  scope="$(MAIN_BRANCH="${MAIN_BRANCH:-main}" node "$KIT_DIR/bin/browser-check.js" scope "$task" "$ui")" || exit 2
+  case "$scope" in
+    off) echo "추가 브라우저 검증 꺼짐 — 필수 검사는 유지"; exit 0;;
+    skip) echo "웹 UI 변경 감지 안 됨 — 추가 브라우저 검증 생략"; exit 0;;
+    on|auto) ;;
+    *) exit 2;;
+  esac
+  if ! needs_browser; then
+    if configured && [[ "$scope" == auto && "$ui" == no ]]; then echo "웹 앱 아님 — 추가 브라우저 검증 생략"; exit 0; fi
+    echo "미검증 — web 또는 webview 설정 없음"; exit 3
+  fi
+  task="${task:-manual}"; count=0; overall=0
+  for a in "${APPS[@]}"; do
+    [[ "$a" =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
+    [[ -n "$only" && "$a" != "$only" ]] && continue
+    drv="$(app_var "$a" DRIVER)"
+    [[ "$drv" == web || "$drv" == webview ]] || continue
+    echo "── $a ($drv)"; count=$((count+1))
+    check_browser_app "$a" "$drv"; rc=$?
+    if (( rc == 3 )); then
+      if (( overall == 0 )); then overall=3; fi
+    elif (( rc != 0 )); then overall="$rc"; fi
+  done
+  if (( !count )); then echo "미검증 — 일치하는 웹 앱 없음"; exit 3; fi
+  exit "$overall";;
 install)
   mkdir -p "$CACHE" && cd "$CACHE" || exit 1
   [[ -f package.json ]] || echo '{"name":"agent-kit-shots","private":true}' > package.json

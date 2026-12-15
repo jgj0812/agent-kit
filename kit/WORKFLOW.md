@@ -122,3 +122,7 @@
 - Codex의 일반 선택형 질문은 `CONDUCTOR-codex.md`의 질문 도구 순서를 따른다. 선택지 응답으로 승인 명령을 대신하지 않는다.
 
 `/ak:dashboard`·`/ak:budget`·`/ak:recommend`·`/ak:checkpoint` 스킬을 지원한다. 작업 현황은 `ak dashboard`, 기능별 한도는 `ak budget <id>`로 확인한다. 예산 소진(11)이면 위임을 중단한다. `ak recommend` 결과로 배정을 바꾸기 전에 사용자에게 확인한다. 재개 시 `ak checkpoint diff <id>`로 변경 목록을 비교하며 파일을 자동 복원하지 않는다.
+
+## 웹 화면 검증
+
+웹 UI 변경 시 `~/.agent-kit/reference/frontend.md`에 따라 설계와 구현 화면을 대조하고 구현 폴더에서 `ak browser-test '<id>' --ui`를 실행한다. 미검증 사유를 보고하고 필수 E2E·품질 검사를 유지한다. browser-test 기본 auto는 웹 UI 변경에 적용한다. on은 변경 감지와 무관하게 시도하고 off는 추가 실행만 생략한다. 실패 시 수정 후 다시 확인한다.

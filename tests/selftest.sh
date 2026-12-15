@@ -12,6 +12,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   update    배포 ZIP·업데이트·체크섬·복구
 #   repair    ak doctor --fix 미리보기·복구·충돌 보존
 #   resume    중단 지점·승인 대기·결과 재사용·세션 연결
+#   browser   웹 화면 검증 범위·상태·오류·캡처 회귀
 #   design    설계 점검 범위·계약·이관·기존 스펙 호환
 #   steps     구현 순서·재개·승인 기준 충돌
 #   workflow  진행 설정·작업 귀속·민감정보 보호
@@ -38,7 +39,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules design steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules browser design steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -1097,6 +1098,13 @@ g_stats() {
   run node "$KIT/bin/budget.js" 001-x --check --engine codex; expect_rc 8 "일일 예산 소진 조회"
   is "끄면 추가 기록 없음" "$(wc -l < "$file" | tr -d ' ')" 10
   cd "$start" || return
+}
+
+g_browser() {
+  section "웹 화면 기능 검증"
+  fresh_kit
+  run node "$SRC/tests/browser.js" "$KIT" "$T/browser project"
+  expect_rc 0 "검증 범위와 격리·상태·브라우저 오류·네트워크 실패·기존 캡처"
 }
 
 g_design() {

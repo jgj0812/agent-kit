@@ -13,11 +13,12 @@ async function test() {
   fs.writeFileSync(conf,'GITHUB_FLOW="team"\r\n');
   fs.appendFileSync(path.join(kit,'agents.conf'),'\nSIMPLIFY_AFTER_REVIEW=auto\n');
   assert.match(run(),/simplify auto/);
-  for(const [preset,values] of Object.entries({full:'on on on ask delegate delegate',balanced:'off on on ask direct direct',lean:'off off on off direct direct'}))
+  for(const [preset,values] of Object.entries({full:'on on on ask delegate delegate auto',balanced:'off on on ask direct direct auto',lean:'off off on off direct direct auto'}))
     assert.equal(run('preset',preset).trim().split(/\r?\n/).map(s=>s.split(' ')[1]).join(' '),values);
-  for(const [k,v] of Object.entries({'spec-review':'ask','design-review':'ask',review:'off',docs:'direct',github:'direct',simplify:'auto'}))
+  for(const [k,v] of Object.entries({'spec-review':'ask','design-review':'ask',review:'off',docs:'direct',github:'direct',simplify:'auto','browser-test':'off'}))
     assert.ok(run(k,v).includes(k+' '+v));
   assert.throws(()=>run('review','direct'));
+  run('browser-test','on','--once');
   run('review','on','--once');
   const begin=require('util').promisify(cp.execFile);
   const ids=['one','two'];
@@ -28,6 +29,8 @@ async function test() {
   run('docs','delegate','--once');
   assert.match(run('begin',id),/docs direct/);
   assert.match(run('begin','third'),/docs delegate/);
+  assert.match(run('show',id),/browser-test off/);
+  assert.match(run('show',ids.find(k=>k!==id)),/browser-test on/);
   const spec=path.join(dir,'specs',id,'spec.md');
   fs.mkdirSync(path.dirname(spec),{recursive:true});
   fs.writeFileSync(spec,'---\nstatus: in-review\n---\n');

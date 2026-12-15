@@ -95,3 +95,7 @@ git -C "$WT" add docs/manual CHANGELOG.md && git -C "$WT" commit -m "docs($ID): 
 - 결과 diff 를 사용자에게 보여주고, 승인하면 커밋 후 main 에 머지한다.
 - 이미 출시된 기능 중 매뉴얼이 없는 것도 이때 채운다 (`/adopt` 직후 처음 매뉴얼을 만들 때 유용).
 - 이때 `shots.sh run --missing` 으로 빠진 그림을 채우고, 화면이 많이 바뀌었으면 `shots.sh run`(전부 다시)을 제안한다.
+
+## 웹 UI
+
+화면 캡처 성공과 사용자 흐름 검증을 구분한다. 기존 shots.yml의 checks와 expect를 보존한다.

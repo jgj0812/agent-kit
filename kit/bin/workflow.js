@@ -4,7 +4,7 @@ const {randomUUID} = require('crypto');
 const reviews = ['on','off','ask'], writing = ['delegate','direct'];
 const choices = new Map([
   ['spec-review', reviews], ['design-review', reviews], ['review', reviews],
-  ['simplify', ['ask','auto','off']], ['docs', writing], ['github', writing]
+  ['simplify', ['ask','auto','off']], ['docs', writing], ['github', writing], ['browser-test', ['auto','on','off']]
 ]);
 const keys = [...choices.keys()];
 const full = Object.fromEntries(keys.map(k => [k, choices.get(k)[0]]));

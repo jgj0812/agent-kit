@@ -79,3 +79,7 @@ bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/$I
 ## 보여주는 방법
 - 와이어프레임은 파일 경로를 알려주고 "브라우저로 열어 확인해 주세요"라고 안내한다.
 - Mermaid 다이어그램은 문서 경로와 함께 핵심 다이어그램 코드 블록을 대화에도 보여준다.
+
+## 웹 UI
+
+웹 UI는 `~/.agent-kit/reference/frontend.md`에 따라 기존 디자인 시스템과 공통 토큰을 우선하고 화면 폭·상태별 동작, 키보드와 모션 감소, 시연 시나리오와 기대 결과를 설계한다.

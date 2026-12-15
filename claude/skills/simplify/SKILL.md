@@ -43,3 +43,7 @@ bash ~/.agent-kit/bin/delegate.sh simplifier "$WT" "$REPO/.agents/runs/$ID-simpl
 
 ## 4. 보고
 바꾼 것·하지 않은 제안·검증 결과를 요약한다. 상태가 `documented` 였고 정리로 사용자에게 보이는 동작이 바뀌지 않았으면 문서는 다시 쓰지 않는다.
+
+## 웹 UI
+
+화면 동작이나 스타일을 정리했다면 `~/.agent-kit/reference/frontend.md`의 시각 비교와 브라우저 검증을 다시 수행한다.

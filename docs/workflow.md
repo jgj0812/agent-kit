@@ -234,3 +234,44 @@ Codex·Antigravity 지휘자의 승인은 [Codex](engines.md#codex-를-지휘자
 `ak design-check '003-search'`는 메인 체크아웃에서 커밋 전 스펙을 읽습니다. `--json`은 선택 항목과 누락 목록을 반환합니다. 누락은 종료 코드 10, 입력 오류는 2입니다. 선택하지 않은 스펙은 검사 대상이 없다고 표시합니다. 내용의 정확성과 누락된 적용 범위는 작성자가 직접 확인합니다. `design-review off`에서도 이 확인을 유지하며 독립 검토를 호출하지 않습니다.
 
 되읽기와 문서 검증에서는 예상 독자가 파일만 보고 시작 조건·정상 결과·실패 시 대응을 찾을 수 있는지 확인합니다. 답이 없는 중요한 질문은 문서 위치와 영향까지 보고합니다.
+
+## 웹 UI 동작 검증
+
+모든 프리셋은 `ak workflow browser-test auto`로 시작합니다. 구현 작업 폴더에서 `ak browser-test`를 실행하면 브랜치 차이와 작업 중인 파일에서 웹 UI 변경을 찾습니다. CLI나 백엔드만 바뀌면 브라우저를 열지 않습니다. 변경을 이미 커밋한 기본 브랜치 등에서 화면 변경을 알고 있다면 `ak browser-test '003-search' --ui`를 씁니다. 여러 앱 중 하나만 확인하려면 `--app admin`을 붙입니다.
+
+- `ak workflow browser-test on`은 변경 감지와 무관하게 검증을 시도합니다. 다음 작업에만 적용하려면 `--once`를 붙입니다.
+- `ak workflow browser-test off`는 `--ui`를 붙여도 추가 검증을 생략합니다. 필수 E2E와 프로젝트 품질 검사는 모든 모드에서 실행합니다.
+
+### 시연 환경 준비
+
+기존 스크린샷 설정을 재사용합니다. 예를 들어 변경한 앱을 시연 데이터로 별도 실행한 뒤 메인 작업 폴더의 `.agents/project.conf`에 다음과 같이 설정합니다. **앱과 연결된 서비스·데이터가 모두 격리됐음을 확인한 뒤에만** SHOT_DEMO를 yes로 지정하세요. 이 값은 사용자의 확인을 기록하며 데이터베이스를 직접 분리하지 않습니다.
+
+```bash
+SHOT_DRIVER=web
+SHOT_URL=http://127.0.0.1:4173
+SHOT_DEMO=yes
+```
+
+SHOT_START가 있으면 빈 포트에서 앱을 시작하고 검증 후 종료합니다. SHOT_SEED도 실행되므로 시연용 명령만 사용하세요. webview는 SHOT_MOCK이 필요합니다. 브라우저 요청은 같은 출처로 제한하므로 별도 API는 시연용 프록시나 모의 응답을 사용합니다. Playwright와 브라우저 준비 상태는 `ak shots status`로 확인합니다.
+
+### 시나리오와 결과
+
+작업 폴더의 `docs/manual/shots.yml`에 실제 화면에 맞춘 예시처럼 작성합니다. checks는 검증 전용입니다. 기존 shots에 expect를 추가해도 됩니다.
+
+```yaml
+checks:
+  - id: open-settings
+    target: /
+    viewport: 390x844
+    steps:
+      - click: "#open"
+    expect:
+      - visible: "#panel"
+      - disabled: "#save"
+```
+
+각 흐름은 새 브라우저 컨텍스트에서 공통 setup, target 이동, steps, expect 순으로 실행합니다. visible·hidden·enabled·disabled·focused로 조작 후 상태를 확인합니다. 스크립트 예외, 콘솔 오류, 요청 실패, HTTP 400 이상은 실패로 집계합니다. 오류 화면 자체를 확인할 때는 시연용 상태를 주입해 의도한 오류와 실제 통신 실패를 구분하세요.
+
+종료 코드 0은 통과 또는 생략(출력으로 구분), 1은 검증 실패, 2는 명령·실행 오류, 3은 환경·시나리오 부족에 따른 미검증입니다. 실행을 마친 앱별로 메인 폴더의 `.agents/runs/browser-<작업ID>-<앱>.json`에 시각·커밋·시나리오별 결과와 오류 수를 기록합니다. 기본 이름은 manual과 default입니다. 생략·미검증 시 이전 기록을 현재 결과로 사용하지 마세요.
+
+[화면 설계와 검증 기준](../kit/reference/frontend.md)에 따라 모바일·태블릿·데스크톱에서 실제 화면을 설계와 대조합니다. 성능은 변경 전후 측정값으로 판단하고 접근성 자동 검사와 수동 확인 결과는 구분합니다.

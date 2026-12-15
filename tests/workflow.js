@@ -14,7 +14,7 @@ async function test() {
   fs.appendFileSync(path.join(kit,'agents.conf'),'\nSIMPLIFY_AFTER_REVIEW=auto\n');
   assert.match(run(),/simplify auto/);
   for(const [preset,values] of Object.entries({full:'on on on ask delegate delegate auto',balanced:'off on on ask direct direct auto',lean:'off off on off direct direct auto'}))
-    assert.equal(run('preset',preset).trim().split(/\r?\n/).map(s=>s.split(' ')[1]).join(' '),'off '+values+' delegate');
+    assert.equal(run('preset',preset).trim().split(/\r?\n/).map(s=>s.split(' ')[1]).join(' '),'off off '+values+' delegate');
   for(const [k,v] of Object.entries({'spec-review':'ask','design-review':'ask',review:'off',docs:'direct',github:'direct',simplify:'auto','browser-test':'off'}))
     assert.ok(run(k,v).includes(k+' '+v));
   assert.throws(()=>run('review','direct'));
@@ -32,6 +32,14 @@ async function test() {
     assert.equal(impl.mode({team},{implementation:'auto'}),'direct');
     assert.equal(impl.mode({team},{implementation:'auto'},true),'delegate');
   }
+  const {challenge}=require(bin('workflow.js'));
+  for(const review of ['off','ask','on']) for(const mode of ['off','auto','on'])
+    for(const risk of [true,false]) for(const yes of [true,false])
+      assert.equal(challenge({'design-review':review,challenge:mode},risk,yes),
+        review!=='off'&&(review!=='ask'||yes)&&mode!=='off'&&(mode!=='auto'||risk));
+  run('challenge','on','--once');
+  run('begin','challenge');
+  assert.match(run('check-challenge','challenge','normal','yes'),/독립 반론 실행/);
   run('browser-test','on','--once');
   run('review','on','--once');
   const begin=require('util').promisify(cp.execFile);

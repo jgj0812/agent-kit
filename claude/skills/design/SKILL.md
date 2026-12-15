@@ -66,10 +66,12 @@ ROLE: design-reviewer
 bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/$ID-design-reviewer.prompt.md" "$REPO/.agents/runs/$ID-design-reviewer.out.md"
 ```
 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절을 따른다.
+ak workflow challenge off|auto|on [--once]. 기본 off에서도 첫 검토에서 가정·실패 조건·대안·호환성·복구 가능성을 확인한다. 인증·권한, 데이터 이관, 기존 API 호환성, 핵심 아키텍처, 복구가 어려운 변경, 공통 계약 변경은 고위험이다. auto는 고위험만, on은 모든 설계에 독립 반론을 더한다. design-review off 또는 ask 거절이면 두 호출 모두 생략한다.
+- 첫 결과를 반영하기 전에 ak workflow check-challenge '<id>' high yes로 판정한다(일반은 normal, ask 거절은 no, ID가 없는 설계는 위 규칙을 적용). 실행 대상이면 동일한 원본 설계와 제약만 주고 DESIGN_REVIEWER를 새 컨텍스트로 한 번 더 호출한다. 별도 challenge 프롬프트·출력 파일을 쓰고 이전 결론·출력·대화 기록은 전달하거나 읽지 않도록 한다. 가장 강한 반례와 재현 조건을 요청한다. 지휘자가 두 근거를 대조해 중복·오탐을 제거한다. 중대한 의심은 근거 확인 전까지 보류한다. 두 결과를 합쳐 기존 재검토 한도와 사용자 승인을 적용한다.
 - `REVISE` → 지적을 반영하거나, 반영하지 않을 이유가 있으면 그 이유를 정리한다. 다시 검토는 1회까지.
 - 검토 결과는 사용자 승인 요청 때 요약해서 함께 보여준다 (반영한 것 / 반영하지 않은 것과 이유).
 
-선택 항목이 없고 설계 변경이 아주 작으면(문구 수정, 화면 요소 1~2개 추가) 검토를 건너뛰어도 된다. 건너뛰었다고 알린다.
+작은 변경에도 설정한 검토 결정을 따른다.
 
 ## 4. 넘겨주기
 - `<id>` 모드: 커밋하지 않는다. 호출한 `/spec` 이 스펙과 설계를 **한 번에** 사용자 승인 받고 같이 커밋한다.

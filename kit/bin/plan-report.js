@@ -38,6 +38,13 @@ function build() {
       delegations++;
       return { label, role, engine: r.engine, model: r.model || r.default_model };
     });
+    const design=steps.find(s=>s.role==='design-reviewer');
+    if(design&&settings.challenge!=='off'){
+      if(workflow.challenge(settings,false)){
+        steps.splice(steps.indexOf(design)+1,0,{...design,label:'독립 반론'});
+        delegations++;
+      } else warnings.push(id+' 설계 검토 결정·위험도에 따라 독립 반론 1회 추가 가능');
+    }
     if (rule === '3') blockers.push('역할 배정 위반');
     features.push({ ...f, settings, steps });
     if (f.status !== 'tests-approved' || blockers.length) continue;

@@ -3,7 +3,7 @@ const {fs,path,root,valid,folder,main} = require('./project-tools');
 const {randomUUID} = require('crypto');
 const reviews = ['on','off','ask'], writing = ['delegate','direct'];
 const choices = new Map([
-  ['parallel',['off','auto']], ['spec-review', reviews], ['design-review', reviews], ['review', reviews],
+  ['challenge',['off','auto','on']], ['parallel',['off','auto']], ['spec-review', reviews], ['design-review', reviews], ['review', reviews],
   ['simplify', ['ask','auto','off']], ['docs', writing], ['github', writing], ['browser-test', ['auto','on','off']]
 ]);
 const impl=require("./implementation");
@@ -81,9 +81,21 @@ function locked(fn) {
   }
   try { fn(); } finally { fs.rmdirSync(dir); }
 }
-module.exports = {load,resolve,presets,locked,save};
+function challenge(settings,highRisk,accepted=false){
+  const review=settings['design-review'];
+  return (review==='on'||(review==='ask'&&accepted))&&
+    (settings.challenge==='on'||(settings.challenge==='auto'&&highRisk));
+}
+module.exports = {challenge,load,resolve,presets,locked,save};
 if (require.main===module) main(()=>{
   const args = process.argv.slice(2);
+  if(args[0]==='check-challenge'){
+    const [,id,risk,decision]=args;
+    if(!valid(id)||!['high','normal'].includes(risk)||!['yes','no'].includes(decision)||args.length!==4)
+      throw Error('ak workflow check-challenge <id> high|normal yes|no');
+    process.chdir(root());
+    return console.log(challenge(resolve(load(),id),risk==='high',decision==='yes')?'독립 반론 실행':'추가 호출 생략');
+  }
   if(args[0]==='run' && args.length<=4){
     process.chdir(root());
     return locked(()=>{

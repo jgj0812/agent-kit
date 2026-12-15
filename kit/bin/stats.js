@@ -74,6 +74,9 @@ async function report(filters) {
   const file = path.join(dir, 'stats.jsonl');
   const total = empty(), groups = { engines: new Map(), roles: new Map(), features: new Map(), versions: new Map() };
   const cutoff = filters.days ? Date.now() / 1000 - filters.days * 86400 : 0;
+  const implementations=require('./implementation').history(root,filters,cutoff);
+  const delegated=new Map(implementations.filter(i=>i.method==='delegate'&&i.tokens==null)
+    .map(i=>[i.id,{item:i,count:0,complete:true,tokens:0}]));
   if (filters.pairs) groups.pairs = new Map();
   let invalid = 0;
   const target = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -90,6 +93,13 @@ async function report(filters) {
       if (row.ended < cutoff || (filters.engine && filters.engine !== row.engine) ||
           (filters.feature && filters.feature !== row.feature)) continue;
       add(total, row);
+      const measurement=delegated.get(row.feature);
+      if(measurement&&row.role==='implementer'&&![3,8,11].includes(row.code)&&
+         row.ended>=Math.floor(measurement.item.started/1000)&&row.ended<=measurement.item.ended/1000){
+        measurement.count++;
+        if(count(row.input)&&count(row.output)) measurement.tokens+=row.input+row.output;
+        else measurement.complete=false;
+      }
       const version = typeof row.kitVersion==='string' && /^\d+\.\d+\.\d+$/.test(row.kitVersion) ? row.kitVersion : '미기록';
       if (!groups.versions.has(version)) groups.versions.set(version,empty());
       add(groups.versions.get(version),row);
@@ -100,6 +110,8 @@ async function report(filters) {
     }
   }
   const result = { project: path.basename(root), filters, invalid, total: finish(total) };
+  for(const m of delegated.values()) if(m.count&&m.complete) m.item.tokens=m.tokens;
+  result.implementations=implementations;
   result.reviews = require('./review-stats')(root,filters,cutoff);
   result.claudeSubagents = !filters.feature && (!filters.engine || filters.engine === 'claude') ? subagents(dir, cutoff) : [];
   for (const [name, map] of Object.entries(groups))
@@ -115,6 +127,7 @@ function show(p) {
     console.log('Claude 서브에이전트 · 보관 중인 종료 기록 (성공률 제외)');
     for (const r of p.claudeSubagents) console.log('  ' + r.role + ' · 종료 ' + r.completed + '회 · ' + r.seconds + '초');
   }
+  for(const i of p.implementations) console.log(i.id+' · '+i.method+' · 경과 '+i.seconds+'초 · 수정 '+i.fixes+'회 · 최초 테스트 '+i.first+' · 토큰 '+(i.tokens??'미측정'));
   const r=p.reviews;
   if (r.rounds) {
     console.log('리뷰 '+r.features+'개 작업 · '+r.rounds+'회 · 확인된 결함 '+r.confirmed+' · 오탐 '+r.falsePositive+
@@ -142,13 +155,17 @@ function show(p) {
   console.log('\n성공률은 실제 위임의 종료코드 기준입니다. — 는 미보고, 변경 파일은 시도별 Git 상태 변화 건수입니다.');
 }
 function csv(p) {
-  const columns = ['group', 'name', ...Object.keys(finish(empty())), 'completed', 'features','rounds','changes','confirmed','falsePositive','duplicate','withdrawn','averageFixRounds','falsePositiveRate'];
+  const columns = ['group', 'name', ...Object.keys(finish(empty())), 'completed', 'features','rounds','changes','confirmed','falsePositive','duplicate','withdrawn','averageFixRounds','falsePositiveRate','method','first','fixes','tokens'];
   const rows = [columns.join(',')];
   for (const group of ['total', 'engines', 'roles', 'features', 'versions', 'claudeSubagents']) {
     for (const item of group === 'total' ? [p.total] : p[group]) {
       const row = { group, name: item.role, ...item, codes: JSON.stringify(item.codes) };
       rows.push(columns.map(k => '"' + String(row[k] ?? '').replace(/"/g, '""') + '"').join(','));
     }
+  }
+  for(const i of p.implementations){
+    const row={group:'implementations',name:i.id,...i};
+    rows.push(columns.map(k=>row[k]??'').join(','));
   }
   if (p.reviews.rounds) rows.push(columns.map(k=>k==='group'?'reviews':p.reviews[k]??'').join(','));
   return '\uFEFF' + rows.join('\r\n') + '\r\n';

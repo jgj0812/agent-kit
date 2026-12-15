@@ -14,10 +14,24 @@ async function test() {
   fs.appendFileSync(path.join(kit,'agents.conf'),'\nSIMPLIFY_AFTER_REVIEW=auto\n');
   assert.match(run(),/simplify auto/);
   for(const [preset,values] of Object.entries({full:'on on on ask delegate delegate auto',balanced:'off on on ask direct direct auto',lean:'off off on off direct direct auto'}))
-    assert.equal(run('preset',preset).trim().split(/\r?\n/).map(s=>s.split(' ')[1]).join(' '),values);
+    assert.equal(run('preset',preset).trim().split(/\r?\n/).map(s=>s.split(' ')[1]).join(' '),values+' delegate');
   for(const [k,v] of Object.entries({'spec-review':'ask','design-review':'ask',review:'off',docs:'direct',github:'direct',simplify:'auto','browser-test':'off'}))
     assert.ok(run(k,v).includes(k+' '+v));
   assert.throws(()=>run('review','direct'));
+  assert.throws(()=>run('implementation','direct'));
+  run('implementation','auto','--once');
+  assert.match(run('begin','bug'),/implementation auto/);
+  assert.match(run(),/implementation delegate/);
+  const impl=require(bin('implementation.js'));
+  for(const engine of ['codex','claude','agy','copilot']){
+    process.env.AK_CONDUCTOR=engine;
+    const conf=fs.readFileSync(path.join(kit,'presets/codex-solo.conf'),'utf8').replaceAll('codex',engine);
+    assert.equal(impl.team(conf).fresh,false);
+    const team=impl.team(conf+'\nAK_NEW_SOLO='+engine);
+    assert.ok(team.fresh);
+    assert.equal(impl.mode({team},{implementation:'auto'}),'direct');
+    assert.equal(impl.mode({team},{implementation:'auto'},true),'delegate');
+  }
   run('browser-test','on','--once');
   run('review','on','--once');
   const begin=require('util').promisify(cp.execFile);

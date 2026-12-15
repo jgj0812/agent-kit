@@ -6,7 +6,7 @@
 - 확인: `bash ~/.agent-kit/bin/team.sh get <role>` → `엔진<TAB>모델`. 배정 바꾸기는 `/team` 스킬로만 한다 (파일 직접 수정 금지).
 - **엔진이 `claude`**: Claude Code 가 지휘자면 같은 이름의 서브에이전트를 쓴다 (`delegate.sh` 는 종료코드 3). 모델이 `opus`·`sonnet`·`haiku` 면 model 로 넘기고, `inherit`·빈 값이면 넘기지 않는다. Codex·Antigravity 가 지휘자면 `delegate.sh` 가 `claude -p` 를 외부 엔진으로 실행한다.
 - **Claude 서브에이전트가 여러 역할을 맡을 때** (Claude 만 남은 경우 등): 테스트 작성·구현·리뷰는 **각각 새 서브에이전트 호출**로 한다 — 앞 역할의 대화를 이어 쓰지 않는다. 다른 회사 모델의 교차 검증이 없으므로 리뷰 결과를 보고할 때 그 점을 한 줄 덧붙인다.
-- **Codex·Antigravity·Copilot 단독 구성**에서도 테스트·구현·리뷰는 각각 별도 위임으로 실행하고 리뷰 결과에 교차 검증의 한계를 알린다.
+- **Codex·Antigravity·Copilot 단독 구성**에서도 단독 직접 구현을 제외하고 테스트·구현·리뷰는 각각 별도 위임으로 실행하고 리뷰 결과에 교차 검증의 한계를 알린다.
 - **엔진이 `copilot`** (GitHub Copilot CLI): `delegate.sh` 가 `copilot -p` 로 실행한다. **Copilot 작업자는 커밋하지 않는다** (키트가 막음) — 구현·정리가 끝나면 지휘자가 테스트를 돌려 확인하고 `feat(<id>): …`·`refactor(<id>): …` 로 커밋한다. 셸 명령은 프로젝트 `AGENTS.md` 명령표의 빌드·테스트·lint 명령과 읽기용 git 만 허용되니, 명령표가 비어 있으면 테스트를 못 돌린다.
 - **그 외 (`codex`, `agy`, `copilot`, `custom`)**:
   ```

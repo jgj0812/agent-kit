@@ -15,6 +15,7 @@ function build() {
   const features = [], groups = [], warnings = note ? [note] : [];
   let delegations = 0, newWorktrees = 0, reusedWorktrees = 0;
   const targets=inspect(requested);
+  const multiple=targets.filter(f=>f.status==='tests-approved'&&!f.blockers.length).length>1;
   for (const f of targets) {
     const { id, worktree, blockers } = f;
     if (!requested.length && f.status === 'done' && !f.specDirty) continue;
@@ -28,7 +29,7 @@ function build() {
     }
     const steps = stages.slice(from).map(([label, role]) => {
       if (!role) return { label: f.type === 'bug' && label === '테스트 승인' ? '버그·재현 테스트 승인' : label, user: true };
-      const mode=settings[controls[role]];
+      const mode=role==='implementer'?require('./implementation').mode(data,settings,multiple):settings[controls[role]];
       if (mode==='off' || mode==='direct') return {label:label+(mode==='direct'?' (직접 작성)':' (독립 검토 생략)'), mode};
       if (mode==='ask') label+=' (실행 여부 확인)';
       const r = team.get(role);
@@ -39,6 +40,7 @@ function build() {
     if (rule === '3') blockers.push('역할 배정 위반');
     features.push({ ...f, settings, steps });
     if (f.status !== 'tests-approved' || blockers.length) continue;
+    if(settings.implementation==='direct') {groups.push({parallelSafe:false,ids:[id]});continue;}
     const last = groups[groups.length - 1];
     if (f.parallelSafe && last?.parallelSafe && last.ids.length < 3) last.ids.push(id);
     else groups.push({ parallelSafe: f.parallelSafe, ids: [id] });

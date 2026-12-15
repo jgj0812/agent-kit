@@ -6,10 +6,13 @@ const choices = new Map([
   ['spec-review', reviews], ['design-review', reviews], ['review', reviews],
   ['simplify', ['ask','auto','off']], ['docs', writing], ['github', writing], ['browser-test', ['auto','on','off']]
 ]);
+const impl=require("./implementation");
 const keys = [...choices.keys()];
 const full = Object.fromEntries(keys.map(k => [k, choices.get(k)[0]]));
 const balanced = {...full, 'spec-review':'off', docs:'direct', github:'direct'};
 const presets = new Map(Object.entries({full, balanced, lean:{...balanced,'design-review':'off',simplify:'off'}}));
+choices.set('implementation',['delegate','auto','direct']);
+keys.push('implementation');
 const name = k => 'WORKFLOW_' + k.toUpperCase().replaceAll('-','_');
 const config = '.agents/project.conf';
 const state = '.agents/runs/workflow/state.json';
@@ -26,10 +29,12 @@ function parse(text) {
 }
 function load() {
   const global = path.join(process.env.AGENT_KIT_HOME || path.dirname(__dirname),'agents.conf');
-  const base=read(global);
-  const settings={...full,...parse(base),...parse(read(config))};
+  const base=read(global), engine=impl.team(base).engine;
+  const overlay=['codex','agy','copilot'].includes(engine)?read(path.join(path.dirname(global),'agents.'+engine+'.conf')):'';
+  const team=impl.team(base,overlay);
+  const settings={...full,implementation:team.fresh?'auto':'delegate',...parse(base),...parse(read(config))};
   const {pending, tasks} = JSON.parse(read(state) || '{"pending":{},"tasks":{}}');
-  return {settings, pending, tasks};
+  return {team,settings, pending, tasks};
 }
 function resolve(data,id,preview=false,status) {
   const task = id && data.tasks['id:'+id];
@@ -41,6 +46,7 @@ function resolve(data,id,preview=false,status) {
     if (status==='in-review' || (status==='implementing' &&
         /^(?:## Round .*|판정|Verdict).*CHANGES_REQUIRED/m.test(read(report)))) result.review='on';
   }
+  if(task?.run) result.implementation=task.run.method;
   return result;
 }
 function parseOverrides(values) {
@@ -75,6 +81,14 @@ function locked(fn) {
 module.exports = {load,resolve,presets,locked,save};
 if (require.main===module) main(()=>{
   const args = process.argv.slice(2);
+  if(args[0]==='run' && args.length<=4){
+    process.chdir(root());
+    return locked(()=>{
+      const data=load();
+      impl.record(data,...args.slice(1));
+      save(state,JSON.stringify({pending:data.pending,tasks:data.tasks})+'\n');
+    });
+  }
   const once = args.at(-1)==='--once';
   if (once) args.pop();
   const [cmd='show',value] = args;
@@ -96,6 +110,7 @@ if (require.main===module) main(()=>{
   const id = begin || cmd==='show' ? value : undefined;
   if (cmd!=='show') locked(()=>{
     const data = load();
+    if(values?.implementation==='direct') impl.mode(data,values);
     if (begin) {
       const key = 'id:'+id;
       if (Object.hasOwn(data.tasks,key)) return;

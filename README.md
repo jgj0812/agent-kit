@@ -235,3 +235,5 @@ agent-kit/
    ├─ skills/                    → %USERPROFILE%\.agent-kit\skills (ak claude 용 플러그인, ak codex 용 ~/.codex/skills, ak agy 키트 에이전트가 읽음)
    └─ agents/                    → %USERPROFILE%\.claude\agents
 ```
+
+단독 구성의 직접 구현은 implement 2단계에서 주체와 승인·테스트 잠금을 확인한다.

@@ -32,7 +32,7 @@ CLAUDE_MODELS=(inherit opus sonnet haiku)
 # 지휘자별 배정: Codex·Antigravity 가 지휘할 때 agents.codex.conf·agents.agy.conf 가 있으면 역할·모델·추론 강도는 그 파일 값을 쓴다 (나머지 설정은 agents.conf)
 source "$KIT_DIR/bin/conductor.sh"
 OVERLAY="$(ak_overlay_file)"
-is_role_key() { [[ "$1" =~ ^(TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|GITHUB|[A-Z]+_MODEL_[A-Z_]+|(CODEX|COPILOT)_EFFORT_[A-Z_]+)$ ]]; }
+is_role_key() { [[ "$1" =~ ^(AK_NEW_SOLO|TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|GITHUB|[A-Z]+_MODEL_[A-Z_]+|(CODEX|COPILOT)_EFFORT_[A-Z_]+)$ ]]; }
 load() {
   unset TEST_WRITER IMPLEMENTER REVIEWER DOC_WRITER DESIGN_REVIEWER SPEC_READER SIMPLIFIER GITHUB DISABLED_ENGINES
   local _v
@@ -43,6 +43,14 @@ load() {
 }
 load
 
+mark_team() {
+  local c r
+  c="$(ak_conductor)"
+  for r in test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier github; do
+    if [[ "$(engine_of "$r")" != "$c" ]]; then set_conf AK_NEW_SOLO off; return; fi
+  done
+  set_conf AK_NEW_SOLO "$c"
+}
 key_of()   { echo "$1" | tr 'a-z-' 'A-Z_'; }                       # test-writer -> TEST_WRITER
 engine_of(){ local k; k="$(key_of "$1")"
   # github 역할을 비워 두면: Copilot 이 설치돼 있고 꺼져 있지 않으면 copilot, 아니면 claude
@@ -238,7 +246,9 @@ apply_change() {   # $1 role $2 engine $3 model(빈 값 = 그대로/기본) $4 y
     esac
   fi
   if [[ $warn == 1 && $yes != 1 ]]; then echo "확인이 필요해 저장하지 않았습니다. 그래도 바꾸려면 --yes 를 붙이세요." >&2; exit 4; fi
+  local old_engine; old_engine="$(engine_of "$r")"
   set_conf "$(key_of "$r")" "$e"
+  if [[ "$old_engine" != "$e" ]]; then load; mark_team; fi
   if [[ $mexp == 1 ]]; then set_conf "$(model_var "$e" "$r")" "$([[ $m == default ]] && echo "" || echo "$m")"; fi
   load
   echo "✔ $(label_of "$r")($r): $(engine_of "$r") · 모델 $(m2="$(model_of "$(engine_of "$r")" "$r")"; echo "${m2:-($(default_model "$(engine_of "$r")"))}")"
@@ -265,7 +275,7 @@ cmd_preset() {
       [[ $rc == 3 ]] && exit 3
       [[ $rc == 4 && $yes != 1 ]] && { echo "확인이 필요해 적용하지 않았습니다. 그래도 적용하려면 --yes 를 붙이세요." >&2; exit 4; }
       for k in "${!P[@]}"; do set_conf "$k" "${P[$k]}"; done
-      load; echo "✔ 프리셋 '$2' 적용"; cmd_show;;
+      load; mark_team; echo "✔ 프리셋 '$2' 적용"; cmd_show;;
     save)
       [[ "${2:-}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "프리셋 이름은 영문·숫자·-_ 만: '${2:-}'" >&2; exit 2; }
       { echo "# ${3:-사용자 저장 ($(date '+%Y-%m-%d'))}"
@@ -409,7 +419,7 @@ case "$sub" in
            echo "# 프리셋: ${ARGS[1]} ($(date '+%Y-%m-%d'))"
            tr -d '\r' < "$pf" | grep -E '^[A-Z_]+=' | while IFS= read -r l; do is_role_key "${l%%=*}" && echo "$l"; done; } > "$OVF"
          echo "✔ $CL 지휘용 배정: 프리셋 '${ARGS[1]}' → $OVF"
-         AK_CONDUCTOR=$CD OVERLAY="$OVF"; load; check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" || true
+         AK_CONDUCTOR=$CD OVERLAY="$OVF"; load; mark_team; check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" || true
          AK_CONDUCTOR=$CD bash "$0" show;;
     esac;;
   check)  check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" && echo "✔ 규칙 위반 없음";;

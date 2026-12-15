@@ -41,8 +41,8 @@
 
 ## 지키는 것 (Claude 와 같음)
 - 승인은 사용자가 직접 입력한 `$ak:approve` (또는 `$approve`) 로만, push·PR·머지는 `$ak:push`·`$ak:merge` (또는 `$push`·`$merge`) 로만. 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
-- 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Codex 라도 `codex` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
+- 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Codex 라도 `codex` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (단독 직접 구현 제외).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
 - `ak codex`의 프로젝트 지침 한도는 합계 64 KiB다. 작업별로 연결된 상세 지침은 해당 작업 전에 읽는다.
 
-진행 설정은 `$ak:workflow`로 관리한다. WORKFLOW.md의 begin·show, 승인 잠금을 지킨다. 생략·직접 처리에 대체 위임을 하지 않는다. 설계는 선택한 항목만 `ak design-check '003-search' --guide`로 확인하고 작성 후 같은 명령에서 --guide를 빼서 검사한다.
+진행 설정은 `$ak:workflow`로 관리한다. WORKFLOW.md의 begin·show, 직접 구현과 승인 잠금을 지킨다. 생략·직접 처리에 대체 위임을 하지 않는다. 설계는 선택한 항목만 `ak design-check '003-search' --guide`로 확인하고 작성 후 같은 명령에서 --guide를 빼서 검사한다. 

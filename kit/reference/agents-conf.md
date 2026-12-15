@@ -123,3 +123,5 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 ## 평가와 리뷰 통계
 
 `ak eval`은 agents.conf와 프로젝트 설정을 바꾸지 않습니다. `--run --model 이름`을 함께 지정해야 실제 Codex 호출이 발생합니다. `ak stats`의 리뷰 분류는 각 작업의 review.md에서 읽습니다. 별도 모델 호출은 없습니다.
+
+ak workflow implementation auto|direct|delegate [--once]. 팀 구성 때 AK_NEW_SOLO에 지휘 엔진을 기록한다. 신규 단독은 auto, 기존·혼합은 delegate가 기본이다. 프로젝트 지정값을 우선하며 프리셋 변경에도 보존한다. auto는 단독의 단일 기능·버그만 직접 구현하고 direct는 단독에서 순차 실행한다. quick은 그대로다.

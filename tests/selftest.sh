@@ -392,6 +392,7 @@ g_auto() {
   [[ ! -e "$KIT/agents.codex.conf" && ! -e "$KIT/state" ]] && ok "미리보기는 저장하지 않음" || bad "미리보기가 파일 생성"
   run "${TEAM[@]}" auto codex --yes
   expect_rc 0 "Codex 단독 적용"
+  has "신규 Codex 단독 표시" '^AK_NEW_SOLO="codex"' "$KIT/agents.codex.conf"
   is "Codex 전용 배정 8개" "$(grep -c '=codex$' "$KIT/agents.codex.conf")" 8
   cmp -s "$KIT/agents.conf" "$T/auto-base" && ok "공통 설정 보존" || bad "공통 설정 변경"
   conf DISABLED_ENGINES "codex copilot"
@@ -422,6 +423,9 @@ g_auto() {
   fresh_kit
   run env AK_TEAM_START=1 AK_MENU_KEYS=1 node "$KIT/bin/team-auto.js" start copilot 90 missing missing missing on codex agy codex agy codex claude agy claude
   expect_rc 0 "메뉴에서 Copilot 단독 구성 선택"
+  run node "$KIT/bin/team-auto.js" apply claude 90 on missing missing missing codex agy codex agy codex claude agy claude
+  expect_rc 0 "Claude 단독 배정"
+  has "빈 GitHub 담당도 Claude로 확정" '^GITHUB=claude' "$KIT/agents.conf"
   is "Copilot 전용 배정 8개" "$(grep -c '=copilot$' "$KIT/agents.copilot.conf")" 8
 }
 
@@ -1142,7 +1146,7 @@ g_workflow() {
   section "진행 설정과 민감정보 보호"
   fresh_kit
   run node "$SRC/tests/workflow.js" "$KIT" "$T/workflow project"
-  expect_rc 0 "프리셋·병렬 귀속·재개·민감정보"
+  expect_rc 0 "단독 구현·프리셋·병렬 귀속·재개·민감정보"
   new_project || return
   write_spec "$PROJ" review-skipped; commit_spec "승인 전 리뷰 생략"; expect_fail "승인 전 생략 차단"
   claude_approve slash_command approve 001-x

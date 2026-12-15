@@ -62,7 +62,7 @@
 
 ## 지키는 것 (Claude 와 같음)
 - 승인은 사용자가 직접 입력한 `/ak:approve` (또는 `$approve`) 로만, push·PR·머지는 `/ak:push`·`/ak:merge` (또는 `$push`·`$merge`) 로만 (같은 훅이 토큰을 만든다). 테스트 수정·`--no-verify`·`gh` 로 GitHub 에 쓰기를 하지 않는다.
-- 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 agy 라도 `agy` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (지휘자가 직접 구현하지 않는다).
+- 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 agy 라도 `agy` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (단독 직접 구현 제외).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
 - `AGENTS.md`에 작업별로 연결된 상세 지침은 해당 작업 전에 읽는다.
 - 프로젝트 키트 버전이 1.23.0 보다 낡았으면(`/ak:status`·`/ak:doctor` 가 알림) 승인 전에 `/ak:upgrade-project` 를 권한다 — 예전 커밋 훅은 agy 승인 토큰을 세션 기록과 대조하지 않는다.
@@ -78,3 +78,5 @@
 웹 UI 변경 시 `~/.agent-kit/reference/frontend.md`에 따라 설계와 구현 화면을 대조하고 구현 폴더에서 `ak browser-test '<id>' --ui`를 실행한다. 미검증 사유를 보고하고 필수 E2E·품질 검사를 유지한다.
 
 `ak eval`은 기본 미리보기다. 실제 모델 평가는 비용을 알리고 사용자가 명시적으로 요청한 경우에만 `--run --model 이름`으로 실행한다. 리뷰 분류와 회고 근거로 개선을 제안하되 프리셋·배정을 자동 변경하지 않는다. 배포 대상은 `~/.agent-kit/reference/design/operations.md`의 출시 준비를 점검하고 기존 push·merge 승인과 배포 권한을 유지한다.
+
+단독 구성의 직접 구현은 implement 2단계에서 주체와 승인·테스트 잠금을 확인한다.

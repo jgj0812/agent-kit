@@ -156,7 +156,10 @@ function main([mode, conductor, threshold, ...args]) {
     return 0;
   }
   if (changed().length) {
-    save(file, before, next, changed());
+    const solo=Object.values(next).every(e=>e===conductor);
+    // 단독 배정은 자동으로 따라오는 빈 역할도 확정해 다음 실행에서 같은 구성을 읽는다.
+    const keys=solo?Object.keys(next):changed();
+    save(file,before,{...next,AK_NEW_SOLO:solo?'"'+conductor+'"':'off'},[...keys,'AK_NEW_SOLO']);
     console.log('팀 배정을 적용했습니다.');
   }
   remember(next);

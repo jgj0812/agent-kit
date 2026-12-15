@@ -63,3 +63,5 @@ bash ~/.agent-kit/bin/delegate.sh reviewer "$WT" "$REPO/.agents/runs/$ID-reviewe
 ## 웹 UI
 
 웹 UI는 `~/.agent-kit/reference/frontend.md` 기준으로 설계 차이와 최신 시나리오별 결과, 미검증 범위를 리뷰 자료에 포함한다. 로그 원문과 시연 데이터는 제외한다.
+
+구현과 수정은 implement 2~3단계의 기록된 주체와 검증을 따른다. 직접 구현도 테스트 작성·리뷰와 분리하고 기존 재시도 한도를 유지한다.

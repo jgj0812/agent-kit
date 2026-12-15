@@ -6,6 +6,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   bash tests/selftest.sh                 전체
 #   bash tests/selftest.sh roles upgrade   고른 묶음만
 #   bash tests/selftest.sh --keep          끝난 뒤 임시 폴더를 지우지 않음 (실패 조사용)
+#   bash tests/selftest.sh -j 4            묶음 4개씩 동시에 (기본: CPU 수, -j 1 = 차례로). 묶음 하나만 고르면 차례로
 #
 # 묶음
 #   install   임시 홈에 설치·재설치·업그레이드, 설치 실패, 상태줄 진단
@@ -38,13 +39,77 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 set -u
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
-KEEP=0; GROUPS_WANTED=()
-for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,/^# 실제 설정/{ /^# 실제 설정/!p; }' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
+KEEP=0; GROUPS_WANTED=(); JOBS=""
+while (( $# )); do
+  case "$1" in
+    --keep) KEEP=1;;
+    -h|--help) sed -n '4,/^# 실제 설정/{ /^# 실제 설정/!p; }' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    -j|--jobs) JOBS="${2:-}"; shift;;
+    -j[0-9]*) JOBS="${1#-j}";;
+    *) GROUPS_WANTED+=("$1");;
+  esac
+  shift
+done
+[[ -z "$JOBS" || "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "-j 뒤에는 1 이상의 숫자: '$JOBS'" >&2; exit 2; }
 ALL_GROUPS=(rules eval browser design steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
 command -v git  >/dev/null 2>&1 || { echo "git 이 필요합니다" >&2; exit 2; }
+
+# ---- 묶음 병렬 실행 ------------------------------------------------------------------------
+# 묶음마다 이 스크립트를 자식으로 따로 띄운다 (자식은 각자 임시 폴더·HOME 을 만들어 서로 간섭하지 않는다).
+# 오래 걸리는 묶음부터 띄워 마지막에 긴 묶음 하나만 남는 것을 막는다 (측정 순서, 없는 묶음은 뒤에).
+SLOW_FIRST=(delegate github fallback session stats roles plan approval install steps workflow resume herdr update repair upgrade hooks rules browser auto eval design)
+if [[ -z "$JOBS" ]]; then
+  JOBS="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
+fi
+(( JOBS < 1 )) && JOBS=1
+run_parallel() {
+  local P order=() pending=() g n started=0 done_n=0 reported=" " pass=0 fail=0 failed=() t0=$SECONDS
+  P="$(mktemp -d "${TMPDIR:-/tmp}/ak-selftest-j.XXXXXX")"
+  for g in "${SLOW_FIRST[@]}" "${GROUPS_WANTED[@]}"; do
+    [[ " ${GROUPS_WANTED[*]} " == *" $g "* && " ${order[*]} " != *" $g "* ]] && order+=("$g")
+  done
+  pending=("${order[@]}")
+  printf '묶음 %d개를 %d개씩 동시에 실행합니다 (기록: %s)\n' "${#order[@]}" "$JOBS" "$P"
+  while (( done_n < ${#order[@]} )); do
+    while (( started - done_n < JOBS && ${#pending[@]} > 0 )); do
+      g="${pending[0]}"; pending=("${pending[@]:1}"); started=$((started+1))
+      ( s=$SECONDS; if (( KEEP )); then bash "$0" "$g" --keep; else bash "$0" "$g"; fi > "$P/$g.log" 2>&1
+        echo $? > "$P/$g.rc.tmp"; echo $((SECONDS - s)) > "$P/$g.sec"; mv "$P/$g.rc.tmp" "$P/$g.rc" ) &
+    done
+    sleep 1
+    for g in "${order[@]}"; do
+      [[ -f "$P/$g.rc" && "$reported" != *" $g "* ]] || continue
+      reported+="$g "; done_n=$((done_n+1))
+      local rc sec plain okn failn
+      rc="$(cat "$P/$g.rc")"; sec="$(cat "$P/$g.sec" 2>/dev/null)"
+      plain="$(sed 's/\x1b\[[0-9;]*m//g' "$P/$g.log")"
+      okn="$(grep -oE '모두 통과: [0-9]+' <<<"$plain" | tail -1 | grep -oE '[0-9]+$')"
+      if [[ "$rc" == 0 && -n "$okn" ]]; then
+        pass=$((pass + okn)); printf '\033[32m✔\033[0m %-9s %4d개 (%d초)\n' "$g" "$okn" "$sec"
+      else
+        okn="$(grep -oE '통과 [0-9]+개' <<<"$plain" | tail -1 | grep -oE '[0-9]+')"; pass=$((pass + ${okn:-0}))
+        failn="$(grep -oE '^실패 [0-9]+개' <<<"$plain" | tail -1 | grep -oE '[0-9]+')"; failn="${failn:-1}"; fail=$((fail + failn))
+        while IFS= read -r n; do failed+=("$n"); done < <(grep -E '^  - \[' <<<"$plain" | sed 's/^  - //')
+        (( ${#failed[@]} )) && [[ "${failed[*]}" == *"[$g]"* ]] || failed+=("[$g] 묶음이 비정상 종료 (종료코드 $rc) — $P/$g.log")
+        printf '\033[31m✖ %-9s 실패 %d개 (%d초)\033[0m\n' "$g" "$failn" "$sec"
+        tail -n 40 "$P/$g.log" | sed 's/^/    │ /'
+      fi
+    done
+  done
+  printf '\n(걸린 시간 %d초)\n' $((SECONDS - t0))
+  if [[ -d "$SRC/kit/state" || -d "$SRC/kit/cache" ]]; then fail=$((fail+1)); failed+=("키트 폴더(kit/) 안에 state/·cache/ 가 생김 (시험이 원본을 건드림)"); fi
+  if (( fail )); then
+    printf '\033[31m실패 %d개\033[0m / 통과 %d개\n' "$fail" "$pass"; printf '  - %s\n' "${failed[@]}"
+    echo "(묶음별 전체 기록: $P)"
+    return 1
+  fi
+  rm -rf "$P"
+  printf '\033[32m모두 통과: %d개\033[0m\n' "$pass"
+}
+if (( JOBS > 1 && ${#GROUPS_WANTED[@]} > 1 )); then run_parallel; exit $?; fi
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/ak-selftest.XXXXXX")"
 cleanup() { if (( KEEP )); then echo "임시 폴더 남김: $T"; else rm -rf "$T"; fi; }

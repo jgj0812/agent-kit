@@ -23,14 +23,17 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   8 push·PR 만들기 실패, 9 토큰 없음·만료, 10 CI 미통과·머지 불가
 set -u
 BIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "git 저장소가 아닙니다: $(pwd)" >&2; exit 3; }
-MAIN="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")"
+# 저장소 위치를 git 한 번으로 (Windows 는 프로세스 하나에 ~50ms): 첫 줄 작업 트리 최상위, 둘째 줄 공통 .git 폴더
+_GITDIRS="$(git rev-parse --show-toplevel --path-format=absolute --git-common-dir 2>/dev/null)" || _GITDIRS=""
+ROOT="${_GITDIRS%%$'\n'*}"; COMMON_GIT="${_GITDIRS#*$'\n'}"
+[[ -n "$ROOT" && -n "$COMMON_GIT" && "$COMMON_GIT" != "$_GITDIRS" ]] || { echo "git 저장소가 아닙니다: $(pwd)" >&2; exit 3; }
+MAIN="$(dirname "$COMMON_GIT")"
 CONF="$MAIN/.agents/project.conf"
 [[ -f "$CONF" ]] || { echo "키트 프로젝트가 아닙니다 (.agents/project.conf 없음): $MAIN" >&2; exit 3; }
 GITHUB_FLOW="off"; MAIN_BRANCH="main"; GITHUB_CI=""; PUSH_BRANCH_PREFIX="push/"; PUSH_SYNC="auto"; IMPL_BRANCH_PREFIX="impl/"
 source <(tr -d '\r' < "$CONF")
 MB="${MAIN_BRANCH:-main}"; REM="origin/$MB"
-STATE="$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/agent-kit"   # 사람·PC 마다 다른 기록 (커밋 안 됨)
+STATE="$COMMON_GIT/agent-kit"   # 사람·PC 마다 다른 기록 (커밋 안 됨)
 CKF="$STATE/design-checked"
 g() { git -C "$MAIN" "$@"; }
 journal() { bash "$BIN/journal.sh" - github "$1" >/dev/null 2>&1 || true; }

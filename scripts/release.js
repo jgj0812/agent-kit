@@ -12,7 +12,17 @@ const version = git('show', sha + ':kit/VERSION');
 const log = git('show', sha + ':kit/KIT_CHANGES.md');
 const sections = log.split(/^## /m).slice(1);
 if (tag !== 'v'+version || !sections[0]?.startsWith(version+' ')) throw Error('태그와 버전·변경 이력을 확인하세요.');
-const entries = tag === 'v1.47.0' ? sections.slice(0,2) : sections.slice(0,1);
+function previousReleaseVersion() {
+  try {
+    const prev = git('describe','--tags','--abbrev=0','--match','v[0-9]*.[0-9]*.[0-9]*',sha+'^');
+    return /^v\d+\.\d+\.\d+$/.test(prev) ? prev.slice(1) : null;
+  } catch { return null; }
+}
+const prevVersion = previousReleaseVersion();
+const prevIdx = prevVersion ? sections.findIndex(s => s.startsWith(prevVersion+' ')) : -1;
+const entries = tag === 'v1.47.0' ? sections.slice(0,2)
+  : prevIdx > 0 ? sections.slice(0,prevIdx)
+  : sections.slice(0,1);
 const files = ['kit','skills','engines','docs','README.md','install.sh','install.ps1'];
 const paths = git('ls-tree','-r',sha,'--',...files).split('\n');
 for (const item of paths) {

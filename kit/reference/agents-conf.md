@@ -119,3 +119,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 ### 설계 점검 범위
 
 `WORKFLOW_DESIGN_REVIEW`는 독립 검토 호출만 제어합니다. `off`에서도 작성자가 필요한 항목을 확인합니다. 전역 설정 추가 없이 스펙의 `## 설계 반영` 아래에 `- 설계 점검: api, migration`처럼 필요한 값만 지정합니다. 허용값은 decision, api, migration, library, operations입니다. 해당 사항이 없으면 줄을 생략하거나 `없음`을 씁니다. `ak design-check '003-search' --guide`는 선택된 지침만 보여주며 파일이나 승인 상태를 변경하지 않습니다.
+
+## 평가와 리뷰 통계
+
+`ak eval`은 agents.conf와 프로젝트 설정을 바꾸지 않습니다. `--run --model 이름`을 함께 지정해야 실제 Codex 호출이 발생합니다. `ak stats`의 리뷰 분류는 각 작업의 review.md에서 읽습니다. 별도 모델 호출은 없습니다.

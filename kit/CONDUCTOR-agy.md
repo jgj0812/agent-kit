@@ -76,3 +76,5 @@
 설계 시 관련 항목만 골라 `ak design-check '003-search' --guide`로 확인한다. 작성 후 `ak design-check '003-search'`로 누락을 확인하고 실제 계약·구버전 영향·실패 대응을 대조한다. 독립 설계 검토를 생략하면 작성자가 직접 확인한다. 문서의 사용 조건은 독자 질문으로 검증한다.
 
 웹 UI 변경 시 `~/.agent-kit/reference/frontend.md`에 따라 설계와 구현 화면을 대조하고 구현 폴더에서 `ak browser-test '<id>' --ui`를 실행한다. 미검증 사유를 보고하고 필수 E2E·품질 검사를 유지한다.
+
+`ak eval`은 기본 미리보기다. 실제 모델 평가는 비용을 알리고 사용자가 명시적으로 요청한 경우에만 `--run --model 이름`으로 실행한다. 리뷰 분류와 회고 근거로 개선을 제안하되 프리셋·배정을 자동 변경하지 않는다. 배포 대상은 `~/.agent-kit/reference/design/operations.md`의 출시 준비를 점검하고 기존 push·merge 승인과 배포 권한을 유지한다.

@@ -100,6 +100,7 @@ async function report(filters) {
     }
   }
   const result = { project: path.basename(root), filters, invalid, total: finish(total) };
+  result.reviews = require('./review-stats')(root,filters,cutoff);
   result.claudeSubagents = !filters.feature && (!filters.engine || filters.engine === 'claude') ? subagents(dir, cutoff) : [];
   for (const [name, map] of Object.entries(groups))
     result[name] = Array.from(map, ([name, data]) => ({ name, ...finish(data) })).sort((a, b) => b.attempts - a.attempts);
@@ -114,6 +115,13 @@ function show(p) {
     console.log('Claude 서브에이전트 · 보관 중인 종료 기록 (성공률 제외)');
     for (const r of p.claudeSubagents) console.log('  ' + r.role + ' · 종료 ' + r.completed + '회 · ' + r.seconds + '초');
   }
+  const r=p.reviews;
+  if (r.rounds) {
+    console.log('리뷰 '+r.features+'개 작업 · '+r.rounds+'회 · 확인된 결함 '+r.confirmed+' · 오탐 '+r.falsePositive+
+      ' · 중복 '+r.duplicate+' · 철회 '+r.withdrawn+' · 평균 수정 회차 '+r.averageFixRounds+
+      ' · 오탐률 '+(r.falsePositiveRate===null?'—':r.falsePositiveRate+'%'));
+    for (const [key,n] of Object.entries(r.causes)) if (n>=2) console.log('반복 분류 '+key+' '+n+'건');
+  } else console.log('분류된 리뷰 기록 없음');
   if (!s.attempts) { console.log('해당 외부 위임 통계가 없습니다. 이전 실행 로그는 ak runs 로 확인하세요.'); return; }
   console.log('외부 위임');
   console.log('시도 ' + s.attempts + '회 · 성공 ' + s.success + ' · 실패 ' + s.failed + ' · 미실행 ' + s.skipped +
@@ -134,7 +142,7 @@ function show(p) {
   console.log('\n성공률은 실제 위임의 종료코드 기준입니다. — 는 미보고, 변경 파일은 시도별 Git 상태 변화 건수입니다.');
 }
 function csv(p) {
-  const columns = ['group', 'name', ...Object.keys(finish(empty())), 'completed'];
+  const columns = ['group', 'name', ...Object.keys(finish(empty())), 'completed', 'features','rounds','changes','confirmed','falsePositive','duplicate','withdrawn','averageFixRounds','falsePositiveRate'];
   const rows = [columns.join(',')];
   for (const group of ['total', 'engines', 'roles', 'features', 'versions', 'claudeSubagents']) {
     for (const item of group === 'total' ? [p.total] : p[group]) {
@@ -142,6 +150,7 @@ function csv(p) {
       rows.push(columns.map(k => '"' + String(row[k] ?? '').replace(/"/g, '""') + '"').join(','));
     }
   }
+  if (p.reviews.rounds) rows.push(columns.map(k=>k==='group'?'reviews':p.reviews[k]??'').join(','));
   return '\uFEFF' + rows.join('\r\n') + '\r\n';
 }
 module.exports = { report };

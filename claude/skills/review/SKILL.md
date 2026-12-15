@@ -48,6 +48,7 @@ bash ~/.agent-kit/bin/delegate.sh reviewer "$WT" "$REPO/.agents/runs/$ID-reviewe
 먼저 각 지적의 코드 위치·실행 근거, 위반 기준, 발생 조건, 영향, 기존 방어와 중복, 취향 여부, 재현 또는 논리적 증명을 대조한다. 영향도(Critical/High/Medium/Low/Info)와 확신도(Confirmed/Likely/Unverified)를 따로 기록한다.
 - 구현자의 이의 제기를 받아 지휘자가 근거를 판정한다. 원 판정과 정정 사유, 오탐·중복·철회 및 최종 판정(회차 끝에 단독 줄로 `최종 판정: PASS|PASS_WITH_NOTES|CHANGES_REQUIRED` 중 하나)을 회차별로 남긴다. 확인된 결함과 명백한 위반만 반드시 수정한다. 나머지는 추가 확인·제안으로 분리하고 자동 수정하지 않는다.
 - 중대한 미확인 위험은 in-review로 보류한다. 지휘자가 근거를 확인하기 전에는 수정·통과·문서 진행 금지. 자리 비움이면 blocked로 남긴다. 이전 필수 수정은 해결 또는 근거 있는 철회까지 유지한다. 아래 분기는 최종 판정 기준이다.
+- 최종 판정 바로 앞에 `리뷰 통계: codex confirmed/test falsePositive/context` 형식의 단독 줄 하나를 남긴다. 실제 리뷰 엔진명(불명이면 unknown) 뒤에 지적별 최종 분류/원인을 공백으로 나열한다. 분류는 confirmed(확인된 결함), falsePositive(오탐), duplicate(중복), withdrawn(별도 철회) 중 하나, 원인은 context, requirement, compatibility, test, ui, other 중 하나다. 철회한 오탐은 falsePositive로만 센다. 신규 지적이 없으면 `리뷰 통계: codex none`처럼 쓴다. 재검토한 동일 지적·제안은 다시 세지 않는다. 생략·보류는 통계 줄을 쓰지 않는다. 회차 제목 날짜는 YYYY-MM-DD로 쓴다.
 - 결과를 worktree 의 `specs/<id>/review.md` 에 **회차별로 덧붙여** 저장하고 커밋한다 (`## Round N — 날짜 — 판정` 제목 아래에 민감정보를 가린 리뷰 결과와 정정 내역). 이전 회차를 지우지 않는다 — `/retro` 가 회차별 지적을 교훈의 근거로 쓴다. (`review.md` 는 보호 브랜치에서도 허용된다)
 - 판정별:
   - `PASS` / `PASS_WITH_NOTES` → 메인 체크아웃 spec 상태 `review-passed`. 제안 사항은 요약해서 보여준다.

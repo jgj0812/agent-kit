@@ -39,7 +39,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules browser design steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules eval browser design steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -1098,6 +1098,15 @@ g_stats() {
   run node "$KIT/bin/budget.js" 001-x --check --engine codex; expect_rc 8 "일일 예산 소진 조회"
   is "끄면 추가 기록 없음" "$(wc -l < "$file" | tr -d ' ')" 10
   cd "$start" || return
+}
+
+g_eval() {
+  section "고정 예제 평가와 리뷰 분류 통계"
+  fresh_kit; new_project || return
+  mkdir -p "$KIT/skills"
+  cp -R "$SRC/claude/skills/review" "$SRC/claude/skills/spec" "$KIT/skills/"
+  run node "$SRC/tests/eval.js" "$KIT" "$PROJ"
+  expect_rc 0 "평가 미리보기·가짜 엔진 비교·누락·오탐·리뷰 회차와 필터"
 }
 
 g_browser() {

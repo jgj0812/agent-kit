@@ -22,6 +22,7 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 - `$G ci-setup` → `AK_CI_SETUP=ask`(CI 가 없고 아직 안 정함)면 `~/.agent-kit/GITHUB.md` 8절대로 CI 를 만들지 묻는다. **만들기**면 CI 파일을 커밋한 뒤 이어 간다 (이번 PR 에 같이 올라가 바로 돈다). **CI 없이**·**나중에**면 그대로 이어 간다. `present`·`off` 면 묻지 않는다.
 
 ## 1. 올라갈 것 정리
+- 배포 대상의 PR 초안에는 `~/.agent-kit/reference/design/operations.md`에 따른 사용자 영향, 출시 조건, 복구 및 출시 후 확인 방법을 포함한다. 기존 승인과 배포 권한은 유지한다.
 - 초안을 만들기 전에 solo는 `$G token push`, team은 `$G token push <id>`로 승인을 확인한다. 실패하면 기존 초안을 보존하고 중단한다. agy에서 여러 키트 프로젝트가 열렸다면 대상 프로젝트 하나만 열고 사용자가 직접 명령을 다시 입력하도록 안내한다.
 - solo: `$G plan` / team: `$G plan <id>` → `AK_PLAN=`:
 - `nothing` → "올릴 것이 없어요." 끝.

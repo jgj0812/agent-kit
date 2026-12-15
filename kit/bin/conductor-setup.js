@@ -566,7 +566,7 @@ function agyPlugin() {
   if (!names?.length) throw Error('스킬 원본 누락: ' + SKILLS_SRC);
   const relative = f => path.relative(AGY_PLUGIN_WS, f).split(path.sep).join('/');
   const files = sync.skills(SKILLS_SRC, names, '.agents/plugins/ak/skills/');
-  for (const file of ['agy-query.js', 'stats.js', 'workflow.js', 'checkpoint.js', 'evidence.js', 'steps.js', 'design-check.js', 'project-tools.js', 'feature-state.js'])
+  for (const file of ['agy-query.js', 'stats.js', 'review-stats.js', 'workflow.js', 'checkpoint.js', 'evidence.js', 'steps.js', 'design-check.js', 'project-tools.js', 'feature-state.js'])
     files.set('tools/' + file, fs.readFileSync(path.join(KIT, 'bin', file)));
   for (const topic of require('./design-check').topics) {
     const guide='reference/design/'+topic+'.md';

@@ -38,6 +38,7 @@ Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, C
 | [설치 환경에 맞는 팀 추천](docs/engines.md#설치-환경에-맞는-팀-추천) | `/ak:team auto` (Codex `$ak:team auto`) 또는 터미널에서 `ak team auto codex` |
 | 남은 AI 사용량 | `/quota` |
 | [예산·추천·현황·복구 지점](docs/watching.md#예산과-작업-현황) | `ak budget` · `ak recommend` · `ak dashboard` · `ak checkpoint` |
+| [스킬·프리셋 평가와 리뷰 품질](docs/evaluation.md) | `ak eval workflow` · `ak eval skill review` · `ak eval compare full balanced`로 평가 범위 미리보기. `ak stats`로 리뷰 분류와 수정 회차 확인 |
 | [프로젝트 사용량·성과 통계](docs/watching.md#위임-통계) | `/stats` · 터미널에서 `ak stats` (최근 7일 저장은 `ak stats --days '7' --export 'week.csv'`) |
 | 품질 기준 정하기·바꾸기·예외 | `/constraints` |
 | 리뷰 통과 후 동작은 그대로 두고 정리 | `/simplify <id>` |

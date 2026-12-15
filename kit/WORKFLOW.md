@@ -126,3 +126,7 @@
 ## 웹 화면 검증
 
 웹 UI 변경 시 `~/.agent-kit/reference/frontend.md`에 따라 설계와 구현 화면을 대조하고 구현 폴더에서 `ak browser-test '<id>' --ui`를 실행한다. 미검증 사유를 보고하고 필수 E2E·품질 검사를 유지한다. browser-test 기본 auto는 웹 UI 변경에 적용한다. on은 변경 감지와 무관하게 시도하고 off는 추가 실행만 생략한다. 실패 시 수정 후 다시 확인한다.
+
+## 평가와 출시 준비
+
+`ak eval`은 기본 미리보기다. 실제 모델 평가는 비용을 알리고 사용자가 명시적으로 요청한 경우에만 `--run --model 이름`으로 실행한다. 리뷰 분류와 회고 근거로 개선을 제안하되 프리셋·배정을 자동 변경하지 않는다. 배포 대상은 `~/.agent-kit/reference/design/operations.md`의 출시 준비를 점검하고 기존 push·merge 승인과 배포 권한을 유지한다.

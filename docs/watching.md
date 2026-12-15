@@ -124,3 +124,7 @@ Claude 가 맡은 역할(서브에이전트)도 외부 엔진처럼 볼 수 있�
 `ak checkpoint`는 전체 기록, `ak checkpoint list 003-search`는 특정 기능의 기록을 보여 줍니다. `ak checkpoint save 003-search`로 직접 남기고 `ak checkpoint diff 003-search`로 최신 기록과 비교합니다. 위임 전후와 팀 push의 전체 테스트 통과 시 자동 기록합니다. `ak resume`은 보관 중인 마지막 테스트 통과 커밋을 함께 표시합니다.
 
 `.agents/runs/checkpoints`에 기능별 최근 30개의 커밋 SHA, 브랜치, 스펙 상태, 파일 목록과 실행 결과를 보관합니다. 같은 상태의 파일을 다시 편집하면 목록만으로 구분할 수 없습니다. 소스 내용은 백업하지 않으며 브랜치나 파일을 자동으로 되돌리지 않습니다.
+
+## 리뷰 품질과 회고
+
+`ak stats`에 분류된 리뷰의 결함·오탐·중복·철회와 평균 수정 회차가 표시됩니다. [평가와 집계 기준](evaluation.md)을 참고하세요.

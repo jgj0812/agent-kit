@@ -427,6 +427,12 @@ g_rules() {
   expect_rc 0 "문서 파일·제목 링크와 CLI 도움말·진행 설정 일치"
   run node "$SRC/tests/skills.js"
   expect_rc 0 "스킬 본문의 명령·옵션·경로·스킬 참조가 실제 키트와 일치"
+  # /ak:team 역할 고르기: 선택지 수 제한(질문당 4개)으로 역할이 빠지지 않게 묶음 안내에 8개 역할이 모두 있어야 함
+  local team_pick; team_pick="$(grep -A3 '역할을 \*\*두 단계\*\*로' "$SRC/skills/team/SKILL.md")"; bad_list=""
+  for v in test-writer implementer simplifier reviewer design-reviewer spec-reader doc-writer github; do
+    grep -qw -- "$v" <<<"$team_pick" || bad_list+="$v "
+  done
+  [[ -z "$bad_list" ]] && ok "/ak:team 역할 묶음 안내에 모든 역할 (GitHub 포함)" || bad "/ak:team 역할 묶음에서 빠진 역할: $bad_list"
   local skbad="$T/skills-broken"; rm -rf "$skbad"; cp -R "$SRC/skills" "$skbad"
   printf '\n`ak budget --nope`  ~/.agent-kit/NOPE.md  /ak:nope\n' >> "$skbad/quick/SKILL.md"
   run node "$SRC/tests/skills.js" "$(winp "$skbad")"

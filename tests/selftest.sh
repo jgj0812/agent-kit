@@ -370,6 +370,42 @@ g_rules() {
     grep -qF "\`$pat\`" "$SRC/kit/reference/agents-conf.md" || bad_list+="$v "
   done
   [[ -z "$bad_list" ]] && ok "agents.conf·프리셋의 설정이 모두 reference/agents-conf.md 에 있음" || bad "설정 목록에 없음: $bad_list"
+
+  # 대형 스크립트 분리 모듈 로드·호환 회귀 검사
+  run bash -c '
+    set -euo pipefail
+    b="$1"
+    source "$b/delegate-herdr.sh"
+    source "$b/delegate-fallback.sh"
+    source "$b/delegate-engines.sh"
+    source "$b/github-sync.sh"
+    source "$b/github-push.sh"
+    source "$b/github-merge.sh"
+    for fn in resolve_bin winpath herdr_fix_pane pane_command hc_name hc_placement_args \
+              delegate_run_with_fallback run_delegate_engine \
+              cmd_sync cmd_status cmd_mode cmd_plan cmd_push verify_push push_and_upsert_pr cmd_ci cmd_ci_setup cmd_merge; do
+      declare -F "$fn" >/dev/null || { echo "missing: $fn" >&2; exit 1; }
+    done
+    [[ "$(winpath /tmp/a)" == *a ]]
+    [[ "$(hc_name "001-Test Feature")" == 001-test-feature-* ]]
+  ' _ "$SRC/kit/bin"
+  expect_rc 0 "분리된 delegate·github 셸 모듈 source 및 핵심 함수 로드"
+  if grep -q 'sed -n .*delegate\.sh' "$SRC/kit/bin/herdr-check.sh" "$SRC/kit/bin/runs.sh" "$SRC/kit/bin/usage.sh"; then
+    bad "herdr-check·runs·usage 에 delegate.sh sed 추출 잔존"
+  else
+    ok "herdr-check·runs·usage 가 delegate-herdr.sh 직접 source"
+  fi
+  run node -e '
+    const p = require("path");
+    const bin = process.argv[1];
+    const refresh = require(p.join(bin, "conductor-setup.js"));
+    if (typeof refresh !== "function") throw Error("refresh export 누락");
+    for (const m of ["common", "claude", "codex", "agy", "copilot", "legacy"]) {
+      const mod = require(p.join(bin, "conductor-setup-" + m + ".js"));
+      if (!mod || typeof mod !== "object") throw Error("모듈 로드 실패: " + m);
+    }
+  ' "$(winp "$SRC/kit/bin")"
+  expect_rc 0 "conductor-setup.js refresh export 및 분리 모듈 6개 로드"
 }
 
 # ==========================================================================================
@@ -2468,7 +2504,7 @@ EOF
   for c in "gh pr merge" "gh pr create" "gh api" "gh issue comment" "gh repo"; do has "Claude 금지: $c" "\"Bash\\($c \\*\\)\"" "$S"; done
   has "승인 훅이 push·merge 에도" 'approve\|push\|merge' "$S"
   has "Codex 규칙: gh pr 쓰기 금지" '"gh", "pr", \["create", "merge"' "$CODEX_HOME/rules/agent-kit.rules"
-  has "agy 권한: gh 쓰기 금지" 'gh pr \(create\|merge' "$KIT/bin/conductor-setup.js"
+  has "agy 권한: gh 쓰기 금지" 'gh pr \(create\|merge' "$KIT/bin/conductor-setup-agy.js"
   export PATH="$OLDPATH"; unset FAKE_GH_ORIGIN
   unset CODEX_HOME; cd "$SRC" || return
 }

@@ -96,6 +96,13 @@ assert.equal(read(version),v);
 assert.equal(JSON.parse(read(plugin)).version,v);
 const guide=join(kit,'reference','packs','documents','PACK.md');
 assert.ok(fs.existsSync(guide));
+const splitModules = [
+  'delegate-herdr.sh', 'delegate-fallback.sh', 'delegate-engines.sh',
+  'github-sync.sh', 'github-push.sh', 'github-merge.sh',
+  'conductor-setup-common.js', 'conductor-setup-claude.js', 'conductor-setup-codex.js',
+  'conductor-setup-agy.js', 'conductor-setup-copilot.js', 'conductor-setup-legacy.js',
+];
+for (const m of splitModules) assert.ok(fs.existsSync(join(kit,'bin',m)), '업데이트 후 분리 모듈 누락: '+m);
 assert.match(run(process.execPath,[join(kit,'bin','pack.js'),'list']),/documents/);
 assert.equal(read(conf),'IMPLEMENTER=custom');
 assert.equal(read(join(kit,'LOCAL.md')),'내 규칙');
@@ -125,11 +132,13 @@ if (run('git',['tag','--list','v1.48.0'],{cwd:src})) {
   assert.equal(read(version),v);
   assert.equal(read(join(kit,'reference','prerequisites.json')),originalSpec);
   assert.ok(fs.existsSync(guide));
+  for (const m of splitModules) assert.ok(fs.existsSync(join(kit,'bin',m)), '구버전 업데이트 후 분리 모듈 누락: '+m);
   assert.match(run(process.execPath,[join(kit,'bin','pack.js'),'list']),/documents/);
   assert.equal(read(conf),'IMPLEMENTER=custom');
   update('--rollback','--yes');
   assert.equal(read(version),'1.48.0');
   assert(!fs.existsSync(join(kit,'bin','bootstrap.ps1')));
+  for (const m of splitModules) assert(!fs.existsSync(join(kit,'bin',m)), '롤백 후 분리 모듈 잔존: '+m);
 }
 const {newer} = require('../kit/bin/update');
 assert(newer('1.10.0','1.9.9'));

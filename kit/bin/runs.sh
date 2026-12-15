@@ -80,7 +80,7 @@ case "$sub" in
     f="$b.screen"; [[ -f "$f" ]] || f="$b.log"
     viewer="less -R +G $(printf '%q' "$f") || cat $(printf '%q' "$f")"
     if [[ "${HERDR_ENV:-}" == "1" && -n "${HERDR_PANE_ID:-}" ]]; then
-      eval "$(sed -n '/^herdr_fix_pane()/,/^}/p' "$KIT_DIR/bin/delegate.sh")"
+      source "$KIT_DIR/bin/delegate-herdr.sh"
       PANE_RE='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
       log() { :; }
       herdr_fix_pane >/dev/null 2>&1 || true

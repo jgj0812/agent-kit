@@ -6,7 +6,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 KIT_DIR="$(dirname "$DIR")"
 [[ -f "$KIT_DIR/agents.conf" ]] && source <(tr -d '\r' < "$KIT_DIR/agents.conf")
 source "$DIR/env.sh"
-eval "$(sed -n '/^resolve_bin()/,/^}/p' "$DIR/delegate.sh")"
+source "$DIR/delegate-herdr.sh"
 AK_AGY="$(resolve_bin agy "${AGY_BIN:-}" 2>/dev/null)" && export AK_AGY
 [[ -n "${CODEX_HOME:-}" ]] && export CODEX_HOME
 [[ -n "${COPILOT_HOME:-}" ]] && export COPILOT_HOME

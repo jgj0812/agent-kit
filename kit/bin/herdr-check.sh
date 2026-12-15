@@ -5,9 +5,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   Claude Code 에게:  "bash ~/.agent-kit/bin/herdr-check.sh 실행해서 결과 보여줘"
 [[ -f "$HOME/.agent-kit/agents.conf" ]] && source <(tr -d '\r' < "$HOME/.agent-kit/agents.conf")
 source "$(dirname "$0")/env.sh"
-eval "$(sed -n '/^winpath()/,/^}/p' "$(dirname "$0")/delegate.sh")"
-eval "$(sed -n '/^resolve_bin()/,/^}/p' "$(dirname "$0")/delegate.sh")"
-for f in hc_parent_label hc_placement_args hc_name; do eval "$(sed -n "/^$f()/,/^}/p" "$(dirname "$0")/delegate.sh")"; done
+source "$(dirname "$0")/delegate-herdr.sh"
 # 사용: herdr-check.sh [--placement split|agents-tab|new-tab|child]   (Herdr App 에서 자식 터미널 배치 방식 시험)
 PLACE="${HERDR_PLACEMENT:-smart}"; [[ "$PLACE" == smart ]] && PLACE=split; [[ "${1:-}" == "--placement" && -n "${2:-}" ]] && PLACE="$2"
 
@@ -73,7 +71,6 @@ if [[ -z "$IDS" ]]; then
 fi
 echo "$IDS" | sed 's/^/   - /'
 if ! grep -qxF "$HERDR_PANE_ID" <<<"$IDS"; then
-  eval "$(sed -n '/^herdr_fix_pane()/,/^}/p' "$(dirname "$0")/delegate.sh")"
   echo "   ⚠ 지금 패널 id($HERDR_PANE_ID)가 목록에 없습니다 — 이 셸이 시작된 뒤 Herdr 작업공간 id 가 바뀐 것 같습니다."
   if herdr_fix_pane 2>/dev/null; then echo "   → 키트가 $HERDR_PANE_ID 로 맞춰서 계속 시험합니다 (키트 실행도 같은 방식으로 자동으로 맞춤)"
   else echo "   ✖ 어느 패널인지 알 수 없습니다. 지휘자(Claude Code·Codex)를 Herdr 의 새 패널에서 다시 여세요."; exit 1; fi
@@ -101,10 +98,6 @@ fi
 echo "   새 패널: $NEW"
 
 echo "5) 실제 방식으로 bash 실행 시험 (Git Bash, GNU timeout/tee 사용 가능 여부)"
-# delegate.sh 의 pane_command 와 같은 함수를 가져와 쓴다
-eval "$(sed -n '/^winpath()/,/^}/p' "$(dirname "$0")/delegate.sh")"
-eval "$(sed -n '/^resolve_bin()/,/^}/p' "$(dirname "$0")/delegate.sh")"
-eval "$(sed -n '/^pane_command()/,/^}/p' "$(dirname "$0")/delegate.sh")"
 TMPD="$(mktemp -d)"; RUNNER="$TMPD/check.run.sh"; DONE="$TMPD/check.done"
 cat > "$RUNNER" <<RUN
 #!/usr/bin/env bash

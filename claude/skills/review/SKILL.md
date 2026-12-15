@@ -54,7 +54,7 @@ bash ~/.agent-kit/bin/delegate.sh reviewer "$WT" "$REPO/.agents/runs/$ID-reviewe
   - `PASS` / `PASS_WITH_NOTES` → 메인 체크아웃 spec 상태 `review-passed`. 제안 사항은 요약해서 보여준다.
     **정리(Refactor)**: 제안에 `[정리]` 항목이 있으면 해당 작업의 `simplify` 설정에 따라 — `auto` 면 바로 `simplify` 스킬, `ask` 면 "동작은 그대로 두고 정리할까요?" 를 묻고(자리 비움 중이면 묻지 않고 건너뛴 뒤 `autopilot.sh note <id> 진행 "정리 제안 N개 — /simplify <id>"`), `off` 면 건너뛴다.
     그리고 사람 승인 없이 바로 `docs` 스킬로 이어가 매뉴얼과 CHANGELOG 를 갱신한다 (머지 여부는 그 뒤에 묻는다).
-  - `CHANGES_REQUIRED` → `~/.agent-kit/reference/debugging.md`에 따라 기존 실패와 원인·가설을 비교하고 "반드시 수정" 항목을 IMPLEMENTER 에게 넘겨 수정시킨다 (`implement` 스킬의 2~3단계와 같은 방식, 수정 항목을 프롬프트에 포함). 수정 중에도 메인 상태는 in-review를 유지하고 전체 검증 후 다시 리뷰.
+  - `CHANGES_REQUIRED` → `~/.agent-kit/reference/debugging.md`에 따라 기존 실패와 원인·가설을 비교하고 "반드시 수정" 항목은 ak workflow run '<id>' fix로 기록하고 기존 구현 주체가 수정한다 (`implement` 스킬의 2~3단계와 같은 방식, 수정 항목을 프롬프트에 포함). 수정 중에도 메인 상태는 in-review를 유지하고 전체 검증 후 다시 리뷰.
     **최대 2회** 반복. 그래도 `CHANGES_REQUIRED` 면 멈추고, 쟁점을 정리해 사용자에게 판단을 요청한다.
 - 리뷰어 지적이 스펙 자체의 문제라면(스펙이 틀렸거나 빠짐) 구현을 고치지 말고 사용자에게 스펙 수정 여부를 묻는다.
 - 리뷰 결과에 **설계 이탈**이 있으면: 구현을 설계에 맞출지, 설계를 구현에 맞게 바꿀지 리뷰어 의견과 함께 사용자에게 묻는다.

@@ -3,7 +3,7 @@ const {fs,path,root,valid,folder,main} = require('./project-tools');
 const {randomUUID} = require('crypto');
 const reviews = ['on','off','ask'], writing = ['delegate','direct'];
 const choices = new Map([
-  ['spec-review', reviews], ['design-review', reviews], ['review', reviews],
+  ['parallel',['off','auto']], ['spec-review', reviews], ['design-review', reviews], ['review', reviews],
   ['simplify', ['ask','auto','off']], ['docs', writing], ['github', writing], ['browser-test', ['auto','on','off']]
 ]);
 const impl=require("./implementation");
@@ -46,7 +46,10 @@ function resolve(data,id,preview=false,status) {
     if (status==='in-review' || (status==='implementing' &&
         /^(?:## Round .*|판정|Verdict).*CHANGES_REQUIRED/m.test(read(report)))) result.review='on';
   }
-  if(task?.run) result.implementation=task.run.method;
+  if(task?.run){
+    result.implementation=task.run.method;
+    result.parallel=task.run.parallel??result.parallel;
+  }
   return result;
 }
 function parseOverrides(values) {

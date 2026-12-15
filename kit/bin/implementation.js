@@ -19,7 +19,7 @@ function mode(data,settings,multiple=false){
   if(settings.implementation==='direct'&&!data.team.solo) throw Error('직접 구현은 지휘자와 전체 역할이 같은 단독 구성에서만 가능합니다.');
   if(!data.team.solo||settings.implementation==='delegate') return 'delegate';
   if(settings.implementation==='direct') return 'direct';
-  return multiple?'delegate':'direct';
+  return multiple||(settings.parallel==='auto'&&data.batch)?'delegate':'direct';
 }
 function record(data,id,action,value){
   if(!valid(id)) throw Error('기능 번호 확인');
@@ -50,6 +50,7 @@ function record(data,id,action,value){
     if(!r){
       // 도입 전부터 리뷰 중인 기능은 기존 위임 방식으로 이어 간다.
       if(f.status==='in-review') settings.implementation='delegate';
+      data.batch=f.progress&&require('./parallel').batch(f.progress.rows).length>0;
       const method=mode(data,settings,value==='multiple');
       r=task.run={method,engine:method==='direct'?data.team.engine:data.team.implementer,
         tests,fixes:0,parallel:settings.parallel};

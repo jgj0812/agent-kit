@@ -117,6 +117,8 @@ if [[ -z "$WHICH" && -z "${AK_FB_CHILD:-}" && "${AK_ENGINE:-}" != watch ]]; then
   FB_PRE="${OUT_FILE%-$ROLE.out.md}"
   fb_used() {   # 역할 → 이 기능에서 실제로 쓴 엔진 (기록이 없으면 지금 배정)
     if [[ "$FB_PRE" != "$OUT_FILE" && -f "$FB_PRE-$1.out.md.engine" ]]; then head -1 "$FB_PRE-$1.out.md.engine" | tr -d '\r'
+    elif [[ "$FB_PRE" == */parallel/*/T*/* && -f "$FB_MAIN/.agents/runs/${FB_PRE##*/}-$1.out.md.engine" ]]; then
+      head -1 "$FB_MAIN/.agents/runs/${FB_PRE##*/}-$1.out.md.engine" | tr -d '\r'
     else bash "$KIT_DIR/bin/team.sh" get "$1" 2>/dev/null | cut -f1; fi
   }
   fb_next() {   # $1 = 이미 시도한 엔진들(쉼표). 자동으로 넘길 때는 경고 없는 배정만 (리뷰어 = 구현자 같은 것은 사람이 정함)

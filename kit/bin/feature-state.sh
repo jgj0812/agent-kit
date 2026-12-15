@@ -5,7 +5,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 set -u
 bin="$(cd "$(dirname "$0")" && pwd)" || exit 1
 AK_ACTIVE_RUNS=""
-for pf in .agents/runs/*.out.md.pid .agents/runs/*.out.md.runner.pid; do
+for pf in .agents/runs/*.out.md.pid .agents/runs/*.out.md.runner.pid .agents/runs/parallel/*/T*/*.out.md.pid .agents/runs/parallel/*/T*/*.out.md.runner.pid; do
   [[ -f "$pf" ]] || continue
   pid="$(tr -d '\r\n' < "$pf")"
   if [[ $pid =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null; then

@@ -148,6 +148,8 @@ function inspect(requested = [], mode = 'plan') {
         const progress=require('./steps').inspect(id,wt,branch);
         if (progress) {
           f.progress=progress;
+          if(mode==='queue'&&progress.rows.some(row=>row.phase==='진행'||row.phase==='실패'))
+            blockers.push('병렬 작업 실행·실패 기록 확인 — ak steps');
           if (f.status==='in-review' && progress.completed!==progress.rows.length)
             blockers.push('리뷰 전 미완료 구현 작업 확인');
         }

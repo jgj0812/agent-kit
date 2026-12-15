@@ -29,10 +29,12 @@ function parse(plan,spec) {
     const ac=field('수용 기준').match(/\bAC-\d+\b/g);
     if (!ac || ac.some(a=>!criteria.has(a))) throw Error(key+' — 스펙의 수용 기준 번호 확인');
     ac.forEach(a=>covered.add(a));
-    field('파일');
+    const files=redact(field('파일')).split(',').map(s=>s.trim().replace(/ (생성|수정|삭제)$/,''));
+    const marks=lines.filter(line=>line.startsWith('- 병렬:'));
+    const isolated=marks.length===1&&marks[0]==='- 병렬: 계약 확정, 테스트 독립, 환경 격리';
     field('검증');
     seen.add(key);
-    return {key,title:redact(title)};
+    return {key,title:redact(title),files,isolated,deps:deps==='없음'?[]:deps.split(',').map(s=>s.trim())};
   });
   const missing=[...criteria].filter(k=>!covered.has(k));
   if (missing.length) throw Error('계획에 빠진 수용 기준: '+missing.join(', '));
@@ -80,6 +82,7 @@ function inspect(id,wt,branch) {
     row.test=redact(test[1]);
     result.completed++;
   }
+  require('./parallel').progress(id,result);
   return result;
 }
 function summary(data) {
@@ -88,6 +91,10 @@ function summary(data) {
 module.exports={inspect,summary};
 if (require.main===module) main(()=>{
   const args=process.argv.slice(2), [id,mode]=args;
+  if(valid(id)&&mode==='parallel'&&args.length<=4){
+    process.chdir(root());
+    return require('./parallel').change(id,process.cwd()+'.worktrees/'+id,...args.slice(2));
+  }
   if (!valid(id) || args.length>2 || (mode && !['--json','--check'].includes(mode)))
     throw Error('사용법: ak steps <id> [--json | --check]');
   process.chdir(root());
@@ -107,7 +114,14 @@ if (require.main===module) main(()=>{
   if (!data) return console.log('별도 계획 없음 · 스펙과 승인된 테스트 기준으로 진행');
   console.log(data.plan+' · 메인 '+data.base);
   if (branch) console.log('테스트 기준 '+data.tests+' · 작업 '+data.head);
-  for (const row of data.rows) console.log(row.title+' · '+(row.commit ? row.commit.slice(0,10)+' 관련 테스트 통과 '+row.test : '남음'));
+  for (const row of data.rows) console.log(row.title+' · '+(row.phase&&row.commit?'통합 ':'')+(row.commit ? row.commit.slice(0,10)+' 관련 테스트 통과 '+row.test : row.phase||'남음'));
   console.log(summary(data));
+  if(branch&&data.completed<data.rows.length){
+    const workflow=require('./workflow'), cfg=workflow.load(), settings=workflow.resolve(cfg,id,false,status);
+    if(settings.parallel==='auto'&&settings.implementation!=='direct'&&!data.rows.some(r=>!r.commit&&r.phase)){
+      const candidates=require('./parallel').batch(data.rows);
+      console.log(candidates.length?'독립 후보 '+candidates.map(r=>r.key).join(', ')+' · 계약과 실행 환경 재확인':'순차 진행');
+    }
+  }
   if (mode==='--check' && (!active || data.completed!==data.rows.length)) throw Error('구현 작업 완료 기록 확인 필요');
 });

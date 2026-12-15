@@ -3,16 +3,16 @@ const {fs,path,root,valid,folder,main} = require('./project-tools');
 const {randomUUID} = require('crypto');
 const reviews = ['on','off','ask'], writing = ['delegate','direct'];
 const choices = new Map([
-  ['challenge',['off','auto','on']], ['parallel',['off','auto']], ['spec-review', reviews], ['design-review', reviews], ['review', reviews],
-  ['simplify', ['ask','auto','off']], ['docs', writing], ['github', writing], ['browser-test', ['auto','on','off']]
+  ['spec-review',reviews],['design-review',reviews],['challenge',['off','auto','on']],
+  ['implementation',['delegate','auto','direct']],['parallel',['off','auto']],['review',reviews],
+  ['simplify',['ask','auto','off']],['docs',writing],['github',writing],['browser-test',['auto','on','off']]
 ]);
-const impl=require("./implementation");
-const keys = [...choices.keys()];
-const full = Object.fromEntries(keys.map(k => [k, choices.get(k)[0]]));
-const balanced = {...full, 'spec-review':'off', docs:'direct', github:'direct'};
-const presets = new Map(Object.entries({full, balanced, lean:{...balanced,'design-review':'off',simplify:'off'}}));
-choices.set('implementation',['delegate','auto','direct']);
-keys.push('implementation');
+const impl=require('./implementation');
+const keys=[...choices.keys()];
+// 구현 방식은 프리셋과 독립적으로 유지한다.
+const full=Object.fromEntries(keys.filter(k=>k!=='implementation').map(k=>[k,choices.get(k)[0]]));
+const balanced={...full,'spec-review':'off',docs:'direct',github:'direct'};
+const presets=new Map(Object.entries({full,balanced,lean:{...balanced,'design-review':'off',simplify:'off'}}));
 const name = k => 'WORKFLOW_' + k.toUpperCase().replaceAll('-','_');
 const config = '.agents/project.conf';
 const state = '.agents/runs/workflow/state.json';
@@ -29,7 +29,7 @@ function parse(text) {
 }
 function load() {
   const global = path.join(process.env.AGENT_KIT_HOME || path.dirname(__dirname),'agents.conf');
-  const base=read(global), engine=impl.team(base).engine;
+  const base=read(global), engine=impl.conductor();
   const overlay=['codex','agy','copilot'].includes(engine)?read(path.join(path.dirname(global),'agents.'+engine+'.conf')):'';
   const team=impl.team(base,overlay);
   const settings={...full,implementation:team.fresh?'auto':'delegate',...parse(base),...parse(read(config))};
@@ -89,6 +89,7 @@ function challenge(settings,highRisk,accepted=false){
 module.exports = {challenge,load,resolve,presets,locked,save};
 if (require.main===module) main(()=>{
   const args = process.argv.slice(2);
+  if(args[0]==='recommend') return require('./recommend').cli(['workflow',...args.slice(1)]).catch(e=>{console.error(e.message);process.exitCode=2;});
   if(args[0]==='check-challenge'){
     const [,id,risk,decision]=args;
     if(!valid(id)||!['high','normal'].includes(risk)||!['yes','no'].includes(decision)||args.length!==4)
@@ -110,7 +111,7 @@ if (require.main===module) main(()=>{
   const values = cmd==='preset' ? presets.get(value) :
     choices.get(cmd)?.includes(value) ? {[cmd]:value} : undefined;
   const reset = cmd==='reset', begin = cmd==='begin';
-  const usage='사용법: ak workflow show [id] | begin <id> | preset full|balanced|lean | reset | 항목 값 [--once]';
+  const usage='사용법: ak workflow recommend | run <id> start|pass|fail|fix | show [id] | begin <id> | preset full|balanced|lean | reset | 항목 값 [--once]';
   if (args.length===1 && !once && ['-h','--help','help'].includes(cmd)) {
     console.log(usage);
     for (const [k,modes] of choices) console.log(k+' '+modes.join('|'));
@@ -140,6 +141,9 @@ if (require.main===module) main(()=>{
     save(state,JSON.stringify({pending:data.pending,tasks:data.tasks})+'\n');
   });
   const data=load();
-  for (const [k,v] of Object.entries(resolve(data,id))) console.log(k+' '+v);
+  const settings=resolve(data,id);
+  for(const k of keys) console.log(k+' '+settings[k]);
+  const run=data.tasks['id:'+id]?.run;
+  if(run) console.log('구현 기록 '+run.method+' · 수정 '+run.fixes+'회 · 최초 '+(run.first||'미측정')+' · '+(run.verified?'검증 완료':'진행 중'));
   if (!id && Object.keys(data.pending).length) console.log('다음 작업 '+JSON.stringify(data.pending));
 });

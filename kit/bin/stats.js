@@ -74,6 +74,7 @@ async function report(filters) {
   const file = path.join(dir, 'stats.jsonl');
   const total = empty(), groups = { engines: new Map(), roles: new Map(), features: new Map(), versions: new Map() };
   const cutoff = filters.days ? Date.now() / 1000 - filters.days * 86400 : 0;
+  const cohorts=new Map(), samples=new Map();
   const implementations=require('./implementation').history(root,filters,cutoff);
   const delegated=new Map(implementations.filter(i=>i.method==='delegate'&&i.tokens==null)
     .map(i=>[i.id,{item:i,count:0,complete:true,tokens:0}]));
@@ -103,7 +104,18 @@ async function report(filters) {
       const version = typeof row.kitVersion==='string' && /^\d+\.\d+\.\d+$/.test(row.kitVersion) ? row.kitVersion : '미기록';
       if (!groups.versions.has(version)) groups.versions.set(version,empty());
       add(groups.versions.get(version),row);
-      for (const [map, name] of [...(groups.pairs && ![3,8,11].includes(row.code) ? [[groups.pairs,row.role+'/'+row.engine]] : []),[groups.engines, row.engine], [groups.roles, row.role], [groups.features, row.feature || '기타']]) {
+      if(groups.pairs && row.feature && ![3,8,11].includes(row.code)){
+        if(!cohorts.has(row.feature)) cohorts.set(row.feature,require('./advice').completed(row.feature));
+        const kind=cohorts.get(row.feature);
+        const model=typeof row.model==='string'&&/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(row.model)&&require('./evidence').redact(row.model)===row.model&&!/^sk-/i.test(row.model)?row.model:'';
+        if(kind){
+          const name=[row.role,row.engine,model,kind].join('/');
+          if(!groups.pairs.has(name)){groups.pairs.set(name,empty());samples.set(name,new Set());}
+          samples.get(name).add(row.feature);
+          add(groups.pairs.get(name),row);
+        }
+      }
+      for (const [map, name] of [[groups.engines, row.engine], [groups.roles, row.role], [groups.features, row.feature || '기타']]) {
         if (!map.has(name)) map.set(name, empty());
         add(map.get(name), row);
       }
@@ -116,6 +128,7 @@ async function report(filters) {
   result.claudeSubagents = !filters.feature && (!filters.engine || filters.engine === 'claude') ? subagents(dir, cutoff) : [];
   for (const [name, map] of Object.entries(groups))
     result[name] = Array.from(map, ([name, data]) => ({ name, ...finish(data) })).sort((a, b) => b.attempts - a.attempts);
+  if(filters.pairs) for(const row of result.pairs) row.samples=samples.get(row.name).size;
   return result;
 }
 const number = n => n == null ? '—' : n.toLocaleString('ko-KR');

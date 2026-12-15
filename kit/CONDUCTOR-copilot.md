@@ -73,10 +73,8 @@
 
 `ak eval`은 기본 미리보기다. 실제 모델 평가는 비용을 알리고 사용자가 명시적으로 요청한 경우에만 `--run --model 이름`으로 실행한다. 리뷰 분류와 회고 근거로 개선을 제안하되 프리셋·배정을 자동 변경하지 않는다. 배포 대상은 `~/.agent-kit/reference/design/operations.md`의 출시 준비를 점검하고 기존 push·merge 승인과 배포 권한을 유지한다.
 
-단독 구성의 직접 구현은 implement 2단계에서 주체와 승인·테스트 잠금을 확인한다.
-
-[프로젝트] 구현 계획에 독립 실행 조건을 추가했다. 병렬 위임과 통합은 incremental.md를 따른다.
-
-설계 검토 실행 시 challenge 설정에 따라 design 스킬의 독립 반론 절차를 적용한다.
-
-ak pack status로 활성 팩을 확인하고 관련 작업에만 ak pack guide documents conductor처럼 해당 역할 지침을 읽어 전달한다. 도구가 없으면 필요성과 미검증 범위를 알리고 임의 설치하지 않는다.
+## 구현과 전문 지침
+- 구현·수정 전 implement 2단계에서 주체와 잠금을 확인한다. 단독 직접 구현은 기능 worktree에서만 한다. 병렬 실행은 reference/incremental.md의 조건과 통합 순서를 지킨다.
+- 설계 검토를 실행할 때만 design 스킬의 challenge 판정을 적용한다. 첫 검토 결론은 독립 반론에 전달하지 않는다.
+- `ak pack status`로 활성 팩을 확인한다. 해당 작업에 필요한 경우만 `ak pack guide documents conductor`처럼 역할별 지침을 읽고 관련 부분을 전달한다. 도구가 없으면 필요성과 미검증 범위를 알리고 임의 설치하지 않는다.
+- 회고에서 `ak recommend`로 근거를 확인한다. 무인 실행은 `--unattended`로 기록하고 사용자 승인 전에는 설정을 유지한다.

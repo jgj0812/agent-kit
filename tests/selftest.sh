@@ -1147,6 +1147,8 @@ g_workflow() {
   fresh_kit
   run node "$SRC/tests/workflow.js" "$KIT" "$T/workflow project"
   expect_rc 0 "단독 구현·프리셋·병렬 귀속·재개·민감정보"
+  run node "$SRC/tests/advice.js" "$KIT" "$T/advice"
+  expect_rc 0 "추천 표본·거절·무인 실행·프로젝트 설정 보존"
   new_project || return
   write_spec "$PROJ" review-skipped; commit_spec "승인 전 리뷰 생략"; expect_fail "승인 전 생략 차단"
   claude_approve slash_command approve 001-x

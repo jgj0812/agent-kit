@@ -14,7 +14,7 @@ async function test() {
   fs.appendFileSync(path.join(kit,'agents.conf'),'\nSIMPLIFY_AFTER_REVIEW=auto\n');
   assert.match(run(),/simplify auto/);
   for(const [preset,values] of Object.entries({full:'on on on ask delegate delegate auto',balanced:'off on on ask direct direct auto',lean:'off off on off direct direct auto'}))
-    assert.equal(run('preset',preset).trim().split(/\r?\n/).map(s=>s.split(' ')[1]).join(' '),'off off '+values+' delegate');
+    assert.equal(run('preset',preset).trim().split(/\r?\n/).map(s=>s.split(' ')[1]).join(' '),values.replace(/^(\w+ \w+)/,'$1 off delegate off'));
   for(const [k,v] of Object.entries({'spec-review':'ask','design-review':'ask',review:'off',docs:'direct',github:'direct',simplify:'auto','browser-test':'off'}))
     assert.ok(run(k,v).includes(k+' '+v));
   assert.throws(()=>run('review','direct'));

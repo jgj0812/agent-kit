@@ -27,7 +27,8 @@ function build() {
       warnings.push(id+'에 일회 설정을 가정했습니다. 실제로 먼저 시작하는 작업에 적용됩니다.');
       preview=false;
     }
-    data.batch=f.progress&&require('./parallel').batch(f.progress.rows).length>0;
+    const batch=settings.parallel==='auto'&&f.progress?require('./parallel').batch(f.progress.rows):[];
+    data.batch=batch.length>0;
     const steps = stages.slice(from).map(([label, role]) => {
       if (!role) return { label: f.type === 'bug' && label === '테스트 승인' ? '버그·재현 테스트 승인' : label, user: true };
       const mode=role==='implementer'?require('./implementation').mode(data,settings,multiple):settings[controls[role]];
@@ -35,6 +36,10 @@ function build() {
       if (mode==='ask') label+=' (실행 여부 확인)';
       const r = team.get(role);
       if (!r) throw Error('역할 배정 누락: ' + role);
+      if(role==='implementer'&&data.batch){
+        label+=' (독립 후보 '+batch.map(r=>r.key).join(', ')+')';
+        delegations+=batch.length-1;
+      }
       delegations++;
       return { label, role, engine: r.engine, model: r.model || r.default_model };
     });

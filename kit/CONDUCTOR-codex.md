@@ -45,4 +45,4 @@
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
 - `ak codex`의 프로젝트 지침 한도는 합계 64 KiB다. 작업별로 연결된 상세 지침은 해당 작업 전에 읽는다.
 
-진행 설정은 `$ak:workflow`로 관리한다. WORKFLOW.md의 begin·show, 직접 구현과 승인 잠금을 지킨다. 생략·직접 처리에 대체 위임을 하지 않는다. 설계는 선택한 항목만 `ak design-check '003-search' --guide`로 확인하고 작성 후 같은 명령에서 --guide를 빼서 검사한다. 병렬 작업은 ak steps로 확인한다. 독립 반론은 새 컨텍스트에서 실행한다. 전문 팩은 $ak:pack으로 선택한다. 
+진행 설정은 `$ak:workflow`로 관리한다. WORKFLOW.md의 begin·show, 직접 구현과 승인 잠금을 지킨다. 생략·직접 처리에 대체 위임을 하지 않는다. 설계는 선택한 항목만 `ak design-check '003-search' --guide`로 확인하고 작성 후 같은 명령에서 --guide를 빼서 검사한다. 병렬 작업은 ak steps로 확인한다. 독립 반론은 새 컨텍스트에서 실행한다. 전문 팩은 $ak:pack으로 선택한다. 추천은 사용자 승인 후에만 적용한다.

@@ -2,7 +2,7 @@
 // delegate.sh가 외부 실행 한 번이 끝날 때 호출한다. 원문·파일명·작업 경로를 저장하지 않는다.
 const fs = require('fs'), path = require('path'), readline = require('readline');
 const { execFileSync } = require('child_process');
-const [dir, cwd, out, role, assigned, engine, start, end, attempt, code, retention] = process.argv.slice(2);
+const [dir, cwd, out, role, assigned, engine, start, end, attempt, code, retention, model] = process.argv.slice(2);
 const rc = Number(code);
 const valid = n => Number.isFinite(n) && n >= 0;
 
@@ -99,6 +99,7 @@ async function main() {
   const name = path.basename(out), suffix = '-' + role + '.out.md';
   const id = name.endsWith(suffix) ? name.slice(0, -suffix.length) : '';
   const row = {
+    model: model && /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(model)&&require('./evidence').redact(model)===model&&!/^sk-/i.test(model)?model:null,
     kitVersion: fs.readFileSync(path.join(__dirname,'../VERSION'),'utf8').trim(),
     feature: /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? id : null, role, assigned, engine,
     ended: Number(end), seconds: Math.max(0, Number(end) - Number(start)),

@@ -34,7 +34,11 @@ Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, C
 | [변경에 맞는 설계 점검](docs/workflow.md#변경에-맞는-설계-점검) | `ak design-check '003-search'`로 선택한 설계 항목의 누락 확인. `--guide`로 해당 지침만 조회 |
 | [웹 UI 동작 검증](docs/workflow.md#웹-ui-동작-검증) | `ak browser-test`로 시연 환경에서 사용자 흐름과 화면 상태, 브라우저·네트워크 오류 확인 |
 | [작업 단위 구현과 재개](docs/workflow.md#작업-단위-구현과-재개) | `ak steps '003-search'`로 승인된 계획과 완료 커밋·남은 작업 확인. `ak stats`로 키트 버전별 시간·토큰·재시도 비교 |
-| [검토와 문서 작성 방식](docs/workflow.md#프로젝트별-진행-방식) | `ak workflow` · `/ak:workflow` (Codex `$ak:workflow`). Codex 단독 구성에는 `ak workflow preset balanced`를 추천합니다. 자동 적용하지 않습니다. |
+| [직접 구현과 병렬 작업](docs/workflow.md#구현-방식과-병렬-작업) | `ak workflow implementation auto` · `ak workflow parallel auto` · `ak steps '003-search'` |
+| [설계 반론](docs/workflow.md#설계-반론) | `ak workflow challenge auto`로 고위험 설계에만 독립 검토를 추가합니다. |
+| [전문 팩](docs/workflow.md#전문-팩) | `ak pack list` · `ak pack enable frontend browser` · `ak:pack` |
+| [진행 방식·팀·팩 추천](docs/workflow.md#추천과-승인) | `ak recommend`로 변경 전후와 근거를 확인합니다. 승인해야 적용합니다. |
+| [검토와 문서 작성 방식](docs/workflow.md#프로젝트별-진행-방식) | `ak workflow` · `/ak:workflow` (Codex `$ak:workflow`). 프리셋은 사용자가 선택할 때만 적용합니다. |
 | [설치 환경에 맞는 팀 추천](docs/engines.md#설치-환경에-맞는-팀-추천) | `/ak:team auto` (Codex `$ak:team auto`) 또는 터미널에서 `ak team auto codex` |
 | 남은 AI 사용량 | `/quota` |
 | [예산·추천·현황·복구 지점](docs/watching.md#예산과-작업-현황) | `ak budget` · `ak recommend` · `ak dashboard` · `ak checkpoint` |
@@ -90,7 +94,7 @@ codex 86% 차단
 기능별 일일 한도(UTC) 20 사용 4 재시도 1
 
 $ ak recommend implementer
-implementer · agy 85% 60초 (20회) · 성공률 또는 시간 개선 → claude 95% 48초 (20회) · ak team set implementer claude
+유지 · 표본 부족 또는 새 추천 없음
 
 $ ak checkpoint list 003-search
 복구 지점 003-search 2026-12-13T02:15:00.000Z impl/003-search 12abc345de implementing after implementer 0
@@ -235,11 +239,3 @@ agent-kit/
    ├─ skills/                    → %USERPROFILE%\.agent-kit\skills (ak claude 용 플러그인, ak codex 용 ~/.codex/skills, ak agy 키트 에이전트가 읽음)
    └─ agents/                    → %USERPROFILE%\.claude\agents
 ```
-
-단독 구성의 직접 구현은 implement 2단계에서 주체와 승인·테스트 잠금을 확인한다.
-
-[프로젝트] 구현 계획에 독립 실행 조건을 추가했다. 병렬 위임과 통합은 incremental.md를 따른다.
-
-설계 검토 실행 시 challenge 설정에 따라 design 스킬의 독립 반론 절차를 적용한다.
-
-ak pack status로 활성 팩을 확인하고 관련 작업에만 ak pack guide documents conductor처럼 해당 역할 지침을 읽어 전달한다. 도구가 없으면 필요성과 미검증 범위를 알리고 임의 설치하지 않는다.

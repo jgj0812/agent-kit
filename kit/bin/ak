@@ -13,10 +13,11 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   ak doctor --prerequisites [--json]     설치 환경 점검
 #   ak update [--check|--yes|--rollback]   정식 버전 확인·설치·이전 파일 복구
 #   ak budget [id] [--engine 이름] [--check] [--json]
-#   ak recommend [역할] [--days N] [--json]
+#   ak recommend [workflow|team|pack|역할] [--days N] [--json]
 #   ak browser-test [id] [--ui] [--app 이름]  해당 웹 화면의 시연 시나리오 검증
 #   ak design-check <id> [--guide | --json]  선택한 설계 항목의 지침·누락 확인
 #   ak steps <id> [--json | --check]  구현 계획·작업 커밋·남은 순서 확인
+#   ak steps <id> parallel start|ready|fail|retry|integrate [T1]  독립 작업 진행
 #   ak pack list|status|info|enable|disable|reset   프로젝트 전문 팩
 #   ak workflow [show|preset full|balanced|lean|reset|항목 값 [--once]]   프로젝트 진행 방식
 #   ak team auto [지휘자] [--yes]   설치된 엔진으로 팀 구성 추천 · --yes 로 적용

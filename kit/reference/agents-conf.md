@@ -101,6 +101,9 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 |---|---|---|---|
 | spec-review | WORKFLOW_SPEC_REVIEW | on, off, ask | on |
 | design-review | WORKFLOW_DESIGN_REVIEW | on, off, ask | on |
+| challenge | WORKFLOW_CHALLENGE | off, auto, on | off |
+| implementation | WORKFLOW_IMPLEMENTATION | auto, direct, delegate | 새 단독 구성은 auto, 그 외 delegate |
+| parallel | WORKFLOW_PARALLEL | off, auto | off |
 | browser-test | WORKFLOW_BROWSER_TEST | auto, on, off | auto |
 | review | WORKFLOW_REVIEW | on, off, ask | on |
 | simplify | WORKFLOW_SIMPLIFY | auto, off, ask | ask |
@@ -124,11 +127,10 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 
 `ak eval`은 agents.conf와 프로젝트 설정을 바꾸지 않습니다. `--run --model 이름`을 함께 지정해야 실제 Codex 호출이 발생합니다. `ak stats`의 리뷰 분류는 각 작업의 review.md에서 읽습니다. 별도 모델 호출은 없습니다.
 
-ak workflow implementation auto|direct|delegate [--once]. 팀 구성 때 AK_NEW_SOLO에 지휘 엔진을 기록한다. 신규 단독은 auto, 기존·혼합은 delegate가 기본이다. 프로젝트 지정값을 우선하며 프리셋 변경에도 보존한다. auto는 단독의 단일 기능·버그만 직접 구현하고 direct는 단독에서 순차 실행한다. quick은 그대로다.
+### 구현·전문 팩·추천
 
-ak workflow parallel off|auto [--once]. 기본 off. 계획 승인 전 독립 작업에만 "- 병렬: 계약 확정, 테스트 독립, 환경 격리" 한 줄과 쉼표로 나눈 정확한 파일 경로를 적는다. direct는 항상 순차, auto·delegate는 parallel auto일 때만 작업 병렬 위임이 가능하다. 선행 통합·파일 분리·공유 계약·포트와 데이터 격리·독립 테스트를 재확인하고 모호하면 동일 구현자가 순차 처리한다.
-구현 2단계에서 delegate로 결정되면 ak steps '<id>' parallel start로 순서상 최대 세 작업 폴더를 만들고 각각 출력된 impl 브랜치와 폴더만 사용하도록 지정한다. 기능 간 동시 실행까지 합쳐 기존 한도를 지킨다. 작업별 관련 테스트와 AK-Step·AK-Test를 담은 커밋 하나를 확인하고 ak steps '<id>' parallel ready T1로 기록한다. 실패하면 fail T1, 남은 변경 확인 후 해당 작업만 retry T1. 재개 시 ak steps '<id>'로 중복 호출을 피한다. 통과한 순서가 아닌 계획 순으로 integrate T1을 실행한다. 범위 이탈·충돌·기록 불일치는 보류한다. 다음 묶음도 조건을 확인하고 전체 통합 후 기능 단위 검증과 리뷰만 진행한다.
+- `AK_NEW_SOLO`는 팀 구성을 적용할 때 단독 지휘 엔진을 표시합니다. 기존 배정 파일에 표시가 없으면 위임을 유지합니다. 프리셋은 구현 방식과 팩을 바꾸지 않습니다.
+- `AK_PACKS="frontend,browser"`는 프로젝트 전용입니다. 생략하면 모든 팩이 꺼집니다. `ak pack reset`으로 해제합니다.
+- `ak recommend`는 프로젝트 안의 기록을 읽습니다. 거절과 무인 추천은 Git에서 제외된 `.agents/runs/recommend/decisions/state.json`에 보관합니다. [사용 예시](../../docs/workflow.md#추천과-승인)를 참고하세요.
 
-ak workflow challenge off|auto|on [--once]. 기본 off에서도 첫 검토에서 가정·실패 조건·대안·호환성·복구 가능성을 확인한다. 인증·권한, 데이터 이관, 기존 API 호환성, 핵심 아키텍처, 복구가 어려운 변경, 공통 계약 변경은 고위험이다. auto는 고위험만, on은 모든 설계에 독립 반론을 더한다. design-review off 또는 ask 거절이면 두 호출 모두 생략한다.
-
-ak pack list·status·info documents로 확인하고 enable frontend browser 또는 disable documents로 선택한다. all은 전체, reset은 초기화다. 메인 .agents/project.conf의 AK_PACKS="frontend,browser"를 모든 worktree에서 공유하며 기본은 비어 있다. 외부 팩 설치와 자동 업데이트는 지원하지 않는다.
+소스의 `kit/packs/`는 배포 ZIP과 설치본에서 `reference/packs/`로 읽습니다. 기존 업데이트 도구의 허용 경로와 롤백 검사를 유지하기 위한 구성입니다.

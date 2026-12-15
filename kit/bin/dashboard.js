@@ -19,6 +19,15 @@ async function dashboard(){
   }
   const stats=await read('stats',()=>require('./stats').report({days:7}));
   const roles=budget&&await read('recommend',async()=>recommend((await require('./stats').report({days:30,pairs:true})).pairs,budget));
+  if(roles){
+    const items=require('./recommend').teamItems(roles);
+    const visible=require('./advice').remember(items);
+    for(const r of roles) if(r.candidate&&!visible.some(i=>i.key===r.role)){
+      delete r.candidate;
+      delete r.command;
+      r.reason='유지';
+    }
+  }
   return {project,version,plan,budget,stats,roles,errors};
 }
 function render(d){

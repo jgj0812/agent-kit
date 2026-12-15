@@ -80,3 +80,5 @@ $A blocked <id> "<사람이 답해야 할 질문 한두 문장 + 선택지와 �
 ## 웹 UI
 
 웹 UI는 `~/.agent-kit/reference/frontend.md`의 검증을 적용한다. 환경이 없으면 임의 설치 없이 미검증 사유를 보고한다. 필수 검사 실패는 기존 중단 규칙을 따른다.
+
+승인된 구현 작업만 implement 절차로 진행한다. ak steps에서 진행·실패가 남은 병렬 작업은 자동으로 다시 시작하지 않는다. 회고 추천은 ak recommend --unattended로 기록하고 적용하지 않는다.

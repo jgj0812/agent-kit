@@ -52,9 +52,11 @@ function record(data,id,action,value){
       if(f.status==='in-review') settings.implementation='delegate';
       data.batch=f.progress&&require('./parallel').batch(f.progress.rows).length>0;
       const method=mode(data,settings,value==='multiple');
+      const body=fs.readFileSync('specs/'+id+'/spec.md','utf8');
+      const packs=Object.entries({documents:/pdf|excel|powerpoint|docx/i,mcp:/\bmcp\b/i,frontend:/접근성|반응형/,browser:/브라우저|playwright/i,performance:/병목|성능 측정/,database:/인덱스|데이터 이관/}).filter(([,re])=>re.test(body)).map(([n])=>n);
       r=task.run={method,engine:method==='direct'?data.team.engine:data.team.implementer,
         tests,fixes:0,parallel:settings.parallel};
-      if(data.team.stats) Object.assign(r,{started:Date.now(),independent:Boolean(data.batch),type:f.type});
+      if(data.team.stats) Object.assign(r,{started:Date.now(),packs,independent:Boolean(data.batch),type:f.type});
     }
   }
   if(!r || r.tests!==tests || (r.method==='delegate'&&r.engine!==data.team.implementer)|| (r.method==='direct'&&(!data.team.solo||data.team.engine!==r.engine)))

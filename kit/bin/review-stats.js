@@ -3,7 +3,7 @@ const fs=require('fs'), path=require('path');
 const kinds=['confirmed','falsePositive','duplicate','withdrawn'];
 const causes=['context','requirement','compatibility','test','ui','other'];
 // 회차별로 지휘자가 확정한 분류만 읽는다. 자유 서술과 원본 리뷰어 출력은 통계에서 제외한다.
-function reviews(root,filters,cutoff) {
+function reviews(root,filters,cutoff,idsFilter) {
   const result={features:0,rounds:0,changes:0,confirmed:0,falsePositive:0,duplicate:0,withdrawn:0,
     averageFixRounds:null,falsePositiveRate:null,causes:{}};
   const specs=path.join(root,'specs');
@@ -14,6 +14,7 @@ function reviews(root,filters,cutoff) {
       if (e.isDirectory() && /^[a-z0-9][\w.-]*$/i.test(e.name)) ids.add(e.name);
   }
   for (const id of ids) {
+    if (idsFilter&&!idsFilter.has(id)) continue;
     if (filters.feature && filters.feature!==id) continue;
     const rounds=new Map();
     for (const dir of [root,path.join(root+'.worktrees',id)]) {

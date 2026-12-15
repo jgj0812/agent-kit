@@ -194,7 +194,7 @@ Codex·Antigravity 지휘자의 승인은 [Codex](engines.md#codex-를-지휘자
 
 한 작업은 스펙의 구현 계획에 적습니다. 여러 영역이 바뀌거나 선후 관계가 있으면 설계 단계에서 `specs/<id>/implementation-plan.md`를 작성하고 스펙과 함께 승인받습니다. 기존 프로젝트는 템플릿 업그레이드 전에도 [계획 양식](../kit/templates/project/specs/_template/implementation-plan.md)을 사용할 수 있습니다. 진행 중인 기능에 양식을 소급 적용할 필요는 없습니다.
 
-지휘자가 관련 경로·기준 커밋·테스트 명령·직전 결과를 골라 전달합니다. 같은 구현자가 순서대로 관련 테스트를 통과한 작업만 커밋합니다. [작업별 기록 방법](../kit/reference/incremental.md)에 따라 커밋 본문의 작업 번호와 테스트 결과로 진행 상황을 복원합니다. 작업별 리뷰나 추가 승인 단계는 없습니다.
+지휘자가 관련 경로·기준 커밋·테스트 명령·직전 결과를 골라 전달합니다. 기본적으로 같은 구현자가 순서대로 관련 테스트를 통과한 작업만 커밋합니다. [작업별 기록 방법](../kit/reference/incremental.md)에 따라 커밋 본문의 작업 번호와 테스트 결과로 진행 상황을 복원합니다. 작업별 리뷰나 추가 승인 단계는 없습니다.
 
 - `ak plan`은 남은 전체 절차를 보여줍니다. `ak steps '003-search'`는 구현 중인 기능의 계획·커밋과 남은 작업을 보여줍니다. `--json`으로도 조회할 수 있습니다.
 - `ak resume '003-search'`에서 중단된 변경을 먼저 확인합니다. 승인 기준이 달라지면 진행을 보류합니다. 커밋 전 변경은 완료로 집계하지 않습니다.
@@ -276,19 +276,43 @@ checks:
 
 [화면 설계와 검증 기준](../kit/reference/frontend.md)에 따라 모바일·태블릿·데스크톱에서 실제 화면을 설계와 대조합니다. 성능은 변경 전후 측정값으로 판단하고 접근성 자동 검사와 수동 확인 결과는 구분합니다.
 
-### 1.55 · 단독 구성의 직접 구현은 implement 2단계에서 주체와 승인·테스트 잠금을 확인한다.
+## 구현 방식과 병렬 작업
 
-ak workflow implementation auto|direct|delegate [--once]. 팀 구성 때 AK_NEW_SOLO에 지휘 엔진을 기록한다. 신규 단독은 auto, 기존·혼합은 delegate가 기본이다. 프로젝트 지정값을 우선하며 프리셋 변경에도 보존한다. auto는 단독의 단일 기능·버그만 직접 구현하고 direct는 단독에서 순차 실행한다. quick은 그대로다.
+네 지휘 엔진 모두 단독 구성일 때 직접 구현할 수 있습니다. 팀 구성 시 새로 기록한 단독 배정은 `auto`로 시작합니다. 기존 구성과 혼합 팀은 `delegate`가 기본입니다. 프로젝트 지정값이 우선입니다. 프리셋은 구현 방식과 팩을 보존하고 병렬 실행과 독립 반론은 끕니다.
 
-### 1.56 · [프로젝트] 구현 계획에 독립 실행 조건을 추가했다. 병렬 위임과 통합은 incremental.md를 따른다.
+| 명령 | 동작 |
+|---|---|
+| `ak workflow implementation auto` | 단독의 기능 하나나 버그는 직접 구현합니다. 여러 기능 동시 요청과 독립 작업 병렬 실행은 위임합니다. |
+| `ak workflow implementation direct --once` | 다음 작업만 단독 지휘자가 직접 처리합니다. 여러 기능은 순서대로 처리합니다. |
+| `ak workflow implementation delegate` | 구현 역할에 맡깁니다. 병렬 설정이 꺼져 있으면 기능 안의 작업은 순차 진행합니다. |
+| `ak workflow parallel auto` | 승인된 계획에서 독립성이 확인된 작업만 따로 맡깁니다. 기본은 `off`입니다. |
 
-ak workflow parallel off|auto [--once]. 기본 off. 계획 승인 전 독립 작업에만 "- 병렬: 계약 확정, 테스트 독립, 환경 격리" 한 줄과 쉼표로 나눈 정확한 파일 경로를 적는다. direct는 항상 순차, auto·delegate는 parallel auto일 때만 작업 병렬 위임이 가능하다. 선행 통합·파일 분리·공유 계약·포트와 데이터 격리·독립 테스트를 재확인하고 모호하면 동일 구현자가 순차 처리한다.
-구현 2단계에서 delegate로 결정되면 ak steps '<id>' parallel start로 순서상 최대 세 작업 폴더를 만들고 각각 출력된 impl 브랜치와 폴더만 사용하도록 지정한다. 기능 간 동시 실행까지 합쳐 기존 한도를 지킨다. 작업별 관련 테스트와 AK-Step·AK-Test를 담은 커밋 하나를 확인하고 ak steps '<id>' parallel ready T1로 기록한다. 실패하면 fail T1, 남은 변경 확인 후 해당 작업만 retry T1. 재개 시 ak steps '<id>'로 중복 호출을 피한다. 통과한 순서가 아닌 계획 순으로 integrate T1을 실행한다. 범위 이탈·충돌·기록 불일치는 보류한다. 다음 묶음도 조건을 확인하고 전체 통합 후 기능 단위 검증과 리뷰만 진행한다.
+테스트 작성은 별도 실행합니다. 승인 뒤 지휘자가 구현 브랜치와 잠긴 파일을 확인하고 기능 worktree에서만 구현합니다. 리뷰 수정도 기존 주체가 맡습니다. quick은 기존 방식대로 진행합니다. `ak workflow show '003-search'`로 실행 방식과 수정 횟수를, `ak stats`로 경과 시간·최초 전체 테스트·측정한 토큰을 확인합니다. 경과 시간에는 대기 시간이 포함됩니다.
 
-### 1.57 · 설계 검토 실행 시 challenge 설정에 따라 design 스킬의 독립 반론 절차를 적용한다.
+[구현 계획](../kit/reference/incremental.md)에 선행 작업과 정확한 파일 경로를 적고 계약과 격리 조건을 확인한 작업에만 병렬 표시를 추가합니다. `ak steps '003-search'`에서 진행·실패·통과·통합을 구분합니다. 관련 테스트 통과 후에도 계획 순서에 따른 통합, 전체 테스트, 품질 검사와 기능 단위 리뷰 설정을 유지합니다.
 
-ak workflow challenge off|auto|on [--once]. 기본 off에서도 첫 검토에서 가정·실패 조건·대안·호환성·복구 가능성을 확인한다. 인증·권한, 데이터 이관, 기존 API 호환성, 핵심 아키텍처, 복구가 어려운 변경, 공통 계약 변경은 고위험이다. auto는 고위험만, on은 모든 설계에 독립 반론을 더한다. design-review off 또는 ask 거절이면 두 호출 모두 생략한다.
+## 설계 반론
 
-### 1.58 · ak pack status로 활성 팩을 확인하고 관련 작업에만 ak pack guide documents conductor처럼 해당 역할 지침을 읽어 전달한다. 도구가 없으면 필요성과 미검증 범위를 알리고 임의 설치하지 않는다.
+`ak workflow challenge off`에서도 가정·실패 조건·대안·호환성·복구 방법을 검토합니다. `auto`는 인증·권한, 데이터 이관, 기존 API 호환성, 핵심 아키텍처, 복구가 어려운 변경, 공통 계약 변경에 독립 반론을 추가합니다. `on`은 모든 설계에 적용합니다. 설계 검토를 끄거나 질문에 거절하면 두 호출을 모두 생략합니다. 두 번째 검토에는 첫 결론을 전달하지 않습니다.
 
-ak pack list·status·info documents로 확인하고 enable frontend browser 또는 disable documents로 선택한다. all은 전체, reset은 초기화다. 메인 .agents/project.conf의 AK_PACKS="frontend,browser"를 모든 worktree에서 공유하며 기본은 비어 있다. 외부 팩 설치와 자동 업데이트는 지원하지 않는다.
+## 전문 팩
+
+`ak:pack` 또는 `ak pack list`로 확인합니다. 기본은 전체 비활성입니다. documents는 PDF·Word·Excel·PowerPoint, mcp는 서버·도구 계약, frontend는 반응형 UI와 접근성, browser는 브라우저 진단, performance는 성능 비교, database는 쿼리와 이관을 다룹니다.
+
+```bash
+ak pack info documents
+ak pack enable frontend browser
+ak pack status
+ak pack disable browser
+ak pack enable all
+ak pack disable all
+ak pack reset
+```
+
+프로젝트의 모든 지휘자와 worktree가 설정을 공유합니다. 활성 팩 중 해당 작업에 필요한 역할 지침만 읽습니다. 외부 도구가 없으면 설치 이유와 미검증 범위를 안내합니다. 자동 설치·업데이트는 하지 않습니다.
+
+## 추천과 승인
+
+`ak recommend` 뒤에 `workflow`, `team`, `pack`을 붙이면 범위를 제한합니다. `ak workflow recommend`도 지원합니다. 기본 30일 동안 완료한 기능과 버그를 구분하고 수용 기준 수로 규모를 추정합니다(2개 이하, 3~5개, 6개 이상). 비교군별 5건이 필요합니다. 기술 스택으로 확인한 팩은 예외입니다. 명시적으로 실행한 같은 조건의 `ak eval compare` 결과는 `.agents/runs/eval.json`에 저장한 경우 참고합니다.
+
+회고에서는 근거와 변경 전후를 보고 전체 적용·개별 적용·유지를 선택합니다. 거절은 `ak recommend --reject '<추천 번호>'`로 기록합니다. 무인 실행에서는 `ak recommend --unattended`로 기록만 남깁니다. 승인이나 필수 품질 검사를 완화하지 않습니다.

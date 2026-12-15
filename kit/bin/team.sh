@@ -33,32 +33,79 @@ CLAUDE_MODELS=(inherit opus sonnet haiku)
 source "$KIT_DIR/bin/conductor.sh"
 OVERLAY="$(ak_overlay_file)"
 is_role_key() { [[ "$1" =~ ^(AK_NEW_SOLO|TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|GITHUB|[A-Z]+_MODEL_[A-Z_]+|(CODEX|COPILOT)_EFFORT_[A-Z_]+)$ ]]; }
+# 설정 파일을 읽어 변수로 (CR 제거). tr·process substitution 대신 내장 read 로 — Windows Git Bash 는 프로세스 하나에 ~50ms
+source_conf() {
+  local _t=""
+  IFS= read -r -d '' _t < "$1" || true
+  eval "${_t//$'\r'/}"
+}
 load() {
   unset TEST_WRITER IMPLEMENTER REVIEWER DOC_WRITER DESIGN_REVIEWER SPEC_READER SIMPLIFIER GITHUB DISABLED_ENGINES
-  local _v
-  for _v in $(compgen -v | grep -E '^[A-Z]+_(MODEL|EFFORT)_[A-Z_]+$' || true); do unset "$_v"; done
-  [[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF")
-  [[ -n "$OVERLAY" ]] && source <(tr -d '\r' < "$OVERLAY")
+  local _v _p _n
+  for _v in ${!_DM_*}; do unset "$_v"; done   # default_model_var 기억 지우기
+  for _p in CLAUDE CODEX AGY COPILOT CUSTOM; do   # <엔진>_MODEL_<역할> · <엔진>_EFFORT_<역할> (ENGINES 의 대문자)
+    eval "_n=\"\${!${_p}_MODEL_*} \${!${_p}_EFFORT_*}\""
+    for _v in $_n; do unset "$_v"; done
+  done
+  [[ -f "$CONF" ]] && source_conf "$CONF"
+  [[ -n "$OVERLAY" ]] && source_conf "$OVERLAY"
   if [[ -z "${SIMPLIFIER:-}" ]]; then SIMPLIFIER="${IMPLEMENTER:-claude}"; fi
 }
 load
 
 mark_team() {
-  local c r
+  local c r e
   c="$(ak_conductor)"
   for r in test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier github; do
-    if [[ "$(engine_of "$r")" != "$c" ]]; then set_conf AK_NEW_SOLO off; return; fi
+    engine_var e "$r"
+    if [[ "$e" != "$c" ]]; then set_conf AK_NEW_SOLO off; return; fi
   done
   set_conf AK_NEW_SOLO "$c"
 }
-key_of()   { echo "$1" | tr 'a-z-' 'A-Z_'; }                       # test-writer -> TEST_WRITER
-engine_of(){ local k; k="$(key_of "$1")"
+# 아래 *_var 함수는 결과를 첫 인자로 준 변수에 넣는다 (printf -v). $(…) 와 tr 을 피해 프로세스를 띄우지 않는다.
+# 지역 변수는 _ 로 시작한다 — 호출한 쪽 변수 이름과 겹치면 값이 엉뚱한 곳에 들어가기 때문
+_LC=abcdefghijklmnopqrstuvwxyz _UC=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+up_var() {   # $1 변수 $2 문자열 → 대문자, '-' → '_'   (test-writer → TEST_WRITER)
+  local _s="$2" _o="" _c _p _i
+  for ((_i=0; _i<${#_s}; _i++)); do
+    _c="${_s:_i:1}"
+    case "$_c" in
+      -) _o+=_;;
+      [abcdefghijklmnopqrstuvwxyz]) _p="${_LC%%"$_c"*}"; _o+="${_UC:${#_p}:1}";;
+      *) _o+="$_c";;
+    esac
+  done
+  printf -v "$1" '%s' "$_o"
+}
+key_of()   { local _k; up_var _k "$1"; echo "$_k"; }               # test-writer -> TEST_WRITER
+engine_var() {   # $1 변수 $2 역할
+  local _k; up_var _k "$2"
   # github 역할을 비워 두면: Copilot 이 설치돼 있고 꺼져 있지 않으면 copilot, 아니면 claude
-  if [[ $k == GITHUB && -z "${GITHUB:-}" ]]; then if installed copilot && ! is_disabled copilot; then echo copilot; else echo claude; fi; return; fi
-  echo "${!k:-claude}"; }
-model_var(){ echo "$(echo "$1" | tr 'a-z' 'A-Z')_MODEL_$(key_of "$2")"; } # agy implementer -> AGY_MODEL_IMPLEMENTER
-model_of() { local v; v="$(model_var "$1" "$2")"; echo "${!v:-}"; }
-label_of() { case "$1" in test-writer) echo 테스트;; implementer) echo 구현;; reviewer) echo 리뷰;; doc-writer) echo 문서;; design-reviewer) echo 설계검토;; spec-reader) echo 되읽기;; simplifier) echo 정리;; github) echo GitHub;; esac; }
+  if [[ $_k == GITHUB && -z "${GITHUB:-}" ]]; then
+    if installed copilot && ! is_disabled copilot; then printf -v "$1" '%s' copilot; else printf -v "$1" '%s' claude; fi
+    return 0
+  fi
+  printf -v "$1" '%s' "${!_k:-claude}"
+}
+engine_of(){ local _e; engine_var _e "$1"; echo "$_e"; }
+model_var_name() {   # $1 변수 $2 엔진 $3 역할 → AGY_MODEL_IMPLEMENTER
+  local _a _b; up_var _a "$2"; up_var _b "$3"; printf -v "$1" '%s_MODEL_%s' "$_a" "$_b"
+}
+model_var(){ local _v; model_var_name _v "$1" "$2"; echo "$_v"; }   # agy implementer -> AGY_MODEL_IMPLEMENTER
+model_val() {   # $1 변수 $2 엔진 $3 역할 → 그 역할에 지정한 모델 (없으면 빈 값)
+  local _n; model_var_name _n "$2" "$3"; printf -v "$1" '%s' "${!_n:-}"
+}
+model_of() { local _m; model_val _m "$1" "$2"; echo "$_m"; }
+engines_now() {   # $1 $2 $3 변수 ← 지금 테스트 작성자·구현자·리뷰어 엔진
+  engine_var "$1" test-writer; engine_var "$2" implementer; engine_var "$3" reviewer
+}
+rules_now() { local _tw _im _rv; engines_now _tw _im _rv; check_rules "$_tw" "$_im" "$_rv"; }
+label_var() {
+  local _l
+  case "$2" in test-writer) _l=테스트;; implementer) _l=구현;; reviewer) _l=리뷰;; doc-writer) _l=문서;; design-reviewer) _l=설계검토;; spec-reader) _l=되읽기;; simplifier) _l=정리;; github) _l=GitHub;; *) _l="";; esac
+  printf -v "$1" '%s' "$_l"
+}
+label_of() { local _l; label_var _l "$1"; echo "$_l"; }
 in_list()  { local x="$1"; shift; for y in "$@"; do [[ "$x" == "$y" ]] && return 0; done; return 1; }
 default_model() {   # 역할별 모델이 없을 때 실제로 쓰이는 값 (표시용)
   case "$1" in
@@ -75,31 +122,53 @@ default_model() {   # 역할별 모델이 없을 때 실제로 쓰이는 값 (�
   esac
 }
 
-# 설정 한 줄 쓰기: 있으면 바꾸고 없으면 맨 끝에 추가 (빈 값이면 그 줄을 지운다)
-set_conf() {
-  local k="$1" v="$2" tmp; tmp="$(mktemp)"
-  local CONF="$CONF"; [[ -n "$OVERLAY" ]] && is_role_key "$k" && CONF="$OVERLAY"   # Codex·Antigravity 지휘 중: 배정은 그 지휘자용 파일에
-  touch "$CONF"
-  local content; content="$(tr -d '\r' < "$CONF")"
-  if [[ -z "$v" ]]; then
-    grep -v -E "^${k}=" <<<"$content" > "$tmp" || true
-  elif grep -q -E "^${k}=" <<<"$content"; then
-    awk -v k="$k" -v v="$v" 'BEGIN{FS="="} $1==k {print k "=\"" v "\""; next} {print}' <<<"$content" > "$tmp"
-  else
-    { [[ -n "$content" ]] && printf '%s\n' "$content"; printf '%s="%s"\n' "$k" "$v"; } > "$tmp"
-  fi
-  cat "$tmp" > "$CONF"; rm -f "$tmp"
+default_model_var() {   # $1 변수 $2 엔진 — 한 번 실행 안에서 엔진마다 한 번만 계산 (load 가 지움)
+  local _n="_DM_${2//-/_}"
+  [[ -n "${!_n+x}" ]] || printf -v "$_n" '%s' "$(default_model "$2")"
+  printf -v "$1" '%s' "${!_n}"
 }
 
+# 설정 한 줄 쓰기: 있으면 바꾸고 없으면 맨 끝에 추가 (빈 값이면 그 줄을 지운다)
+set_conf() {
+  local k="$1" v="$2" line out="" found=0
+  local CONF="$CONF"; [[ -n "$OVERLAY" ]] && is_role_key "$k" && CONF="$OVERLAY"   # Codex·Antigravity 지휘 중: 배정은 그 지휘자용 파일에
+  # 내장 read 로 줄마다 처리 (CR 제거): 같은 키 줄은 바꾸거나(빈 값이면) 지우고, 없으면 맨 끝에 더한다
+  if [[ -f "$CONF" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line//$'\r'/}"
+      if [[ "$line" == "$k="* ]]; then
+        found=1; if [[ -n "$v" ]]; then out+="$k=\"$v\""$'\n'; fi
+      else
+        out+="$line"$'\n'
+      fi
+    done < "$CONF"
+  fi
+  while [[ "$out" == *$'\n\n' ]]; do out="${out%$'\n'}"; done   # 끝의 빈 줄은 하나로 (예전 $(…) 동작과 같게)
+  [[ "$out" == $'\n' ]] && out=""
+  if [[ $found == 0 && -n "$v" ]]; then out+="$k=\"$v\""$'\n'; fi
+  printf '%s' "$out" > "$CONF"
+}
+
+INSTALLED_YES=" " INSTALLED_NO=" "   # 한 번 실행 안에서 찾은 결과 기억 (긴 PATH 를 엔진마다 여러 번 훑지 않게)
 installed() {   # 엔진 실행 파일이 보이는가 (delegate.sh 만큼 꼼꼼하진 않음: 못 찾아도 경고만)
-  local e="$1" given
+  local e="$1"
   [[ "$e" == custom ]] && return 0
+  [[ "$INSTALLED_YES" == *" $e "* ]] && return 0
+  [[ "$INSTALLED_NO" == *" $e "* ]] && return 1
+  if installed_find "$e"; then INSTALLED_YES+="$e "; return 0; fi
+  INSTALLED_NO+="$e "; return 1
+}
+installed_find() {
+  local e="$1" given gv d f c
   if [[ "$e" == claude ]]; then command -v claude >/dev/null 2>&1 || command -v claude.exe >/dev/null 2>&1; return; fi
-  local gv; gv="$(echo "$e" | tr 'a-z' 'A-Z')_BIN"; given="${!gv:-}"   # CODEX_BIN · AGY_BIN · COPILOT_BIN
-  [[ -n "$given" && -f "$(cygpath -u "$given" 2>/dev/null || echo "$given")" ]] && return 0
+  up_var gv "$e"; gv="${gv}_BIN"; given="${!gv:-}"   # CODEX_BIN · AGY_BIN · COPILOT_BIN
+  if [[ -n "$given" ]]; then
+    [[ -f "$given" ]] && return 0
+    [[ -f "$(cygpath -u "$given" 2>/dev/null || echo "$given")" ]] && return 0
+  fi
   for c in "$e" "$e.cmd" "$e.exe"; do command -v "$c" >/dev/null 2>&1 && return 0; done
   for d in "${APPDATA:-}/npm" "${APPDATA:-}/fnm/aliases/default" "${LOCALAPPDATA:-}/agy/bin" "${LOCALAPPDATA:-}/Programs/agy" "${LOCALAPPDATA:-}/GitHubCopilotCLI"; do
-    [[ -n "$d" ]] && ls "$d/$e"* >/dev/null 2>&1 && return 0
+    for f in "$d/$e"*; do [[ -e "$f" ]] && return 0; done
   done
   return 1
 }
@@ -179,19 +248,21 @@ cmd_show() {
   if [[ "${1:-}" == --json ]]; then
     printf '['; local first=1
     for r in "${ROLES[@]}"; do
-      local e m; e="$(engine_of "$r")"; m="$(model_of "$e" "$r")"
+      local e m l dv; engine_var e "$r"; model_val m "$e" "$r"; label_var l "$r"; default_model_var dv "$e"
       [[ $first == 1 ]] || printf ','; first=0
-      printf '{"role":"%s","label":"%s","engine":"%s","model":"%s","default_model":"%s"}' "$r" "$(label_of "$r")" "$e" "$m" "$(default_model "$e")"
+      printf '{"role":"%s","label":"%s","engine":"%s","model":"%s","default_model":"%s"}' "$r" "$l" "$e" "$m" "$dv"
     done; printf ']\n'; return
   fi
   printf '%-16s %-8s %-8s %-28s %s\n' 역할 이름 엔진 모델 추론강도
   for r in "${ROLES[@]}"; do
-    local e m ef=""; e="$(engine_of "$r")"; m="$(model_of "$e" "$r")"
-    if [[ $e == codex ]]; then local v="CODEX_EFFORT_$(key_of "$r")"; ef="${!v:-}"; [[ -z "$ef" && $r == *reviewer ]] && ef=medium; fi
-    if [[ $e == copilot ]]; then local v="COPILOT_EFFORT_$(key_of "$r")"; ef="${!v:-}"; fi
-    printf '%-16s %-8s %-8s %-28s %s\n' "$r" "$(label_of "$r")" "$e" "${m:-($(default_model "$e"))}" "${ef:--}"
+    local e m ef="" l k dv; engine_var e "$r"; model_val m "$e" "$r"; label_var l "$r"; up_var k "$r"
+    if [[ $e == codex ]]; then local v="CODEX_EFFORT_$k"; ef="${!v:-}"; [[ -z "$ef" && $r == *reviewer ]] && ef=medium; fi
+    if [[ $e == copilot ]]; then local v="COPILOT_EFFORT_$k"; ef="${!v:-}"; fi
+    if [[ -z "$m" ]]; then default_model_var dv "$e"; m="($dv)"; fi
+    printf '%-16s %-8s %-8s %-28s %s\n' "$r" "$l" "$e" "$m" "${ef:--}"
   done
-  check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" 2>&1 >/dev/null | sed 's/^/  /' || true
+  local rules_msg line; rules_msg="$(rules_now 2>&1 >/dev/null)" || true
+  if [[ -n "$rules_msg" ]]; then while IFS= read -r line; do echo "  $line"; done <<<"$rules_msg"; fi
   echo "  (괄호 안 모델 = 역할별 지정 없음, 엔진 기본값)"
   local cd cl; cd="$(ak_conductor)"; cl="$(ak_conductor_label "$cd")"
   if [[ -n "$OVERLAY" ]]; then echo "  지휘자: $cl — $cl 지휘용 배정을 쓰는 중 ($OVERLAY). 바꾸기: team.sh conductor $cd <프리셋|off>"
@@ -227,10 +298,10 @@ expand_model() {
 
 apply_change() {   # $1 role $2 engine $3 model(빈 값 = 그대로/기본) $4 yes(0/1) $5 model_explicit(0/1)
   local r="$1" e="$2" m="$3" yes="$4" mexp="${5:-0}" rc=0 warn=0
-  local tw im rv; tw="$(engine_of test-writer)"; im="$(engine_of implementer)"; rv="$(engine_of reviewer)"
+  local tw im rv; engines_now tw im rv
   case "$r" in test-writer) tw="$e";; implementer) im="$e";; reviewer) rv="$e";; esac
   # 모델도 바꾸면 바꾼 뒤의 모델로 검사한다 (예전엔 지금 모델로 검사해, 경고가 권하는 'team.sh model reviewer opus' 가 거부됐음)
-  if [[ $mexp == 1 ]]; then local mv; mv="$(model_var "$e" "$r")"; local "$mv"; printf -v "$mv" '%s' "$([[ $m == default ]] || echo "$m")"; fi
+  if [[ $mexp == 1 ]]; then local mv; model_var_name mv "$e" "$r"; local "$mv"; if [[ $m == default ]]; then printf -v "$mv" '%s' ""; else printf -v "$mv" '%s' "$m"; fi; fi
   check_rules "$tw" "$im" "$rv"; rc=$?
   [[ $rc == 3 ]] && exit 3
   [[ $rc == 4 ]] && warn=1
@@ -246,12 +317,14 @@ apply_change() {   # $1 role $2 engine $3 model(빈 값 = 그대로/기본) $4 y
     esac
   fi
   if [[ $warn == 1 && $yes != 1 ]]; then echo "확인이 필요해 저장하지 않았습니다. 그래도 바꾸려면 --yes 를 붙이세요." >&2; exit 4; fi
-  local old_engine; old_engine="$(engine_of "$r")"
-  set_conf "$(key_of "$r")" "$e"
+  local old_engine key; engine_var old_engine "$r"; up_var key "$r"
+  set_conf "$key" "$e"
   if [[ "$old_engine" != "$e" ]]; then load; mark_team; fi
-  if [[ $mexp == 1 ]]; then set_conf "$(model_var "$e" "$r")" "$([[ $m == default ]] && echo "" || echo "$m")"; fi
+  if [[ $mexp == 1 ]]; then local mvn; model_var_name mvn "$e" "$r"; if [[ $m == default ]]; then set_conf "$mvn" ""; else set_conf "$mvn" "$m"; fi; fi
   load
-  echo "✔ $(label_of "$r")($r): $(engine_of "$r") · 모델 $(m2="$(model_of "$(engine_of "$r")" "$r")"; echo "${m2:-($(default_model "$(engine_of "$r")"))}")"
+  local e2 m2 l2 dv2; engine_var e2 "$r"; model_val m2 "$e2" "$r"; label_var l2 "$r"
+  if [[ -z "$m2" ]]; then default_model_var dv2 "$e2"; m2="($dv2)"; fi
+  echo "✔ $l2($r): $e2 · 모델 $m2"
 }
 
 cmd_preset() {
@@ -279,8 +352,8 @@ cmd_preset() {
     save)
       [[ "${2:-}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "프리셋 이름은 영문·숫자·-_ 만: '${2:-}'" >&2; exit 2; }
       { echo "# ${3:-사용자 저장 ($(date '+%Y-%m-%d'))}"
-        for r in "${ROLES[@]}"; do local e; e="$(engine_of "$r")"; echo "$(key_of "$r")=$e"
-          local m; m="$(model_of "$e" "$r")"; [[ -n "$m" ]] && echo "$(model_var "$e" "$r")=\"$m\""; done
+        for r in "${ROLES[@]}"; do local e k m mn; engine_var e "$r"; up_var k "$r"; echo "$k=$e"
+          model_val m "$e" "$r"; if [[ -n "$m" ]]; then model_var_name mn "$e" "$r"; echo "$mn=\"$m\""; fi; done
       } > "$PRESETS/$2.conf"
       echo "✔ 지금 배정을 프리셋 '$2' 로 저장: $PRESETS/$2.conf";;
     *) echo "preset list | show <이름> | apply <이름> [--yes] | save <이름> [설명]" >&2; exit 2;;
@@ -290,11 +363,13 @@ cmd_preset() {
 # ---- 못 쓰는 엔진 (disable / enable / fallback) ---------------------------------------------
 SAVED="$KIT_DIR/team.saved.conf"
 is_disabled() { [[ " ${DISABLED_ENGINES:-} " == *" $1 "* ]]; }
-order_for() { local k="FALLBACK_$(key_of "$1")"; echo "${!k:-${FALLBACK_ORDER:-codex agy claude}}"; }
+order_var() { local _k; up_var _k "$2"; _k="FALLBACK_$_k"; printf -v "$1" '%s' "${!_k:-${FALLBACK_ORDER:-codex agy claude}}"; }
+order_for() { local _o; order_var _o "$1"; echo "$_o"; }
 # 역할 $1 를 대신 맡을 엔진: 순서대로 보며 (꺼짐·제외·설치 안 됨 제외) 규칙 위반 없는 것 > 확인 필요(4)인 것
 pick_for() {   # $1 role $2 tw $3 im $4 rv $5 제외(공백 구분) $6 strict(1 = 경고 있는 배정은 고르지 않음)
-  local r="$1" tw="$2" im="$3" rv="$4" ex=" ${5:-} " strict="${6:-0}" c t i v rc warnpick=""
-  for c in $(order_for "$r") claude; do
+  local r="$1" tw="$2" im="$3" rv="$4" ex=" ${5:-} " strict="${6:-0}" c t i v rc warnpick="" order
+  order_var order "$r"
+  for c in $order claude; do
     is_disabled "$c" && continue; [[ "$ex" == *" $c "* ]] && continue; installed "$c" || continue
     t="$tw"; i="$im"; v="$rv"; case "$r" in test-writer) t="$c";; implementer) i="$c";; reviewer) v="$c";; esac
     check_rules "$t" "$i" "$v" 2>/dev/null; rc=$?
@@ -305,21 +380,22 @@ pick_for() {   # $1 role $2 tw $3 im $4 rv $5 제외(공백 구분) $6 strict(1 
   return 1
 }
 cmd_disable() {
-  local e="$1" r k new moved=0
+  local e="$1" r k new moved=0 e2 tw im rv l
   need_engine "$e"
   is_disabled "$e" && { echo "이미 꺼져 있습니다: $e"; cmd_show; return 0; }
   local left=0; for x in claude codex agy copilot; do [[ $x != "$e" ]] && ! is_disabled "$x" && installed "$x" && left=1; done
   (( left )) || { echo "✖ 쓸 수 있는 엔진이 하나도 남지 않습니다." >&2; exit 2; }
   if [[ ! -f "$SAVED" ]]; then
     { echo "# team.sh disable 전 배정 ($(date '+%Y-%m-%d %H:%M')) — enable 하면 이것으로 되돌림"
-      for r in "${ROLES[@]}"; do echo "$(key_of "$r")=$(engine_of "$r")"; done; } > "$SAVED"
+      for r in "${ROLES[@]}"; do engine_var e2 "$r"; up_var k "$r"; echo "$k=$e2"; done; } > "$SAVED"
   fi
   set_conf DISABLED_ENGINES "$(echo ${DISABLED_ENGINES:-} $e)"; load
   for r in "${ROLES[@]}"; do
-    [[ "$(engine_of "$r")" == "$e" ]] || continue
-    new="$(pick_for "$r" "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)")" || { echo "✖ $(label_of "$r") 을(를) 맡을 엔진이 없습니다" >&2; continue; }
-    set_conf "$(key_of "$r")" "$new"; load; moved=1
-    echo "→ $(label_of "$r")($r): $e → $new"
+    engine_var e2 "$r"; [[ "$e2" == "$e" ]] || continue
+    label_var l "$r"; engines_now tw im rv
+    new="$(pick_for "$r" "$tw" "$im" "$rv")" || { echo "✖ $l 을(를) 맡을 엔진이 없습니다" >&2; continue; }
+    up_var k "$r"; set_conf "$k" "$new"; load; moved=1
+    echo "→ $l($r): $e → $new"
   done
   (( moved )) || echo "($e 가 맡은 역할이 없었습니다)"
   echo "✔ '$e' 끔. 다시 쓸 수 있게 되면: team.sh enable $e"
@@ -365,11 +441,11 @@ case "$sub" in
       elif bash "$KIT_DIR/bin/delegate.sh" --which "$e" >/dev/null 2>&1; then args+=(on)
       else args+=(missing); fi
     done
-    for r in "${ROLES[@]}"; do args+=("$(engine_of "$r")"); done
+    for r in "${ROLES[@]}"; do engine_var e "$r"; args+=("$e"); done
     node "$KIT_DIR/bin/team-auto.js" "$mode" "$cd_name" "${USAGE_WARN_PERCENT:-90}" "${args[@]}";;
   resolve) need_role "${ARGS[0]:-}"; [[ -n "${ARGS[1]:-}" ]] || exit 2   # 줄임말 → 실제 모델 이름 (AK_MODEL 용)
           expand_model "$(engine_of "${ARGS[0]}")" "${ARGS[1]}";;
-  get)    need_role "${ARGS[0]:-}"; e="$(engine_of "${ARGS[0]}")"; printf '%s\t%s\n' "$e" "$(model_of "$e" "${ARGS[0]}")";;
+  get)    need_role "${ARGS[0]:-}"; engine_var e "${ARGS[0]}"; model_val m "$e" "${ARGS[0]}"; printf '%s\t%s\n' "$e" "$m";;
   set)    need_role "${ARGS[0]:-}"; need_engine "${ARGS[1]:-}"
           if [[ -n "${ARGS[2]:-}" ]]; then apply_change "${ARGS[0]}" "${ARGS[1]}" "${ARGS[2]}" "$YES" 1
           else apply_change "${ARGS[0]}" "${ARGS[1]}" "" "$YES" 0; fi;;
@@ -392,7 +468,7 @@ case "$sub" in
           done;;
   disable) [[ -n "${ARGS[0]:-}" ]] || { echo "엔진 이름을 주세요 (codex·agy·copilot·claude)" >&2; exit 2; }; cmd_disable "${ARGS[0]}";;
   enable)  [[ -n "${ARGS[0]:-}" ]] || { echo "엔진 이름을 주세요" >&2; exit 2; }; cmd_enable "${ARGS[0]}";;
-  fallback) need_role "${ARGS[0]:-}"; r="${ARGS[0]}"; tw="$(engine_of test-writer)"; im="$(engine_of implementer)"; rv="$(engine_of reviewer)"; ex=""
+  fallback) need_role "${ARGS[0]:-}"; r="${ARGS[0]}"; engines_now tw im rv; ex=""
           for ((i=1; i<${#ARGS[@]}; i++)); do case "${ARGS[$i]}" in
             --exclude) ex="${ARGS[$((i+1))]//,/ }"; i=$((i+1));; --tw) tw="${ARGS[$((i+1))]}"; i=$((i+1));;
             --im) im="${ARGS[$((i+1))]}"; i=$((i+1));; --rv) rv="${ARGS[$((i+1))]}"; i=$((i+1));; --strict) st=1;; esac; done
@@ -419,10 +495,10 @@ case "$sub" in
            echo "# 프리셋: ${ARGS[1]} ($(date '+%Y-%m-%d'))"
            tr -d '\r' < "$pf" | grep -E '^[A-Z_]+=' | while IFS= read -r l; do is_role_key "${l%%=*}" && echo "$l"; done; } > "$OVF"
          echo "✔ $CL 지휘용 배정: 프리셋 '${ARGS[1]}' → $OVF"
-         AK_CONDUCTOR=$CD OVERLAY="$OVF"; load; mark_team; check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" || true
+         AK_CONDUCTOR=$CD OVERLAY="$OVF"; load; mark_team; rules_now || true
          AK_CONDUCTOR=$CD bash "$0" show;;
     esac;;
-  check)  check_rules "$(engine_of test-writer)" "$(engine_of implementer)" "$(engine_of reviewer)" && echo "✔ 규칙 위반 없음";;
+  check)  rules_now && echo "✔ 규칙 위반 없음";;
   preset) cmd_preset "${ARGS[@]+"${ARGS[@]}"}" $([[ $YES == 1 ]] && echo --yes);;
   -h|--help|help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//';;
   *) echo "알 수 없는 명령: $sub (help 참고)" >&2; exit 2;;

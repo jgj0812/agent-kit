@@ -29,7 +29,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 세부 근거가 필요하면 `specs/<id>/review.md`, `.agents/runs/` 기록, `bash ~/.agent-kit/bin/state.sh` 를 본다.
 
 ## 3. 다음 행동 제안 (사용자가 고른 것만 한다)
-- 완료(`documented`) 기능 → 기능마다 "머지할까요?" — 승낙하면 `/finish <id>` 절차. 여러 개면 한 번에 고르게 한다(multiSelect).
+- 완료(`documented`) 기능 → 머지할 기능마다 사용자가 **`/finish <id>`** 를 직접 입력하도록 안내한다 (`/finish` 는 사용자 전용 명령이라 지휘자가 대신 진행하지 않는다). 여러 개면 입력할 명령을 한 줄씩 보여 준다.
 - 질문에 답을 받은 기능 → 답에 따라 원래 스킬로 이어 간다 (예: 설계 변경이면 `/design-change`, 스펙 보완이면 스펙 수정 후 승인 절차). 승인이 필요한 일은 평소처럼 사용자가 `/approve` 를 입력해야 한다.
 - 남은 작업이 많으면 "다시 맡기고 가실 거면 `/autopilot`" 을 안내한다.
 

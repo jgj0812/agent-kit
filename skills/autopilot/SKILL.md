@@ -38,7 +38,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 
 ## 2. 기능마다 반복 (대기열 순서대로)
 각 단계를 시작하기 전에 `$A check` — 0 이 아니면 지금 단계를 마무리하고 4번으로.
-외부 엔진에 맡기기 직전에 `$A wait-quota <claude|codex|agy>` — 1 이면 그 엔진이 필요한 기능은 `$A note <id> 건너뜀 "<엔진> 한도"` 하고 다음 기능으로.
+외부 엔진에 맡기기 직전에 `$A wait-quota <claude|codex|agy|copilot>` — 1 이면 그 엔진이 필요한 기능은 `$A note <id> 건너뜀 "<엔진> 한도"` 하고 다음 기능으로.
 복수 작업은 `ak steps '<id>'`로 남은 순서와 기준을 확인한다. 계획·테스트 충돌, 반복 실패의 새로운 근거 부족은 해당 기능만 blocked로 남긴다.
 
 남은 시간(`$A time-left`)이 20분 미만이면 새 단계를 시작하지 않는다.

@@ -57,6 +57,7 @@ $G push <id> --title '<제목>' --body .agents/runs/github/pr-body.md
 | 8 | push·PR 실패 | 오류를 그대로 보여 줌 (권한·네트워크) |
 | 9 | 토큰 없음·만료 | `/ak:push` 재입력 요청 |
 | 4 | gh 없음·로그인 안 됨 | 안내를 그대로 보여 줌 (로그인은 사용자가 직접) |
+| 3 | 연동 꺼짐, 원격에 main 이 없음(처음 한 번은 사용자가 직접 `git push -u origin main`), team 의 기능 브랜치 없음 | 출력의 안내를 그대로 보여 주고 멈춤 |
 
 ## 4. CI
 - CI 없이 쓰기로 했으면(`AK_CI_SETUP=off`) 이 단계를 건너뛰고 PR URL 과 머지 안내만 전한다 (`$G ci` 도 `AK_CI=skipped` 를 바로 낸다).

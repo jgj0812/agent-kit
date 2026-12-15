@@ -1,0 +1,109 @@
+'use strict';
+// 스킬 본문이 부르는 명령·옵션·경로·다른 스킬이 실제 키트에 있는지 확인한다.
+// 사용: node tests/skills.js [스킬 폴더]   (기본: 저장소의 skills/)
+const fs = require('fs');
+const path = require('path');
+const root = path.resolve(__dirname, '..');
+const skillsDir = path.resolve(process.argv[2] || path.join(root, 'skills'));
+const kit = path.join(root, 'kit'), bin = path.join(kit, 'bin');
+const read = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+
+// ak 안에서 직접 처리하는 명령 (kit/bin/ak 의 case). 나머지는 run_tool 이 bin/<이름>.{sh,js} 로 넘긴다.
+const builtin = new Set(['claude', 'codex', 'agy', 'copilot', 'bg', 'wait', 'which', 'version', 'update', 'statusline', 'browser-test', 'help']);
+// 사용자 것이라 키트 소스에 없는 파일
+const userFiles = /^(LOCAL\.md|agents(\.[a-z]+)?\.conf)$/;
+// 사용자만 직접 입력하는 스킬 (승인 잠금·push·머지)
+const userOnly = ['approve', 'push', 'merge'];
+// Agent Skills 규격의 description 한도 (Codex 는 이름 64자 — 설치 이름 "ak:<이름>" 기준)
+const MAX_DESC = 1024, MAX_NAME = 64;
+
+const skills = fs.readdirSync(skillsDir).filter(s => fs.existsSync(path.join(skillsDir, s, 'SKILL.md')));
+const toolFile = t => ['.sh', '.js'].map(e => path.join(bin, t + e)).find(f => fs.existsSync(f));
+const sourceCache = new Map();
+function toolSource(t) {   // 도구 소스 + 나뉜 모듈 (delegate-*.sh, github-*.sh, conductor-setup-*.js ...)
+  if (!sourceCache.has(t)) {
+    const files = fs.readdirSync(bin).filter(f => f === t + '.sh' || f === t + '.js' || f.startsWith(t + '-'));
+    if (t === 'doctor' || t === 'update') files.push('ak');   // ak 가 직접 처리하는 옵션 (--prerequisites 등)
+    let code = files.map(f => read(path.join(bin, f))).join('\n');
+    // 공통 인자 해석기(project-tools.js 의 options() 가 --json·--check 를 받음) 같은 require 모듈도 포함
+    for (const [, m] of code.matchAll(/require\(['"]\.\/([a-z0-9-]+)['"]\)/g))
+      if (fs.existsSync(path.join(bin, m + '.js'))) code += '\n' + read(path.join(bin, m + '.js'));
+    sourceCache.set(t, code);
+  }
+  return sourceCache.get(t);
+}
+
+const problems = [];
+const bad = (skill, msg) => problems.push(`${skill}: ${msg}`);
+
+for (const skill of skills) {
+  const text = read(path.join(skillsDir, skill, 'SKILL.md'));
+  const fm = text.match(/^---\n([\s\S]*?)\n---\n/);
+  if (!fm) { bad(skill, 'frontmatter(---) 로 시작하지 않음'); continue; }
+  const field = k => (fm[1].match(new RegExp('^' + k + ':[ \\t]*(.*)$', 'm')) || [])[1];
+  const name = field('name'), desc = field('description') || '';
+  if (name !== skill) bad(skill, `name(${name}) 이 폴더 이름과 다름`);
+  if (('ak:' + skill).length > MAX_NAME) bad(skill, `이름이 ${MAX_NAME}자를 넘음 (Codex)`);
+  if (!desc.trim()) bad(skill, 'description 없음');
+  if (!desc.startsWith('"') && desc.includes(': ')) bad(skill, 'description 의 ": " 를 큰따옴표로 감싸지 않음 (Copilot YAML)');
+  const plain = desc.replace(/^"(.*)"$/, '$1');
+  if ([...plain].length > MAX_DESC) bad(skill, `description 이 ${MAX_DESC}자를 넘음`);
+  if (userOnly.includes(skill) && field('disable-model-invocation') !== 'true')
+    bad(skill, '사용자 전용 스킬인데 disable-model-invocation: true 가 없음');
+
+  const body = text.slice(fm[0].length);
+  // ~/.agent-kit/<경로> 가 키트 소스에 있는지
+  for (const [, p] of body.matchAll(/~\/\.agent-kit\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g)) {
+    if (userFiles.test(p)) continue;
+    if (!fs.existsSync(path.join(kit, p))) bad(skill, `없는 경로 ~/.agent-kit/${p}`);
+  }
+  // ak <도구> [하위 명령] [--옵션 ...]  /  bin/<도구>.sh|.js [하위 명령] [--옵션 ...]
+  const calls = [...body.matchAll(/\bak ([a-z][a-z0-9-]*)((?: +[^\s`|;)]+)*)/g)].map(m => ({tool: m[1], rest: m[2], ak: true, src: m[0]}))
+    .concat([...body.matchAll(/\bbin\/([a-z][a-z0-9-]*)\.(?:sh|js|ps1)((?: +[^\s`|;)]+)*)/g)].map(m => ({tool: m[1], rest: m[2], ak: false, src: m[0]})));
+  for (const c of calls) {
+    if (c.ak && builtin.has(c.tool)) continue;
+    if (!toolFile(c.tool)) {
+      if (!c.ak && fs.existsSync(path.join(bin, c.tool + '.ps1'))) continue;
+      bad(skill, `없는 도구 ${c.tool}  ← ${c.src}`);
+      continue;
+    }
+    const code = toolSource(c.tool);
+    const words = c.rest.trim().split(/ +/).filter(Boolean);
+    words.forEach((w, i) => {
+      if (/^--[a-z][a-z0-9-]*$/.test(w)) { if (!code.includes(w) && !code.includes(`'${w.slice(2)}'`)) bad(skill, `${c.tool} 에 없는 옵션 ${w}  ← ${c.src}`); }
+      else if (i === 0 && /^[a-z][a-z0-9-]*$/.test(w) && !code.includes(w)) bad(skill, `${c.tool} 에 없는 하위 명령 ${w}  ← ${c.src}`);
+    });
+  }
+  // 별칭 호출: A="bash $HOME/.agent-kit/bin/autopilot.sh" 뒤의 `$A <하위 명령>`
+  for (const [, v, tool] of body.matchAll(/^([A-Z])="bash \$HOME\/\.agent-kit\/bin\/([a-z0-9-]+)\.sh"/gm)) {
+    const code = toolSource(tool);
+    for (const [src, sub] of body.matchAll(new RegExp('\\$' + v + ' ([a-z][a-z0-9-]*)', 'g')))
+      if (!code.includes(sub)) bad(skill, `${tool} 에 없는 하위 명령 ${sub}  ← ${src}`);
+  }
+  // 다른 스킬 참조 (/ak:x, $ak:x)
+  for (const [m, x] of body.matchAll(/[\/$]ak:([a-z][a-z0-9-]*)/g))
+    if (!skills.includes(x)) bad(skill, `없는 스킬 참조 ${m}`);
+  // Codex PowerShell 해석기: 백틱 안 ak 예시의 숫자 시작·쉼표·한 글자 옵션 인자는 작은따옴표로
+  for (const [, cmd] of body.matchAll(/`(ak [^`]*)`/g)) {
+    for (const w of cmd.split(/ +/).slice(1)) {
+      if (w.startsWith("'") || w.startsWith('<') || w.startsWith('[')) continue;
+      if (/^[0-9]/.test(w) || w.includes(',') || /^-[A-Za-z0-9]$/.test(w))
+        bad(skill, `Codex 용으로 작은따옴표가 필요한 인자 ${w}  ← \`${cmd}\``);
+    }
+  }
+}
+
+// 사용자 전용 스킬(disable-model-invocation) 목록이 agy 지휘자 지침과 같은지 — agy 에는 이 필드가 없어 지침 글로 막는다
+if (!process.argv[2]) {
+  const marked = skills.filter(s => /^disable-model-invocation:[ \t]*true[ \t]*$/m.test(read(path.join(skillsDir, s, 'SKILL.md')).split('\n---')[0])).sort();
+  const agy = read(path.join(kit, 'CONDUCTOR-agy.md')).match(/사용자 전용 스킬\(([^)]*)\)/);
+  const listed = agy ? [...agy[1].matchAll(/`([a-z-]+)`/g)].map(m => m[1]).sort() : [];
+  if (marked.join() !== listed.join())
+    problems.push(`CONDUCTOR-agy.md 의 사용자 전용 스킬(${listed.join(',')}) ≠ disable-model-invocation 스킬(${marked.join(',')})`);
+}
+
+if (problems.length) {
+  console.error('스킬 본문 검사 실패:\n  ' + problems.join('\n  '));
+  process.exit(1);
+}
+console.log(`스킬 ${skills.length}개: 명령·옵션·경로·참조 이상 없음`);

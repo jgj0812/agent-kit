@@ -360,6 +360,13 @@ g_rules() {
 
   run node "$SRC/tests/docs.js"
   expect_rc 0 "문서 파일·제목 링크와 CLI 도움말·진행 설정 일치"
+  run node "$SRC/tests/skills.js"
+  expect_rc 0 "스킬 본문의 명령·옵션·경로·스킬 참조가 실제 키트와 일치"
+  local skbad="$T/skills-broken"; rm -rf "$skbad"; cp -R "$SRC/skills" "$skbad"
+  printf '\n`ak budget --nope`  ~/.agent-kit/NOPE.md  /ak:nope\n' >> "$skbad/quick/SKILL.md"
+  run node "$SRC/tests/skills.js" "$(winp "$skbad")"
+  expect_rc 1 "스킬 검사기가 없는 옵션·경로·스킬 참조를 잡음"
+  has "스킬 검사기 실패 내용" "없는 스킬 참조 /ak:nope" -
   grep -q '^## 4\. 종료코드' "$SRC/kit/DELEGATE.md" && ok "DELEGATE.md 4절 = 종료코드 (스킬들이 가리킴)" || bad "DELEGATE.md 에 '## 4. 종료코드' 없음"
   bad_list="$(grep -rlE 'WORKFLOW\.md` ?[0-9]절' "$SRC/skills" "$SRC/engines" "$SRC/kit" --include=*.md | grep -v KIT_CHANGES)"
   [[ -z "$bad_list" ]] && ok "WORKFLOW.md 절 번호를 가리키는 스킬 없음 (위임 세부는 DELEGATE.md)" || bad "WORKFLOW 절 번호 참조: $bad_list"

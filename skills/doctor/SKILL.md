@@ -36,7 +36,7 @@ argument-hint: "[quick | herdr | --fix [--dry-run]]"
 | git 훅 꺼짐 | `git config core.hooksPath .githooks` |
 | 역할 배정 규칙 위반, 없는 모델 | `/team` 으로 안내 (어떻게 바꾸면 되는지 한 가지 제안) |
 | 실행 파일 못 찾음 | 설치 명령 또는 `agents.conf` 의 `*_BIN` 경로 지정을 안내 (`(Get-Command <이름>).Source` 로 경로 확인) |
-| 키트 상태줄 실행 실패 또는 출력 형식 오류 | 해당 엔진의 `node ~/.agent-kit/bin/check-statusline.js claude` · `codex` · `agy` 결과 확인 후 재설치 안내 |
+| 키트 상태줄 실행 실패 또는 출력 형식 오류 | 해당 엔진의 `node ~/.agent-kit/bin/check-statusline.js claude` · `codex` · `agy` · `copilot` 결과 확인 후 재설치 안내 |
 | 실제 실행에서 한글 깨짐 | Windows "Beta: 세계 언어 지원을 위해 Unicode UTF-8 사용" 설정을 안내 (키트 저장소 docs/troubleshooting.md) |
 
 고친 뒤에는 해당 부분만 다시 확인한다 (권한이면 `doctor.sh` 를 다시 돌려 8번 항목 확인).

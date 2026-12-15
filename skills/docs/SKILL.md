@@ -88,7 +88,7 @@ git -C "$WT" add docs/manual CHANGELOG.md && git -C "$WT" commit -m "docs($ID): 
 
 ### 4. 보고
 바뀐 문서 페이지 목록과 CHANGELOG 줄을 보여준다. 자동으로 찍은 그림 수와, 아직 직접 찍어야 할 화면(`<!-- SCREENSHOT -->` 표시)이 있으면 그 목록을 알려준다.
-그리고 "main 에 머지(`/finish <id>`)할까요?" 라고 묻는다.
+그리고 "main 에 머지하려면 **`/finish <id>`** 를 직접 입력해 주세요." 라고 안내한다. `/finish` 는 사용자만 입력하는 명령이라, "네"라는 답만으로 지휘자가 머지 절차를 대신 진행하지 않는다.
 
 ## B. 전체 점검 (`/docs all`)
 - 메인 체크아웃(main)에서 브랜치 `docs/sync-<날짜>` 를 만들고, 같은 방식으로 `모드: all` 프롬프트를 DOC_WRITER 에게 맡긴다 (작업 폴더 = 메인 체크아웃).

@@ -1,0 +1,21 @@
+{
+  "name": "performance",
+  "version": "1.0.0",
+  "applies": "성능 측정·병목 분석·최적화",
+  "roles": [
+    "conductor",
+    "design-reviewer",
+    "test-writer",
+    "implementer",
+    "reviewer",
+    "doc-writer",
+    "simplifier"
+  ],
+  "tools": [
+    "프로파일러",
+    "벤치마크 도구"
+  ],
+  "minKitVersion": "1.58.0",
+  "source": "agent-kit 자체 작성",
+  "license": "저작권자 권리 보유"
+}

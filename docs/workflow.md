@@ -288,3 +288,7 @@ ak workflow parallel off|auto [--once]. 기본 off. 계획 승인 전 독립 작
 ### 1.57 · 설계 검토 실행 시 challenge 설정에 따라 design 스킬의 독립 반론 절차를 적용한다.
 
 ak workflow challenge off|auto|on [--once]. 기본 off에서도 첫 검토에서 가정·실패 조건·대안·호환성·복구 가능성을 확인한다. 인증·권한, 데이터 이관, 기존 API 호환성, 핵심 아키텍처, 복구가 어려운 변경, 공통 계약 변경은 고위험이다. auto는 고위험만, on은 모든 설계에 독립 반론을 더한다. design-review off 또는 ask 거절이면 두 호출 모두 생략한다.
+
+### 1.58 · ak pack status로 활성 팩을 확인하고 관련 작업에만 ak pack guide documents conductor처럼 해당 역할 지침을 읽어 전달한다. 도구가 없으면 필요성과 미검증 범위를 알리고 임의 설치하지 않는다.
+
+ak pack list·status·info documents로 확인하고 enable frontend browser 또는 disable documents로 선택한다. all은 전체, reset은 초기화다. 메인 .agents/project.conf의 AK_PACKS="frontend,browser"를 모든 worktree에서 공유하며 기본은 비어 있다. 외부 팩 설치와 자동 업데이트는 지원하지 않는다.

@@ -94,6 +94,9 @@ write(inventory,original);
 update('--yes');
 assert.equal(read(version),v);
 assert.equal(JSON.parse(read(plugin)).version,v);
+const guide=join(kit,'reference','packs','documents','PACK.md');
+assert.ok(fs.existsSync(guide));
+assert.match(run(process.execPath,[join(kit,'bin','pack.js'),'list']),/documents/);
 assert.equal(read(conf),'IMPLEMENTER=custom');
 assert.equal(read(join(kit,'LOCAL.md')),'내 규칙');
 assert.match(update('--check'),/필요하지 않습니다/);
@@ -101,6 +104,7 @@ write(conf,'IMPLEMENTER=claude');
 update('--rollback','--yes');
 assert.equal(read(version),'1.48.0');
 assert.equal(JSON.parse(read(plugin)).version,'1.48.0');
+assert.ok(!fs.existsSync(guide));
 assert.equal(read(conf),'IMPLEMENTER=claude');
 assert.throws(()=>update('--rollback','--yes'),/복구 기록/);
 // 태그가 있는 체크아웃에서는 당시 실행기와 스크립트로도 전환한다.
@@ -120,6 +124,8 @@ if (run('git',['tag','--list','v1.48.0'],{cwd:src})) {
   update('--yes');
   assert.equal(read(version),v);
   assert.equal(read(join(kit,'reference','prerequisites.json')),originalSpec);
+  assert.ok(fs.existsSync(guide));
+  assert.match(run(process.execPath,[join(kit,'bin','pack.js'),'list']),/documents/);
   assert.equal(read(conf),'IMPLEMENTER=custom');
   update('--rollback','--yes');
   assert.equal(read(version),'1.48.0');

@@ -1,0 +1,21 @@
+{
+  "name": "documents",
+  "version": "1.0.0",
+  "applies": "PDF·Word·Excel·PowerPoint 생성·편집·추출·검증",
+  "roles": [
+    "conductor",
+    "design-reviewer",
+    "test-writer",
+    "implementer",
+    "reviewer",
+    "doc-writer",
+    "simplifier"
+  ],
+  "tools": [
+    "LibreOffice",
+    "PDF 렌더러"
+  ],
+  "minKitVersion": "1.58.0",
+  "source": "agent-kit 자체 작성",
+  "license": "저작권자 권리 보유"
+}

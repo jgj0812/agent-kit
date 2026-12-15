@@ -136,3 +136,5 @@
 [프로젝트] 구현 계획에 독립 실행 조건을 추가했다. 병렬 위임과 통합은 incremental.md를 따른다.
 
 설계 검토 실행 시 challenge 설정에 따라 design 스킬의 독립 반론 절차를 적용한다.
+
+ak pack status로 활성 팩을 확인하고 관련 작업에만 ak pack guide documents conductor처럼 해당 역할 지침을 읽어 전달한다. 도구가 없으면 필요성과 미검증 범위를 알리고 임의 설치하지 않는다.

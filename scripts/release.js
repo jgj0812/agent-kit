@@ -25,7 +25,21 @@ const dir = path.resolve('dist',tag);
 fs.mkdirSync(dir,{recursive:true});
 const name = 'agent-kit-'+version+'.zip';
 const zip = path.join(dir,name);
-git('archive','--format=zip','--prefix=agent-kit/','--output='+zip,sha,'--',...files);
+// 기존 업데이트 실행기는 reference 하위만 자료 경로로 허용한다.
+// 태그의 파일과 모드를 그대로 사용하고 배포 트리에서만 팩 경로를 바꾼다.
+function distributionTree(){
+  if(!paths.some(line=>line.includes('\tkit/packs/'))) return sha;
+  if(paths.some(line=>line.includes('\tkit/reference/packs/'))) throw Error('팩 배포 경로 중복');
+  const temp=fs.mkdtempSync(path.join(require('os').tmpdir(),'ak-index-'));
+  const options={cwd:path.resolve(__dirname,'..'),windowsHide:true,encoding:'utf8',
+    env:{...process.env,GIT_INDEX_FILE:path.join(temp,'index')}};
+  try {
+    const input=[git('ls-tree',sha,'--','.gitattributes'),...paths].filter(Boolean).map(line=>line.replace('\tkit/packs/','\tkit/reference/packs/')).join('\n')+'\n';
+    execFileSync('git',['update-index','--index-info'],{...options,input});
+    return execFileSync('git',['write-tree'],options).trim();
+  } finally { fs.rmSync(temp,{recursive:true,force:true}); }
+}
+git('archive','--format=zip','--prefix=agent-kit/','--output='+zip,distributionTree(),'--',...files);
 const hash = crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex');
 fs.writeFileSync(path.join(dir,'SHA256SUMS.txt'),hash+'  '+name+'\n');
 const notes = entries.map(s => '## '+s.trim()).join('\n\n')+

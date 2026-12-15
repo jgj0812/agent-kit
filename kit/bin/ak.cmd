@@ -6,7 +6,7 @@ if /i "%~1"=="update" goto prerequisites
 if /i "%~1"=="doctor" if "%~2"=="--prerequisites" goto prerequisites
 rem Keep native commands usable when the agy terminal sandbox cannot launch Git Bash.
 if /i "%AK_CONDUCTOR%"=="agy" (
-  for %%T in (stats budget checkpoint dashboard recommend workflow evidence steps design-check) do if "%~1"=="%%T" goto native
+  for %%T in (stats budget checkpoint dashboard recommend pack workflow evidence steps design-check) do if "%~1"=="%%T" goto native
 )
 set "AK_BASH="
 if defined AK_GIT_BASH if exist "%AK_GIT_BASH%" set "AK_BASH=%AK_GIT_BASH%"

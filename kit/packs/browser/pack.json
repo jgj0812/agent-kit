@@ -1,0 +1,20 @@
+{
+  "name": "browser",
+  "version": "1.0.0",
+  "applies": "브라우저 네트워크·콘솔·시각 진단",
+  "roles": [
+    "conductor",
+    "design-reviewer",
+    "test-writer",
+    "implementer",
+    "reviewer",
+    "doc-writer",
+    "simplifier"
+  ],
+  "tools": [
+    "브라우저 개발자 도구"
+  ],
+  "minKitVersion": "1.58.0",
+  "source": "agent-kit 자체 작성",
+  "license": "저작권자 권리 보유"
+}

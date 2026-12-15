@@ -1,0 +1,21 @@
+{
+  "name": "frontend",
+  "version": "1.0.0",
+  "applies": "디자인 시스템·반응형 UI·접근성",
+  "roles": [
+    "conductor",
+    "design-reviewer",
+    "test-writer",
+    "implementer",
+    "reviewer",
+    "doc-writer",
+    "simplifier"
+  ],
+  "tools": [
+    "브라우저",
+    "접근성 검사기"
+  ],
+  "minKitVersion": "1.58.0",
+  "source": "agent-kit 자체 작성",
+  "license": "저작권자 권리 보유"
+}

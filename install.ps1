@@ -50,6 +50,11 @@ $confPath = Join-Path $KitDir 'agents.conf'
 Get-ChildItem -LiteralPath (Join-Path $Src 'kit') -Force | Where-Object {
   $_.Name -ne 'agents.conf' -or -not (Test-Path -LiteralPath $confPath)
 } | Copy-Item -Destination $KitDir -Recurse -Force
+# Keep the same pack lookup path for source installs and release ZIPs.
+$sourcePacks = Join-Path $Src 'kit\packs'
+if (Test-Path -LiteralPath $sourcePacks) {
+  Copy-Item -LiteralPath $sourcePacks -Destination (Join-Path $KitDir 'reference') -Recurse -Force
+}
 Info "Installed kit to $KitDir"
 
 # user-owned global lessons file: create once, never overwrite

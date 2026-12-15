@@ -32,6 +32,7 @@ else
   cp -R "$SRC/kit/." "$KIT_DIR/"
 fi
 chmod +x "$KIT_DIR/bin/"*.sh "$KIT_DIR/templates/project/.githooks/"* "$KIT_DIR/templates/project/.agents/hooks/"*.sh
+if [[ -d "$SRC/kit/packs" ]]; then cp -R "$SRC/kit/packs" "$KIT_DIR/reference/"; fi
 info "Installed kit to $KIT_DIR"
 [[ -f "$KIT_DIR/LOCAL.md" ]] || { cp "$KIT_DIR/LOCAL.template.md" "$KIT_DIR/LOCAL.md"; info "Created $KIT_DIR/LOCAL.md (global lessons)"; }
 

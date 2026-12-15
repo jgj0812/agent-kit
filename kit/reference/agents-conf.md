@@ -130,3 +130,5 @@ ak workflow parallel off|auto [--once]. 기본 off. 계획 승인 전 독립 작
 구현 2단계에서 delegate로 결정되면 ak steps '<id>' parallel start로 순서상 최대 세 작업 폴더를 만들고 각각 출력된 impl 브랜치와 폴더만 사용하도록 지정한다. 기능 간 동시 실행까지 합쳐 기존 한도를 지킨다. 작업별 관련 테스트와 AK-Step·AK-Test를 담은 커밋 하나를 확인하고 ak steps '<id>' parallel ready T1로 기록한다. 실패하면 fail T1, 남은 변경 확인 후 해당 작업만 retry T1. 재개 시 ak steps '<id>'로 중복 호출을 피한다. 통과한 순서가 아닌 계획 순으로 integrate T1을 실행한다. 범위 이탈·충돌·기록 불일치는 보류한다. 다음 묶음도 조건을 확인하고 전체 통합 후 기능 단위 검증과 리뷰만 진행한다.
 
 ak workflow challenge off|auto|on [--once]. 기본 off에서도 첫 검토에서 가정·실패 조건·대안·호환성·복구 가능성을 확인한다. 인증·권한, 데이터 이관, 기존 API 호환성, 핵심 아키텍처, 복구가 어려운 변경, 공통 계약 변경은 고위험이다. auto는 고위험만, on은 모든 설계에 독립 반론을 더한다. design-review off 또는 ask 거절이면 두 호출 모두 생략한다.
+
+ak pack list·status·info documents로 확인하고 enable frontend browser 또는 disable documents로 선택한다. all은 전체, reset은 초기화다. 메인 .agents/project.conf의 AK_PACKS="frontend,browser"를 모든 worktree에서 공유하며 기본은 비어 있다. 외부 팩 설치와 자동 업데이트는 지원하지 않는다.

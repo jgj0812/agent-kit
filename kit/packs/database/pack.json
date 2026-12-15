@@ -1,0 +1,21 @@
+{
+  "name": "database",
+  "version": "1.0.0",
+  "applies": "스키마·쿼리·인덱스·이관과 복구",
+  "roles": [
+    "conductor",
+    "design-reviewer",
+    "test-writer",
+    "implementer",
+    "reviewer",
+    "doc-writer",
+    "simplifier"
+  ],
+  "tools": [
+    "DB 클라이언트",
+    "격리된 시험 DB"
+  ],
+  "minKitVersion": "1.58.0",
+  "source": "agent-kit 자체 작성",
+  "license": "저작권자 권리 보유"
+}

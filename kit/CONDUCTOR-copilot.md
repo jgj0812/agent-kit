@@ -9,7 +9,7 @@
 - 그냥 `copilot` 으로 열면 키트 플러그인·에이전트·훅이 전혀 실리지 않는다 (전역 `~/.copilot/` 무오염).
 
 ## 스킬 부르기 — `/ak:<스킬>` 자동완성
-- `ak copilot` 은 키트 스킬 38개를 플러그인 네임스페이스 **`/ak:<스킬>`** 로 싣는다. 입력창에 **`/ak:`** 를 치면 모든 키트 스킬이 자동완성된다 (`copilot` 내장 `/plan`·`/review`·`/resume`·`/usage`·`/skills` 와 충돌하지 않음). 예: **`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`**.
+- `ak copilot` 은 키트 스킬을 플러그인 네임스페이스 **`/ak:<스킬>`** 로 싣는다. 입력창에 **`/ak:`** 를 치면 모든 키트 스킬이 자동완성된다 (`copilot` 내장 `/plan`·`/review`·`/resume`·`/usage`·`/skills` 와 충돌하지 않음). 예: **`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`**.
 - 사용자에게 다음 할 일을 안내할 때도 스킬에 `/spec`, `/approve 003` 처럼 적혀 있으면 **`/ak:spec`, `/ak:approve 003`** 으로 바꿔 말한다.
 
 `/ak:docs dev` 는 요청 시 개발자 유지보수 매뉴얼만 전체 생성·갱신한다. 위임 프롬프트 첫 두 줄은 docs 스킬 그대로 유지한다.
@@ -61,20 +61,5 @@
 - `AGENTS.md`에 작업별로 연결된 상세 지침은 해당 작업 전에 읽는다.
 - 프로젝트 키트 버전이 1.39.0 보다 낡았으면(`/ak:status`·`/ak:doctor` 가 알림) 승인 전에 `/ak:upgrade-project` 를 권한다 — 예전 커밋 훅은 copilot 승인 토큰을 세션 기록과 대조하지 않는다.
 
-`/ak:dashboard`·`/ak:budget`·`/ak:recommend`·`/ak:checkpoint` 스킬을 지원한다. 작업 현황은 `ak dashboard`, 기능별 한도는 `ak budget <id>`로 확인한다. 예산 소진(11)이면 위임을 중단한다. `ak recommend` 결과로 배정을 바꾸기 전에 사용자에게 확인한다. 재개 시 `ak checkpoint diff <id>`로 변경 목록을 비교하며 파일을 자동 복원하지 않는다.
-
-진행 방식은 `/ak:workflow` 또는 `ak workflow`로 확인한다. WORKFLOW.md에 따라 작업마다 begin으로 설정을 귀속하고 재개 시 show로 읽는다. 생략·직접 작성이면 해당 역할 위임과 대체 실행을 하지 않는다.
-
-복수 작업은 `ak steps '003-search'`로 남은 순서와 원본 기준을 확인한다. DELEGATE.md 3절에 따라 역할별 자료만 인계하고 변경 시 갱신한다. 작업별 관련 테스트와 지휘자 전체 검증을 구분한다. 실패 시 reference/debugging.md를 따른다. 커밋 금지 실행은 작업별 변경과 검증 근거를 받아 지휘자가 분리해 커밋한다.
-
-설계 시 관련 항목만 골라 `ak design-check '003-search' --guide`로 확인한다. 작성 후 `ak design-check '003-search'`로 누락을 확인하고 실제 계약·구버전 영향·실패 대응을 대조한다. 독립 설계 검토를 생략하면 작성자가 직접 확인한다. 문서의 사용 조건은 독자 질문으로 검증한다.
-
-웹 UI 변경 시 `~/.agent-kit/reference/frontend.md`에 따라 설계와 구현 화면을 대조하고 구현 폴더에서 `ak browser-test '<id>' --ui`를 실행한다. 미검증 사유를 보고하고 필수 E2E·품질 검사를 유지한다.
-
-`ak eval`은 기본 미리보기다. 실제 모델 평가는 비용을 알리고 사용자가 명시적으로 요청한 경우에만 `--run --model 이름`으로 실행한다. 리뷰 분류와 회고 근거로 개선을 제안하되 프리셋·배정을 자동 변경하지 않는다. 배포 대상은 `~/.agent-kit/reference/design/operations.md`의 출시 준비를 점검하고 기존 push·merge 승인과 배포 권한을 유지한다.
-
-## 구현과 전문 지침
-- 구현·수정 전 implement 2단계에서 주체와 잠금을 확인한다. 단독 직접 구현은 기능 worktree에서만 한다. 병렬 실행은 reference/incremental.md의 조건과 통합 순서를 지킨다.
-- 설계 검토를 실행할 때만 design 스킬의 challenge 판정을 적용한다. 첫 검토 결론은 독립 반론에 전달하지 않는다.
-- `ak pack status`로 활성 팩을 확인한다. 해당 작업에 필요한 경우만 `ak pack guide documents conductor`처럼 역할별 지침을 읽고 관련 부분을 전달한다. 도구가 없으면 필요성과 미검증 범위를 알리고 임의 설치하지 않는다.
-- 회고에서 `ak recommend`로 근거를 확인한다. 무인 실행은 `--unattended`로 기록하고 사용자 승인 전에는 설정을 유지한다.
+진행 설정은 `/ak:workflow`, 전문 팩은 `/ak:pack`으로 관리한다. 작업 시작·재개, 검증, 승인과 추천 적용은 함께 실린 WORKFLOW.md를 따른다.
+커밋 금지 실행에서는 작업별 변경과 검증 근거를 받아 지휘자가 분리해 커밋한다.

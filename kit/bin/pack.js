@@ -1,9 +1,8 @@
 'use strict';
 const {fs,path,root,main}=require('./project-tools');
-const {locked,save}=require('./workflow');
+const {config,locked,replaceSettings}=require('./project-config');
 const packaged=path.join(__dirname,'..','reference','packs');
 const base=fs.existsSync(path.join(packaged,'documents','pack.json'))?packaged:path.join(__dirname,'..','packs');
-const config='.agents/project.conf';
 const names=['documents','mcp','frontend','browser','performance','database'];
 function discover(){
   return names.filter(name=>fs.lstatSync(path.join(base,name),{throwIfNoEntry:false})?.isDirectory());
@@ -40,13 +39,12 @@ function update(cmd,args){
     if(cmd==='enable'){validate(n);enabled.add(n);}
     else enabled.delete(n);
   }
-  const eol=body.includes('\r\n')?'\r\n':'\n';
-  const lines=body.split(/\r?\n/).filter(s=>!/^\s*(?:export\s+)?AK_PACKS=/.test(s));
-  if(lines.at(-1)==='') lines.pop();
-  if(cmd!=='reset') lines.push('AK_PACKS="'+[...enabled].join(',')+'"');
-  save(config,lines.join(eol)+eol);
+  const values=cmd==='reset' ? {} : {AK_PACKS:[...enabled].join(',')};
+  replaceSettings(body,['AK_PACKS'],values);
 }
+const usage='ak pack list | status | info <팩> | guide <팩> <역할> | enable|disable <팩 ...>|all | reset';
 function command([cmd='status',...args]){
+  if(['--help','-h','help'].includes(cmd)&&!args.length) return console.log(usage);
   if(cmd==='list'&&!args.length) return discover().forEach(n=>console.log(n+' · '+validate(n).applies));
   if(cmd==='info'&&args.length===1){
     const p=validate(args[0]);
@@ -64,7 +62,7 @@ function command([cmd='status',...args]){
   }
   if((['enable','disable'].includes(cmd)&&args.length)||(cmd==='reset'&&!args.length))
     locked(()=>update(cmd,args));
-  else if(cmd!=='status'||args.length) throw Error('ak pack list | status | info 이름 | enable|disable 이름...|all | reset');
+  else if(cmd!=='status'||args.length) throw Error(usage);
   const {enabled}=settings();
   for(const n of names) console.log(n+' '+(enabled.has(n)?'활성':'꺼짐'));
 }

@@ -1,6 +1,6 @@
 'use strict';
-const {fs,path,root,valid,folder,main} = require('./project-tools');
-const {randomUUID} = require('crypto');
+const {fs,path,root,valid,main} = require('./project-tools');
+const {config,locked,save,replaceSettings} = require('./project-config');
 const reviews = ['on','off','ask'], writing = ['delegate','direct'];
 const choices = new Map([
   ['spec-review',reviews],['design-review',reviews],['challenge',['off','auto','on']],
@@ -14,7 +14,6 @@ const full=Object.fromEntries(keys.filter(k=>k!=='implementation').map(k=>[k,cho
 const balanced={...full,'spec-review':'off',docs:'direct',github:'direct'};
 const presets=new Map(Object.entries({full,balanced,lean:{...balanced,'design-review':'off',simplify:'off'}}));
 const name = k => 'WORKFLOW_' + k.toUpperCase().replaceAll('-','_');
-const config = '.agents/project.conf';
 const state = '.agents/runs/workflow/state.json';
 const read = f => fs.existsSync(f) ? fs.readFileSync(f,'utf8') : '';
 function parse(text) {
@@ -55,38 +54,17 @@ function resolve(data,id,preview=false,status) {
 function parseOverrides(values) {
   return Object.fromEntries(keys.filter(k => choices.get(k).includes(values?.[k])).map(k => [k,values[k]]));
 }
-function save(file,text) {
-  const tmp = file+'.'+randomUUID();
-  fs.writeFileSync(tmp,text,{flag:'wx',mode:fs.statSync(file,{throwIfNoEntry:false})?.mode ?? 0o600});
-  fs.renameSync(tmp,file);
-}
 function update(values,reset) {
-  const text = read(config), eol = text.includes('\r\n') ? '\r\n' : '\n';
   const names = (reset ? keys : Object.keys(values)).map(name);
-  const lines = text.split(/\r?\n/).filter(line => !names.includes(line.trim().match(/^(?:export\s+)?(\w+)=/)?.[1]));
-  if (lines.at(-1)==='') lines.pop();
-  for (const [k,v] of Object.entries(values)) lines.push(name(k)+'="'+v+'"');
-  save(config,lines.join(eol)+eol);
-}
-// 한 파일에 대기 설정과 작업별 귀속을 함께 교체한다. 병렬 시작도 먼저 잡은 한 작업만 소비한다.
-function locked(fn) {
-  const dir = folder('workflow','lock');
-  fs.mkdirSync(path.dirname(dir),{recursive:true});
-  for (let n=0;;n++) {
-    try { fs.mkdirSync(dir); break; }
-    catch(e) {
-      if (e.code!=='EEXIST' || n>=100) throw Error('설정 변경 중입니다. '+dir+' 잠금을 확인하세요.');
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,25);
-    }
-  }
-  try { fn(); } finally { fs.rmdirSync(dir); }
+  const entries = Object.entries(values).map(([k,v]) => [name(k),v]);
+  replaceSettings(read(config), names, Object.fromEntries(entries));
 }
 function challenge(settings,highRisk,accepted=false){
   const review=settings['design-review'];
   return (review==='on'||(review==='ask'&&accepted))&&
     (settings.challenge==='on'||(settings.challenge==='auto'&&highRisk));
 }
-module.exports = {challenge,load,resolve,presets,locked,save};
+module.exports = {challenge,load,resolve,presets};
 if (require.main===module) main(()=>{
   const args = process.argv.slice(2);
   if(args[0]==='recommend') return require('./recommend').cli(['workflow',...args.slice(1)]).catch(e=>{console.error(e.message);process.exitCode=2;});
@@ -111,7 +89,12 @@ if (require.main===module) main(()=>{
   const values = cmd==='preset' ? presets.get(value) :
     choices.get(cmd)?.includes(value) ? {[cmd]:value} : undefined;
   const reset = cmd==='reset', begin = cmd==='begin';
-  const usage='사용법: ak workflow recommend | run <id> start|pass|fail|fix | show [id] | begin <id> | preset full|balanced|lean | reset | 항목 값 [--once]';
+  const usage = [
+    '사용법: ak workflow show [id] | begin <id> | reset | recommend',
+    '  ak workflow preset full|balanced|lean [--once] | 항목 값 [--once]',
+    '  ak workflow run <id> start [single|multiple] | pass [토큰 수] | fail | fix',
+    '  ak workflow check-challenge <id> high|normal yes|no'
+  ].join('\n');
   if (args.length===1 && !once && ['-h','--help','help'].includes(cmd)) {
     console.log(usage);
     for (const [k,modes] of choices) console.log(k+' '+modes.join('|'));

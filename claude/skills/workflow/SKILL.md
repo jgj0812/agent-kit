@@ -1,7 +1,7 @@
 ---
 name: workflow
-description: 프로젝트의 독립 검토, 코드 정리, 브라우저 검증, 문서와 PR 초안 작성 방식을 조회하거나 설정한다.
-argument-hint: "[show | preset full|balanced|lean | reset | 항목 값 [--once]]"
+description: 프로젝트의 독립 검토, 코드 정리, 구현과 병렬 작업, 설계 반론, 브라우저 검증, 문서와 PR 초안 작성 방식을 조회하거나 설정한다.
+argument-hint: "[show [id] | preset full|balanced|lean [--once] | reset | 항목 값 [--once]]"
 ---
 
 # 진행 방식

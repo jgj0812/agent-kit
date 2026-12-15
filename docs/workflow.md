@@ -176,7 +176,7 @@ Codex·Antigravity 지휘자의 승인은 [Codex](engines.md#codex-를-지휘자
 
 ## 프로젝트별 진행 방식
 
-네 지휘 엔진에서 `ak workflow`로 확인하고 `ak workflow preset balanced`처럼 선택합니다. 팀 배정은 그대로입니다.
+네 지휘 엔진 모두에서 `ak workflow`로 확인하고 `ak workflow preset balanced`처럼 선택합니다. 팀 배정은 그대로입니다. `ak workflow --help`로 허용값을 확인하세요. `ak workflow preset balanced --once`는 다음 작업에만 적용합니다.
 
 | 프리셋 | 독립 스펙 검토 | 독립 설계 검토 | 코드 리뷰 | 정리 | 문서·PR 초안 |
 |---|---|---|---|---|---|
@@ -303,6 +303,7 @@ checks:
 ak pack info documents
 ak pack enable frontend browser
 ak pack status
+ak pack guide browser conductor
 ak pack disable browser
 ak pack enable all
 ak pack disable all

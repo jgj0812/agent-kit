@@ -1,6 +1,7 @@
 'use strict';
 const {fs,path,valid,folder,prepare}=require('./project-tools');
 const workflow=require('./workflow');
+const {locked,save}=require('./project-config');
 const pack=require('./pack');
 const minimum=5;
 const read=file=>fs.lstatSync(file,{throwIfNoEntry:false})?.isFile()?fs.readFileSync(file,'utf8'):'';
@@ -118,13 +119,13 @@ function remember(items,reject,unattended){
     if(reject||unattended){
       prepare(dir);
       prior.pending=unattended?shown:(prior.pending||[]).filter(i=>i.id!==reject);
-      workflow.save(file,JSON.stringify(prior)+'\n');
+      save(file,JSON.stringify(prior)+'\n');
     }
     return shown;
   }
   if(!reject&&!unattended) return processList();
   let result;
-  workflow.locked(()=>{result=processList();});
+  locked(()=>{result=processList();});
   return result;
 }
 module.exports={minimum,completed,groups,signals,suggest,remember};

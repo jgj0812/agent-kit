@@ -1,6 +1,7 @@
 'use strict';
 const {fs,path,git,folder,valid}=require('./project-tools');
 const workflow=require('./workflow');
+const {locked,save:saveFile}=require('./project-config');
 function batch(rows,limit=3){
   if(limit<2) return [];
   const ready=[], used=new Set(), done=new Set(rows.filter(r=>r.commit).map(r=>r.key));
@@ -43,7 +44,7 @@ function progress(id,data){
   }
 }
 function change(id,wt,action,key){
-  workflow.locked(()=>{
+  locked(()=>{
     const cfg=workflow.load(), task=cfg.tasks['id:'+id], settings=workflow.resolve(cfg,id);
     const feature=require('./feature-state').inspect([id],'run')[0];
     const data=feature.progress;
@@ -51,7 +52,7 @@ function change(id,wt,action,key){
        task?.run?.method!=='delegate'||task.run.engine!==cfg.team.implementer||task.run.tests!==data.tests) throw Error('병렬 설정·승인·브랜치·작업 변경 확인');
     const {file,tasks}=state(id);
     fs.mkdirSync(path.dirname(file),{recursive:true});
-    const save=()=>workflow.save(file,JSON.stringify(tasks)+'\n');
+    const save=()=>saveFile(file,JSON.stringify(tasks)+'\n');
     const dir=k=>wt+'-'+k, branch=k=>'impl/'+id+'-'+k;
     if(action==='start'&&!key){
       if(data.rows.some(r=>!r.commit&&r.phase)) throw Error('진행 중인 작업 확인');

@@ -12,6 +12,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   update    배포 ZIP·업데이트·체크섬·복구
 #   repair    ak doctor --fix 미리보기·복구·충돌 보존
 #   resume    중단 지점·승인 대기·결과 재사용·세션 연결
+#   eval      스킬·프리셋 평가와 리뷰 통계
 #   browser   웹 화면 검증 범위·상태·오류·캡처 회귀
 #   design    설계 점검 범위·계약·이관·기존 스펙 호환
 #   steps     구현 순서·재개·승인 기준 충돌
@@ -38,7 +39,7 @@ set -u
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
-for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
+for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,/^# 실제 설정/{ /^# 실제 설정/!p; }' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
 ALL_GROUPS=(rules eval browser design steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
@@ -357,16 +358,8 @@ g_rules() {
   grep -q "^## $v " "$SRC/kit/KIT_CHANGES.md" && ok "KIT_CHANGES.md 맨 위 항목이 VERSION($v)" || bad "KIT_CHANGES.md 에 VERSION $v 항목 없음"
   is "KIT_CHANGES.md 첫 항목 = VERSION" "$(grep -m1 -oE '^## [0-9.]+' "$SRC/kit/KIT_CHANGES.md" | cut -c4-)" "$v"
 
-  # 문서 연결: 나눠 놓은 문서끼리 가리키는 곳이 실제로 있는지
-  bad_list=""
-  local d link
-  for d in "$SRC/README.md" "$SRC"/docs/*.md; do
-    while IFS= read -r link; do
-      link="${link%%#*}"; [[ -z "$link" || "$link" == http* ]] && continue
-      [[ -e "$(dirname "$d")/$link" ]] || bad_list+="${d#$SRC/}→$link "
-    done < <(grep -oE '\]\([^)]+\)' "$d" | sed -E 's/^\]\(|\)$//g')
-  done
-  [[ -z "$bad_list" ]] && ok "README·docs 의 상대 링크가 모두 있는 파일" || bad "깨진 링크: $bad_list"
+  run node "$SRC/tests/docs.js"
+  expect_rc 0 "문서 파일·제목 링크와 CLI 도움말·진행 설정 일치"
   grep -q '^## 4\. 종료코드' "$SRC/kit/DELEGATE.md" && ok "DELEGATE.md 4절 = 종료코드 (스킬들이 가리킴)" || bad "DELEGATE.md 에 '## 4. 종료코드' 없음"
   bad_list="$(grep -rlE 'WORKFLOW\.md` ?[0-9]절' "$SRC/claude" "$SRC/kit" --include=*.md | grep -v KIT_CHANGES)"
   [[ -z "$bad_list" ]] && ok "WORKFLOW.md 절 번호를 가리키는 스킬 없음 (위임 세부는 DELEGATE.md)" || bad "WORKFLOW 절 번호 참조: $bad_list"

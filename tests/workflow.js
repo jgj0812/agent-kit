@@ -85,6 +85,25 @@ async function test() {
   pack('reset');
   run('reset');
   assert.equal(fs.readFileSync(conf,'utf8'),'GITHUB_FLOW="team"\r\n');
+  // 동시에 저장해도 다른 도구의 설정과 주석·줄바꿈을 보존한다.
+  const keep='# 프로젝트\r\nWORKFLOW_REVIEW_NOTE=keep\r\n';
+  fs.writeFileSync(conf,keep+'export WORKFLOW_REVIEW=on\r\nAK_PACKS="browser"\r\n');
+  await Promise.all([
+    begin(process.execPath,[bin('pack.js'),'enable','documents'],opts),
+    begin(process.execPath,[bin('workflow.js'),'review','off'],opts)
+  ]);
+  assert.match(run(),/^review off$/m);
+  assert.match(pack('status'),/documents 활성/);
+  run('reset');
+  assert.equal(fs.readFileSync(conf,'utf8'),keep+'AK_PACKS="browser,documents"\r\n');
+  pack('reset');
+  assert.equal(fs.readFileSync(conf,'utf8'),keep);
+  fs.writeFileSync(conf,'');
+  run('review','on');
+  run('reset');
+  pack('enable','browser');
+  pack('reset');
+  assert.equal(fs.readFileSync(conf,'utf8'),'');
   const {sanitize,redact}=require(bin('evidence.js'));
   const fake='password="fake password" Bearer dummy123 foo@example.org 010-1234-5678';
   const file=path.join(dir,'test.jsonl');

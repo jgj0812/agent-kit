@@ -361,7 +361,7 @@ g_rules() {
   run node "$SRC/tests/docs.js"
   expect_rc 0 "문서 파일·제목 링크와 CLI 도움말·진행 설정 일치"
   grep -q '^## 4\. 종료코드' "$SRC/kit/DELEGATE.md" && ok "DELEGATE.md 4절 = 종료코드 (스킬들이 가리킴)" || bad "DELEGATE.md 에 '## 4. 종료코드' 없음"
-  bad_list="$(grep -rlE 'WORKFLOW\.md` ?[0-9]절' "$SRC/claude" "$SRC/kit" --include=*.md | grep -v KIT_CHANGES)"
+  bad_list="$(grep -rlE 'WORKFLOW\.md` ?[0-9]절' "$SRC/skills" "$SRC/engines" "$SRC/kit" --include=*.md | grep -v KIT_CHANGES)"
   [[ -z "$bad_list" ]] && ok "WORKFLOW.md 절 번호를 가리키는 스킬 없음 (위임 세부는 DELEGATE.md)" || bad "WORKFLOW 절 번호 참조: $bad_list"
   bad_list=""
   for v in $(cat "$SRC/kit/agents.conf" "$SRC"/kit/presets/*.conf | grep -oE '^[A-Z_]+=' | tr -d = | sort -u); do
@@ -976,7 +976,7 @@ g_approval() {
 
   section "Antigravity 지휘자 설정 (conductor-setup.js agy)"
   rm -rf "$HOME/.agents" "$HOME/.gemini"; mkdir -p "$HOME/.gemini/config" "$HOME/.gemini/antigravity-cli"
-  cp -R "$SRC/claude/skills" "$KIT/skills"
+  cp -R "$SRC/skills" "$KIT/skills"
   printf '{ "herdr": { "PreInvocation": [ { "type": "command", "command": "x" } ] } }\n' > "$HOME/.gemini/config/hooks.json"
   printf '\xef\xbb\xbf{"permissions":{"allow":["mcp(context7/*)"]},"trustedWorkspaces":["C:\\\\a"]}' > "$HOME/.gemini/antigravity-cli/settings.json"
   run node "$KIT/bin/conductor-setup.js" agy; expect_rc 0 "설치"
@@ -1137,7 +1137,7 @@ g_eval() {
   section "고정 예제 평가와 리뷰 분류 통계"
   fresh_kit; new_project || return
   mkdir -p "$KIT/skills"
-  cp -R "$SRC/claude/skills/review" "$SRC/claude/skills/spec" "$KIT/skills/"
+  cp -R "$SRC/skills/review" "$SRC/skills/spec" "$KIT/skills/"
   run node "$SRC/tests/eval.js" "$KIT" "$PROJ"
   expect_rc 0 "평가 미리보기·가짜 엔진 비교·누락·오탐·리뷰 회차와 필터"
 }
@@ -1304,7 +1304,7 @@ g_plan() {
   run "${plan[@]}" ../bad; expect_rc 2 "경로 거부"
   conf TEST_WRITER agy; conf IMPLEMENTER agy
   run "${plan[@]}" b; expect_rc 3 "금지된 역할 배정 감지"
-  [[ -f "$SRC/claude/skills/plan/SKILL.md" ]] && ok "/plan 스킬 존재" || bad "/plan 스킬 없음"
+  [[ -f "$SRC/skills/plan/SKILL.md" ]] && ok "/plan 스킬 존재" || bad "/plan 스킬 없음"
   # 3열 AGENTS.md 표의 비고 열 백틱이 허용 목록에 들어가지 않는지 확인
   local pcdir="$T/proj-cmds"; mkdir -p "$pcdir"
   printf '| 목적 | 명령 | 비고 |\n|---|---|---|\n| 전체 테스트 | `npm test` | `rm -rf` 금지 |\n' > "$pcdir/AGENTS.md"
@@ -1370,7 +1370,7 @@ g_resume() {
   sed -i 's/^status:.*/status: implementing/' specs/002-y/spec.md
   commit_spec second; expect_rc 0 "두 번째 기능 준비"
   run "${resume[@]}" --engine claude; expect_rc 2 "여러 기능이면 선택 필요"
-  cp -R "$SRC/claude/skills" "$KIT/skills"
+  cp -R "$SRC/skills" "$KIT/skills"
   node "$KIT/bin/conductor-setup.js" claude >/dev/null
   mkdir -p "$T/resume-bin"
   printf '%s\n' '#!/usr/bin/env bash' 'echo "$AK_CONDUCTOR ${@: -1}"' > "$T/resume-bin/claude"
@@ -1402,7 +1402,7 @@ g_resume() {
 g_repair() {
   section "ak doctor --fix — 미리보기·복구·충돌 보존"
   fresh_kit
-  cp -R "$SRC/claude/skills" "$KIT/skills"
+  cp -R "$SRC/skills" "$KIT/skills"
   local cx="$T/repair-codex" cl="$T/repair-claude" ag="$T/repair-agy" eng
   local -a isolated=(env CODEX_HOME="$cx" CLAUDE_CONFIG_DIR="$cl" AGY_CONFIG_HOME="$ag" AGY_SETTINGS="$ag/settings.json")
   local -a fix=("${isolated[@]}" bash "$KIT/bin/ak" doctor --fix)
@@ -1566,10 +1566,10 @@ g_session() {
   fresh_kit; rm -rf "$HOME/.claude" "$HOME/.codex" "$HOME/.agents" "$HOME/.gemini"
   run node "$KIT/bin/conductor-launch.js" claude; expect_rc 3 "준비 전(플러그인 없음)이면 종료코드 3"
   has "준비 안내" "conductor-setup.js claude" -
-  cp -R "$SRC/claude/skills" "$KIT/skills"
+  cp -R "$SRC/skills" "$KIT/skills"
   printf -- '- (L-T1) 시험 교훈 줄\n' >> "$KIT/LOCAL.md"
   run node "$KIT/bin/conductor-setup.js" claude; expect_rc 0 "conductor-setup.js claude"
-  local nsk; nsk="$(ls "$SRC/claude/skills" | wc -l | tr -d ' ')"
+  local nsk; nsk="$(ls "$SRC/skills" | wc -l | tr -d ' ')"
   is "플러그인 스킬 수 = 키트 스킬 수" "$(ls "$KIT/claude-plugin/skills" | wc -l | tr -d ' ')" "$nsk"
   has "plugin.json 이름 ak·키트 버전" "\"name\": \"ak\"[[:space:]\\S]*$(tr -d '\r\n' < "$KIT/VERSION")|\"version\": \"$(tr -d '\r\n' < "$KIT/VERSION")\"" "$KIT/claude-plugin/.claude-plugin/plugin.json"
   node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).hooks||{};const ok=(e,re)=>(j[e]||[]).some(g=>g.hooks.some(h=>re.test(h.command)));process.exit(ok("SubagentStart",/subagent-hook\.js"$/)&&ok("SubagentStop",/subagent-hook\.js"$/)&&ok("UserPromptExpansion",/claude-approve-hook\.js"$/)?0:1)' "$(winp "$KIT/claude-plugin/hooks/hooks.json")" \
@@ -1721,7 +1721,7 @@ EOF
   rm -rf "$dp" "$HOME/.gemini" "$KIT/agy-plugin" "$KIT/state" "$KIT/cache"
 
   section "키트 세션 — ak 시작 명령과 --run"
-  fresh_kit; cp -R "$SRC/claude/skills" "$KIT/skills"; node "$KIT/bin/conductor-setup.js" claude >/dev/null; new_project
+  fresh_kit; cp -R "$SRC/skills" "$KIT/skills"; node "$KIT/bin/conductor-setup.js" claude >/dev/null; new_project
   run bash -c "cd '$PROJ' && bash '$KIT/bin/ak' claude --print"; expect_rc 0 "ak claude --print (프로젝트 안)"
   has "키트 인자 포함" "'--plugin-dir' '[^']*claude-plugin' '--append-system-prompt-file'" -
   has "worktree 폴더 추가" "'--add-dir' '[^']*\.worktrees'" -
@@ -2257,7 +2257,7 @@ g_github() {
   has "저널에 기록" "github \| 동기화 실패" "$PROJ/.agents/journal.md"
 
   section "GitHub 연동 — ak codex 네트워크"
-  cp -R "$SRC/claude/skills" "$KIT/skills" 2>/dev/null; export CODEX_HOME="$T/codexhome-gh"; mkdir -p "$CODEX_HOME"
+  cp -R "$SRC/skills" "$KIT/skills" 2>/dev/null; export CODEX_HOME="$T/codexhome-gh"; mkdir -p "$CODEX_HOME"
   node "$KIT/bin/conductor-setup.js" codex >/dev/null 2>&1
   run bash "$KIT/bin/ak" codex --print
   has "GitHub 연동이 켜진 프로젝트는 Codex 지휘 세션에 네트워크" "network_access=true" -
@@ -2499,7 +2499,7 @@ EOF
   run bash "$KIT/bin/team.sh" get github; is "Copilot 이 있으면 copilot" "$(cut -f1 "$LAST_OUT" | tr -d '\r\n')" "copilot"
   rm -f "$GHB/copilot"
   run node "$KIT/bin/copilot-args.js" github "$PROJ"; hasnt "Copilot github 역할은 쓰기 권한 없음 (읽기 전용)" "^--allow-tool=write$|^write$" -
-  [[ -f "$SRC/claude/agents/github.md" && -f "$KIT/roles/github.md" ]] && ok "github 서브에이전트·역할 지침 있음" || bad "github 역할 파일 없음"
+  [[ -f "$SRC/engines/claude/agents/github.md" && -f "$KIT/roles/github.md" ]] && ok "github 서브에이전트·역할 지침 있음" || bad "github 역할 파일 없음"
   local S="$PROJ/.claude/settings.json"
   for c in "gh pr merge" "gh pr create" "gh api" "gh issue comment" "gh repo"; do has "Claude 금지: $c" "\"Bash\\($c \\*\\)\"" "$S"; done
   has "승인 훅이 push·merge 에도" 'approve\|push\|merge' "$S"

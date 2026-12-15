@@ -69,10 +69,14 @@ if (-not (Test-Path $localMd)) {
 # (conductor-launch.js). Plain claude / codex / agy keep their original behavior.
 $agentsDst = Join-Path $Claude 'agents'
 New-Item -ItemType Directory -Force -Path $agentsDst | Out-Null
-Copy-Item -Path (Join-Path $Src 'claude\agents\*') -Destination $agentsDst -Force
+$agentsSrc = Join-Path $Src 'engines\claude\agents'
+if (-not (Test-Path -LiteralPath $agentsSrc)) { $agentsSrc = Join-Path $Src 'claude\agents' }
+Copy-Item -Path (Join-Path $agentsSrc '*') -Destination $agentsDst -Force
 Info "Installed subagents to $agentsDst"
 $kitSkills = Join-Path $KitDir 'skills'
-node (Join-Path $KitDir 'bin\skill-sync.js') (Join-Path $Src 'claude\skills') $kitSkills
+$skillsSrc = Join-Path $Src 'skills'
+if (-not (Test-Path -LiteralPath $skillsSrc)) { $skillsSrc = Join-Path $Src 'claude\skills' }
+node (Join-Path $KitDir 'bin\skill-sync.js') $skillsSrc $kitSkills
 if ($LASTEXITCODE -ne 0) { throw "Skill sync failed. Check file permissions and retry." }
 Info "Kit skills: $kitSkills (loaded by ak sessions only)"
 

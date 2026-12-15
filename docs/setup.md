@@ -75,7 +75,7 @@ ak            # 엔진 선택지 (↑↓·Enter). 바로 열기: ak claude
 
 1. 설정한 지휘자마다 `node ~/.agent-kit/bin/conductor-setup.js <엔진> --remove`를 실행합니다. `<엔진>`에는 `codex`, `agy`, `copilot` 중 해당 이름을 넣습니다.
 2. `%USERPROFILE%\.agent-kit` 폴더를 지웁니다. 사용자 PATH 에서 `%USERPROFILE%\.agent-kit\bin` 을 뺍니다.
-3. `%USERPROFILE%\.claude\agents\` 에서 `claude/agents/` 에 있는 이름의 파일들을 지웁니다.
+3. `%USERPROFILE%\.claude\agents\` 에서 `engines/claude/agents/` 에 있는 이름의 파일들을 지웁니다.
 4. `-RegisterCodexMcp` 를 썼다면 `claude mcp remove codex --scope user`.
 
 ## 폴더 구조
@@ -109,7 +109,8 @@ agent-kit/
 │     ├─ specs/                    PRODUCT.md, _template/(spec.md, bug.md, implementation-plan.md)
 │     ├─ docs/design/, docs/manual/
 │     └─ CHANGELOG.md
-└─ claude/
-   ├─ skills/                    → %USERPROFILE%\.agent-kit\skills (ak claude 용 플러그인, ak codex 용 ~/.codex/skills, ak agy·ak copilot 세션용 플러그인)
-   └─ agents/                    → %USERPROFILE%\.claude\agents
+├─ skills/                       → %USERPROFILE%\.agent-kit\skills (ak claude 용 플러그인, ak codex 용 ~/.codex/skills, ak agy·ak copilot 세션용 플러그인)
+└─ engines/
+   └─ claude/
+      └─ agents/                 → %USERPROFILE%\.claude\agents
 ```

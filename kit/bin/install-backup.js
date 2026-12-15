@@ -25,7 +25,11 @@ function snapshot() {
     }
   }
   walk(src,kit);
-  walk(join(dirname(src),'claude','agents'),join(home,'.claude','agents'));
+  const rootSrc = dirname(src);
+  const agentsSrc = stat(join(rootSrc,'engines','claude','agents'))?.isDirectory()
+    ? join(rootSrc,'engines','claude','agents')
+    : join(rootSrc,'claude','agents');
+  walk(agentsSrc,join(home,'.claude','agents'));
   for (const sub of ['skills','claude-plugin','agy-plugin','copilot-plugin']) {
     const dir = join(kit,sub);
     walk(dir,dir);

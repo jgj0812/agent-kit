@@ -39,9 +39,13 @@ info "Installed kit to $KIT_DIR"
 # 2. Claude Code subagents (전역) + 키트 스킬 원본
 #    키트 규칙·스킬은 ak claude·ak codex·ak agy 로 연 세션에만 실린다 (conductor-launch.js). 그냥 claude·codex·agy 는 원래 동작 그대로.
 mkdir -p "$CLAUDE_DIR/agents"
-cp -R "$SRC/claude/agents/." "$CLAUDE_DIR/agents/"
+agents_src="$SRC/engines/claude/agents"
+[[ -d "$agents_src" ]] || agents_src="$SRC/claude/agents"
+cp -R "$agents_src/." "$CLAUDE_DIR/agents/"
 info "Installed subagents to $CLAUDE_DIR/agents"
-node "$KIT_DIR/bin/skill-sync.js" "$SRC/claude/skills" "$KIT_DIR/skills"
+skills_src="$SRC/skills"
+[[ -d "$skills_src" ]] || skills_src="$SRC/claude/skills"
+node "$KIT_DIR/bin/skill-sync.js" "$skills_src" "$KIT_DIR/skills"
 chmod +x "$KIT_DIR/bin/ak" 2>/dev/null
 
 # 4. ak claude 용 키트 스킬 플러그인 + 1.23 까지의 전역 설치 정리 (~/.claude/CLAUDE.md 줄, 전역 스킬, ~/.codex/AGENTS.md 블록 등)

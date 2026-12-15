@@ -13,7 +13,7 @@
 //   conductor-setup.js legacy [--check]            1.23 까지 전역에 넣던 키트 규칙·스킬을 지운다 (~/.claude/CLAUDE.md 의 @~/.agent-kit 줄,
 //                                                  ~/.claude/skills·~/.agents/skills 의 키트 스킬, ~/.codex/AGENTS.md·~/.gemini/GEMINI.md 의 키트 블록)
 // 승인 훅·안전 규칙은 ak 없이 연 세션에도 남는다 (승인 잠금·금지 명령은 항상 켜 둔다).
-// 스킬 원본: ~/.agent-kit/skills (설치 스크립트가 claude/skills 를 복사해 둔 것)
+// 스킬 원본: ~/.agent-kit/skills (설치 스크립트가 skills/ 를 복사해 둔 것)
 'use strict';
 const fs = require('fs');
 const path = require('path');

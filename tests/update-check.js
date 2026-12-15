@@ -13,7 +13,7 @@ const run = (cmd,args,opts={}) => cp.execFileSync(cmd,args,{windowsHide:true,enc
 const read = f => fs.readFileSync(f,'utf8').trim();
 const write = (f,s) => fs.writeFileSync(f,s);
 fs.mkdirSync(repo);
-for (const p of ['kit','scripts','claude','.gitattributes','docs','install.sh','install.ps1','README.md'])
+for (const p of ['kit','scripts','skills','engines','.gitattributes','docs','install.sh','install.ps1','README.md'])
   fs.cpSync(join(src,p),join(repo,p),{recursive:true});
 const v = read(join(repo,'kit','VERSION'));
 const manifest = join(repo,'kit','reference','prerequisites.json');
@@ -41,7 +41,7 @@ write(version,'1.48.0\n');
 write(conf,'IMPLEMENTER=custom\n');
 write(join(kit,'LOCAL.md'),'내 규칙');
 const plugin = join(kit,'claude-plugin','.claude-plugin','plugin.json');
-run(process.execPath,[join(kit,'bin','skill-sync.js'),join(repo,'claude','skills'),join(kit,'skills')]);
+run(process.execPath,[join(kit,'bin','skill-sync.js'),join(repo,'skills'),join(kit,'skills')]);
 run(process.execPath,[join(kit,'bin','conductor-setup.js'),'claude']);
 const stub = join(base,'mock-gh.js');
 write(stub,`const cp = require('child_process'), fs = require('fs'), path = require('path');
@@ -74,7 +74,7 @@ write(manifest,JSON.stringify(incompatible));
 write(join(repo,'kit','bin','prerequisites.js'),'process.exit(0)');
 git('add','kit');
 git('commit','-qm','higher requirements');
-git('archive','--format=zip','--prefix=agent-kit/','--output='+zip,'HEAD','kit','claude');
+git('archive','--format=zip','--prefix=agent-kit/','--output='+zip,'HEAD','kit','skills','engines');
 write(sum,crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex')+'  '+path.basename(zip));
 assert.throws(()=>update('--yes'),/새 버전 요구사항/);
 assert.equal(read(join(kit,'reference','prerequisites.json')),originalSpec);
@@ -143,3 +143,14 @@ if (run('git',['tag','--list','v1.48.0'],{cwd:src})) {
 const {newer} = require('../kit/bin/update');
 assert(newer('1.10.0','1.9.9'));
 assert(!newer('1.0.0','2.0.0'));
+// 배포 ZIP을 직접 풀어 install.sh로 설치해도 호환 경로(claude/skills·claude/agents)가 동작하는지 확인
+const zipInstall = join(base,'zip-install'), zipHome = join(base,'zip-home');
+fs.mkdirSync(zipInstall); fs.mkdirSync(zipHome);
+run(bash,['-c','unzip -q "$1"','ak',zip],{cwd:zipInstall});
+run(bash,[join(zipInstall,'agent-kit','install.sh'),'--no-mcp','--no-codex-conductor','--no-agy-conductor','--no-copilot-conductor'],{
+  cwd:zipInstall,
+  env:{...env, HOME:zipHome, USERPROFILE:zipHome, AGENT_KIT_HOME:join(zipHome,'.agent-kit'),
+    CODEX_HOME:join(zipHome,'.codex'), CLAUDE_CONFIG_DIR:join(zipHome,'.claude')},
+});
+assert.ok(fs.existsSync(join(zipHome,'.agent-kit','skills','team','SKILL.md')));
+assert.ok(fs.existsSync(join(zipHome,'.claude','agents','doc-writer.md')));

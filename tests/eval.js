@@ -4,7 +4,7 @@ const [kit,dir]=process.argv.slice(2);
 for (const name of ['implement','bugfix','design']) {
   const folder=path.join(kit,'skills',name);
   fs.mkdirSync(folder,{recursive:true});
-  fs.copyFileSync(path.resolve(__dirname,'../claude/skills',name,'SKILL.md'),path.join(folder,'SKILL.md'));
+  fs.copyFileSync(path.resolve(__dirname,'../skills',name,'SKILL.md'),path.join(folder,'SKILL.md'));
 }
 const bin=name=>path.join(kit,'bin',name);
 const opts={cwd:dir,windowsHide:true,encoding:'utf8'};

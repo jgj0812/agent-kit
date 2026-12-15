@@ -50,6 +50,14 @@ function gh(...args) {
   }
 }
 
+function resolveSources(src) {
+  const skills = stat(join(src,'skills'))?.isDirectory() ? join(src,'skills') : join(src,'claude','skills');
+  const claudeAgents = stat(join(src,'engines','claude','agents'))?.isDirectory()
+    ? join(src,'engines','claude','agents')
+    : join(src,'claude','agents');
+  return { skills, claudeAgents };
+}
+
 function unpack(dir, v) {
   version(v);
   const name = 'agent-kit-' + v + '.zip';
@@ -64,10 +72,13 @@ function unpack(dir, v) {
   unzip('-q',name);
   const src = join(dir,'agent-kit');
   if (text(join(src,'kit','VERSION')) !== v) throw Error('배포 버전 불일치');
+  const { skills, claudeAgents } = resolveSources(src);
   for (const f of ['kit/bin/ak','kit/bin/update.js','kit/bin/conductor-setup.js','kit/WORKFLOW.md',
       'kit/bin/bootstrap.ps1','kit/bin/prerequisites.ps1','kit/bin/prerequisites.sh','kit/bin/prerequisites.js',
-      'kit/reference/prerequisites.json','claude/skills/team/SKILL.md','claude/agents/doc-writer.md'])
+      'kit/reference/prerequisites.json'])
     if (!text(join(src,f))) throw Error('배포 파일 누락: '+f);
+  if (!text(join(skills,'team','SKILL.md'))) throw Error('배포 파일 누락: skills/team/SKILL.md');
+  if (!text(join(claudeAgents,'doc-writer.md'))) throw Error('배포 파일 누락: engines/claude/agents/doc-writer.md');
   return src;
 }
 
@@ -125,10 +136,10 @@ function install(src, from, to) {
     }
   }
   try {
+    const { skills, claudeAgents } = resolveSources(src);
     copy(join(src,'kit'),kit);
-    copy(join(src,'claude','agents'),agents);
+    copy(claudeAgents,agents);
     const sync = require('./skill-sync');
-    const skills = join(src,'claude','skills');
     sync.sync(join(kit,'skills'),sync.skills(skills,fs.readdirSync(skills)),undefined,write);
     require('./conductor-setup')(write);
     const check = (cmd,args) => execFileSync(cmd,args,{windowsHide:true,encoding:'utf8',timeout:30000}).trim();

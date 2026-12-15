@@ -49,7 +49,7 @@ assert.deepEqual(options,table);
 // 안내서에 나오는 세션 명령과 전문 팩 예시를 실제 설치 자료에 대조한다.
 for (const file of ['README.md','docs/commands.md','docs/setup.md']) {
   for (const [,skill] of read(file).matchAll(/[/\$]ak:([a-z][a-z-]*)/g)) {
-    assert.ok(fs.existsSync(path.join(root,'claude','skills',skill,'SKILL.md')),file+' → '+skill);
+    assert.ok(fs.existsSync(path.join(root,'skills',skill,'SKILL.md')),file+' → '+skill);
   }
 }
 const pack = require('../kit/bin/pack');

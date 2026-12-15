@@ -9,10 +9,12 @@ const commands = {
   stats: () => !args.includes('--export'),
   checkpoint: () => params.length <= 2 && ['list','diff'].includes(params[0]) &&
     (params.length === 1 ? params[0] === 'list' : id(params[1])),
+  'design-check': () => id(args[0]) && (args.length===1 ||
+    (args.length===2 && ['--guide','--json'].includes(args[1]))),
   state: () => args.length === 0
 };
 if (!project || !path.isAbsolute(project) || !Object.hasOwn(commands, name) || !commands[name]()) {
-  console.error('사용법: node agy-query.js <프로젝트 절대 경로> stats|state|checkpoint list|checkpoint diff <id>');
+  console.error('사용법: node agy-query.js <프로젝트 절대 경로> stats|state|design-check <id> [--guide | --json]|checkpoint list|checkpoint diff <id>');
   process.exit(2);
 }
 const script = name === 'state' ? 'feature-state' : name;

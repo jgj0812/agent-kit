@@ -60,6 +60,7 @@ bash ~/.agent-kit/bin/delegate.sh doc-writer "$WT" "$REPO/.agents/runs/$ID-doc-w
 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절을 따른다 (3 → `doc-writer` 서브에이전트, 6 → 허용 범위 밖 파일 수정).
 
 ### 2. 지휘자 검증
+- 직접 작성과 위임 모두 예상 독자가 문서만으로 시작 조건, 성공 여부, 실패 시 다음 행동을 찾을 수 있는지 질문별로 확인한다. 관련 권한·지원 버전·이관 전 준비·복구 절차가 빠졌다면 질문과 문서 위치, 누락 조건을 결과에 표시한다. 실제 동작에 근거해 보완하고 남은 중대한 불확실성은 완료 처리 전에 사용자에게 알린다.
 - `git -C "$WT" status --porcelain` 로 바뀐 파일이 `docs/manual/`, `CHANGELOG.md` 뿐인지 다시 확인.
 - 매뉴얼에 적힌 버튼·메뉴·명령어 이름을 코드에서 grep 해서 실제로 존재하는지 몇 개 확인한다.
 - 목차(`docs/manual/README.md`)에서 새 페이지로 가는 링크가 깨지지 않았는지 확인.

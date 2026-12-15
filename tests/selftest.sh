@@ -12,6 +12,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   update    배포 ZIP·업데이트·체크섬·복구
 #   repair    ak doctor --fix 미리보기·복구·충돌 보존
 #   resume    중단 지점·승인 대기·결과 재사용·세션 연결
+#   design    설계 점검 범위·계약·이관·기존 스펙 호환
 #   steps     구현 순서·재개·승인 기준 충돌
 #   workflow  진행 설정·작업 귀속·민감정보 보호
 #   plan      실행 전 계획·배정·의존성·병렬 후보
@@ -37,7 +38,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules design steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -1098,6 +1099,21 @@ g_stats() {
   cd "$start" || return
 }
 
+g_design() {
+  section "조건별 설계 점검"
+  fresh_kit
+  run node "$SRC/tests/design-check.js" "$KIT" "$T/design project"
+  expect_rc 0 "계약·이관 누락과 조건부 지침, 기존 스펙과 문구 변경 호환"
+  local prev="$PWD" engine
+  cd "$T/design project" || return
+  for engine in claude codex agy copilot; do
+    run env AK_CONDUCTOR="$engine" bash "$KIT/bin/ak" design-check 001-demo --json
+    expect_rc 0 "$engine 설계 점검"
+    has "$engine 설계 누락 없음" '"missing":\[\]' -
+  done
+  cd "$prev" || return
+}
+
 g_steps() {
   section "작업 단위 구현과 복구"
   fresh_kit
@@ -1379,6 +1395,12 @@ g_repair() {
   run node "$query" "$(winp "$PROJ")" state; has "Auto 지정 저장소 상태" "001-x" -
   run node "$query" "$(winp "$PROJ")" stats --json; expect_rc 0 "Auto 명시적 프로젝트 통계"
   run node "$query" "$(winp "$PROJ")" checkpoint list; expect_rc 0 "Auto 명시적 프로젝트 복구 목록"
+  mkdir -p "$PROJ/specs/002-design"
+  printf '## 설계 반영\n- 설계 점검: api\n' > "$PROJ/specs/002-design/spec.md"
+  run node "$query" "$(winp "$PROJ")" design-check 002-design --guide
+  expect_rc 0 "Auto 설계 지침 조회"
+  has "Auto 플러그인에 API 지침 포함" '### API 계약' -
+  hasnt "선택하지 않은 이관 지침 제외" '### 데이터 이관' -
   run node "$query" "$(winp "$PROJ")" checkpoint save 001-x; expect_rc 2 "Auto 조회 도구 저장 거부"
   rm "$KIT/copilot-plugin/skills/plan/SKILL.md" "$KIT/copilot-plugin/hooks.json"
   run "${fix[@]}"; expect_rc 0 "누락된 Copilot 플러그인 스킬·훅 복구"

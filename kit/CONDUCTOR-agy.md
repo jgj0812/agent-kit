@@ -7,7 +7,7 @@
 ## 시작 방법
 - 사용자는 프로젝트 폴더에서 **`ak agy`** 로 agy 를 연다. `ak agy` 는 키트 에이전트(`--agent agent-kit` — 이 문서·키트 작업 규칙·도구 제한), 세션 전용 키트 스킬 플러그인(`--add-dir ~/.agent-kit/agy-plugin` → `/ak:<스킬>` 자동완성), 세션 전용 사용량 상태줄(`--settings`), 선택한 시작 모드, worktree 폴더 `../<저장소>.worktrees` 를 함께 넘겨 연다.
 - 기본 시작 모드는 `accept-edits`다. `ak agy --mode auto` 또는 `--mode plan`으로 시작할 수 있고, 세션 중 Shift+Tab으로 모드를 전환할 수 있다. 실제 모드는 agy의 표시를 따른다.
-- Windows Auto에서는 터미널이 agy-plugin에서 시작할 수 있다. 명시된 프로젝트의 메인 체크아웃 절대 경로를 확인하고, 플러그인 작업 공간의 tools/agy-query.js를 Node로 실행한다. 예시 `node 'C:\Users\user\.agent-kit\agy-plugin\tools\agy-query.js' 'C:\dev\app' stats --json`. 경로 두 개는 실제 값으로 바꾼다. state, stats, checkpoint list 및 diff만 지원한다. state는 기능 표만 제공하며 실행 허가가 아니다. 대상이 모호하면 먼저 묻는다. 샌드박스에서 거부된 쓰기, 승인 검사, 위임은 중단해 보고하며 권한과 모드를 자동 변경하지 않는다.
+- Windows Auto에서는 터미널이 agy-plugin에서 시작할 수 있다. 명시된 프로젝트의 메인 체크아웃 절대 경로를 확인하고, 플러그인 작업 공간의 tools/agy-query.js를 Node로 실행한다. 예시 `node 'C:\Users\user\.agent-kit\agy-plugin\tools\agy-query.js' 'C:\dev\app' stats --json`. 경로 두 개는 실제 값으로 바꾼다. state, stats, checkpoint list 및 diff, design-check 조회를 지원한다. 설계 지침은 같은 경로 인자 뒤에 `design-check '003-search' --guide`를 붙인다. state는 기능 표만 제공하며 실행 허가가 아니다. 대상이 모호하면 먼저 묻는다. 샌드박스에서 거부된 쓰기, 승인 검사, 위임은 중단해 보고하며 권한과 모드를 자동 변경하지 않는다.
 - **`BypassSandbox`·`--dangerously-skip-permissions` 로 샌드박스나 권한 확인을 우회하지 않는다.**
 
 ## 스킬 부르기 — `/ak:<스킬>` 자동완성 (`$` 호환 유지)
@@ -72,3 +72,5 @@
 진행 방식은 `/ak:workflow` 또는 `ak workflow`로 확인한다. WORKFLOW.md에 따라 작업마다 begin으로 설정을 귀속하고 재개 시 show로 읽는다. 생략·직접 작성이면 해당 역할 위임과 대체 실행을 하지 않는다.
 
 복수 작업은 `ak steps '003-search'`로 남은 순서와 원본 기준을 확인한다. DELEGATE.md 3절에 따라 역할별 자료만 인계하고 변경 시 갱신한다. 작업별 관련 테스트와 지휘자 전체 검증을 구분한다. 실패 시 reference/debugging.md를 따른다.
+
+설계 시 관련 항목만 골라 `ak design-check '003-search' --guide`로 확인한다. 작성 후 `ak design-check '003-search'`로 누락을 확인하고 실제 계약·구버전 영향·실패 대응을 대조한다. 독립 설계 검토를 생략하면 작성자가 직접 확인한다. 문서의 사용 조건은 독자 질문으로 검증한다.

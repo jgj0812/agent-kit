@@ -33,7 +33,7 @@ ROLE: reviewer
 비교: git diff main...impl/<id>
 테스트 기준 브랜치: tests/<id> (테스트 파일은 이 브랜치와 같아야 한다)
 ```
-그다음 키트의 추가 점검(품질 바닥 검사 결과, CONSTRAINTS.md, 변경 종류에 맞는 보안·성능·접근성·테스트 체크리스트)을 프롬프트 끝에 붙인다:
+선택한 설계 점검이 있으면 승인된 계약과 구버전·이관·진단의 해당 절과 지휘자가 관찰한 검증 결과만 덧붙인다. 그다음 키트의 추가 점검(품질 바닥 검사 결과, CONSTRAINTS.md, 변경 종류에 맞는 보안·성능·접근성·테스트 체크리스트)을 프롬프트 끝에 붙인다:
 ```bash
 (cd "$WT" && bash ~/.agent-kit/bin/review-lenses.sh --base main --head "impl/$ID") >> "$REPO/.agents/runs/$ID-reviewer.prompt.md"
 (cd "$WT" && bash ~/.agent-kit/bin/review-lenses.sh --base main --head "impl/$ID" --list)   # 어떤 관점이 붙었는지 사용자에게 한 줄로 알린다

@@ -70,3 +70,5 @@
 `/ak:dashboard`·`/ak:budget`·`/ak:recommend`·`/ak:checkpoint` 스킬을 지원한다. 작업 현황은 `ak dashboard`, 기능별 한도는 `ak budget <id>`로 확인한다. 예산 소진(11)이면 위임을 중단한다. `ak recommend` 결과로 배정을 바꾸기 전에 사용자에게 확인한다. 재개 시 `ak checkpoint diff <id>`로 변경 목록을 비교하며 파일을 자동 복원하지 않는다.
 
 진행 방식은 `/ak:workflow` 또는 `ak workflow`로 확인한다. WORKFLOW.md에 따라 작업마다 begin으로 설정을 귀속하고 재개 시 show로 읽는다. 생략·직접 작성이면 해당 역할 위임과 대체 실행을 하지 않는다.
+
+복수 작업은 `ak steps '003-search'`로 남은 순서와 원본 기준을 확인한다. DELEGATE.md 3절에 따라 역할별 자료만 인계하고 변경 시 갱신한다. 작업별 관련 테스트와 지휘자 전체 검증을 구분한다. 실패 시 reference/debugging.md를 따른다.

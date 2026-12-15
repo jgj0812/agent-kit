@@ -12,6 +12,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   update    배포 ZIP·업데이트·체크섬·복구
 #   repair    ak doctor --fix 미리보기·복구·충돌 보존
 #   resume    중단 지점·승인 대기·결과 재사용·세션 연결
+#   steps     구현 순서·재개·승인 기준 충돌
 #   workflow  진행 설정·작업 귀속·민감정보 보호
 #   plan      실행 전 계획·배정·의존성·병렬 후보
 #   stats     위임 사용량·성과·대체·기록 제외
@@ -36,7 +37,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -1038,7 +1039,7 @@ g_stats() {
        s.codes[5]!==1 || s.retries!==1 || s.replacements!==1 || s.tokenReports!==2 ||
        s.input!==160 || s.output!==40 || s.costUsd!==0.0123 || s.files!==2 ||
        p.engines.find(r=>r.name==="agy").input!==null || p.engines.find(r=>r.name==="agy").retries!==1 ||
-       p.features.length!==1 || p.roles.length!==3)
+       p.features.length!==1 || p.roles.length!==3 || !p.versions.some(v=>/^\d+\.\d+\.\d+$/.test(v.name)))
       throw Error(JSON.stringify(s))' "$(winp "$LAST_OUT")" && ok "성공률·거부·재시도·변경 파일·실측량" || bad "집계 오류" "$(lastlog)"
   echo '{bad' >> "$file"
   echo '{"feature":"001-x","engine":"codex","assigned":"codex","role":"reviewer","ended":1,"seconds":8,"attempt":1,"code":0}' >> "$file"
@@ -1095,6 +1096,13 @@ g_stats() {
   run node "$KIT/bin/budget.js" 001-x --check --engine codex; expect_rc 8 "일일 예산 소진 조회"
   is "끄면 추가 기록 없음" "$(wc -l < "$file" | tr -d ' ')" 10
   cd "$start" || return
+}
+
+g_steps() {
+  section "작업 단위 구현과 복구"
+  fresh_kit
+  run node "$SRC/tests/steps.js" "$KIT" "$T/steps project"
+  expect_rc 0 "단일·복수 계획과 커밋 복구, 스펙·테스트 충돌 보류"
 }
 
 g_workflow() {

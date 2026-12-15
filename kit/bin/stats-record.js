@@ -99,6 +99,7 @@ async function main() {
   const name = path.basename(out), suffix = '-' + role + '.out.md';
   const id = name.endsWith(suffix) ? name.slice(0, -suffix.length) : '';
   const row = {
+    kitVersion: fs.readFileSync(path.join(__dirname,'../VERSION'),'utf8').trim(),
     feature: /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? id : null, role, assigned, engine,
     ended: Number(end), seconds: Math.max(0, Number(end) - Number(start)),
     attempt: Number(attempt), code: rc, files: changed(before), ...await usage()

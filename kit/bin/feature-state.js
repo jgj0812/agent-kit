@@ -72,7 +72,7 @@ function inspect(requested = [], mode = 'plan') {
   const global = [];
   if (fs.existsSync(git('rev-parse', '--git-path', 'MERGE_HEAD').trim())) global.push('병합 진행 중 — 충돌과 테스트 결과 확인');
   if (fs.existsSync('.agents/upgrade')) global.push('업그레이드 충돌 — /upgrade-project 확인');
-  if (mode !== 'queue' && fs.existsSync('.agents/autopilot/current.env')) global.push('자리 비움 기록 확인 필요 — ak autopilot status');
+  if (!['queue','run'].includes(mode) && fs.existsSync('.agents/autopilot/current.env')) global.push('자리 비움 기록 확인 필요 — ak autopilot status');
   const active = new Set((process.env.AK_ACTIVE_RUNS || '').split('\n'));
   const targets = selected.length ? selected : ids;
   const cycles = new Map(), index = new Map(), low = new Map(), open = new Set(), stack = [];
@@ -143,6 +143,18 @@ function inspect(requested = [], mode = 'plan') {
       worktree = '경로 충돌'; blockers.push('worktree 경로 확인');
     } else if (['draft', 'approved'].includes(f.status)) worktree = '생성';
     else if (f.status !== 'done') { worktree = '복구 확인'; blockers.push('기존 worktree 누락 — 브랜치와 경로 확인'); }
+    if (['tests-approved','implementing','in-review'].includes(f.status) && worktree==='재사용') {
+      try {
+        const progress=require('./steps').inspect(id,wt,branch);
+        if (progress) {
+          f.progress=progress;
+          if (f.status==='in-review' && progress.completed!==progress.rows.length)
+            blockers.push('리뷰 전 미완료 구현 작업 확인');
+        }
+      } catch (error) {
+        blockers.push('구현 계획 확인 — '+(error.code || error.status ? '테스트 기준과 브랜치 확인' : error.message));
+      }
+    }
     return { ...f, specDirty, changes, blockers, worktree, branch: branch || null };
   });
 }

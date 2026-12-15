@@ -23,7 +23,7 @@ argument-hint: "<기능 id> | all | init"
 - **결정**: 선택지가 둘 이상이고 나중에 되돌리기 비싼 결정이 있으면 ADR 대상이다.
 
 결정이 필요한 선택지는 사용자에게 장단점과 함께 묻는다 (스펙 질문과 한 번에 모아서 물어도 된다).
-**설계에 영향이 없으면**(작은 로직 변경 등) 그렇게 판단한 이유를 한 줄로 남기고 4단계로 넘어간다.
+**설계에 영향이 없으면**(작은 로직 변경 등) 그렇게 판단한 이유를 한 줄로 남기고 구현 순서만 작성한 뒤 4단계로 넘어간다.
 
 ## 2. 작성
 - 화면: `docs/design/screens/_template.md` 를 복사해 `SCR-xxx-<이름>.md` 로 만들거나 기존 화면 문서를 고친다.
@@ -34,6 +34,9 @@ argument-hint: "<기능 id> | all | init"
 - ADR: `decisions/_template.md` → `ADR-xxx-<제목>.md`, `status: proposed`. 기존 결정을 뒤집으면 기존 ADR 을 `superseded(by ADR-xxx)` 로 바꾼다.
 - 각 문서의 `updated` 와 "변경 이력" 표에 날짜·변경·기능 id 를 적는다.
 - 스펙의 "설계 반영" 절에 관련 SCR id, 아키텍처 영향 요약, ADR id 를 적는다.
+
+### 구현 순서 (<id> 모드)
+단일 작업은 스펙의 구현 계획에 순서, 변경·생성 파일, AC, 테스트·검증, 의존성과 공통 제약을 적는다. 여러 영역 또는 선후 관계가 있으면 `~/.agent-kit/reference/incremental.md`를 읽고 같은 스펙 폴더에 implementation-plan.md를 작성해 연결한다. 승인 요청 전 AC·의존 순서·파일과 검증 방법을 대조한다. 독립 검토를 실행하면 계획 파일 경로도 넘긴다. 새 파일은 git diff에 빠질 수 있어 직접 읽게 한다.
 
 ## 3. 설계 검토 (교차 검증)
 WORKFLOW.md의 `design-review`를 먼저 적용한다. 생략이면 아래 위임·재검토 없이 작성자가 `~/.agent-kit/roles/design-reviewer.md`의 검토 항목으로 직접 대조한다. 생략 사유와 자체 점검 결과를 보고한 뒤 4단계로 간다.

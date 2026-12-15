@@ -72,9 +72,9 @@ async function report(filters) {
     { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const root = path.dirname(common), dir = path.join(root, '.agents', 'runs');
   const file = path.join(dir, 'stats.jsonl');
-  const total = empty(), groups = { engines: new Map(), roles: new Map(), features: new Map() };
-  if (filters.pairs) groups.pairs = new Map();
+  const total = empty(), groups = { engines: new Map(), roles: new Map(), features: new Map(), versions: new Map() };
   const cutoff = filters.days ? Date.now() / 1000 - filters.days * 86400 : 0;
+  if (filters.pairs) groups.pairs = new Map();
   let invalid = 0;
   const target = fs.lstatSync(file, { throwIfNoEntry: false });
   if (target && !target.isFile()) throw Error('통계 파일 경로를 확인하세요.');
@@ -90,6 +90,9 @@ async function report(filters) {
       if (row.ended < cutoff || (filters.engine && filters.engine !== row.engine) ||
           (filters.feature && filters.feature !== row.feature)) continue;
       add(total, row);
+      const version = typeof row.kitVersion==='string' && /^\d+\.\d+\.\d+$/.test(row.kitVersion) ? row.kitVersion : '미기록';
+      if (!groups.versions.has(version)) groups.versions.set(version,empty());
+      add(groups.versions.get(version),row);
       for (const [map, name] of [...(groups.pairs && ![3,8,11].includes(row.code) ? [[groups.pairs,row.role+'/'+row.engine]] : []),[groups.engines, row.engine], [groups.roles, row.role], [groups.features, row.feature || '기타']]) {
         if (!map.has(name)) map.set(name, empty());
         add(map.get(name), row);
@@ -123,7 +126,7 @@ function show(p) {
     ' 토큰 (보고 ' + s.tokenReports + '/' + s.attempts + '회)');
   if (s.costUsd !== null) console.log('보고된 비용 합계 $' + s.costUsd);
   if (s.premiumRequests !== null) console.log('프리미엄 요청 ' + number(s.premiumRequests) + '회');
-  for (const [title, rows] of [['엔진', p.engines], ['역할', p.roles], ['기능', p.features]]) {
+  for (const [title, rows] of [['엔진', p.engines], ['역할', p.roles], ['기능', p.features], ['키트 버전', p.versions]]) {
     console.log('\n' + title + ' | 시도 | 성공률 | 누적 초 | 평균 초 | 재시도 | 대체 | 입력 / 출력 토큰 | 보고 횟수 | 변경 파일');
     for (const r of rows) console.log([r.name, r.attempts, r.successRate === null ? '—' : r.successRate + '%',
       r.seconds, r.averageSeconds, r.retries, r.replacements, number(r.input) + ' / ' + number(r.output), r.tokenReports, number(r.files)].join(' | '));
@@ -133,7 +136,7 @@ function show(p) {
 function csv(p) {
   const columns = ['group', 'name', ...Object.keys(finish(empty())), 'completed'];
   const rows = [columns.join(',')];
-  for (const group of ['total', 'engines', 'roles', 'features', 'claudeSubagents']) {
+  for (const group of ['total', 'engines', 'roles', 'features', 'versions', 'claudeSubagents']) {
     for (const item of group === 'total' ? [p.total] : p[group]) {
       const row = { group, name: item.role, ...item, codes: JSON.stringify(item.codes) };
       rows.push(columns.map(k => '"' + String(row[k] ?? '').replace(/"/g, '""') + '"').join(','));

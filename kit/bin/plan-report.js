@@ -52,6 +52,7 @@ function display(plan) {
   if (!plan.features.length) console.log('진행할 기능이 없습니다.');
   for (const f of plan.features) {
     console.log('\n' + f.id + ' · ' + f.status + ' · worktree ' + f.worktree);
+    if (f.progress) console.log('  '+require('./steps').summary(f.progress));
     if (f.dependencies.length) console.log('  선행 기능  ' + f.dependencies.join(', '));
     for (const reason of f.blockers) console.log('  ⚠ ' + reason);
     for (const step of f.steps) console.log('  ' + step.label + '  ' +

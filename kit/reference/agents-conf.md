@@ -108,3 +108,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 
 전역 정리 설정은 기존 `SIMPLIFY_AFTER_REVIEW`도 읽습니다. `ak workflow preset full`은 기본값을 명시하고 `ak workflow reset`은 프로젝트의 진행 설정과 대기 중인 일회 설정을 지웁니다. 이미 작업에 지정한 값은 재개를 위해 유지합니다.
 `ak workflow review on --once` 등은 로컬 `.agents/runs/workflow/state.json`에 대기합니다. 지휘자가 `ak workflow begin '003-search'`로 귀속한 뒤 `ak workflow show '003-search'`로 읽습니다. 작업마다 고유 ID를 쓰세요. 같은 ID는 재개로 취급합니다.
+
+### 작업 단위 구현과 통계
+
+구현 계획은 별도 설정 없이 기능별로 사용합니다. `ak steps '003-search'`는 기록만 읽습니다. `STATS_ENABLED`가 켜져 있으면 외부 위임 기록에 키트 버전도 저장합니다. `ak stats --json`의 `versions`에는 버전별 소요 시간·보고된 토큰·자동 재시도 합계가 있습니다. 이전 기록은 `미기록`으로 묶습니다.

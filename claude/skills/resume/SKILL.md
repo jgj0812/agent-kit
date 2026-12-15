@@ -41,7 +41,7 @@ bash ~/.agent-kit/bin/state.sh
 | `approved` | `tests/<id>` worktree 유무와 미커밋 변경 | `write-tests` (worktree 에 변경이 남아 있으면 3단계 검증부터) |
 | `tests-draft` | worktree 미커밋 변경 | 변경이 있으면 테스트 작성이 중간에 멈춘 것 → `write-tests` 3단계부터. 없으면 승인 대기 → 요약을 다시 보여주고 `/approve <id>` 안내 |
 | `tests-approved` | `impl/<id>` 브랜치 유무 | `implement` |
-| `implementing` | worktree 미커밋 변경, 테스트 통과 여부 | 테스트가 다 통과하고 변경이 커밋돼 있으면 `review` 로. 아니면 구현자에게 "이전 구현이 중단됨. `git status`·`git diff` 로 진행 상황을 확인하고 이어서 완료할 것" 을 덧붙여 `implement` 2단계부터 |
+| `implementing` | 작업별 계획이 있으면 `ak steps '<id>'`와 커밋·관련 테스트·남은 작업 대조, worktree 미커밋 변경, 테스트 통과 여부 | implement 3단계 전체 검증을 통과하고 변경이 커밋돼 있으면 `review` 로. 아니면 구현자에게 "이전 구현이 중단됨. `git status`·`git diff` 로 진행 상황을 확인하고 이어서 완료할 것" 을 덧붙여 `implement` 2단계부터 |
 | `in-review` | 리뷰 결과 파일 | 결과가 있으면 `review` 3단계(결과 처리)부터, 없으면 리뷰 재위임 |
 | `review-passed` / `review-skipped` | `docs/manual`, `CHANGELOG.md` 변경 여부 | `docs` |
 | `documented` | - | "머지할 준비가 됐어요. `/finish <id>` 를 입력해 주세요" |

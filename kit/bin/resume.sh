@@ -65,6 +65,11 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
   fi
   echo "$id · ${st:-상태 없음}"
   if [[ -n "$branch" ]]; then echo "  worktree $branch · 미커밋 ${dirty}개"; fi
+  if [[ -f "specs/$id/implementation-plan.md" && -z "$reason" ]]; then
+    case "$st" in
+      tests-approved|implementing|in-review) node "$bin/steps.js" "$id" || exit 1;;
+    esac
+  fi
   if [[ -f .agents/journal.md ]]; then
     last="$(awk -F ' [|] ' -v id="$id" '$2==id {line=$0} END {print line}' .agents/journal.md)"
     [[ -z "$last" ]] || echo "  최근 기록  $last"

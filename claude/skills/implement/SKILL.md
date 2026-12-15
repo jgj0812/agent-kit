@@ -28,18 +28,23 @@ git -C "$WT" switch -c "impl/$ID"      # tests/<id> 에서 분기 — 승인된 
 - 첫 구현은 메인 체크아웃의 spec 상태를 `implementing` 으로 바꾸고 커밋한다. 리뷰 수정 중에는 `in-review`를 유지한다.
 
 ## 2. 구현 위임
+DELEGATE.md 3절대로 역할에 필요한 경로·기준 커밋·제약·관련 테스트 명령과 직전 결과만 선별한다. 구현 계획이 있으면 `~/.agent-kit/reference/incremental.md`를 읽고 `ak steps '<id>'`로 확인한다. 승인된 스펙·테스트와 충돌하거나 근거가 불명확하면 보류한다. 병렬은 기능 간에만 적용하고 한 기능 안에서는 같은 구현자가 남은 작업을 차례로 맡는다.
 기능마다 프롬프트 파일 `$REPO/.agents/runs/$ID-implementer.prompt.md`:
 ```
 ROLE: implementer
 작업 폴더: <WT 절대경로>  (이 폴더 밖은 수정 금지)
 기능: <id>, 스펙: specs/<id>/spec.md
 브랜치: impl/<id> (테스트 파일 수정 금지 — 훅이 막는다)
+기준: <작업 HEAD, tests/<id> 해시, 관련 파일·설계 절·제약과 명령, 직전 결과>
+구현 계획(있을 때만): <경로, 남은 작업, 각 작업의 수용 기준·관련 테스트·커밋 규칙>
 사용할 포트(필요시): <port>
 ```
 - IMPLEMENTER 엔진이 `claude` 이면: 각 기능을 `implementer` 서브에이전트에게 맡기는데, **한 묶음의 기능들을 한 번에(동시에) 호출**해서 병렬로 돌린다.
 - 그 외 엔진이면: `delegate.sh implementer ...` 를 기능마다 백그라운드로 실행하고 모두 끝날 때까지 기다린다. 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절을 따른다.
 
 ## 3. 지휘자 검증 (기능마다 직접)
+- 실패·수정 재시도는 `~/.agent-kit/reference/debugging.md`를 따른다. 이전 가설과 변경 내용을 대조하고 재개해도 기존 횟수를 초기화하지 않는다.
+- 커밋 금지 엔진의 작업은 incremental.md의 분리·검증 절차에 따라 지휘자가 커밋한다. 복수 작업이면 `ak steps '<id>' --check`를 실행해 누락·충돌 시 중단한다. 관련 테스트 기록만으로 전체 검증을 통과시키지 않는다.
 ```bash
 source <(tr -d '\r' < "$REPO/.agents/project.conf")
 git -C "$WT" diff --name-only "tests/$ID...impl/$ID" -- $TEST_GLOBS   # 비어 있어야 한다

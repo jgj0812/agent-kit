@@ -20,7 +20,7 @@ argument-hint: "[바꿀 내용]"
 판단 결과를 한 줄로 말하고 시작한다. 애매하면 사용자에게 묻는다.
 
 ## 2. 작업 (메인 체크아웃)
-먼저 **원격 동기화**: `ak github sync` — 연동이 꺼져 있으면(`AK_SYNC=off`) 아무것도 하지 않는다. 결과 처리는 `~/.agent-kit/GITHUB.md`.
+WORKFLOW.md에 따라 고유한 quick 작업 ID로 설정을 귀속하고 저널에 기록한다. 먼저 **원격 동기화**: `ak github sync` — 연동이 꺼져 있으면(`AK_SYNC=off`) 아무것도 하지 않는다. 결과 처리는 `~/.agent-kit/GITHUB.md`.
 ```bash
 git switch main && git switch -c quick/<짧은-이름>
 ```
@@ -31,7 +31,7 @@ git switch main && git switch -c quick/<짧은-이름>
 ## 3. 확인
 - diff 를 직접 다시 읽고 의도하지 않은 변경이 없는지 확인한다.
 - `bash ~/.agent-kit/bin/floor-guard.sh` (main...HEAD) — 위반이 있으면 고친다. `bash ~/.agent-kit/bin/constraints.sh check 검증` 도 통과해야 한다.
-- **코드 로직이 바뀐 경우**(문서·문구·설정값만이 아닌 경우) REVIEWER 에게 짧은 리뷰를 맡긴다. 프롬프트: `ROLE: reviewer` + "빠른 리뷰: 이 diff 만 본다 (스펙 없음). 의도하지 않은 동작 변경과 명백한 결함만 지적한다." + `git diff main...HEAD`.
+- **코드 로직이 바뀐 경우**(문서·문구·설정값만이 아닌 경우) WORKFLOW.md의 review 설정을 적용한다. 생략이면 사유와 검증 결과를 저널에 review-skipped로 남기고 정리도 생략한다. 미해결 수정 요구가 있으면 생략·머지 금지. 실행 시에만 REVIEWER 에게 짧은 리뷰를 맡기고 review 3절의 근거 판정과 이의 처리 기준을 사용한다. 결과는 저널에 남긴다. 프롬프트: `ROLE: reviewer` + "빠른 리뷰: 이 diff 만 본다 (스펙 없음). 의도하지 않은 동작 변경과 명백한 결함만 지적한다." + `git diff main...HEAD`.
 - 사용자에게 보이는 변경(문구, 오타)이면 `CHANGELOG.md` 의 `[Unreleased]` 에 한 줄 추가 (변경/수정).
 
 ## 4. 머지

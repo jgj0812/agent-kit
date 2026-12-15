@@ -1,6 +1,6 @@
 ---
 name: docs
-description: 리뷰 통과 후 사용자 매뉴얼과 CHANGELOG 를 갱신한다. all 은 사용자 매뉴얼 전체 점검, dev 는 요청 시 개발자 유지보수 매뉴얼 전체 생성·갱신이다.
+description: 리뷰 통과 또는 생략 후 사용자 매뉴얼과 CHANGELOG 를 갱신한다. all 은 사용자 매뉴얼 전체 점검, dev 는 요청 시 개발자 유지보수 매뉴얼 전체 생성·갱신이다.
 argument-hint: "<기능 id> | all | dev"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "<기능 id> | all | dev"
 
 대상: $ARGUMENTS
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 너는 지휘자다. 문서는 DOC_WRITER 에게 맡긴다.
+전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 너는 지휘자다. 작업의 docs가 direct이면 아래 모든 모드에서 프롬프트 파일 생성·위임·대체 호출을 건너뛴다. 지휘자가 `~/.agent-kit/roles/doc-writer.md`(dev는 reference/maintenance.md)와 해당 모드의 작업 지시대로 직접 작성한다. 같은 경로 제한·검증·승인·커밋 절차를 지킨다. delegate이면 아래 위임 절차를 쓴다.
 
 인자가 정확히 `dev` 이면 아래 절만 실행하고 끝낸다. 리뷰·버그 수정·자동 진행 중에는 dev 를 호출하지 않는다.
 
@@ -32,13 +32,13 @@ bash ~/.agent-kit/bin/delegate.sh doc-writer "$REPO" "$REPO/.agents/runs/mainten
 ```
 
 3. 종료코드는 DELEGATE.md 4절을 따른다. 3이면 같은 머리말과 작업 내용으로 doc-writer 서브에이전트에 맡긴다. 범위 위반이나 BLOCKED 는 커밋하지 않고 보고한다.
-4. `git status --porcelain --no-renames -uall` 로 새 파일까지 확인한다. 기준 커밋이 그대로이고 변경이 docs/maintenance/ 아래 Markdown뿐인지 검사한다. 목차와 상대 링크, 실제 소스 경로·함수, 실행·테스트 명령을 코드와 설정에 대조한다. 운영 메모 보존과 비밀값 노출 여부도 검토한다. 문제는 같은 모드로 고친 뒤 재검사한다.
+4. `git status --porcelain --no-renames -uall` 로 새 파일까지 확인한다. 기준 커밋이 그대로이고 변경이 docs/maintenance/ 아래 Markdown뿐인지 검사한다. 목차와 상대 링크, 실제 소스 경로·함수, 실행·테스트 명령을 코드와 설정에 대조한다. 운영 메모 보존과 비밀값 노출 여부도 검토한다. 인수자가 문서만으로 사전 조건·정상 상태·장애 대응을 찾을 수 있는지 확인하고 답이 없는 질문은 누락으로 보고한다. 문제는 같은 모드로 고친 뒤 재검사한다.
 5. 새 파일 내용까지 포함해 변경 내역과 확인 필요 사항을 보여 준다. 변경이 없으면 main 으로 돌아간다. 사용자가 승인하면 검토한 문서만 커밋하고 일반 로컬 흐름에서는 main 에 병합한다. 팀 모드에서는 브랜치를 남기고 기존 push·PR·머지 승인 규칙을 따른다. 승인 전에는 브랜치와 변경을 보존한다. 스펙 상태·사용자 매뉴얼·CHANGELOG 는 그대로 두고 스크린샷은 찍지 않는다.
 
 ## A. 기능 하나 (`/docs <id>`)
 
 ### 0. 사전 확인
-- 메인 체크아웃의 spec 상태가 `review-passed` 인지 확인.
+- 메인 체크아웃의 spec 상태가 `review-passed` 또는 `review-skipped`이고 미해결 수정 요구가 없는지 확인.
 - 스펙의 "사용자 문서 영향"이 `없음`(내부 리팩터링, 개발 도구 등)이면: CHANGELOG 한 줄만 필요한지 판단해 사용자에게 알리고, 매뉴얼 작업 없이 상태를 `documented` 로 바꾼다.
 - worktree(`$REPO/../$NAME.worktrees/$ID`)에 커밋 안 된 변경이 없는지 확인한다 (있으면 먼저 정리·커밋).
 
@@ -73,7 +73,7 @@ cd "$WT" && bash ~/.agent-kit/bin/shots.sh run --only <문서 담당이 보고�
 cd "$WT" && bash ~/.agent-kit/bin/shots.sh run --missing   # 아직 파일이 없는 이미지 자리
 cd "$WT" && bash ~/.agent-kit/bin/shots.sh check
 ```
-- 종료코드 0: 찍힌 그림 중 2~3장을 Read 로 직접 열어 보고, 매뉴얼 설명과 맞는지(맞는 화면·맞는 상태·개인 정보 없음) 확인한다.
+- 종료코드 0: 시연 데이터를 우선한다. 새로 반영할 그림은 모두 검사하고 개인정보가 있거나 안전 여부가 불명확하면 이미지와 링크를 커밋에서 제외하고 보고한다. 그림을 Read 로 직접 열어 보고, 매뉴얼 설명과 맞는지(맞는 화면·맞는 상태·개인 정보 없음) 확인한다.
 - 10 (확인 필요): 빈 화면·오류 화면·깨진 글자가 의심되는 그림이다. 반드시 열어 보고, 정말 문제면 그 항목의 `steps`·`wait`·`settle` 을 고쳐 다시 찍는다 (두 번까지). 그래도 안 되면 그 그림 링크를 `<!-- SCREENSHOT: ... -->` 표시로 바꾸고 보고에 넣는다.
 - 1 (실패): 앱이 안 뜨면(`.agents/runs/shots-*-app.log`) 설정(`SHOT_*`) 문제일 가능성이 크다 — 사용자에게 알리고 `/shots setup` 을 제안한다. 찾지 못한 버튼·글자 때문이면 코드에서 실제 문자열을 찾아 shots.yml 을 고쳐 다시 찍는다.
 - Playwright 가 없다는 오류: 대화 중이면 설치(`shots.sh install`)할지 묻는다. 자리 비움 모드(autopilot)에서는 설치하지 않고 보고서에 적는다.

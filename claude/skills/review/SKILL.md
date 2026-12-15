@@ -10,6 +10,12 @@ argument-hint: "<기능 id>"
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.
 
+## 0. 검토 여부 (상태 변경 전)
+기능·버그 모두 승인과 implement 3단계의 전체 검증을 확인한다. 미완료면 먼저 해당 단계로 돌아간다. `ak workflow show '<id>'`의 review를 적용한다.
+- 사용자 명시 재검토(생략 뒤에도 가능), 이미 in-review, 미해결 CHANGES_REQUIRED 또는 중대 의심이 있으면 생략 금지. 이전 회차·수정 이력을 확인해 이어간다.
+- off 또는 ask 거절이면 위임·정리 없이 worktree의 review.md에 `판정: SKIPPED`와 생략 사유·날짜·검증 결과·커밋을 덧붙여 커밋한다. 메인 spec을 `review-skipped`로 커밋하고 저널에도 사유를 남긴 뒤 바로 docs로 간다. PASS로 보고하지 않는다.
+- 실행할 때만 아래 절차로 간다. 재검토 뒤에도 다시 검증하고 문서 상태를 확인한다.
+
 ## 1. 준비
 ```bash
 REPO="$(git rev-parse --show-toplevel)"; NAME="$(basename "$REPO")"
@@ -39,10 +45,13 @@ bash ~/.agent-kit/bin/delegate.sh reviewer "$WT" "$REPO/.agents/runs/$ID-reviewe
 - 리뷰어는 구현자와 다른 엔진이어야 한다. `agents.conf` 에서 IMPLEMENTER 와 REVIEWER 가 같으면 사용자에게 알린다.
 
 ## 3. 결과 처리
-- 결과를 worktree 의 `specs/<id>/review.md` 에 **회차별로 덧붙여** 저장하고 커밋한다 (`## Round N — 날짜 — 판정` 제목 아래에 리뷰어 결과 전체). 이전 회차를 지우지 않는다 — `/retro` 가 회차별 지적을 교훈의 근거로 쓴다. (`review.md` 는 보호 브랜치에서도 허용된다)
+먼저 각 지적의 코드 위치·실행 근거, 위반 기준, 발생 조건, 영향, 기존 방어와 중복, 취향 여부, 재현 또는 논리적 증명을 대조한다. 영향도(Critical/High/Medium/Low/Info)와 확신도(Confirmed/Likely/Unverified)를 따로 기록한다.
+- 구현자의 이의 제기를 받아 지휘자가 근거를 판정한다. 원 판정과 정정 사유, 오탐·중복·철회 및 최종 판정(회차 끝에 단독 줄로 `최종 판정: PASS|PASS_WITH_NOTES|CHANGES_REQUIRED` 중 하나)을 회차별로 남긴다. 확인된 결함과 명백한 위반만 반드시 수정한다. 나머지는 추가 확인·제안으로 분리하고 자동 수정하지 않는다.
+- 중대한 미확인 위험은 in-review로 보류한다. 지휘자가 근거를 확인하기 전에는 수정·통과·문서 진행 금지. 자리 비움이면 blocked로 남긴다. 이전 필수 수정은 해결 또는 근거 있는 철회까지 유지한다. 아래 분기는 최종 판정 기준이다.
+- 결과를 worktree 의 `specs/<id>/review.md` 에 **회차별로 덧붙여** 저장하고 커밋한다 (`## Round N — 날짜 — 판정` 제목 아래에 민감정보를 가린 리뷰 결과와 정정 내역). 이전 회차를 지우지 않는다 — `/retro` 가 회차별 지적을 교훈의 근거로 쓴다. (`review.md` 는 보호 브랜치에서도 허용된다)
 - 판정별:
   - `PASS` / `PASS_WITH_NOTES` → 메인 체크아웃 spec 상태 `review-passed`. 제안 사항은 요약해서 보여준다.
-    **정리(Refactor)**: 제안에 `[정리]` 항목이 있으면 `agents.conf` 의 `SIMPLIFY_AFTER_REVIEW`(없으면 `ask`)에 따라 — `auto` 면 바로 `simplify` 스킬, `ask` 면 "동작은 그대로 두고 정리할까요?" 를 묻고(자리 비움 중이면 묻지 않고 건너뛴 뒤 `autopilot.sh note <id> 진행 "정리 제안 N개 — /simplify <id>"`), `off` 면 건너뛴다.
+    **정리(Refactor)**: 제안에 `[정리]` 항목이 있으면 해당 작업의 `simplify` 설정에 따라 — `auto` 면 바로 `simplify` 스킬, `ask` 면 "동작은 그대로 두고 정리할까요?" 를 묻고(자리 비움 중이면 묻지 않고 건너뛴 뒤 `autopilot.sh note <id> 진행 "정리 제안 N개 — /simplify <id>"`), `off` 면 건너뛴다.
     그리고 사람 승인 없이 바로 `docs` 스킬로 이어가 매뉴얼과 CHANGELOG 를 갱신한다 (머지 여부는 그 뒤에 묻는다).
   - `CHANGES_REQUIRED` → "반드시 수정" 항목을 IMPLEMENTER 에게 넘겨 수정시킨다 (`implement` 스킬의 2~3단계와 같은 방식, 수정 항목을 프롬프트에 포함). 수정 후 다시 리뷰.
     **최대 2회** 반복. 그래도 `CHANGES_REQUIRED` 면 멈추고, 쟁점을 정리해 사용자에게 판단을 요청한다.

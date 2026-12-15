@@ -99,7 +99,7 @@ design_check() {
   local f="$MAIN/.agents/runs/external-changes.md"; mkdir -p "$(dirname "$f")"
   { echo "# 키트를 거치지 않은 코드 변경 ($(date '+%Y-%m-%d %H:%M'))"
     echo "원격 main 에 들어온 커밋 중 스펙·설계 문서 변경 없이 코드만 바꾼 것 ${n}개. 범위: $(g rev-parse --short "$ck")..$(g rev-parse --short "$tip")"
-    echo; printf '%s' "$list"; } > "$f"
+    echo; printf '%s' "$list"; } | node "$BIN/evidence.js" > "$f" || exit 2
   echo "설계 확인: 키트를 거치지 않은 코드 변경 ${n}개 → 설계 문서와 맞는지 확인이 필요합니다 ($f)"
   journal "키트 밖 코드 변경 ${n}개 — 설계 확인 필요"
   echo "AK_DESIGN=check"; echo "AK_DESIGN_FILE=$f"
@@ -307,6 +307,10 @@ test_cmd() {   # 프로젝트 AGENTS.md 명령표의 전체 테스트 명령
 }
 FENCE='```'
 
+review_verdict() {
+  awk '/^(최종 판정|판정|Verdict)/ && match($0, /CHANGES_REQUIRED|PASS_WITH_NOTES|PASS|SKIPPED/) {v=substr($0,RSTART,RLENGTH)} END {print v}'
+}
+
 cmd_plan() {
   need_flow
   fetch_or_die
@@ -332,7 +336,7 @@ cmd_plan() {
     fi
     local f="$RUNS/plan-$id.md" t v
     t="$(tr -d '\r' 2>/dev/null < "$MAIN/specs/$id/spec.md" | sed -n 's/^# *//p' | head -1)"
-    v="$(tr -d '\r' 2>/dev/null < "$MAIN/specs/$id/review.md" | grep -m1 -oE '(판정|Verdict)[^A-Z]*[A-Z_]+')"
+    v="$(g show "$src_br:specs/$id/review.md" 2>/dev/null | review_verdict)"
     {
       echo "# /ak:push $id 로 올라갈 것 ($(date '+%Y-%m-%d %H:%M'))"
       echo "기능: $id — ${t:-(제목 없음)}${v:+ — 리뷰 $v}"
@@ -344,7 +348,7 @@ cmd_plan() {
       fi
       echo; echo "## CHANGELOG [Unreleased]"
       tr -d '\r' 2>/dev/null < "$MAIN/CHANGELOG.md" | awk '/^## \[Unreleased\]/{f=1;next} /^## /{if(f)exit} f' | head -60
-    } > "$f"
+    } | node "$BIN/evidence.js" > "$f" || exit 2
     echo "올릴 것(team): 기능 $id, 커밋 ${a}개 ($src_br → $push_br)${extra:+ — 원격 새 커밋 ${b}개 ($sync_mode)}"
     [[ -n "$(pr_get number "$id")" ]] && echo "열린 키트 PR #$(pr_get number "$id") ($(pr_get branch "$id")) 에 이어서 올립니다."
     if (( b > 0 )); then echo "AK_PLAN=diverged"; echo "AK_PUSH_SYNC=$sync_mode"; else echo "AK_PLAN=ready"; fi
@@ -365,14 +369,14 @@ cmd_plan() {
       local id t v
       while read -r id; do
         t="$(tr -d '\r' 2>/dev/null < "$MAIN/specs/$id/spec.md" | sed -n 's/^# *//p' | head -1)"
-        v="$(tr -d '\r' 2>/dev/null < "$MAIN/specs/$id/review.md" | grep -m1 -oE '(판정|Verdict)[^A-Z]*[A-Z_]+')"
+        v="$(review_verdict 2>/dev/null < "$MAIN/specs/$id/review.md")"
         echo "- $id: ${t:-(제목 없음)}${v:+ — 리뷰 $v}  (스펙: specs/$id/spec.md)"
       done <<<"$ids"
     else echo "- (merge(<id>) 커밋 없음)"; fi
     echo; echo "## 커밋"; g log --format='- %h %s' "$REM..$MB"
     echo; echo "## CHANGELOG [Unreleased]"
     tr -d '\r' 2>/dev/null < "$MAIN/CHANGELOG.md" | awk '/^## \[Unreleased\]/{f=1;next} /^## /{if(f)exit} f' | head -60
-  } > "$f"
+  } | node "$BIN/evidence.js" > "$f" || exit 2
   echo "올릴 것: 커밋 ${a}개, 기능 ${n}개${extra:+ — 원격에 새 커밋 ${b}개가 있어 올리기 전에 합칩니다}"
   [[ -n "$(pr_get number)" ]] && echo "열린 키트 PR #$(pr_get number) ($(pr_get branch)) 에 이어서 올립니다."
   if (( b > 0 )); then echo "AK_PLAN=diverged"; else echo "AK_PLAN=ready"; fi
@@ -385,7 +389,7 @@ verify_push() {
     tc="$(test_cmd)" || { return 7; }
     if [[ -n "$tc" ]]; then
       echo "전체 테스트: $tc"
-      if ! (cd "$wt" && bash -c "$tc") > "$STATE.test.log" 2>&1; then
+      if ! (set -o pipefail; (cd "$wt" && bash -c "$tc") 2>&1 | node "$BIN/evidence.js" > "$STATE.test.log"); then
         echo "테스트 실패 (push 하지 않음)" >&2; tail -20 "$STATE.test.log" >&2
         return 7
       fi
@@ -409,6 +413,9 @@ cmd_push() {
   done
   need_flow; need_gh
   if [[ "$GITHUB_FLOW" == team && -z "$id" ]]; then echo "팀 모드에서는 기능 ID가 필요합니다." >&2; exit 2; fi
+  if [[ -f "$body" ]]; then
+    { printf "%s\n" "$title"; cat "$body"; } | node "$BIN/evidence.js" check || exit 2
+  fi
   token_ok push "$id" || { echo "push 하려면 사용자가 직접 /ak:push (Codex 는 \$ak:push, 기존 /push·\$push 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY})." >&2; exit 9; }
   if [[ "$GITHUB_FLOW" == team ]]; then
     [[ -n "$id" ]] || { echo "팀 모드에서는 올릴 기능 id 를 지정하세요: github.sh push <id> --title … --body …" >&2; exit 2; }
@@ -586,7 +593,7 @@ cmd_ci() {
       for id in $(ghc run list --branch "$br" --limit 5 --json databaseId,conclusion --jq '.[] | select(.conclusion=="failure") | .databaseId' 2>/dev/null); do
         echo; echo "### 실행 $id"; echo "$FENCE"; ghc run view "$id" --log-failed 2>&1 | tail -150; echo "$FENCE"
       done
-    } > "$f"
+    } | node "$BIN/evidence.js" > "$f" || exit 2
     echo "PR #$num 의 CI 가 실패했습니다 → $f"; journal "CI 실패: PR #$num"
     echo "AK_CI=fail"; echo "AK_CI_FILE=$f"
   fi
@@ -673,7 +680,7 @@ cmd_gather() {
         ghc repo view --json nameWithOwner,defaultBranchRef,visibility,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,deleteBranchOnMerge 2>&1; echo "$FENCE"
         echo; echo "## $MB 브랜치 보호"; echo "${FENCE}json"
         ghc api "repos/{owner}/{repo}/branches/$MB/protection" 2>&1 | head -80; echo "$FENCE"
-      } > "$f";;
+      } | node "$BIN/evidence.js" > "$f" || exit 2;;
     pr)
       if [[ -n "$n" && -f "$STATE/pr-$n" ]]; then n="$(pr_get number "$n")"
       elif [[ -z "$n" ]]; then
@@ -686,12 +693,12 @@ cmd_gather() {
       [[ -n "$n" ]] || { echo "PR 번호(또는 팀 모드 기능 id)가 필요합니다." >&2; exit 2; }
       f="$RUNS/pr-$n.md"
       { echo "# PR #$n ($(date '+%Y-%m-%d %H:%M'))"; echo "${FENCE}json"
-        ghc pr view "$n" --json number,title,state,author,body,reviews,comments,reviewDecision,mergeable,statusCheckRollup 2>&1; echo "$FENCE"; } > "$f";;
+        ghc pr view "$n" --json number,title,state,author,body,reviews,comments,reviewDecision,mergeable,statusCheckRollup 2>&1; echo "$FENCE"; } | node "$BIN/evidence.js" > "$f" || exit 2;;
     issue)
       [[ -n "$n" ]] || { echo "이슈 번호가 필요합니다." >&2; exit 2; }
       f="$RUNS/issue-$n.md"
       { echo "# 이슈 #$n ($(date '+%Y-%m-%d %H:%M'))"; echo "${FENCE}json"
-        ghc issue view "$n" --json number,title,state,author,body,labels,comments 2>&1; echo "$FENCE"; } > "$f";;
+        ghc issue view "$n" --json number,title,state,author,body,labels,comments 2>&1; echo "$FENCE"; } | node "$BIN/evidence.js" > "$f" || exit 2;;
     *) echo "gather repo|pr [번호|id]|issue <번호>" >&2; exit 2;;
   esac
   echo "자료: $f"; echo "AK_GATHER_FILE=$f"

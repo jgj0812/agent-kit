@@ -9,7 +9,7 @@ argument-hint: "<기능 id> | all | init"
 대상: $ARGUMENTS
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 설계 문서는 **메인 체크아웃(main 브랜치)** 에서만 수정한다.
-설계 결정은 사용자와 대화하며 정하므로, 작성은 지휘자인 네가 직접 한다. 검토만 DESIGN_REVIEWER 에게 맡긴다.
+설계 결정은 사용자와 대화하며 정하므로, 작성은 지휘자인 네가 직접 한다. 독립 검토를 실행할 때만 DESIGN_REVIEWER 에게 맡긴다.
 
 ## 모드
 - `init` — `/new-project`, `/adopt` 에서 호출. 시스템 전체 아키텍처 초안과 화면 목록(기능 목록 기준)을 만든다.
@@ -36,6 +36,8 @@ argument-hint: "<기능 id> | all | init"
 - 스펙의 "설계 반영" 절에 관련 SCR id, 아키텍처 영향 요약, ADR id 를 적는다.
 
 ## 3. 설계 검토 (교차 검증)
+WORKFLOW.md의 `design-review`를 먼저 적용한다. 생략이면 아래 위임·재검토 없이 작성자가 `~/.agent-kit/roles/design-reviewer.md`의 검토 항목으로 직접 대조한다. 생략 사유와 자체 점검 결과를 보고한 뒤 4단계로 간다.
+
 프롬프트 파일 `.agents/runs/<id>-design-reviewer.prompt.md`:
 ```
 ROLE: design-reviewer

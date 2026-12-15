@@ -30,7 +30,7 @@ bash ~/.agent-kit/bin/state.sh
 | **외부 실행: 중단됨** | 같은 프롬프트 파일(`.agents/runs/<id>-<역할>.prompt.md`)로 다시 위임한다. worktree 에 그 실행이 남긴 미커밋 변경이 있으면 먼저 보여주고 유지/폐기를 묻는다 |
 | **초기 설정 미완료** | `/new-project` (또는 `/adopt`) 의 체크되지 않은 첫 단계부터. `/new-project` 0단계의 이어하기 절차를 따른다 |
 | **설계 변경 결정 대기(CHG)** | 변경 요청을 다시 요약하고 `/approve <id>` 입력을 안내한다 |
-| **정리 안 된 quick 브랜치** | 그 브랜치의 diff 와 테스트 결과를 보여주고 `/quick` 3단계(확인)부터 |
+| **정리 안 된 quick 브랜치** | 저널의 원래 quick 작업 ID로 설정과 미해결 수정 요구를 확인한다. 그 브랜치의 diff 와 테스트 결과를 보여주고 `/quick` 3단계(확인)부터 |
 | 기능별 상태 | 아래 표 |
 
 ### 기능 상태별 다음 단계
@@ -43,7 +43,7 @@ bash ~/.agent-kit/bin/state.sh
 | `tests-approved` | `impl/<id>` 브랜치 유무 | `implement` |
 | `implementing` | worktree 미커밋 변경, 테스트 통과 여부 | 테스트가 다 통과하고 변경이 커밋돼 있으면 `review` 로. 아니면 구현자에게 "이전 구현이 중단됨. `git status`·`git diff` 로 진행 상황을 확인하고 이어서 완료할 것" 을 덧붙여 `implement` 2단계부터 |
 | `in-review` | 리뷰 결과 파일 | 결과가 있으면 `review` 3단계(결과 처리)부터, 없으면 리뷰 재위임 |
-| `review-passed` | `docs/manual`, `CHANGELOG.md` 변경 여부 | `docs` |
+| `review-passed` / `review-skipped` | `docs/manual`, `CHANGELOG.md` 변경 여부 | `docs` |
 | `documented` | - | "머지할 준비가 됐어요. `/finish <id>` 를 입력해 주세요" |
 | `done` 인데 worktree·브랜치 남음 | - | `/finish` 3단계(커밋과 정리)의 정리 절차만 |
 

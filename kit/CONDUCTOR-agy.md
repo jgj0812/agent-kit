@@ -11,7 +11,7 @@
 - **`BypassSandbox`·`--dangerously-skip-permissions` 로 샌드박스나 권한 확인을 우회하지 않는다.**
 
 ## 스킬 부르기 — `/ak:<스킬>` 자동완성 (`$` 호환 유지)
-- `ak agy` 는 키트 스킬 37개를 플러그인 네임스페이스 **`/ak:<스킬>`** 로 싣는다. 입력창에 **`/ak:`** 를 치면 모든 키트 스킬이 자동완성되고 `Tab` 으로 완성할 수 있다 (`agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌하지 않음). 예: **`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`**.
+- `ak agy` 는 키트 스킬 38개를 플러그인 네임스페이스 **`/ak:<스킬>`** 로 싣는다. 입력창에 **`/ak:`** 를 치면 모든 키트 스킬이 자동완성되고 `Tab` 으로 완성할 수 있다 (`agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌하지 않음). 예: **`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`**.
 - 기존 방식인 **`$<스킬>`** (`$doctor`, `$spec 003 검색`, `$approve 003`) 도 그대로 호환한다. 사용자 입력의 첫 줄이 `$<스킬> [인자]` 이면 `~/.agent-kit/skills/<스킬>/SKILL.md` 를 읽고 그대로 따른다. 인자는 `$ARGUMENTS` 다. 목록에 안 보이는 사용자 전용 스킬(`approve`·`push`·`merge`·`new-project`·`adopt`·`finish`)도 **사용자가 직접 입력했을 때만** 따른다 — 네가 알아서 부르지 않는다.
 - 사용자가 접두사 없이 `/스킬` 을 글로 적어 물으면(예: "`/doctor` 가 안 돼") **`/ak:doctor`** (또는 `$doctor`) 로 입력하라고 알려 준다.
 - 사용자에게 다음 할 일을 안내할 때도 스킬에 `/spec`, `/approve 003` 처럼 적혀 있으면 **`/ak:spec`, `/ak:approve 003`** 으로 바꿔 말한다.
@@ -68,3 +68,5 @@
 - 프로젝트 키트 버전이 1.23.0 보다 낡았으면(`/ak:status`·`/ak:doctor` 가 알림) 승인 전에 `/ak:upgrade-project` 를 권한다 — 예전 커밋 훅은 agy 승인 토큰을 세션 기록과 대조하지 않는다.
 
 `/ak:dashboard`·`/ak:budget`·`/ak:recommend`·`/ak:checkpoint` 스킬을 지원한다. 작업 현황은 `ak dashboard`, 기능별 한도는 `ak budget <id>`로 확인한다. 예산 소진(11)이면 위임을 중단한다. `ak recommend` 결과로 배정을 바꾸기 전에 사용자에게 확인한다. 재개 시 `ak checkpoint diff <id>`로 변경 목록을 비교하며 파일을 자동 복원하지 않는다.
+
+진행 방식은 `/ak:workflow` 또는 `ak workflow`로 확인한다. WORKFLOW.md에 따라 작업마다 begin으로 설정을 귀속하고 재개 시 show로 읽는다. 생략·직접 작성이면 해당 역할 위임과 대체 실행을 하지 않는다.

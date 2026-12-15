@@ -8,10 +8,14 @@
 
 ## 0. 내가 지금 어떤 모드인지 먼저 판단한다
 - **대화 모드(사용자와 직접 대화 중)**: 아래 전체 파이프라인을 따른다. 나는 "지휘자"다. 네 지휘자 모두 키트 스킬 이름은 **`ak:<스킬>`** 로 통일되어 있다 (`ak claude`·`ak agy`·`ak copilot`: `/ak:spec`, `/ak:approve 003` / `ak codex`: `$ak:spec`, `$ak:approve 003`).
-  - **Codex 가 지휘자면** `~/.agent-kit/CONDUCTOR-codex.md` 를 따른다 (`ak codex` 가 함께 싣는다) — 키트 도구는 `ak <도구>` 로 부르고, 스킬의 Claude 전용 표현(AskUserQuestion·서브에이전트 등)을 거기 적힌 대로 바꿔 읽는다. 사용자는 스킬을 **`$ak:<스킬>`** (`$ak:spec`, `$ak:approve 003`, 기존 `$<스킬>` 호환) 로 부른다.
-  - **Antigravity(agy)가 지휘자면** `~/.agent-kit/CONDUCTOR-agy.md` 를 따른다 (`ak agy` 가 함께 싣는다) — 같은 방식이고, 사용자는 스킬을 **`/ak:<스킬>`** (`/ak:spec`, `/ak:approve 003` — 자동완성 지원, 기존 `$<스킬>` 호환) 로 부른다.
-  - **GitHub Copilot 이 지휘자면** `~/.agent-kit/CONDUCTOR-copilot.md` 를 따른다 (`ak copilot` 이 플러그인 에이전트 `ak:agent-kit` 으로 함께 싣는다) — 같은 방식이고, 사용자는 스킬을 **`/ak:<스킬>`** (`/ak:spec`, `/ak:approve 003` — 자동완성 지원) 로 부른다.
+  - Codex·Antigravity·Copilot은 함께 실린 CONDUCTOR-codex.md·CONDUCTOR-agy.md·CONDUCTOR-copilot.md에 따라 Claude 전용 표현을 바꿔 읽는다. Codex는 키트 도구를 `ak <도구>`로 호출한다.
 - **역할 모드(프롬프트 첫 줄이 `ROLE: <이름>`)**: 다른 에이전트가 나를 작업자로 호출한 것이다. `~/.agent-kit/roles/<이름>.md` 의 지시만 따르고, 역할 밖의 일(스펙 변경, 다른 기능 구현, 사용자에게 질문)은 하지 않는다. 질문이 필요하면 멈추고 최종 메시지에 `BLOCKED: <이유>` 로 보고한다.
+
+## 진행 방식
+- 설정은 `ak workflow` 또는 `ak:workflow`로 조회·변경한다. 작업 ID가 정해지면 최초 실행 전에 `ak workflow begin '003-search'`로 다음 작업용 설정을 귀속한다. 병렬 작업은 위임 전 요청 순서대로 하나씩 시작한다. 단계 전환·재개는 같은 ID의 `ak workflow show '003-search'`로 확인한다. 조회·계획·진단은 소비하지 않는다. 오류 시 임의로 진행하지 않는다.
+- 버그도 기능 ID를 쓴다. quick과 독립 문서·설계·PR 작업은 날짜와 고유 이름으로 ID를 정해 저널에 남기고 끝까지 재사용한다. 기능 PR은 해당 ID를 쓴다. 자동 진행도 작업마다 동일하다.
+- spec-review·design-review·review가 on이면 기존 검토, off면 독립 호출 생략, ask면 먼저 묻는다(자리 비움은 실행). 이미 요구된 수정·중대 의심은 해소 전 생략할 수 없다. 리뷰 생략 시 자동 정리도 생략한다. docs·github의 direct는 문서·PR 초안만 직접 쓰며 역할 호출·대체 위임을 하지 않는다. 승인·테스트 잠금·품질 검사·Git 보호는 그대로다.
+- 위임 입력·출력, 오류, 저널, 체크포인트, 리뷰·PR에는 필요한 근거만 남긴다. 저장·전달 **전** 인증값·개인정보를 제거하고 `ak evidence check`에 표준 입력으로 보내 점검한다. 자동 가림에만 의존하지 않는다. 스크린샷은 시연 데이터를 우선하고 안전이 불명확하면 반영을 보류한다.
 
 ## 1. 파이프라인
 새 앱·새 기능·큰 변경은 반드시 이 순서를 따른다.
@@ -22,7 +26,7 @@
 | 스펙·설계 | `/spec` (→ `/design` 자동) | `specs/<id>/spec.md`, `docs/design/` | `draft` → **[승인]** `approved` |
 | 테스트 | `/write-tests` | 실패하는 테스트 | `tests-draft` → **[승인]** `tests-approved` |
 | 구현 | `/implement` (기능별 worktree, 병렬 가능) | `impl/<id>` 브랜치 | `implementing` |
-| 리뷰 | `/review` (교차 리뷰) | `specs/<id>/review.md` | `in-review` → `review-passed` |
+| 리뷰 | `/review` (교차 리뷰) | `specs/<id>/review.md` | `in-review` → `review-passed` 또는 검증 후 `review-skipped` |
 | 문서 | `/docs` | `docs/manual/`, `CHANGELOG.md` | `documented` |
 | 머지 | `/finish` | main 반영 (team 은 `ready` 표시 후 `/ak:push <id>`) | `done` (team: `ready` → `pushed` → `done`) |
 | 회고 | `/retro` (finish 가 자동 실행) | `.agents/lessons.md`, 규칙·lint·테스트 | - |
@@ -74,7 +78,7 @@
 되돌리기 비싼 결정 앞에서, 요청한 것과 실제로 필요한 것이 같은지 확인한다.
 - **언제**: `/new-project`, `/spec` 의 새 기능, 범위가 커지는 `/design-change`. **누구·왜·성공 기준·가장 큰 제약** 중 하나라도 모르거나 확신이 약 70% 미만이면 `interview` 스킬로 한 질문씩 확인한다. 분명한 요청은 묻지 않고 진행한다. 사용자가 "인터뷰해 줘", "정말 이게 맞아?" 라고 하면 언제든.
 - **하지 않는 곳**: `/bugfix`, `/quick`, 테스트·구현·리뷰·문서 단계, 외부 에이전트 실행. 거기서 의도가 불분명하면 막힌 점으로 보고한다.
-- **되읽기 검사**: 스펙 승인 요청 직전에 대화를 모르는 `spec-reader` 에게 **파일 경로만** 넘겨, 이해한 내용을 사용자에게 되돌려 보여 준다. 다른 부분은 파일에 보충한다.
+- **독립 되읽기 검사 실행 시**: 스펙 승인 요청 직전에 대화를 모르는 `spec-reader` 에게 **파일 경로만** 넘겨, 이해한 내용을 사용자에게 되돌려 보여 준다. 다른 부분은 파일에 보충한다.
 - **승인 조건**: `## 의도` 의 성공 기준과 `되읽기 검사: 통과` 가 없으면 git 훅이 스펙 승인을 거부한다 (`INTENT_CHECK="off"` 로 끔).
 - 결과는 스펙의 `## 의도` (제품 전체는 `PRODUCT.md`). 승인 뒤 대화가 길었으면 새 세션(`ak <엔진>`)에서 `/resume` 하자고 한 줄 권한다.
 
@@ -104,7 +108,7 @@
 - 사용자가 돌아왔다고 하면("돌아왔어", "뭐 했어?") `/endpilot` 을 제안한다.
 
 ## 9. Git / worktree
-- 기능 하나 = 스펙 하나 = 브랜치 하나(`impl/<id>`) = worktree 하나 (`../<저장소이름>.worktrees/<id>`, 저장소 안에 만들지 않는다).
+- 기능별 기준 브랜치는 `impl/<id>`, 작업 폴더는 저장소 밖 `../<저장소이름>.worktrees/<id>`다.
 - 같은 파일을 크게 고칠 것 같은 기능은 병렬로 돌리지 말고 순서를 정한다. 개발 서버를 쓰는 스택이면 worktree 마다 다른 포트를 쓴다.
 - 머지 전 main 기준으로 전체 테스트를 다시 돌린다.
 

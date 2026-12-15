@@ -51,7 +51,7 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
     tests-approved) next="의존 기능과 승인된 테스트 확인 후 구현 준비";;
     implementing) role=implementer; next="구현 변경·커밋과 테스트 확인 후 구현 계속 또는 리뷰";;
     in-review) role=reviewer; next="리뷰 진행 상황 확인";;
-    review-passed) role=doc-writer; next="매뉴얼·변경 이력 확인 후 문서 작업";;
+    review-passed|review-skipped) role=doc-writer; next="매뉴얼·변경 이력 확인 후 문서 작업";;
     documented) next="병합 준비 완료 — 사용자가 /ak:finish $id 입력";;
     ready) next="PR 올릴 준비 완료(team) — 사용자가 /ak:push $id 입력";;
     pushed) next="PR 열림(team) — CI·리뷰 확인 후 GitHub 또는 /ak:merge $id";;
@@ -59,6 +59,10 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
     *) reason="알 수 없는 스펙 상태 — spec.md 확인"; next="상태 확인";;
   esac
   echo
+  if [[ "$role" == doc-writer && -f .agents/project.conf ]]; then
+    settings="$(node "$bin/workflow.js" show "$id")" || exit 1
+    if grep -qx "docs direct" <<<"$settings"; then role=""; next="지휘자가 직접 문서 작성"; fi
+  fi
   echo "$id · ${st:-상태 없음}"
   if [[ -n "$branch" ]]; then echo "  worktree $branch · 미커밋 ${dirty}개"; fi
   if [[ -f .agents/journal.md ]]; then

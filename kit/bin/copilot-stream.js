@@ -31,7 +31,9 @@ let last = null, sawJson = false, failed = false, tools = 0;
 const plain = [];
 const names = new Map();
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const {event}=require('./evidence');
 rl.on('line', (line) => {
+  line=event(line);
   if (!line.trim()) return;
   app(RAW, line + '\n');
   let o; try { o = JSON.parse(line); } catch (_) { o = null; }

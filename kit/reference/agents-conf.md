@@ -92,3 +92,19 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 | `SUBAGENT_PANES` | `on` | Herdr 안이면 서브에이전트도 옆 칸에 진행 화면 표시 |
 
 예전 설정 `HC_PLACEMENT`, `HC_KEEP_OPEN_SECONDS` 는 쓰지 않습니다 (`HERDR_PLACEMENT`, `HERDR_KEEP_OPEN_*` 로 바뀜). 파일에 남아 있으면 지워도 됩니다.
+
+## 프로젝트별 진행 방식
+
+`ak workflow`는 메인 체크아웃의 `.agents/project.conf`를 사용합니다. `ak team`의 역할 배정과 독립적입니다. 우선순위는 작업에 귀속된 일회 설정 → 프로젝트 → 전역 agents.conf → 기본값 순입니다.
+
+| 항목 | 변수 | 허용값 | 기본값 |
+|---|---|---|---|
+| spec-review | WORKFLOW_SPEC_REVIEW | on, off, ask | on |
+| design-review | WORKFLOW_DESIGN_REVIEW | on, off, ask | on |
+| review | WORKFLOW_REVIEW | on, off, ask | on |
+| simplify | WORKFLOW_SIMPLIFY | auto, off, ask | ask |
+| docs | WORKFLOW_DOCS | delegate, direct | delegate |
+| github | WORKFLOW_GITHUB | delegate, direct | delegate |
+
+전역 정리 설정은 기존 `SIMPLIFY_AFTER_REVIEW`도 읽습니다. `ak workflow preset full`은 기본값을 명시하고 `ak workflow reset`은 프로젝트의 진행 설정과 대기 중인 일회 설정을 지웁니다. 이미 작업에 지정한 값은 재개를 위해 유지합니다.
+`ak workflow review on --once` 등은 로컬 `.agents/runs/workflow/state.json`에 대기합니다. 지휘자가 `ak workflow begin '003-search'`로 귀속한 뒤 `ak workflow show '003-search'`로 읽습니다. 작업마다 고유 ID를 쓰세요. 같은 ID는 재개로 취급합니다.

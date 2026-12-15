@@ -1,15 +1,6 @@
 # Codex 가 지휘자일 때 (스킬 바꿔 읽기)
 
-실행 환경만 확인할 때는 `ak doctor --prerequisites`를 사용한다.
-
-키트 스킬(원본 `~/.agent-kit/skills/*`)은 Claude Code 기준으로 쓰여 있다. **Codex 가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
-
-## 시작 방법
-- 사용자는 프로젝트 폴더에서 **`ak codex`** 로 Codex 를 연다. `ak codex` 가 이 문서와 키트 작업 규칙(WORKFLOW·LOCAL)을 지침으로 싣고, 키트 스킬(`ak:*`)을 이 세션에서만 켜고(그냥 `codex` 로 열면 꺼져 있음), `--sandbox workspace-write` 와 키트 프로젝트의 worktree 폴더 `../<저장소>.worktrees` 쓰기 허용을 추가하고, 의존 서비스나 GitHub 연동(`GITHUB_FLOW=solo|team`)을 쓰는 프로젝트면 네트워크도 켠다.
-
-`$ak:docs dev` 는 요청 시 개발자 유지보수 매뉴얼만 전체 생성·갱신한다. 위임 프롬프트 첫 두 줄은 docs 스킬 그대로 유지한다.
-
-`$ak:team auto` 는 `ak team auto codex` 로 미리 보고 사용자가 선택해야 `--yes` 로 적용한다.
+프로젝트에서 `ak codex`로 열면 WORKFLOW·LOCAL과 이 지침, 세션 전용 키트 스킬이 적용된다. 작업 공간과 인접 worktree만 쓴다. 아래는 Claude용 스킬을 Codex에서 실행하는 방법이다. `ak doctor --prerequisites`로 환경을 점검한다. `ak team auto codex`는 미리 본 뒤 사용자가 선택해야 적용한다. `$ak:docs dev`는 요청 시에만 실행하고 docs 위임 첫 두 줄을 유지한다.
 
 ## 명령 실행
 - 설치 버전은 `ak version`, 정식 릴리스 확인은 `ak update --check`를 사용한다. 실행 중인 세션에서 키트 파일을 교체하지 않는다.
@@ -21,12 +12,7 @@
 - **`ak` 명령의 인자는 작은따옴표로 감싼다** — Codex 는 PowerShell 명령을 엄격하게 해석할 수 있을 때만 키트 규칙(`ak` 은 묻지 않고 샌드박스 밖)을 적용하고, 못 하면 매번 허락을 묻는다. Codex 의 해석기로 확인한 결과 다음 인자를 **따옴표 없이** 쓰면 해석에 실패한다: 숫자로 시작하는 것(`003-search`, `6h`, `07:30`), 쉼표가 든 것(`merge,list`), `-` 하나. 그래서:
   - 영문 단어(`team`, `show`, `implementer`)와 `--옵션` 말고는 **모두 `'...'` 로** 감싼다. 경로도 작은따옴표로. 예: `ak delegate implementer 'C:\...\003-search' 'C:\...\003-search-implementer.prompt.md' 'C:\...\003-search-implementer.out.md'`, `ak journal '003-search' implement '구현 시작'`, `ak autopilot start '6h' --conductor codex`
   - 큰따옴표·`$`·파이프·`;`·리디렉션을 `ak` 줄에 섞지 않는다. 한 줄에 `ak` 하나만.
-- **자주 쓰는 키트 CLI**:
-  - 실행 전 계획: `ak plan` 또는 `ak plan '003-search' '004-list' --engine codex` (스킬: `$ak:plan`)
-  - 중단 지점 확인: `ak resume '003-search'` (현재 세션에서 이어 갈 때는 `$ak:resume` 스킬을 쓰고 새 엔진을 띄우지 않음)
-  - 프로젝트 위임 통계: `ak stats` 또는 `ak stats '003-search' --days '7'` (저장 시 `--export 'report.json'` 또는 `--export 'report.csv'`, 스킬: `$ak:stats`, 계정 한도는 `$ak:quota`)
-  - 상태줄 켜기·끄기·확인: `ak statusline` / `ak statusline off codex` / `ak statusline on codex`
-  - 키트 스킬·승인 훅 누락 복구: `ak doctor --fix --dry-run` 으로 미리 보고 사용자가 요청하면 `ak doctor --fix`
+- 계획은 `ak plan '003-search' --engine codex`, 재개는 현재 세션에서 `$ak:resume`, 복구는 `ak doctor --fix --dry-run` 후 요청에 따라 실행한다.
 - **종료코드는 출력의 `[ak] 종료코드 N` 줄로 판단한다.** PowerShell 을 거치면 0 이 아닌 코드가 모두 1 로 보일 수 있다 (예: `delegate` 의 3·4·7·9, `doctor` 의 10). 그 줄이 없으면 0 이다.
 - `ak` 는 키트 규칙 파일(`~/.codex/rules/agent-kit.rules`)로 **샌드박스 밖에서** 실행되게 허용돼 있다 (외부 엔진 실행·Docker·Herdr 에 필요). 처음에 Codex 가 허락을 물으면 사용자에게 "항상 허용"을 권한다.
 
@@ -59,4 +45,4 @@
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
 - `ak codex`의 프로젝트 지침 한도는 합계 64 KiB다. 작업별로 연결된 상세 지침은 해당 작업 전에 읽는다.
 
-`$ak:dashboard`·`$ak:budget`·`$ak:recommend`·`$ak:checkpoint` 스킬을 지원한다. 작업 현황은 `ak dashboard`, 기능별 한도는 `ak budget <id>`로 확인한다. 예산 소진(11)이면 위임을 중단한다. `ak recommend` 결과로 배정을 바꾸기 전에 사용자에게 확인한다. 재개 시 `ak checkpoint diff <id>`로 변경 목록을 비교하며 파일을 자동 복원하지 않는다.
+진행 설정은 `$ak:workflow`로 관리한다. WORKFLOW.md의 begin·show, 승인 잠금을 지킨다. 생략·직접 처리에 대체 위임을 하지 않는다.

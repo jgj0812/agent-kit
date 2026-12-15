@@ -3,7 +3,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 const [name, ...args] = process.argv.slice(2);
-if (!['stats', 'budget', 'checkpoint', 'dashboard', 'recommend'].includes(name)) process.exit(2);
+if (!['stats', 'budget', 'checkpoint', 'dashboard', 'recommend', 'workflow', 'evidence'].includes(name)) process.exit(2);
 const result = spawnSync(process.execPath, [path.join(__dirname, name + '.js'), ...args],
   { windowsHide: true, stdio: 'inherit' });
 if (result.error) console.error(result.error.message);

@@ -46,7 +46,9 @@ function saveClaudeUsage(info) {
 let result = null, isError = true, tools = 0;
 const pending = new Map();
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const {event}=require('./evidence');
 rl.on('line', (line) => {
+  line=event(line);
   if (!line.trim()) return;
   app(RAW, line + '\n');
   let o; try { o = JSON.parse(line); } catch (_) { process.stdout.write(line + '\n'); return; }

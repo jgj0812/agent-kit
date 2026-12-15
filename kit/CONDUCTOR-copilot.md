@@ -9,7 +9,7 @@
 - 그냥 `copilot` 으로 열면 키트 플러그인·에이전트·훅이 전혀 실리지 않는다 (전역 `~/.copilot/` 무오염).
 
 ## 스킬 부르기 — `/ak:<스킬>` 자동완성
-- `ak copilot` 은 키트 스킬 37개를 플러그인 네임스페이스 **`/ak:<스킬>`** 로 싣는다. 입력창에 **`/ak:`** 를 치면 모든 키트 스킬이 자동완성된다 (`copilot` 내장 `/plan`·`/review`·`/resume`·`/usage`·`/skills` 와 충돌하지 않음). 예: **`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`**.
+- `ak copilot` 은 키트 스킬 38개를 플러그인 네임스페이스 **`/ak:<스킬>`** 로 싣는다. 입력창에 **`/ak:`** 를 치면 모든 키트 스킬이 자동완성된다 (`copilot` 내장 `/plan`·`/review`·`/resume`·`/usage`·`/skills` 와 충돌하지 않음). 예: **`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`**.
 - 사용자에게 다음 할 일을 안내할 때도 스킬에 `/spec`, `/approve 003` 처럼 적혀 있으면 **`/ak:spec`, `/ak:approve 003`** 으로 바꿔 말한다.
 
 `/ak:docs dev` 는 요청 시 개발자 유지보수 매뉴얼만 전체 생성·갱신한다. 위임 프롬프트 첫 두 줄은 docs 스킬 그대로 유지한다.
@@ -62,3 +62,5 @@
 - 프로젝트 키트 버전이 1.39.0 보다 낡았으면(`/ak:status`·`/ak:doctor` 가 알림) 승인 전에 `/ak:upgrade-project` 를 권한다 — 예전 커밋 훅은 copilot 승인 토큰을 세션 기록과 대조하지 않는다.
 
 `/ak:dashboard`·`/ak:budget`·`/ak:recommend`·`/ak:checkpoint` 스킬을 지원한다. 작업 현황은 `ak dashboard`, 기능별 한도는 `ak budget <id>`로 확인한다. 예산 소진(11)이면 위임을 중단한다. `ak recommend` 결과로 배정을 바꾸기 전에 사용자에게 확인한다. 재개 시 `ak checkpoint diff <id>`로 변경 목록을 비교하며 파일을 자동 복원하지 않는다.
+
+진행 방식은 `/ak:workflow` 또는 `ak workflow`로 확인한다. WORKFLOW.md에 따라 작업마다 begin으로 설정을 귀속하고 재개 시 show로 읽는다. 생략·직접 작성이면 해당 역할 위임과 대체 실행을 하지 않는다.

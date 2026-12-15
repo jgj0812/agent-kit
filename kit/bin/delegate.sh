@@ -204,10 +204,11 @@ if [[ "$ROLE" == doc-writer && "$(head -n 2 "$PROMPT_FILE" | tr -d '\r')" == $'R
   DOC_ALLOWED='^docs/maintenance/'
 fi
 [[ -f "$ROLE_FILE" || "$ENGINE" == watch ]] || { echo "role file not found: $ROLE_FILE" >&2; exit 2; }
-FULL_PROMPT="$(cat "$PROMPT_FILE")
+TASK_TEXT="$(node "$KIT_DIR/bin/evidence.js" < "$PROMPT_FILE")" || exit 2
+FULL_PROMPT="$TASK_TEXT
 
 ---
-아래는 이 역할의 지침이다. 반드시 따른다.
+아래는 이 역할의 지침이다. 반드시 따른다. 응답·오류·증거에서 인증값과 개인정보를 제거하고 필요한 근거만 남긴다.
 
 $(cat "$ROLE_FILE" 2>/dev/null)"
 
@@ -271,9 +272,14 @@ echo $$ > "$OUT_FILE.pid"
 # 끝나는 방식을 반드시 기록한다. /resume 이 이 기록과 pid 로 "정상 종료 / 실패 / 중단"을 구분한다
 #  - 중단(창 닫기, Ctrl+C, Claude Code 종료): "⚠ 중단 신호…"  (state.sh 가 중단으로 표시)
 #  - 실행 전 오류: "종료 (코드 N, 실행 전 오류 …)"
+clean_results() {
+  node -e 'const {sanitize}=require(process.argv[1]); process.argv.slice(2).forEach(sanitize)' \
+    "$KIT_DIR/bin/evidence.js" "$OUT_FILE" "$ERR_FILE" "$LOG_FILE" "$JSONL_FILE" "$OUT_FILE.screen" "$OUT_FILE.prompt"
+}
 on_exit() {
   local rc=$?
   [[ -n "${SLOT_FILE:-}" ]] && rm -f "$SLOT_FILE"
+  [[ -n "${CLEANED:-}" ]] || clean_results
   [[ -n "${LOGGED_END:-}" ]] && return
   if [[ $rc == 130 ]]; then log "⚠ 중단 신호를 받아 멈춤 (결과를 받지 못함)"
   else log "종료 (코드 $rc, 실행 전 오류 — $ERR_FILE 또는 위 기록 확인)"; fi
@@ -725,7 +731,7 @@ case "$ENGINE" in
       # shellcheck disable=SC2086
       run_timeout "$TIMEOUT" "$CODEX" exec --json --sandbox "$SANDBOX" -C "$WORKDIR" -o "$OUT_FILE" \
         ${EFFORT_ARGS[@]+"${EFFORT_ARGS[@]}"} ${CODEX_EXTRA_ARGS:-} ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} \
-        "$FULL_PROMPT" < /dev/null 2> "$ERR_FILE" | format_codex_events
+        "$FULL_PROMPT" < /dev/null 2> "$ERR_FILE" | node "$KIT_DIR/bin/evidence.js" events | format_codex_events
       RC=${PIPESTATUS[0]}
     fi
     ;;
@@ -894,6 +900,8 @@ fi
 ELAPSED=$(( $(date +%s) - START_EPOCH ))
 log "종료 (코드 $RC, 소요 $((ELAPSED/60))분 $((ELAPSED%60))초)"; LOGGED_END=1
 
+clean_results || exit 1
+CLEANED=1
 if [[ $RC -eq 124 ]]; then
   echo "engine '$ENGINE' timed out after $((ELAPSED/60))m. progress: $LOG_FILE" >&2
   tail -n 10 "$LOG_FILE" >&2

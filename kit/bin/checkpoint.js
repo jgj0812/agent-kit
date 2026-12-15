@@ -1,6 +1,7 @@
 'use strict';
 const {fs,path,git,root,valid,folder,prepare,main}=require('./project-tools');
 const {randomUUID}=require('crypto');
+const {clean}=require('./evidence');
 function records(dir){
   return fs.existsSync(dir)?fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isFile()&&/^\d+-[a-f0-9-]+\.json$/.test(e.name)).map(e=>e.name).sort().reverse():[];
 }
@@ -8,8 +9,8 @@ function snapshot(id,work){
   let status=null;
   try { status=require('./feature-state').spec(id).status; } catch {}
   const g=(...args)=>git('-C',work,...args);
-  return {id,status,sha:g('rev-parse','HEAD'),branch:g('rev-parse','--abbrev-ref','HEAD'),
-    files:g('status','--porcelain','-z','--untracked-files=all','--no-renames').split('\0').filter(Boolean)};
+  return {id,status,sha:g('rev-parse','HEAD'),branch:clean(g('rev-parse','--abbrev-ref','HEAD')),
+    files:g('status','--porcelain','-z','--untracked-files=all','--no-renames').split('\0').filter(Boolean).map(clean)};
 }
 main(()=>{
   const args=process.argv.slice(2).filter(a=>a!=='--json'),json=process.argv.includes('--json');
@@ -26,7 +27,7 @@ main(()=>{
     const wd=work===base&&fs.existsSync(path.join(candidate,'.git'))?candidate:work;
     if(action==='save'){
       prepare(dir);
-      const row={...snapshot(key,wd),at:new Date().toISOString(),phase,role,code:code===undefined?null:Number(code)};
+      const row={...snapshot(key,wd),at:new Date().toISOString(),phase:clean(phase),role:clean(role),code:code===undefined?null:Number(code)};
       const name=Date.now()+'-'+randomUUID()+'.json';
       const tmp=path.join(dir,name+'.tmp');
       fs.writeFileSync(tmp,JSON.stringify(row),{flag:'wx',mode:0o600});

@@ -5,5 +5,5 @@
 - `<id>/review.md` — 리뷰 결과.
 - `_template/spec.md` — 새 스펙 양식.
 
-상태 흐름: `draft → approved → tests-draft → tests-approved → implementing → in-review → review-passed → documented → done`
+상태 흐름: `draft → approved → tests-draft → tests-approved → implementing → (in-review → review-passed | review-skipped) → documented → done`
 `approved`, `tests-approved` 는 사용자 승인으로만 바뀐다.

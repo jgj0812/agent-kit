@@ -31,7 +31,8 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 
 ## 2. PR 초안
 - 열린 키트 PR 이 있으면(`plan` 출력에 "이어서 올립니다") 초안 없이 3단계로 — 같은 PR 에 커밋이 더해진다.
-- 없으면 github 역할에 초안을 맡긴다 (`AK_PLAN_FILE` 경로를 넘김: solo 는 `.agents/runs/github/plan.md`, team 은 `.agents/runs/github/plan-<id>.md`). 엔진: `bash ~/.agent-kit/bin/team.sh get github`.
+- 없으면 해당 작업의 github 설정을 확인한다. direct이면 지휘자가 `~/.agent-kit/roles/github.md`의 pr-draft 기준으로 AK_PLAN_FILE에서 직접 초안을 쓰고 아래 역할 호출을 생략한다. 제목·본문에서 개인정보와 인증 정보를 제거한다. 확인과 push·merge 토큰, 실행 경로는 동일하다.
+- 초안이 없고 delegate일 때만 github 역할에 초안을 맡긴다 (`AK_PLAN_FILE` 경로를 넘김: solo 는 `.agents/runs/github/plan.md`, team 은 `.agents/runs/github/plan-<id>.md`). 엔진: `bash ~/.agent-kit/bin/team.sh get github`.
   - `claude` → `github` 서브에이전트에 `작업: pr-draft` 와 `AK_PLAN_FILE` 경로만 넘긴다.
   - 그 외 → 프롬프트 파일 `.agents/runs/github/pr-draft.prompt.md` 에 `ROLE: github`, `작업: pr-draft`, `AK_PLAN_FILE` 을 적고 `bash ~/.agent-kit/bin/delegate.sh github <메인 체크아웃> .agents/runs/github/pr-draft.prompt.md .agents/runs/github/pr-draft.out.md`. 종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절.
 - 결과의 제목·본문을 사용자에게 **그대로** 보여 주고 AskUserQuestion 으로 묻는다: **올리기** / **고치기** (무엇을 고칠지 받아 고친 뒤 다시 묻는다) / **취소**.

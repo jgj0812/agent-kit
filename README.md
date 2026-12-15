@@ -31,6 +31,7 @@ Claude Code(또는 Codex·Antigravity·GitHub Copilot)를 지휘자로 두고, C
 | 자리를 비우는 동안 맡기기 / 돌아와서 확인 | `/autopilot [기간]` / `/endpilot` |
 | 자리 비움 실행 예약 (작업 스케줄러) | `/autopilot schedule 01:00 6h` |
 | 역할·모델 배정 보기와 바꾸기 | `/team` |
+| [검토와 문서 작성 방식](docs/workflow.md#프로젝트별-진행-방식) | `ak workflow` · `/ak:workflow` (Codex `$ak:workflow`). Codex 단독 구성에는 `ak workflow preset balanced`를 추천합니다. 자동 적용하지 않습니다. |
 | [설치 환경에 맞는 팀 추천](docs/engines.md#설치-환경에-맞는-팀-추천) | `/ak:team auto` (Codex `$ak:team auto`) 또는 터미널에서 `ak team auto codex` |
 | 남은 AI 사용량 | `/quota` |
 | [예산·추천·현황·복구 지점](docs/watching.md#예산과-작업-현황) | `ak budget` · `ak recommend` · `ak dashboard` · `ak checkpoint` |
@@ -123,7 +124,7 @@ macOS/Linux/Git Bash: `bash install.sh`
 
 | 설치 위치 | 내용 |
 |---|---|
-| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`, GitHub 절차 `GITHUB.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 37개(`skills/`, Claude Code 용 `claude-plugin/`, Antigravity 용 `agy-plugin/`, Copilot 용 `copilot-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
+| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`, GitHub 절차 `GITHUB.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬 38개(`skills/`, Claude Code 용 `claude-plugin/`, Antigravity 용 `agy-plugin/`, Copilot 용 `copilot-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
 | `%USERPROFILE%\.claude\agents\` | 서브에이전트: test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier, github |
 | 사용자 PATH | `%USERPROFILE%\.agent-kit\bin` (`ak` 명령) |
 
@@ -168,7 +169,7 @@ ak            # 엔진 선택지 (↑↓·Enter). 바로 열기: ak claude
 |---|---|---|
 | `/spec 002-알림` | 지휘자 ↔ 나 (필요하면 인터뷰) | `specs/002-알림/spec.md` (의도, 수용 기준 AC-1, AC-2…) |
 | (자동) design | 지휘자 ↔ 나, 검토는 DESIGN_REVIEWER (기본 Codex) | `docs/design/` 아키텍처·화면설계서·와이어프레임·ADR 갱신 |
-| (자동) 되읽기 검사 | SPEC_READER (대화를 모르는 새 에이전트) | 파일만 읽고 이해한 내용을 되돌려 보여 줌 → 스펙+설계 **내가 승인** |
+| (기본) 되읽기 검사 | SPEC_READER (대화를 모르는 새 에이전트) | 파일만 읽고 이해한 내용을 되돌려 보여 줌 → 스펙+설계 **내가 승인** |
 | `/write-tests 002-알림` | TEST_WRITER (기본 Codex) | worktree `../my-new-app.worktrees/002-알림` 에 실패하는 테스트 → **내가 승인** |
 | `/implement 002-알림 003-검색` | IMPLEMENTER (기본 agy), 기능마다 병렬 | `impl/<id>` 브랜치에서 테스트 통과 |
 | (자동) review | REVIEWER (기본 Codex, 구현자와 다른 엔진) | `review.md` 판정. 수정 필요시 구현자에게 되돌림(최대 2회) |

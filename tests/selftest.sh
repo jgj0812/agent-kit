@@ -12,6 +12,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   update    배포 ZIP·업데이트·체크섬·복구
 #   repair    ak doctor --fix 미리보기·복구·충돌 보존
 #   resume    중단 지점·승인 대기·결과 재사용·세션 연결
+#   workflow  진행 설정·작업 귀속·민감정보 보호
 #   plan      실행 전 계획·배정·의존성·병렬 후보
 #   stats     위임 사용량·성과·대체·기록 제외
 #   rules     꼭 지킬 규칙: 문법 검사, PATH 보충 줄, .cmd CRLF, .ps1 BOM, install.ps1 ASCII, 문서 연결·설정 목록
@@ -35,7 +36,7 @@ set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 KEEP=0; GROUPS_WANTED=()
 for a in "$@"; do case "$a" in --keep) KEEP=1;; -h|--help) sed -n '4,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; *) GROUPS_WANTED+=("$a");; esac; done
-ALL_GROUPS=(rules update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -77,6 +78,11 @@ echo "codex exec ${args[*]}" >> "$FAKE_LOG"
 printf '%s' "$prompt" > "$FAKE_DIR/codex.prompt"
 case "${FAKE_CODEX:-ok}" in
   stdin) [[ -t 0 ]] || { echo "Reading additional input from stdin..." >&2; cat > /dev/null; };;   # 진짜 codex exec: 터미널이 아니면 입력 끝까지 읽음
+  evidence)
+    echo 'password=fake-private user@example.org' > "$out"
+    echo 'Authorization: Bearer fake-private' >&2
+    echo '{"type":"item.completed","item":{"type":"agent_message","text":"secret=fake-private"}}'
+    exit 0;;
   fail) echo "fake codex: 로그인이 만료됨" >&2; exit 1;;
   sleep) exec sleep 30;;
   touch) echo x > "$dir/touched-by-codex.txt";;
@@ -1091,6 +1097,51 @@ g_stats() {
   cd "$start" || return
 }
 
+g_workflow() {
+  section "진행 설정과 민감정보 보호"
+  fresh_kit
+  run node "$SRC/tests/workflow.js" "$KIT" "$T/workflow project"
+  expect_rc 0 "프리셋·병렬 귀속·재개·민감정보"
+  new_project || return
+  write_spec "$PROJ" review-skipped; commit_spec "승인 전 리뷰 생략"; expect_fail "승인 전 생략 차단"
+  claude_approve slash_command approve 001-x
+  write_spec "$PROJ" approved; commit_spec "스펙 승인"; expect_rc 0 "스펙 승인"
+  write_spec "$PROJ" implementing; commit_spec "테스트 승인 전 구현"; expect_fail "테스트 승인 전 구현 차단"
+  write_spec "$PROJ" review-skipped; commit_spec "테스트 승인 전 생략"; expect_fail "테스트 승인 전 생략 차단"
+  write_spec "$PROJ" tests-draft; commit_spec "테스트 준비"
+  claude_approve slash_command approve 001-x
+  write_spec "$PROJ" tests-approved; commit_spec "테스트 승인"; expect_rc 0 "테스트 승인"
+  write_spec "$PROJ" implementing; commit_spec "구현"
+  git -C "$PROJ" worktree add -qb impl/001-x "$PROJ.worktrees/001-x" HEAD
+  write_spec "$PROJ" review-skipped; commit_spec "리뷰 생략"; expect_rc 0 "구현 후 생략"
+  (cd "$PROJ" && bash "$KIT/bin/ak" workflow docs direct && bash "$KIT/bin/ak" resume 001-x) > "$T/skip.txt"
+  has "직접 작성 재개" "지휘자가 직접 문서 작성" "$T/skip.txt"
+  dl reviewer FAKE_CODEX=evidence
+  expect_rc 0 "가짜 민감정보 리뷰 위임"
+  local report
+  for report in "$OUTF" "$OUTF.err" "$OUTF.log" "$OUTF.jsonl"; do
+    has "가림 표시 ${report##*/}" '비공개' "$report"
+    hasnt "민감정보 제거 ${report##*/}" 'fake-private|example.org' "$report"
+  done
+  (cd "$PROJ" && bash "$KIT/bin/ak" journal 001-x review "token=fake-private")
+  has "저널 가림" 'token=\[비공개\]' "$PROJ/.agents/journal.md"
+  (cd "$PROJ" && bash "$KIT/bin/ak" checkpoint save 001-x "token=fake-private") > "$T/saved.txt"
+  has "복구 지점 가림" 'token=\[비공개\]' "$T/saved.txt"
+  run node "$KIT/bin/evidence.js" check <<<"Authorization: Bearer fake-private"
+  expect_fail "가리지 않은 PR 본문 차단"
+  local wt="$PROJ.worktrees/001-x"
+  echo "판정: SKIPPED (review off)" > "$wt/specs/001-x/review.md"
+  git -C "$wt" add specs/001-x/review.md
+  run git -C "$wt" commit -qm "생략 사유"; expect_rc 0 "리뷰 생략 기록 허용"
+  echo "검증 완료" >> "$wt/CHANGELOG.md"
+  git -C "$wt" add CHANGELOG.md
+  run git -C "$wt" commit -qm "문서"; expect_rc 0 "직접 문서 작성"
+  write_spec "$PROJ" documented; commit_spec "문서 완료"; expect_rc 0 "생략 후 문서 완료"
+  run git -C "$PROJ" merge --no-ff -qm "생략 후 병합" impl/001-x; expect_rc 0 "생략 후 로컬 병합"
+  write_spec "$PROJ" in-review; commit_spec "명시 재검토"; expect_rc 0 "사용자 재검토 가능"
+  write_spec "$PROJ" review-skipped; commit_spec "재검토 중 생략"; expect_fail "진행 중 리뷰 생략 차단"
+}
+
 g_plan() {
   section "ak plan — 상태별 남은 작업과 병렬 후보"
   fresh_kit
@@ -1327,7 +1378,7 @@ g_repair() {
   has "Copilot 훅 복구" "copilot-guard-hook" "$KIT/copilot-plugin/hooks.json"
   local skill_dir skill_name expected_name
   for skill_dir in "$KIT/claude-plugin/skills" "$cx/skills" "$KIT/agy-plugin/.agents/plugins/ak/skills" "$KIT/copilot-plugin/skills"; do
-    for skill_name in budget recommend dashboard checkpoint; do
+    for skill_name in budget recommend dashboard checkpoint workflow; do
       expected_name="$skill_name"
       [[ "$skill_dir" == "$cx/skills" ]] && expected_name="\"ak:$skill_name\""
       has "운영 스킬 등록 $skill_dir/$skill_name" "^name: $expected_name$" "$skill_dir/$skill_name/SKILL.md"

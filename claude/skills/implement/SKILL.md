@@ -25,9 +25,9 @@ WT="$REPO/../$NAME.worktrees/$ID"
 git -C "$WT" switch -c "impl/$ID"      # tests/<id> 에서 분기 — 승인된 테스트를 포함한 상태
 ```
 - worktree 에 개발 서버·포트가 필요하면 기능마다 다른 포트를 정해 프롬프트에 적는다.
-- 메인 체크아웃의 spec 상태를 `implementing` 으로 바꾸고 커밋.
+- 첫 구현은 메인 체크아웃의 spec 상태를 `implementing` 으로 바꾸고 커밋한다. 리뷰 수정 중에는 `in-review`를 유지한다.
 
-## 2. 맡기기 (병렬)
+## 2. 구현 위임
 기능마다 프롬프트 파일 `$REPO/.agents/runs/$ID-implementer.prompt.md`:
 ```
 ROLE: implementer

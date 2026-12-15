@@ -46,7 +46,9 @@ const endText = () => {
 };
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const {event}=require('./evidence');
 rl.on('line', (line) => {
+  line=event(line);
   line = line.trim();
   if (!line) return;
   if (RAW) try { fs.appendFileSync(RAW, line + '\n'); } catch (_) {}

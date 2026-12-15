@@ -13,4 +13,4 @@ mkdir -p "$MAIN/.agents"
 # 예전 템플릿으로 만든 프로젝트도 저널이 커밋에 섞이지 않도록 무시 목록을 보강한다
 GI="$MAIN/.agents/.gitignore"
 grep -qx 'journal.md' "$GI" 2>/dev/null || printf 'journal.md\n' >> "$GI"
-printf '%s | %s | %s | %s\n' "$(date '+%Y-%m-%d %H:%M')" "$ID" "$STEP" "$MSG" >> "$MAIN/.agents/journal.md"
+printf '%s | %s | %s | %s\n' "$(date '+%Y-%m-%d %H:%M')" "$ID" "$STEP" "$MSG" | node "$(dirname "$0")/evidence.js" >> "$MAIN/.agents/journal.md"

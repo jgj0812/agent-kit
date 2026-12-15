@@ -1,6 +1,6 @@
 ---
 name: finish
-description: 리뷰를 통과한 기능을 main 에 머지하고, main 에서 전체 테스트를 확인한 뒤 worktree 와 브랜치를 정리한다.
+description: 검증과 문서를 마친 기능을 main 에 머지하고, main 에서 전체 테스트를 확인한 뒤 worktree 와 브랜치를 정리한다.
 argument-hint: "<기능 id>"
 disable-model-invocation: true
 ---
@@ -11,8 +11,8 @@ disable-model-invocation: true
 
 ## 1. 확인 (메인 체크아웃, main 브랜치)
 - spec 상태가 `documented` 인지 확인.
-  - `review-passed` 면 문서가 아직이므로 `docs` 스킬을 먼저 실행한다.
-  - 그 밖의 상태면 이유를 말하고, 사용자가 명시적으로 강행을 원할 때만 진행.
+  - `review-passed` 또는 `review-skipped` 면 문서가 아직이므로 `docs` 스킬을 먼저 실행한다.
+  - 그 밖의 상태나 미해결 수정 요구가 있으면 중단한다. 문서 완료 후 documented를 다시 확인한다.
 - 메인 체크아웃에 커밋 안 된 변경이 없는지 확인.
 
 ## 1-1. 팀 모드(`GITHUB_FLOW=team`)일 때 — main 에 머지하지 않고 PR 준비만

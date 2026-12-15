@@ -137,7 +137,7 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 ## Antigravity(agy) 를 지휘자로 쓰기
 Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 **`/ak:<스킬>`** 로 부르며 TUI `/` 자동완성과 `Tab` 완성을 지원합니다 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:plan` — `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌 없음; 기존 `$doctor`, `$spec` 도 호환 유지). 키트 규칙·스킬·상태줄은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
 - **설치**: `install.ps1` 이 "Also set up Antigravity (agy) as a conductor?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js agy` (지우기: `--remove`). 설치되는 것:
-  - 세션 전용 키트 스킬 플러그인(`~/.agent-kit/agy-plugin/.agents/plugins/ak/`): `ak agy` 가 `--add-dir` 로 이 세션에만 실어 37개 키트 스킬을 `/ak:<스킬>` 로 노출
+  - 세션 전용 키트 스킬 플러그인(`~/.agent-kit/agy-plugin/.agents/plugins/ak/`): `ak agy` 가 `--add-dir` 로 이 세션에만 실어 38개 키트 스킬을 `/ak:<스킬>` 로 노출
   - 키트 에이전트(`~/.gemini/config/agents/agent-kit.md`): 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-agy.md`)과 도구 제한을 이 에이전트에만 싣습니다. `ak agy` 가 `--agent agent-kit` 로 고릅니다. 도구 목록(명령 실행·파일 수정·질문 등)을 직접 적어 두므로 agy 가 도구 이름을 바꾸면 `ak agy` 가 시작하지 못할 수 있습니다 → 키트를 갱신하세요
   - 승인 훅(`~/.gemini/config/hooks.json` 의 `agent-kit` → PreInvocation). 기존 훅(Herdr 등)은 그대로
   - 권한 규칙(`~/.gemini/antigravity-cli/settings.json` 의 `permissions`): 허용 `ak`·키트가 쓰는 git, 확인 push·브랜치 강제 삭제·git 설정, 금지 강제 push·`reset --hard`·`clean`·`--no-verify`·승인 토큰(`.agents/approvals`) 쓰기. 바꾸기 전 `.bak-<시각>` 백업
@@ -198,7 +198,7 @@ Codex·agy 는 샌드박스 안에서 돌아서 **docker 를 쓸 수 없습니�
 - **준비**: Copilot CLI 설치 후 한 번 `copilot login`.
 - **지휘자로 쓰기 (`ak copilot`)**:
   - 설치: `install.ps1`·`install.sh` 가 자동 안내, 나중에 `node ~/.agent-kit/bin/conductor-setup.js copilot` (지우기: `--remove`).
-  - **세션 전용 플러그인**: `~/.agent-kit/copilot-plugin/` 에 플러그인(`plugin.json` `name: "ak"`, `agents/agent-kit.agent.md`, 37개 스킬, `hooks.json`)을 만들고 `ak copilot` 이 `--plugin-dir` + `--agent ak:agent-kit` 으로 그 세션에만 싣습니다. 그냥 `copilot` 으로 열면 원래 동작 그대로입니다.
+  - **세션 전용 플러그인**: `~/.agent-kit/copilot-plugin/` 에 플러그인(`plugin.json` `name: "ak"`, `agents/agent-kit.agent.md`, 38개 스킬, `hooks.json`)을 만들고 `ak copilot` 이 `--plugin-dir` + `--agent ak:agent-kit` 으로 그 세션에만 싣습니다. 그냥 `copilot` 으로 열면 원래 동작 그대로입니다.
   - **쓰는 법**: 프로젝트 폴더에서 **`ak copilot`** 으로 엽니다. 스킬은 **`/ak:<스킬>`** 로 `/` 자동완성되며 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`), worktree 폴더(`--add-dir`)와 기본 허용/금지 규칙이 함께 실립니다.
   - **승인 잠금·안전 가드**: 플러그인의 `userPromptSubmitted` 훅(`copilot-approve-hook.js`)이 토큰에 Copilot 세션 기록(`~/.copilot/session-state/<id>/events.jsonl`)을 남기고 커밋/push 훅이 대조합니다. `preToolUse` 훅(`copilot-guard-hook.js`, fail-closed)이 `.agents/approvals` 수정·`git commit --no-verify`·강제 push·`gh` 쓰기를 차단합니다. 예전 키트 프로젝트는 먼저 `/ak:upgrade-project` 하세요.
   - **역할 배정**: `agents.copilot.conf` (기본 프리셋 `copilot-conductor`: 구현·문서·정리 codex, 테스트·리뷰·설계검토 Claude, GitHub copilot). 바꾸기: `/ak:team conductor` 또는 `ak team conductor copilot <프리셋|off>`.

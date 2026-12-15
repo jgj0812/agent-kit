@@ -45,7 +45,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 |---|---|
 | `tests-approved` / `implementing` | `implement` 스킬 2~4단계 → 이어서 `review` 스킬 |
 | `in-review` | `review` 스킬 |
-| `review-passed` | `docs` 스킬 (끝나면 `documented`). 스크린샷은 이미 설정된 프로젝트에서만 찍는다 — Playwright 설치·`SHOT_*` 변경은 하지 않고 보고서에 남긴다. 시연 데이터(`SHOT_SEED`)가 없으면 찍지 않는다 |
+| `review-passed` / `review-skipped` | `docs` 스킬 (끝나면 `documented`). 스크린샷은 이미 설정된 프로젝트에서만 찍는다 — Playwright 설치·`SHOT_*` 변경은 하지 않고 보고서에 남긴다. 시연 데이터(`SHOT_SEED`)가 없으면 찍지 않는다 |
 
 - 단계가 끝날 때마다 `$A note <id> 진행 "<무엇을 했나, 결과>"`.
 - 기능이 `documented` 가 되면 `$A note <id> 완료 "리뷰 <판정>, 라운드 N, 커밋 N개 — /finish 대기"` 하고 다음 기능. **`/finish`(머지)는 하지 않는다.**

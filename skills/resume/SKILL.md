@@ -6,7 +6,7 @@ argument-hint: "[기능 id (여럿이 진행 중일 때)] | checkpoint [list|sav
 
 # /resume
 
-대상: $ARGUMENTS (비어 있으면 진단 결과로 정한다). 첫 낱말이 `checkpoint` 면 맨 아래 "복구 지점" 절만 따른다.
+대상: $ARGUMENTS (비어 있으면 진단 결과로 정한다). 첫 낱말이 `checkpoint` 이거나 사용자가 복구 지점 저장·목록·비교를 요청했으면 맨 아래 "복구 지점" 절만 따른다.
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. **이미 끝난 단계를 다시 하지 않고, 승인을 대신하지 않는다.**
 

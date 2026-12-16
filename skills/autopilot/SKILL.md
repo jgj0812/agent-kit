@@ -6,7 +6,7 @@ argument-hint: "[기간: 90m | 6h | until 07:30] [기능 id...] | end [keep] | s
 
 # /autopilot — 자리 비움 실행
 
-인자: $ARGUMENTS — 첫 낱말이 `end` 면 아래 "복귀" 절만, `schedule` 이면 0절만 따른다.
+인자: $ARGUMENTS — 첫 낱말이 `end` 이거나 사용자가 돌아왔다고 말했으면("돌아왔어", "뭐 했어?", "자동 진행 멈춰") 아래 "복귀" 절만, `schedule` 이거나 사용자가 예약 등록·해제·목록을 요청했으면 0절만 따른다.
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따르고, 아래 **부재 규칙**이 그 위에 덧붙는다.
 ```bash
@@ -22,6 +22,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 사용자가 돌아와 직접 입력한 것이다. 이 절에는 아래 부재 규칙을 적용하지 않는다. `~/.agent-kit/reference/autopilot-end.md` 를 읽고 그 절차(진행 중이면 멈추기 → 안 본 보고서 요약 → 다음 행동 제안 → 확인 표시)를 따른다. `end keep` 이면 멈추지 않고 요약만 한다.
 
 ## 1. 시작
+0. 예약 실행(`--scheduled`)이 아니고, 인자에 기간이 없으며 사용자가 자리를 비운다는 뜻("자리 비울게", "자는 동안", "아침 7시까지")도 밝히지 않았으면 **시작하지 않고** 자리 비움을 시작할지·얼마나 비울지 묻는다.
 1. 메인 체크아웃(main 브랜치)인지 확인한다.
 2. `$A start <기간> [--scheduled] [id...]` — 기간이 없으면 8h. `AK_CONDUCTOR` 가 설정된 `ak` 세션이면 지휘자를 자동 판별하며, 필요하면 `--conductor <claude|codex|agy|copilot>` 을 직접 지정할 수 있다(`preflight` 도 같음). 이미 진행 중이면 이어 간다 (`--resume` 인자도 같은 뜻).
 3. `$A preflight` — 경고가 있으면:

@@ -6,7 +6,7 @@ argument-hint: "[show [id] | preset full|balanced|lean [--once] | reset | 항목
 
 # /workflow — 진행 방식·전문 팩·설정 추천
 
-인자: $ARGUMENTS — 첫 낱말이 `pack` 이면 "전문 팩", `recommend` 면 "설정 추천", 그 밖은 "진행 방식" 절을 따른다.
+인자: $ARGUMENTS — 첫 낱말이 `pack` 이면 "전문 팩", `recommend` 면 "설정 추천", 그 밖은 "진행 방식" 절을 따른다. 인자 없이 말로 불렸으면 사용자가 팩 켜기·끄기를 요청하면 pack, 설정 추천을 요청하면 recommend 다.
 
 ## 진행 방식
 요청한 인자만 검증해 `ak workflow` 로 실행하고 결과를 보여 준다. 인자가 없으면 조회만 한다.

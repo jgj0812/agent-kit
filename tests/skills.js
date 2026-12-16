@@ -69,6 +69,11 @@ for (const skill of skills) {
   }
 
   checkBody(skill, text.slice(fm[0].length));
+  // 인자 낱말로 절을 고르는 줄은 말로 불렸을 때(인자 없음)도 고를 수 있어야 한다 — 설명의 예시 말로 불리면 인자가 비어 기본 절로 간다 (예: "돌아왔어" → 자리 비움 시작)
+  for (const line of text.slice(fm[0].length).split(/\r?\n/)) {
+    if (/첫 낱말이|인자가 정확히/.test(line) && !/사용자가[^.]*(물으면|요청했으면|요청하면|말했으면)/.test(line))
+      bad(skill, `인자 낱말로만 절을 고름 (말로 불릴 때의 기준 없음): ${line.slice(0, 60)}`);
+  }
   // 사용자 전용 스킬(disable-model-invocation)의 본문은 에이전트가 불러올 수 없다 → 다른 스킬이 그 "N단계·N절" 을 따르라고 하면 안 됨 (참고 파일로 빼서 함께 가리킨다)
   for (const u of userOnlyAll) {
     if (u === skill) continue;

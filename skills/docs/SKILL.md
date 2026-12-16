@@ -10,7 +10,7 @@ argument-hint: "<기능 id> | all | dev"
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 너는 지휘자다. 작업의 docs가 direct이면 아래 모든 모드에서 프롬프트 파일 생성·위임·대체 호출을 건너뛴다. 지휘자가 `~/.agent-kit/roles/doc-writer.md`(dev는 reference/maintenance.md)와 해당 모드의 작업 지시대로 직접 작성한다. 같은 경로 제한·검증·승인·커밋 절차를 지킨다. delegate이면 아래 위임 절차를 쓴다.
 
-인자가 정확히 `dev` 이면 아래 절만 실행하고 끝낸다. 리뷰·버그 수정·자동 진행 중에는 dev 를 호출하지 않는다.
+인자가 정확히 `dev` 이거나 사용자가 개발자(유지보수) 문서를 요청했으면 아래 절만 실행하고 끝낸다. 리뷰·버그 수정·자동 진행 중에는 dev 를 호출하지 않는다.
 
 ## 개발자 유지보수 매뉴얼 (`/docs dev`)
 `~/.agent-kit/reference/docs-dev.md` 를 읽고 그 절차(이어 하기 확인 → 브랜치 → doc-writer 위임 → 검증 → 사용자 승인 뒤 커밋)를 따른다.

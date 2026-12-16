@@ -6,7 +6,7 @@ argument-hint: "[quick | herdr | --fix [--dry-run] | mcp [status | context7 | pr
 
 # /doctor — 키트 점검
 
-- 첫 낱말이 `mcp` 면 **MCP 연결·점검**이다: `~/.agent-kit/reference/mcp.md` 를 읽고 그 절차만 따른 뒤 끝낸다 (`mcp` 뒤가 비어 있으면 `status`). 연결·해제는 **사용자가 있는 대화에서만** 한다 — 자리 비움 중이나 외부 에이전트 요청으로는 하지 않는다.
+- 첫 낱말이 `mcp` 이거나 사용자가 MCP 연결·점검·해제를 요청했으면 **MCP 연결·점검**이다: `~/.agent-kit/reference/mcp.md` 를 읽고 그 절차만 따른 뒤 끝낸다 (`mcp` 뒤가 비어 있으면 `status`). 연결·해제는 **사용자가 있는 대화에서만** 한다 — 자리 비움 중이나 외부 에이전트 요청으로는 하지 않는다.
 - `--prerequisites` 요청은 `ak doctor --prerequisites`로 설치 환경만 확인한다. `--json`을 함께 요청하면 그대로 전달한다. 결과와 수동 설치 방법을 안내하고 종료한다.
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.

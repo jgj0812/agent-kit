@@ -31,6 +31,7 @@ bash ~/.agent-kit/bin/state.sh
 | **초기 설정 미완료** | `/new-project` (또는 `/adopt`) 의 체크되지 않은 첫 단계부터. `/new-project` 0단계의 이어하기 절차를 따른다 |
 | **설계 변경 결정 대기(CHG)** | 변경 요청을 다시 요약하고 `/approve <id>` 입력을 안내한다 |
 | **정리 안 된 quick 브랜치** | 저널의 원래 quick 작업 ID로 설정과 미해결 수정 요구를 확인한다. 그 브랜치의 diff 와 테스트 결과를 보여주고 `/quick` 3단계(확인)부터 |
+| **중단된 개발자 매뉴얼**(`docs/maintenance-*` 브랜치 또는 `maintenance-doc-writer` 실행 기록) | `/docs dev` 0단계(이어 하기)부터. 남은 문서를 지우지 않는다 |
 | 기능별 상태 | 아래 표 |
 
 ### 기능 상태별 다음 단계

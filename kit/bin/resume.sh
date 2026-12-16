@@ -18,9 +18,20 @@ done
 bin="$(cd "$(dirname "$0")" && pwd)" || exit 1
 common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || { echo "Git 저장소 안에서 실행하세요." >&2; exit 1; }
 cd "$(dirname "$common")" || exit 1
-[[ -d .agents && -d specs ]] || { echo "키트 프로젝트가 아닙니다. /new-project 또는 /adopt 로 시작하세요." >&2; exit 1; }
+maint=""
+[[ -z "$target" ]] && maint="$(bash "$bin/maint-state.sh")"
+[[ -d .agents && ( -d specs || -n "$maint" ) ]] || { echo "키트 프로젝트가 아닙니다. /new-project 또는 /adopt 로 시작하세요." >&2; exit 1; }
+if [[ -n "$maint" ]]; then
+  IFS=$'\t' read -r mb md mr <<<"$maint"
+  echo
+  echo "개발자 매뉴얼 · 중단됨"
+  echo "  브랜치 $mb · 미커밋 문서 ${md}개 · 위임 $mr"
+  echo "  ⚠ 써 둔 문서 보존 — 지우거나 되돌리지 않음"
+  echo "  다음 단계  /ak:docs dev (이어 하기 — 남은 문서부터 이어 씀)"
+fi
 hold=""; count=0; selected=""
-rows="$(bash "$bin/feature-state.sh" resume "$target")" || exit 1
+rows=""
+if [[ -d specs ]]; then rows="$(bash "$bin/feature-state.sh" resume "$target")" || exit 1; fi
 run_state() {
   local base="$1" rc=""
   if [[ -f "$base.log" ]]; then
@@ -94,6 +105,16 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
   if [[ $dirty != 0 ]]; then echo "  ⚠ 미커밋 변경 보존 — 재위임·폐기 전 사용자 확인"; fi
   if [[ -n "$reason" ]]; then echo "  ⚠ $reason"; hold="$reason"; else echo "  다음 단계  $next"; fi
 done <<<"$rows"
+if (( !count )) && [[ -n "$maint" ]]; then
+  if [[ -z "$engine" ]]; then
+    echo "새 세션에서 이어 하기: ak resume --engine codex (claude·agy·copilot 선택 가능)"
+    exit 0
+  fi
+  prompt="agent-kit의 docs 스킬을 dev 로 실행해 중단된 개발자 매뉴얼($mb)을 이어 쓰세요. 0단계 이어 하기 절차를 따르고, 남은 문서를 지우지 마세요. 다시 맡기기 전 사용자에게 확인하세요."
+  if [[ "$engine" == agy ]]; then exec bash "$bin/ak" agy --prompt-interactive "$prompt"; fi
+  if [[ "$engine" == copilot ]]; then exec bash "$bin/ak" copilot -i "$prompt"; fi
+  exec bash "$bin/ak" "$engine" "$prompt"
+fi
 if (( !count )); then
   echo "이어갈 기능이 없습니다. 초기 설정과 기타 작업은 ak state 로 확인하세요."
   exit 0

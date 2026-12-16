@@ -101,6 +101,9 @@ run_parallel() {
   done
   printf '\n(걸린 시간 %d초)\n' $((SECONDS - t0))
   if [[ -d "$SRC/kit/state" || -d "$SRC/kit/cache" ]]; then fail=$((fail+1)); failed+=("키트 폴더(kit/) 안에 state/·cache/ 가 생김 (시험이 원본을 건드림)"); fi
+  for f in touched-by-agy.txt CHANGELOG.md docs/manual docs/maintenance; do
+    [[ -e "$SRC/$f" ]] && { fail=$((fail+1)); failed+=("저장소에 가짜 엔진이 만든 $f 가 생김 (시험이 원본을 건드림)"); }
+  done
   if (( fail )); then
     printf '\033[31m실패 %d개\033[0m / 통과 %d개\n' "$fail" "$pass"; printf '  - %s\n' "${failed[@]}"
     echo "(묶음별 전체 기록: $P)"
@@ -168,6 +171,8 @@ if [[ "${1:-}" == models ]]; then
                 'gemini-4-carbon-low    Gemini 4 Carbon (Low)' 'claude-sonnet-5-5-medium   Claude Sonnet 5.5 (Medium)'
   exit 0
 fi
+# 위임 전 사용량 확인(usage.js → agy usage)은 작업 폴더로 cd 하지 않는다 → 아래 쓰기 동작이 저장소에 새지 않게 먼저 끝낸다
+[[ "${1:-}" == usage ]] && { echo "fake agy: usage 없음" >&2; exit 1; }
 prompt=""; stream=0; args=()
 while (( $# )); do case "$1" in
   -p) prompt="$2"; shift 2;; --output-format) [[ "$2" == stream-json ]] && stream=1; args+=("$1" "$2"); shift 2;;
@@ -2617,4 +2622,7 @@ if (( FAIL )); then
   exit 1
 fi
 [[ -d "$SRC/kit/state" || -d "$SRC/kit/cache" ]] && { echo "✖ 키트 폴더(kit/) 안에 state/·cache/ 가 생겼습니다 (시험이 원본을 건드림)"; exit 1; }
+for f in touched-by-agy.txt CHANGELOG.md docs/manual docs/maintenance; do
+  [[ -e "$SRC/$f" ]] && { echo "✖ 저장소에 가짜 엔진이 만든 $f 가 생겼습니다 (시험이 원본을 건드림)"; exit 1; }
+done
 printf '\033[32m모두 통과: %d개\033[0m\n' "$PASS"

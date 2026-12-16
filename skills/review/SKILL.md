@@ -1,12 +1,12 @@
 ---
 name: review
-description: 사용자가 "리뷰해 줘", "다시 리뷰", "다른 AI 한테 봐 달라고 해", "정리해 줘" 라고 할 때 쓴다. 구현이 끝난 기능을 다른 에이전트(REVIEWER)에게 교차 리뷰시키고 수정이 필요하면 구현자에게 되돌린다. 통과 뒤 동작은 그대로 둔 정리는 `/review simplify <id>`.
+description: 사용자가 "리뷰해 줘", "코드 검토", "다시 리뷰", "다른 AI 한테 봐 달라고 해", "리팩터링해 줘" 라고 할 때 쓴다. 구현이 끝난 기능을 다른 에이전트(REVIEWER)에게 교차 리뷰시키고 수정이 필요하면 구현자에게 되돌린다. 통과 뒤 동작은 그대로 둔 정리는 `/review simplify <id>`.
 argument-hint: "<기능 id> | simplify <기능 id>"
 ---
 
 # /review
 
-대상 기능: $ARGUMENTS — 첫 낱말이 `simplify` 면 아래 "정리" 절만 따른다 (대상은 그 뒤의 기능 id).
+대상 기능: $ARGUMENTS — 첫 낱말이 `simplify` 이거나 사용자가 리뷰가 아니라 리팩터링·코드 정리를 요청했으면 아래 "정리" 절만 따른다 (대상은 그 기능 id).
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.
 

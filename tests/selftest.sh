@@ -442,6 +442,12 @@ g_rules() {
   done
   [[ -z "$bad_list" ]] && ok "겹치던 스킬 7개를 status·quota·workflow·resume 갈래로 합침" || bad "스킬 합치기: $bad_list"
   grep -q '"다음 뭐 해?"' "$SRC/skills/status/SKILL.md" && ok "/ak:status 가 \"다음 뭐 해?\" 를 받음" || bad "/ak:status description 에 \"다음 뭐 해?\" 없음"
+  # 1.61.0 dev 매뉴얼: 화면이 있는 앱이면 화면별 API 표·호출 조건·검증 3구분
+  bad_list=""; local mnt; mnt="$(cat "$SRC/kit/reference/maintenance.md")"
+  for v in '## 화면별 가이드' '앱 API | 백엔드 API | 화면 동작과 호출 조건 | 호출 코드' '전역 미사용이라고 단정하지 않는다' '실제 환경에서 확인이 필요한 내용'; do
+    grep -qF -- "$v" <<<"$mnt" || bad_list+="'$v' 없음 "
+  done
+  [[ -z "$bad_list" ]] && ok "maintenance.md: 화면별 가이드·API 표·검증 구분" || bad "maintenance.md: $bad_list"
   grep -q '`다음: <바로 칠 명령>`' "$SRC/kit/WORKFLOW.md" && ok "WORKFLOW.md: 스킬 끝에 '다음:' 명령 한 줄 규칙" || bad "WORKFLOW.md 에 '다음:' 규칙 없음"
   local skbad="$T/skills-broken"; rm -rf "$skbad"; cp -R "$SRC/skills" "$skbad"
   printf '\n`ak budget --nope`  ~/.agent-kit/NOPE.md  /ak:nope\n' >> "$skbad/quick/SKILL.md"

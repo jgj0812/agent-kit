@@ -37,6 +37,8 @@ function toolSource(t) {   // 도구 소스 + 나뉜 모듈 (delegate-*.sh, gith
 }
 
 const problems = [];
+// 사용자 전용 스킬 목록 (frontmatter 에 disable-model-invocation: true)
+const userOnlyAll = skills.filter(x => /^disable-model-invocation:[ \t]*true[ \t]*$/m.test(read(path.join(skillsDir, x, "SKILL.md")).split("\n---")[0]));
 const referenced = new Set();   // 스킬이 가리키는 reference/*.md
 const bad = (skill, msg) => problems.push(`${skill}: ${msg}`);
 
@@ -67,6 +69,12 @@ for (const skill of skills) {
   }
 
   checkBody(skill, text.slice(fm[0].length));
+  // 사용자 전용 스킬(disable-model-invocation)의 본문은 에이전트가 불러올 수 없다 → 다른 스킬이 그 "N단계·N절" 을 따르라고 하면 안 됨 (참고 파일로 빼서 함께 가리킨다)
+  for (const u of userOnlyAll) {
+    if (u === skill) continue;
+    const m = text.slice(fm[0].length).match(new RegExp("`/?" + u + "`?(?: 스킬)?(?:의)? ?[0-9]+(?:~[0-9]+)?(?:단계|절)"));
+    if (m) bad(skill, `사용자 전용 스킬 본문을 가리킴 (불러올 수 없음): ${m[0]}`);
+  }
 }
 
 // 스킬이 가리키는 키트 참고 파일(~/.agent-kit/reference/*.md)도 같은 검사 — 스킬 본문에서 옮긴 절차의 명령이 검사에서 빠지지 않게

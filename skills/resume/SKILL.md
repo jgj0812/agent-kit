@@ -28,7 +28,7 @@ bash ~/.agent-kit/bin/state.sh
 | **외부 실행: 아직 실행 중** | 기다린다. Herdr 패널이면 그 패널을 보라고 안내하고, 아니면 `progress.sh` 로 상황을 알린다. 끝나면 아래 "결과는 있음"으로 |
 | **외부 실행: 패널은 끝났는데 결과를 못 받음 / 끝남(코드 0)인데 다음 단계가 진행 안 됨** | 결과 파일(`.agents/runs/<id>-<역할>.out.md`)을 읽어 그 위임을 호출했던 스킬의 **검증 단계부터** 이어간다 (예: test-writer 결과 → `write-tests` 3단계). 다시 위임하지 않는다 |
 | **외부 실행: 중단됨** | 같은 프롬프트 파일(`.agents/runs/<id>-<역할>.prompt.md`)로 다시 위임한다. worktree 에 그 실행이 남긴 미커밋 변경이 있으면 먼저 보여주고 유지/폐기를 묻는다 |
-| **초기 설정 미완료** | `/new-project` (또는 `/adopt`) 의 체크되지 않은 첫 단계부터. `/new-project` 0단계의 이어하기 절차를 따른다 |
+| **초기 설정 미완료** | `~/.agent-kit/reference/setup-resume.md` 기준으로 된 것·남은 단계를 복원해 보여 주고, 이어 하려면 사용자가 `/new-project` (기존 프로젝트면 `/adopt`) 를 직접 입력하도록 안내한다 (사용자 전용 명령이라 대신 진행하지 않는다) |
 | **설계 변경 결정 대기(CHG)** | 변경 요청을 다시 요약하고 `/approve <id>` 입력을 안내한다 |
 | **정리 안 된 quick 브랜치** | 저널의 원래 quick 작업 ID로 설정과 미해결 수정 요구를 확인한다. 그 브랜치의 diff 와 테스트 결과를 보여주고 `/quick` 3단계(확인)부터 |
 | **기능 밖 중단 작업**(`ak resume`·`state.sh` 의 "기능 밖 중단된 작업") | 남은 변경을 지우지 않는다. 작업 브랜치(`docs/maintenance-*`·`docs/sync-*`·`docs/shots-*`)면 안내된 스킬(`/docs dev`·`/docs all`·`/shots`)을 다시 불러 그 스킬의 이어 하기로. main 미커밋 변경이면 `git diff`·새 파일 목록과 저널 마지막 줄을 보여 주고 이어 할지 정리할지 묻는다. 끝나지 않은 단계(저널 `시작` 뒤 `완료` 없음)면 그 스킬을 다시 부른다. 멈춘 위임이면 같은 프롬프트 파일로 다시 맡길지 묻는다 |
@@ -46,7 +46,7 @@ bash ~/.agent-kit/bin/state.sh
 | `in-review` | 리뷰 결과 파일 | 결과가 있으면 `review` 3단계(결과 처리)부터, 없으면 리뷰 재위임 |
 | `review-passed` / `review-skipped` | `docs/manual`, `CHANGELOG.md` 변경 여부 | `docs` |
 | `documented` | - | "머지할 준비가 됐어요. `/finish <id>` 를 입력해 주세요" |
-| `done` 인데 worktree·브랜치 남음 | - | `/finish` 3단계(커밋과 정리)의 정리 절차만 |
+| `done` 인데 worktree·브랜치 남음 | - | `~/.agent-kit/reference/worktree-cleanup.md` 의 정리 절차만 (지우기 전에 한 번 묻는다 — 아래 3절) |
 
 ## 3. 보고 후 진행
 1. 사용자에게 먼저 보여준다:

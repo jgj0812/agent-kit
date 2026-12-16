@@ -34,7 +34,7 @@ cp -rn ~/.agent-kit/templates/project/. .
 - `specs/PRODUCT.md` 에 현재 기능 목록을 `status: done` 으로 정리하고, 사용자가 말한 다음 작업을 `draft` 로 추가.
 - `.gitignore` 에 `.agents/runs/`, `.claude/settings.local.json` 추가.
 - 권한: 기존 `.claude/settings.json` 이 있었다면 템플릿의 `allow`/`ask`/`deny` 규칙을 **병합**한다 (기존 규칙 유지, 중복 제거, 기존에 더 넓은 allow 가 있으면 사용자에게 알림).
-  확인된 빌드·테스트 명령만 좁게 allow 에 추가하고, `.claude/settings.local.json` 에 worktree 폴더(`<저장소 상위>/<저장소이름>.worktrees`)를 `additionalDirectories` 로 넣는다. (`/new-project` 6단계의 권한 설정과 같은 방식)
+  확인된 빌드·테스트 명령만 좁게 allow 에 추가하고, `.claude/settings.local.json` 에 worktree 폴더(`<저장소 상위>/<저장소이름>.worktrees`)를 `additionalDirectories` 로 넣는다. `npx *`·`python *`·`pwsh *` 처럼 임의 코드를 실행할 수 있는 넓은 규칙은 넣지 않는다.
 - agy 에 배정된 역할이 있으면 agy 권한도 `~/.agent-kit/reference/agy-perms.md` 절차로 확인·추가한다.
 
 ## 4. Git

@@ -458,9 +458,13 @@ g_rules() {
   done
   [[ -z "$bad_list" ]] && ok "maintenance.md: 화면별 가이드·API 표·검증 구분" || bad "maintenance.md: $bad_list"
   # 1.64.0 중단된 /docs dev 이어 하기
-  grep -qF '이어 하기: 예' <<<"$mnt" && grep -qF '**이어 하기 확인**' "$SRC/skills/docs/SKILL.md" && grep -qF '**이어 하기**: 남은 `docs/sync-*`' "$SRC/skills/docs/SKILL.md" \
+  grep -qF '이어 하기: 예' <<<"$mnt" && grep -qF '**이어 하기 확인**' "$SRC/kit/reference/docs-dev.md" && grep -qF 'reference/docs-dev.md' "$SRC/skills/docs/SKILL.md" && grep -qF '**이어 하기**: 남은 `docs/sync-*`' "$SRC/skills/docs/SKILL.md" \
     && grep -qF '남은 `docs/shots-*` 브랜치' "$SRC/skills/shots/SKILL.md" && grep -qF '**기능 밖 중단 작업**' "$SRC/skills/resume/SKILL.md" \
     && ok "끊긴 작업 이어 하기 절차 (docs dev·all, shots, resume 스킬, maintenance.md)" || bad "끊긴 작업 이어 하기 절차 문구 없음"
+  # 1.66.1 agy 권한 절차는 참고 파일 하나에만 (스킬은 가리키기만)
+  bad_list=""; for v in new-project adopt team doctor; do grep -qF 'reference/agy-perms.md' "$SRC/skills/$v/SKILL.md" || bad_list+="$v "; done
+  grep -l 'agy-perms.js add --missing' "$SRC"/skills/*/SKILL.md >/dev/null 2>&1 && bad_list+="(스킬에 절차 복사본 남음) "
+  [[ -z "$bad_list" ]] && ok "agy 권한 절차: reference/agy-perms.md 한 곳" || bad "agy 권한 절차: $bad_list"
   grep -q '`다음: <바로 칠 명령>`' "$SRC/kit/WORKFLOW.md" && ok "WORKFLOW.md: 스킬 끝에 '다음:' 명령 한 줄 규칙" || bad "WORKFLOW.md 에 '다음:' 규칙 없음"
   local skbad="$T/skills-broken"; rm -rf "$skbad"; cp -R "$SRC/skills" "$skbad"
   printf '\n`ak budget --nope`  ~/.agent-kit/NOPE.md  /ak:nope\n' >> "$skbad/quick/SKILL.md"

@@ -60,7 +60,7 @@ copilot 모델 고르기: Copilot CLI 는 모델 목록 명령이 없어 `$T mod
 ## 알릴 것
 - 바뀐 배정은 **다음에 맡기는 작업부터** 적용된다. 이미 돌고 있는 외부 실행은 원래 엔진·모델로 끝난다.
 - 진행 중인 기능이 있으면(`bash ~/.agent-kit/bin/state.sh`) 어느 단계부터 새 배정이 쓰이는지 한 줄로 알린다.
-- 어떤 역할을 `agy` 로 바꿨고 지금 폴더가 키트 프로젝트면: `node ~/.agent-kit/bin/agy-perms.js missing --project "$PWD" --why` 로 빠진 권한을 확인한다. 있으면 규칙과 이유를 보여 주고 추가할지 묻고, 승낙하면 `node ~/.agent-kit/bin/agy-perms.js add --missing --project "$PWD"`. agy 는 권한 없는 명령을 조용히 건너뛰기 때문이다. 이어서 `/doctor` 로 실제 실행을 확인할지 제안한다.
+- 어떤 역할을 `agy` 로 바꿨고 지금 폴더가 키트 프로젝트면 `~/.agent-kit/reference/agy-perms.md` 절차로 빠진 권한을 확인·추가한다 (agy 는 권한 없는 명령을 조용히 건너뛴다). 이어서 `/doctor` 로 실제 실행을 확인할지 제안한다.
 - 어떤 역할을 `copilot` 으로 바꿨으면 두 가지를 알린다: ① **Copilot 작업자는 커밋하지 않는다** — 지휘자가 결과를 확인하고 커밋한다. ② 허용 목록에 있는 명령만 실행한다 (파일 쓰기, 읽기용 git·rg, 프로젝트 `AGENTS.md` 명령표의 빌드·테스트·lint 명령). 그 밖의 명령이 필요해 종료코드 4 로 멈추면 `COPILOT_EXTRA_ARGS` 로 더 허용할 수 있다 (`~/.agent-kit/reference/agents-conf.md`). 처음이면 `/doctor` 로 실제 실행을 확인할지 제안한다.
 - 지휘자(이 세션) 자신의 모델은 이 스킬로 바꿀 수 없다. 사용자가 원하면 지금 쓰는 엔진의 `/model` 을 쓰라고 안내한다.
 - 사용량 때문에 바꾼 거라면, 초기화 시각 이후 되돌릴 수 있게 원래 배정을 `$T preset save before-<날짜>` 로 먼저 저장할지 묻는다.

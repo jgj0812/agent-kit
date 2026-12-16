@@ -88,11 +88,7 @@ disable-model-invocation: true
     { "permissions": { "additionalDirectories": ["<저장소 절대경로의 상위>/<저장소이름>.worktrees"] } }
     ```
     그 폴더가 없으면 만든다. `.gitignore` 에 `.claude/settings.local.json` 을 추가한다.
-  - **agy 권한**: `bash ~/.agent-kit/bin/team.sh show` 에서 agy 에 배정된 역할이 있으면, agy 가 이 프로젝트의 명령을 실행할 수 있어야 한다 (권한이 없으면 agy 는 조용히 건너뛴다).
-    ```bash
-    node ~/.agent-kit/bin/agy-perms.js missing --project "$PWD" --why
-    ```
-    나온 규칙과 이유를 보여 주고 "agy 허용 목록(`~/.gemini/antigravity-cli/settings.json`, 모든 프로젝트 공통)에 추가할까요?" 라고 묻는다. 승낙하면 `node ~/.agent-kit/bin/agy-perms.js add --missing --project "$PWD"` (설정 파일은 자동 백업). 규칙은 명령표의 명령 + 뒤따르는 인자만 허용하는 좁은 형태다.
+  - **agy 권한**: `bash ~/.agent-kit/bin/team.sh show` 에서 agy 에 배정된 역할이 있으면 `~/.agent-kit/reference/agy-perms.md` 절차로 빠진 권한을 확인하고, 묻고, 추가한다 (권한이 없으면 agy 는 조용히 건너뛴다).
   - 설정을 바꾼 뒤에는 Claude Code 를 다시 시작해야 적용될 수 있다고 사용자에게 알린다.
 
 ## 7. Git 설정

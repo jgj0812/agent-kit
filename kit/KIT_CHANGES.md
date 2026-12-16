@@ -2,6 +2,12 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.66.1 (2026-12-16)
+- 스킬 지침 정리 (동작은 같음). 자주 쓰지 않는 긴 절차를 참고 파일로 옮겨, 그 스킬을 부를 때 실리는 분량을 줄였습니다.
+  - `/ak:docs dev` 절차 → `reference/docs-dev.md` (`/ak:docs` 본문 약 4,500자 줄어듦). 문서 작성자에게 넘기는 지침 `reference/maintenance.md` 와는 따로 둡니다.
+  - agy 권한 확인·추가 절차 → `reference/agy-perms.md`. `/ak:new-project`·`/ak:adopt`·`/ak:team`·`/ak:doctor` 에 따로 적혀 있던 것을 한 곳으로 모았습니다.
+- 개발: 스킬 검사(`tests/skills.js`)가 스킬이 가리키는 `reference/*.md` 의 명령·옵션·경로도 확인합니다.
+
 ## 1.66.0 (2026-12-16)
 - `/ak:runs` 를 `/ak:status runs` 로 합쳤습니다 (스킬 32개 → 31개). 하는 일은 같습니다: `/ak:status runs` (최근 실행 목록), `/ak:status runs 002-list 구현`, `… open`, `… prev 1`, `/ak:status runs sub` (Claude 서브에이전트). Codex 지휘자는 `$ak:status runs`. 터미널 명령 `runs.sh` 는 그대로입니다.
 - `/ak:status` 의 "상황별 스킬 지도" 에 빠져 있던 스킬을 모두 넣었습니다: interview·design·design-change·docs all/dev·shots·github·retro·resume checkpoint·constraints·mcp-setup·upgrade-project. "무슨 스킬 써야 돼?" 라고 물으면 모든 스킬 중에서 골라 줍니다.

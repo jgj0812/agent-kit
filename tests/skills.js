@@ -37,6 +37,7 @@ function toolSource(t) {   // 도구 소스 + 나뉜 모듈 (delegate-*.sh, gith
 }
 
 const problems = [];
+const referenced = new Set();   // 스킬이 가리키는 reference/*.md
 const bad = (skill, msg) => problems.push(`${skill}: ${msg}`);
 
 for (const skill of skills) {
@@ -65,11 +66,18 @@ for (const skill of skills) {
     else if ([...plain.slice(0, ex.index)].length > EXAMPLE_WITHIN) bad(skill, `description 의 첫 예시 말이 앞 ${EXAMPLE_WITHIN}자 안에 없음`);
   }
 
-  const body = text.slice(fm[0].length);
+  checkBody(skill, text.slice(fm[0].length));
+}
+
+// 스킬이 가리키는 키트 참고 파일(~/.agent-kit/reference/*.md)도 같은 검사 — 스킬 본문에서 옮긴 절차의 명령이 검사에서 빠지지 않게
+for (const ref of [...referenced].sort()) checkBody(ref, read(path.join(kit, ref)));
+
+function checkBody(skill, body) {
   // ~/.agent-kit/<경로> 가 키트 소스에 있는지
   for (const [, p] of body.matchAll(/~\/\.agent-kit\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g)) {
     if (userFiles.test(p)) continue;
     if (!fs.existsSync(path.join(kit, p))) bad(skill, `없는 경로 ~/.agent-kit/${p}`);
+    else if (/^reference\/[^/]+\.md$/.test(p)) referenced.add(p);
   }
   // ak <도구> [하위 명령] [--옵션 ...]  /  bin/<도구>.sh|.js [하위 명령] [--옵션 ...]
   const calls = [...body.matchAll(/\bak ([a-z][a-z0-9-]*)((?: +[^\s`|;)]+)*)/g)].map(m => ({tool: m[1], rest: m[2], ak: true, src: m[0]}))

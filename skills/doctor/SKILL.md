@@ -31,7 +31,7 @@ argument-hint: "[quick | herdr | --fix [--dry-run]]"
 | 문제 | 조치 |
 |---|---|
 | 키트 플러그인·스킬·승인 훅 누락 | `ak doctor --fix --dry-run`으로 변경할 파일을 보여 주고 승낙하면 `ak doctor --fix` 실행 |
-| agy 권한 부족 또는 예전 키트 규칙 (5번 항목) | `node ~/.agent-kit/bin/agy-perms.js missing --project "<프로젝트>" --why` 로 추가될 규칙과 이유를 보여 주고, 예전 키트 규칙이 있으면 `agy-perms.js stale` 로 함께 보여 준다. 승낙하면 `node ~/.agent-kit/bin/agy-perms.js add --missing --project "<프로젝트>"` (빠진 규칙 추가 + 예전 키트 규칙 교체, 설정 파일은 자동 백업됨) |
+| agy 권한 부족 또는 예전 키트 규칙 (5번 항목) | `~/.agent-kit/reference/agy-perms.md` 절차 (빠진 규칙·예전 키트 규칙을 보여 주고, 승낙하면 추가·교체) |
 | 프로젝트 키트 버전 낡음/없음 | `/upgrade-project` 실행 제안 |
 | git 훅 꺼짐 | `git config core.hooksPath .githooks` |
 | 역할 배정 규칙 위반, 없는 모델 | `/team` 으로 안내 (어떻게 바꾸면 되는지 한 가지 제안) |

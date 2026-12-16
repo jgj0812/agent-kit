@@ -92,7 +92,7 @@ if [[ "${*:-}" != *--no-mcp* && -z "${CI:-}" && -t 0 ]]; then
   missing="$(bash "$KIT_DIR/bin/mcp.sh" missing 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
   if [[ -n "$missing" ]]; then
     ans=y; [[ -z "${CI:-}" && -t 0 ]] && read -r -p "Context7 MCP(라이브러리 최신 문서)를 연결할까요? [$missing] [Y/n] " ans
-    if [[ ! "$ans" =~ ^[nN] ]]; then bash "$KIT_DIR/bin/mcp.sh" setup context7 --engines "$missing"; else info "건너뜀. 나중에: Claude Code 에서 /mcp-setup"; fi
+    if [[ ! "$ans" =~ ^[nN] ]]; then bash "$KIT_DIR/bin/mcp.sh" setup context7 --engines "$missing"; else info "건너뜀. 나중에: ak 세션에서 /ak:doctor mcp"; fi
   fi
 fi
 

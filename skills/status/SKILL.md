@@ -76,7 +76,7 @@ R="bash $HOME/.agent-kit/bin/runs.sh"
 | 역할별 엔진·모델 | `/team` |
 | 진행 방식 · 전문 팩 · 설정 추천 | `/workflow` · `/workflow pack` · `/workflow recommend` |
 | 품질 기준·예외 | `/constraints` |
-| 설치·실행이 이상할 때 · MCP 연결 | `/doctor` · `/mcp-setup` |
+| 설치·실행이 이상할 때 · MCP 연결 | `/doctor` · `/doctor mcp` |
 | 프로젝트의 키트 파일 올리기 | `/upgrade-project` |
 
 지휘자가 Codex 면 `/ak:` 대신 `$ak:` 로 적는다 (`ak claude`·`ak agy`·`ak copilot` 은 `/ak:<스킬>`).

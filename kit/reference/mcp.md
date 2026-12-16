@@ -1,15 +1,9 @@
----
-name: mcp-setup
-description: 사용자가 "MCP 연결", "context7 설치", "MCP 점검해 줘" 라고 할 때 쓴다. 키트가 권하는 MCP(전역 Context7, 프로젝트 전용 읽기 DB)를 엔진들에 연결하고 점검한다.
-argument-hint: "[status | context7 | project db | remove <이름>]"
----
+# MCP 연결·점검 (`/doctor mcp`, 지휘자 절차)
 
-# /mcp-setup — MCP 연결
-
-인자: $ARGUMENTS (없으면 `status` 를 보여 주고, Context7 이 빠진 엔진이 있으면 연결할지 묻는다)
+`/doctor mcp [status | context7 | project db | remove <이름>]` 일 때 따른다. `mcp` 뒤가 비어 있으면 `status` 를 보여 주고, Context7 이 빠진 엔진이 있으면 연결할지 묻는다.
 
 도구: `bash ~/.agent-kit/bin/mcp.sh status | setup | remove | check | list`
-(Claude Code 내장 `/mcp` 는 연결 상태를 보는 화면이고, 이 스킬은 세 엔진에 키트 기준으로 연결·허용 목록까지 맞춘다.)
+(Claude Code 내장 `/mcp` 는 연결 상태를 보는 화면이고, `/doctor mcp` 는 엔진들에 키트 기준으로 연결·허용 목록까지 맞춘다.)
 
 **원칙**: MCP 는 적을수록 좋다 (도구 설명이 매 세션 컨텍스트를 차지). 키트 스크립트나 기본 도구와 겹치는 것(Filesystem, Git, 메모리, 범용 웹 검색, 스크린샷용 브라우저)은 권하지 않는다. 연결·해제는 **사용자가 있는 대화에서만** 한다 — 자리 비움 중이나 외부 에이전트 요청으로는 하지 않는다.
 

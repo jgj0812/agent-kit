@@ -193,7 +193,7 @@ if (-not $NoMcp -and $interactive) {
         $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8
         & $bashExe -lc "bash ~/.agent-kit/bin/mcp.sh setup context7 --engines $($missing -join ',')"
         [Console]::OutputEncoding = $prevEnc
-      } else { Info "Skipped. Later: /mcp-setup in Claude Code" }
+      } else { Info "Skipped. Later: /ak:doctor mcp in an ak session" }
     } else { Info "Context7 MCP: already connected" }
   }
 }

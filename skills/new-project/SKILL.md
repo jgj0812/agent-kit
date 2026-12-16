@@ -76,7 +76,7 @@ disable-model-invocation: true
 - `.agents/project.conf` 의 `TEST_GLOBS` 를 이 스택의 실제 테스트 파일 규칙에 맞게 좁힌다. 너무 넓으면 일반 파일까지 막히고, 너무 좁으면 테스트 보호가 안 된다.
 - 품질 기준: "타입·lint 오류 0, 비밀값 검사 같은 기준을 지금 정할까요? (나중에 `/constraints` 로도 됩니다)" 를 묻고, 원하면 `constraints` 스킬 절차로 `CONSTRAINTS.md` 를 채운다. 원하지 않으면 템플릿의 바닥 규칙만 둔다.
 - 테스트에 DB·캐시 같은 의존 서비스가 필요한 스택이면 `SERVICES_UP`·`SERVICES_CHECK`·`SERVICES_NOTE` 를 채운다 (보통 `docker compose up -d <서비스>`, 준비 확인 명령, 테스트용 접속 주소). Codex·agy 는 docker 를 쓸 수 없어서 키트가 맡기기 전에 이 명령으로 띄운다. 채운 뒤 `bash ~/.agent-kit/bin/services.sh up` 으로 한 번 확인한다.
-- MCP: `bash ~/.agent-kit/bin/mcp.sh status` 에서 Context7 이 빠진 엔진이 있으면 `/mcp-setup context7` 을 제안한다. DB 를 쓰는 스택이면 "지휘자가 개발 DB 스키마를 직접 볼 수 있게 읽기 전용 DB MCP 를 붙일까요?" 를 한 번 묻는다 (`/mcp-setup project db`, 기본은 붙이지 않음).
+- MCP: `bash ~/.agent-kit/bin/mcp.sh status` 에서 Context7 이 빠진 엔진이 있으면 `/doctor mcp context7` 을 제안한다. DB 를 쓰는 스택이면 "지휘자가 개발 DB 스키마를 직접 볼 수 있게 읽기 전용 DB MCP 를 붙일까요?" 를 한 번 묻는다 (`/doctor mcp project db`, 기본은 붙이지 않음).
 - 사용자 매뉴얼에 화면 그림이 필요한 앱이면 `SHOT_DRIVER` 등 스크린샷 설정을 제안한다 (`/shots setup` 의 표). 앱이 아직 없으면 값만 적어 두고, 첫 화면이 생긴 뒤 `/shots setup` 으로 시험 한 장을 찍는다.
 - `specs/_template/spec.md` 는 그대로 둔다.
 - **권한 설정**

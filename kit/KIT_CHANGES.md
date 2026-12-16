@@ -2,6 +2,10 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.67.0 (2026-12-16)
+- `/ak:mcp-setup` 을 `/ak:doctor mcp` 로 합쳤습니다 (스킬 31개 → 30개). 하는 일은 같습니다: `/ak:doctor mcp` (연결 상태), `/ak:doctor mcp context7`, `/ak:doctor mcp project db`, `/ak:doctor mcp remove <이름>`. Codex 지휘자는 `$ak:doctor mcp`. 터미널 명령 `mcp.sh` 는 그대로입니다.
+- 절차는 `reference/mcp.md` 로 옮겨 `/ak:doctor` 를 부를 때 늘 실리는 분량은 거의 늘지 않습니다. 연결·해제는 사용자가 있는 대화에서만 한다는 규칙은 `/ak:doctor` 에 그대로 있습니다.
+
 ## 1.66.4 (2026-12-16)
 - 스킬 지침 정리 (동작은 같음). 경우에 따라서만 쓰는 긴 설명을 참고 파일로 옮겨, 스킬을 부를 때 실리는 분량을 줄였습니다.
   - `/ak:team` 의 "알릴 것" 중 경우별 설명(Copilot 으로 바꿨을 때, 엔진 끄기·켜기, Claude 만 남았을 때, 단독 구성, 지휘자별 배정) → `reference/team-notes.md`. 늘 알리는 짧은 항목은 스킬에 남겼습니다.

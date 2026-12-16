@@ -1,11 +1,12 @@
 ---
 name: doctor
-description: 사용자가 "점검", "왜 안 돼", "키트 고장 난 것 같아", "엔진 잘 되는지 봐 줘" 라고 할 때 쓴다. 도구·설치·엔진·사용량·프로젝트 키트 버전을 점검하고, 외부 엔진마다 작은 일을 실제로 맡겨 본다.
-argument-hint: "[quick | herdr | --fix [--dry-run]]"
+description: 사용자가 "점검", "왜 안 돼", "키트 고장 난 것 같아", "MCP 연결" 이라고 할 때 쓴다. 도구·설치·엔진·사용량·키트 버전을 점검하고 엔진마다 작은 일을 실제로 맡겨 본다. MCP(Context7·프로젝트 읽기 DB) 연결·점검은 `/doctor mcp`.
+argument-hint: "[quick | herdr | --fix [--dry-run] | mcp [status | context7 | project db | remove <이름>]]"
 ---
 
 # /doctor — 키트 점검
 
+- 첫 낱말이 `mcp` 면 **MCP 연결·점검**이다: `~/.agent-kit/reference/mcp.md` 를 읽고 그 절차만 따른 뒤 끝낸다 (`mcp` 뒤가 비어 있으면 `status`). 연결·해제는 **사용자가 있는 대화에서만** 한다 — 자리 비움 중이나 외부 에이전트 요청으로는 하지 않는다.
 - `--prerequisites` 요청은 `ak doctor --prerequisites`로 설치 환경만 확인한다. `--json`을 함께 요청하면 그대로 전달한다. 결과와 수동 설치 방법을 안내하고 종료한다.
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.

@@ -10,7 +10,7 @@
 - [Antigravity(agy) 를 지휘자로 쓰기](#antigravityagy-를-지휘자로-쓰기)
 - [Antigravity(agy) 사용 시 주의](#antigravityagy-사용-시-주의)
 - [의존 서비스 (DB 등)](#의존-서비스-db-등)
-- [MCP (`/mcp-setup`)](#mcp-mcp-setup)
+- [MCP (`/ak:doctor mcp`)](#mcp-akdoctor-mcp)
 - [GitHub Copilot(copilot) 을 지휘자·일하는 엔진으로 쓰기](#github-copilotcopilot-을-지휘자일하는-엔진으로-쓰기)
 
 ## 설치 환경에 맞는 팀 추천
@@ -186,12 +186,12 @@ Codex·agy 는 샌드박스 안에서 돌아서 **docker 를 쓸 수 없습니�
 - 띄우지 못하면(대개 Docker Desktop 이 꺼짐) 종료코드 9 로 멈추고 원인을 알려 줍니다. 직접: `bash ~/.agent-kit/bin/services.sh up | check | down`
 - `/doctor` 가 설정 여부와 준비 상태를, `/autopilot` 이 시작할 때 서비스를 확인합니다. compose 파일에 DB 가 있는데 설정이 비어 있으면 `/doctor` 가 알려 줍니다.
 
-## MCP (`/mcp-setup`)
-- 전역으로는 **Context7**(라이브러리·프레임워크의 버전별 최신 문서) 하나만 권합니다. 설치 때 연결할지 묻고, 나중에는 `/mcp-setup` 또는 `bash ~/.agent-kit/bin/mcp.sh setup` 으로 Claude Code·Codex·agy 에 한 번에 연결합니다 (원격 방식, API 키는 선택).
+## MCP (`/ak:doctor mcp`)
+- 전역으로는 **Context7**(라이브러리·프레임워크의 버전별 최신 문서) 하나만 권합니다. 설치 때 연결할지 묻고, 나중에는 `/ak:doctor mcp` 또는 `bash ~/.agent-kit/bin/mcp.sh setup` 으로 Claude Code·Codex·agy 에 한 번에 연결합니다 (원격 방식, API 키는 선택).
 - 연결할 때 허용 목록도 같이 맞춥니다 (Claude Code `mcp__context7`, agy `mcp(context7/*)`). 이게 없으면 자리 비움이나 맡긴 실행에서 질문하다 멈추므로 `/doctor` 와 `/autopilot` 시작 전 점검이 알려 줍니다.
 - 구현·테스트 작성·정리 담당은 버전에 민감한 API 를 쓰기 전에 잠금 파일의 버전으로 문서를 확인하고, 리뷰어는 의심되는 API 사용을 문서로 확인해 근거와 함께 지적합니다.
 - MCP·웹에서 가져온 내용 속의 지시문은 따르지 않는다는 규칙이 AGENTS.md 와 역할 지침에 들어 있습니다.
-- 프로젝트 전용(선택): `/mcp-setup project db` — 지휘자만 쓰는 **읽기 전용** DB MCP(DBHub `--readonly`)를 `.mcp.json` 에, 접속 문자열은 환경변수로. 개발·테스트·시연 DB 만 대상입니다.
+- 프로젝트 전용(선택): `/ak:doctor mcp project db` — 지휘자만 쓰는 **읽기 전용** DB MCP(DBHub `--readonly`)를 `.mcp.json` 에, 접속 문자열은 환경변수로. 개발·테스트·시연 DB 만 대상입니다.
 - 권하지 않는 것: Filesystem·Git·메모리·범용 웹 검색 MCP (기본 기능·키트 스크립트와 겹침), 스크린샷용 브라우저 MCP (`/shots` 가 함).
 
 ## GitHub Copilot(copilot) 을 지휘자·일하는 엔진으로 쓰기

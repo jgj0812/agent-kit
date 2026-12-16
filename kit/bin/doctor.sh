@@ -189,7 +189,7 @@ else
     case "$st" in
       연결됨\|허용\ 목록에\ 없음) warn "MCP context7 · $eng" "연결됐지만 허용 목록에 없음 (자리 비움·맡긴 실행에서 멈출 수 있음)" "$([[ $eng == claude ]] && echo 'bash ~/.agent-kit/bin/mcp.sh setup --engines claude  (사용자 허용 목록에 추가)' || echo 'bash ~/.agent-kit/bin/mcp.sh setup --engines agy')";;
       연결됨*) ok "MCP context7 · $eng" "연결됨";;
-      없음*) warn "MCP context7 · $eng" "연결 안 됨 — 라이브러리 최신 문서를 못 봄" "bash ~/.agent-kit/bin/mcp.sh setup --engines $eng  (또는 /mcp-setup)";;
+      없음*) warn "MCP context7 · $eng" "연결 안 됨 — 라이브러리 최신 문서를 못 봄" "bash ~/.agent-kit/bin/mcp.sh setup --engines $eng  (또는 /doctor mcp)";;
       *) ok "MCP context7 · $eng" "엔진 없음 (건너뜀)";;
     esac
   done

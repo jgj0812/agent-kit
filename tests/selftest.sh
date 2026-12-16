@@ -694,6 +694,10 @@ g_delegate() {
   dl github; expect_rc 0 "GitHub 역할 → codex (/team github codex)"
   has "GitHub 역할은 read-only 샌드박스" "--sandbox read-only" "$FAKE_LOG"
   has "GitHub 역할 지침이 프롬프트에 붙음" "ROLE: github" "$FAKE_DIR/codex.prompt"
+  has "GitHub 정리는 설정이 없으면 추론 강도 low (1.63.0)" 'model_reasoning_effort="low"' "$FAKE_LOG"
+  conf CODEX_EFFORT_GITHUB high
+  dl github; has "CODEX_EFFORT_GITHUB 설정이 기본 low 보다 우선" 'model_reasoning_effort="high"' "$FAKE_LOG"
+  hasnt "설정이 있으면 low 를 붙이지 않음" 'model_reasoning_effort="low"' "$FAKE_LOG"
 
   dl implementer; expect_rc 0 "구현 → agy 실행"
   is "agy 결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-AGY-RESULT
@@ -717,9 +721,12 @@ g_delegate() {
   [[ ! -s "$FAKE_LOG" ]] && ok "이때 claude -p 를 실행하지 않음" || bad "claude 를 실행함" "$(cat "$FAKE_LOG")"
   dl spec-reader; expect_rc 0 "다른 지휘자가 부르면 claude -p 를 외부 엔진으로"
   is "claude -p 결과" "$(cat "$OUTF" 2>/dev/null)" FAKE-CLAUDE-RESULT
+  has "되읽기는 설정이 없으면 sonnet (1.63.0)" "--model sonnet" "$FAKE_LOG"
   has "읽기 전용 역할은 편집 도구 금지" "disallowedTools Edit,Write,NotebookEdit" "$FAKE_LOG"
   has "claude -p 에 CLAUDECODE 가 새지 않음" "CLAUDECODE=\)" "$FAKE_LOG"
   dl spec-reader CLAUDECODE=1 AK_CLAUDE_CLI=1; expect_rc 0 "AK_CLAUDE_CLI=1 이면 Claude 지휘 중에도 claude -p"
+  conf CLAUDE_MODEL_SPEC_READER inherit
+  dl spec-reader; hasnt "CLAUDE_MODEL_SPEC_READER=inherit 이면 --model 을 붙이지 않음" "--model" "$FAKE_LOG"
 
   section "위임 — 종료코드"
   dl reviewer FAKE_CODEX=touch; expect_rc 5 "리뷰어가 작업 폴더를 고치면 5"
@@ -789,6 +796,7 @@ g_delegate() {
   conf COPILOT_MODEL_IMPLEMENTER gpt-5.4; conf COPILOT_EFFORT_IMPLEMENTER high
   dl implementer; has "역할별 모델 (copilot)" "--model gpt-5.4" "$FAKE_LOG"
   has "역할별 추론 강도 (copilot)" "--reasoning-effort high" "$FAKE_LOG"
+  dl github AK_ENGINE=copilot; has "GitHub 정리는 설정이 없으면 추론 강도 low (copilot)" "--reasoning-effort low" "$FAKE_LOG"
   conf COPILOT_STREAM off
   dl implementer; expect_rc 0 "진행 표시 끔 → -s 글 출력"
   has "글 출력 모드 (-s)" " -s( |$)" "$FAKE_LOG"

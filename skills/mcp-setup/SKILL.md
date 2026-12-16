@@ -1,6 +1,6 @@
 ---
 name: mcp-setup
-description: 사용자가 "MCP 연결", "context7 설치", "DB 를 MCP 로", "MCP 점검해 줘" 라고 할 때 쓴다. 키트가 권하는 MCP 를 Claude Code·Codex·agy 에 연결하고 점검한다 — 전역은 Context7(라이브러리 최신 문서) 하나, 프로젝트 전용은 읽기 전용 DB 등.
+description: 사용자가 "MCP 연결", "context7 설치", "MCP 점검해 줘" 라고 할 때 쓴다. 키트가 권하는 MCP(전역 Context7, 프로젝트 전용 읽기 DB)를 엔진들에 연결하고 점검한다.
 argument-hint: "[status | context7 | project db | remove <이름>]"
 ---
 

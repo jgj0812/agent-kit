@@ -2,6 +2,12 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.63.0 (2026-12-16)
+- 토큰을 덜 쓰게 했습니다.
+  - 스킬 설명을 짧게 다듬었습니다. `ak` 세션마다 실리는 스킬 설명이 약 12KB 에서 8KB 아래로 줄었습니다. 부르는 말(예: "다음 뭐 해?")은 그대로입니다.
+  - 읽고 요약만 하는 역할(스펙 되읽기 `spec-reader`, GitHub 정리 `github`)은 따로 정하지 않았으면 가볍게 돌립니다. Codex·Copilot 은 추론 강도 `low`, Claude 는 `sonnet` 입니다.
+  - 예전처럼 돌리려면 `~/.agent-kit/agents.conf` 에 `CODEX_EFFORT_SPEC_READER="medium"`, `COPILOT_EFFORT_GITHUB=""`, `CLAUDE_MODEL_SPEC_READER="opus"` 처럼 적으세요 (`/team` 으로 모델을 바꿔도 됩니다).
+
 ## 1.62.0 (2026-12-16)
 - `ak update` 가 GitHub CLI(`gh`) 없이도 됩니다. 공개 주소(`api.github.com`·`github.com`)에서 바로 받고, 체크섬 검증·요구사항 점검·실패 시 복구는 예전과 같습니다.
   - 회사 프록시나 요청 한도로 공개 주소가 막히면, `gh` 가 설치·로그인돼 있을 때 `gh` 로 대신 받습니다. 둘 다 안 되면 두 이유를 함께 알려 줍니다.

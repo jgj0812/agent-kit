@@ -1,6 +1,6 @@
 ---
 name: docs
-description: 사용자가 "매뉴얼 써 줘", "문서 갱신해", "CHANGELOG 적어 줘", "매뉴얼 전체 점검", "개발자 문서 만들어" 라고 할 때 쓴다. 리뷰 통과 또는 생략 후 사용자 매뉴얼과 CHANGELOG 를 갱신한다. all 은 사용자 매뉴얼 전체 점검, dev 는 요청 시 개발자 유지보수 매뉴얼 전체 생성·갱신이다.
+description: 사용자가 "매뉴얼 써 줘", "CHANGELOG 적어 줘", "매뉴얼 전체 점검", "개발자 문서 만들어" 라고 할 때 쓴다. 사용자 매뉴얼과 CHANGELOG 를 갱신한다 (all 전체 점검, dev 개발자 유지보수 매뉴얼).
 argument-hint: "<기능 id> | all | dev"
 ---
 

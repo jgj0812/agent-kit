@@ -1,6 +1,6 @@
 ---
 name: quota
-description: 사용자가 "사용량", "남은 한도", "리밋", "예산 얼마나 남았어", "토큰 얼마나 썼어", "위임 통계" 를 물을 때 쓴다. Claude Code·Codex·Antigravity(agy)·GitHub Copilot(CLI)의 남은 사용량(5시간·주간·월간 창, 초기화까지 남은 시간)을 보여 주고(인자 없음), 기능별 일일 위임 예산(budget)과 프로젝트 위임 통계(stats — 토큰·소요 시간·재시도·실패·엔진 대체)도 맡는다. 부족한 엔진이 있으면 역할 배정 조정을 제안한다.
+description: 사용자가 "사용량", "남은 한도", "토큰 얼마나 썼어", "위임 통계" 를 물을 때 쓴다. 엔진별 남은 사용량을 보여 주고, 기능별 위임 예산(budget)과 위임 통계(stats)도 맡는다.
 argument-hint: "[budget [기능-id] [--engine 엔진] [--check] | stats [기능-id] [--days 일수] [--engine 엔진] [--export 파일.json|파일.csv]]"
 ---
 

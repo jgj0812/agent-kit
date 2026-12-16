@@ -58,6 +58,8 @@ ENGINE="${AK_ENGINE:-${!KEY:-claude}}"      # AK_ENGINE: 점검(/doctor)처럼 �
 # 역할별 모델: AK_MODEL(이번 한 번만, 예: /implement 003 --model neon xhigh) > <엔진>_MODEL_<역할> (agents.conf, /team 으로 설정)
 MODEL_VAR="$(echo "$ENGINE" | tr 'a-z' 'A-Z')_MODEL_${KEY}"
 MODEL="${AK_MODEL:-${!MODEL_VAR:-}}"
+# 읽고 요약만 하는 역할(되읽기·GitHub 정리)은 설정이 없으면 Claude 를 sonnet 으로 (토큰 절약). 지휘자 모델을 쓰려면 CLAUDE_MODEL_<역할>="inherit"
+if [[ -z "${AK_MODEL:-}" && -z "${!MODEL_VAR+x}" && "$ENGINE" == claude && ( "$KEY" == SPEC_READER || "$KEY" == GITHUB ) ]]; then MODEL="sonnet"; fi
 ERR_FILE="$OUT_FILE.err"
 LOG_FILE="$OUT_FILE.log"
 JSONL_FILE="$OUT_FILE.jsonl"

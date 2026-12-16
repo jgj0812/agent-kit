@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: 사용자가 "리뷰 빼고 빠르게", "꼼꼼하게 진행해", "병렬로 구현해", "프론트엔드 팩 켜 줘", "설정 추천해 줘", "진행 방식 보여 줘" 라고 할 때 쓴다. 프로젝트의 독립 검토·코드 정리·구현과 병렬 작업·설계 반론·브라우저 검증·문서와 PR 초안 방식을 조회하거나 바꾸고, 전문 팩(pack)을 켜고 끄며, 완료 기록으로 진행 방식·팀·팩 변경을 추천(recommend)한다.
+description: 사용자가 "리뷰 빼고 빠르게", "꼼꼼하게 진행해", "프론트엔드 팩 켜 줘", "설정 추천해 줘" 라고 할 때 쓴다. 진행 방식을 보거나 바꾸고, 전문 팩(pack)을 켜고 끄며, 기록으로 설정을 추천(recommend)한다.
 argument-hint: "[show [id] | preset full|balanced|lean [--once] | reset | 항목 값 [--once] | pack ... | recommend [workflow|team|pack|역할] [--days 일수]]"
 ---
 

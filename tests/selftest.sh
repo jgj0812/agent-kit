@@ -2567,6 +2567,37 @@ EOF
   is "squash 뒤에도 로컬 main = 원격 main" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
   run bash "$KIT/bin/github.sh" plan; has "squash 뒤 올릴 것 없음" "^AK_PLAN=nothing" -
 
+  section "GitHub 연동 — gh 없이 /push (solo): 브랜치만 올리고 PR·머지는 웹에서"
+  echo w > "$PROJ/src/web.js"; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "feat: web" >/dev/null 2>&1
+  claude_approve slash_command push ""; : > "$FAKE_LOG"
+  run env CLAUDECODE=1 AK_GH_BIN=none bash "$KIT/bin/github.sh" push --title "웹 PR 시험" --body "$BODY"; expect_rc 0 "gh 없이 push"
+  has "gh 없이 브랜치만 올린다는 안내" "PR 은 GitHub 웹에서" -
+  has "gh 없으면 AK_PR=web" "^AK_PR=web" -
+  has "웹에서 PR 만들 주소(제목 포함)" '^AK_PR_URL=https://github.com/me/proj/compare/main\.\.\.push/[^?]+\?expand=1&title=%EC%9B%B9%20PR' -
+  hasnt "gh 를 전혀 부르지 않음" "^gh " "$FAKE_LOG"
+  local WB; WB="$(sed -n 's#^AK_PR_URL=.*/compare/main\.\.\.\([^?]*\)?.*#\1#p' "$LAST_OUT")"
+  git -C "$O" rev-parse -q --verify "refs/heads/$WB" >/dev/null && ok "원격에 브랜치가 올라감 ($WB)" || bad "원격에 $WB 없음"
+  [[ ! -f "$PT" ]] && ok "gh 없어도 push 토큰은 한 번 쓰고 지움" || bad "gh 없는 push 뒤 토큰이 남음"
+  run env AK_GH_BIN=none bash "$KIT/bin/github.sh" status
+  has "status 에 웹 PR 브랜치" "올린 브랜치: $WB \(PR 은 웹에서\)" -
+  has "status 의 gh 없음 안내" "^gh: 없음 — /ak:push 는 브랜치만" -
+  echo w2 >> "$PROJ/src/web.js"; git -C "$PROJ" commit -qam "feat: web 2" >/dev/null 2>&1
+  run env AK_GH_BIN=none bash "$KIT/bin/github.sh" plan; has "plan: 웹 PR 브랜치에 이어서" "웹에서 만든 PR 의 브랜치 $WB 에 이어서" -
+  claude_approve slash_command push ""
+  run env CLAUDECODE=1 AK_GH_BIN=none bash "$KIT/bin/github.sh" push; expect_rc 0 "gh 없이 열린 웹 PR 브랜치에 이어 올림"
+  has "웹 PR 에 이어서 올림 안내" "브랜치 $WB 에 이어서 올렸습니다" -
+  run env AK_GH_BIN=none bash "$KIT/bin/github.sh" ci; has "gh 없으면 CI 는 웹에서" "^AK_CI=web" -
+  claude_approve slash_command merge ""
+  run env AK_GH_BIN=none bash "$KIT/bin/github.sh" merge; expect_rc 4 "gh 없으면 머지는 웹에서 (4)"
+  has "웹 머지 안내" "웹의 PR 화면에서" -
+  [[ -f "$MT" ]] && ok "gh 없는 merge 는 토큰을 쓰지 않음" || bad "gh 없는 merge 가 토큰을 지움"
+  rm -f "$MT"
+  # 사람이 웹에서 머지 → sync 가 기록을 정리하고 로컬 main 을 맞춤
+  mate pull -q; mate fetch -q origin "$WB"; mate merge -q --no-ff -m "Merge web PR" FETCH_HEAD; mate push -q origin main
+  run bash "$KIT/bin/github.sh" sync; has "웹 머지 뒤 sync 가 기록 정리" "웹에서 만든 PR 이 끝나 기록을 정리했습니다: $WB" -
+  run bash "$KIT/bin/github.sh" status; hasnt "정리 뒤 웹 PR 줄 없음" "올린 브랜치:" -
+  is "웹 머지 뒤 로컬 main = 원격 main" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
+
   section "GitHub 연동 — /push·/merge 흐름 (team)"
   sed -i 's/^GITHUB_FLOW=.*/GITHUB_FLOW="team"/' "$PROJ/.agents/project.conf"
   printf '\n| 전체 테스트 | `true && test -z "$AK_TEST_FAIL"` |\n' >> "$PROJ/AGENTS.md"
@@ -2634,6 +2665,17 @@ EOF
   is "team merge 뒤 로컬 main = 원격 main" "$(git -C "$PROJ" rev-parse main)" "$(git -C "$PROJ" rev-parse origin/main)"
   run bash "$KIT/bin/github.sh" status; hasnt "team merge 뒤 열린 PR 정리됨" "열린 키트 PR \(001-x\)" -
   git -C "$PROJ" worktree remove --force "$TWT" >/dev/null 2>&1; git -C "$PROJ" branch -qD impl/001-x >/dev/null 2>&1
+  # gh 없이 team push: 기능 브랜치를 push/<id> 로 올리고 웹 PR 주소
+  local ZWT="$PROJ.worktrees/001-x"
+  run git -C "$PROJ" worktree add -qb impl/001-x "$ZWT" main; expect_rc 0 "gh 없는 team 시험용 worktree"
+  echo webteam > "$ZWT/src/webteam.js"; git -C "$ZWT" add -A; run git -C "$ZWT" commit -qm "feat(001-x): z"; expect_rc 0 "gh 없는 team 시험용 커밋"
+  claude_approve slash_command push "001-x"
+  run env CLAUDECODE=1 AK_GH_BIN=none bash "$KIT/bin/github.sh" push 001-x --title "z" --body "$BODY"; expect_rc 0 "gh 없이 team push"
+  has "team 도 AK_PR=web" "^AK_PR=web" -
+  has "team 웹 PR 주소" "^AK_PR_URL=https://github.com/me/proj/compare/main\.\.\.push/001-x\?expand=1" -
+  run env AK_GH_BIN=none bash "$KIT/bin/github.sh" status; has "status 에 team 웹 PR 브랜치" "올린 브랜치 \(001-x\): push/001-x" -
+  git -C "$PROJ" worktree remove --force "$ZWT" >/dev/null 2>&1; git -C "$PROJ" branch -qD impl/001-x push/001-x >/dev/null 2>&1
+  rm -f "$PROJ/.git/agent-kit/pr-001-x"
   sed -i 's/^GITHUB_FLOW=.*/GITHUB_FLOW="solo"/' "$PROJ/.agents/project.conf"
   git -C "$PROJ" commit -qam "chore: solo 복원" >/dev/null 2>&1; git -C "$PROJ" push -q origin main 2>/dev/null
 

@@ -2,6 +2,24 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.60.0 (2026-12-16)
+- 스킬을 쓰기 쉽게 정리했습니다 (39개 → 32개).
+  - 겹치던 스킬 7개를 합쳤습니다. 터미널 명령(`ak dashboard`·`ak plan`·`ak budget`·`ak stats`·`ak recommend`·`ak pack`·`ak checkpoint`)은 그대로입니다.
+
+    | 예전 스킬 | 이제 |
+    |---|---|
+    | `/ak:dashboard` | `/ak:status` (계속 보기는 `/ak:status watch`) |
+    | `/ak:plan` | `/ak:status plan` |
+    | `/ak:budget` | `/ak:quota budget` |
+    | `/ak:stats` | `/ak:quota stats` |
+    | `/ak:recommend` | `/ak:workflow recommend` |
+    | `/ak:pack` | `/ak:workflow pack` |
+    | `/ak:checkpoint` | `/ak:resume checkpoint` |
+
+    Codex 에서는 `/ak:` 대신 `$ak:` 입니다.
+  - 스킬이 일을 마칠 때 `다음: …` 줄로 바로 칠 명령을 알려 줍니다. "다음 뭐 해?", "무슨 스킬 써야 돼?" 라고 하면 `/ak:status` 가 상황에 맞는 명령을 골라 줍니다 (README 에도 상황별 스킬 지도 추가).
+  - 모든 스킬 설명 앞쪽에 사용자가 할 법한 말("버그 고쳐 줘", "사용량 보여 줘", "리뷰해 줘" 등)을 넣어 명령 이름 없이 말해도 맞는 스킬이 잘 불리게 했습니다.
+
 ## 1.59.6 (2026-12-16)
 - `/ak:team` 에서 역할을 고를 때 선택지 수 제한 때문에 GitHub 역할이 빠져 엔진을 바꿀 수 없던 문제를 고쳤습니다. 이제 역할 묶음(작성·검토·문서·GitHub) → 역할 순서로 두 번에 나눠 고릅니다.
 

@@ -1,6 +1,6 @@
 ---
 name: upgrade-project
-description: 이 프로젝트의 키트 파일(git 훅, 승인 훅, .claude/settings.json, .agents/project.conf, 스펙·설계 템플릿)을 설치된 agent-kit 버전으로 올린다. 사용자가 고친 부분은 살리고 키트 변경만 합친다. 키트를 재설치한 뒤, /status·/doctor 가 키트 버전이 낡았다고 할 때 사용한다.
+description: 사용자가 "프로젝트 키트 올려 줘", "프로젝트 업그레이드", "키트 버전 맞춰" 라고 할 때, 그리고 /status·/doctor 가 키트 버전이 낡았다고 할 때 쓴다. 이 프로젝트의 키트 파일(git 훅, 승인 훅, .claude/settings.json, .agents/project.conf, 스펙·설계 템플릿)을 설치된 agent-kit 버전으로 올린다. 사용자가 고친 부분은 살리고 키트 변경만 합친다.
 ---
 
 # /upgrade-project — 프로젝트를 새 키트로 올리기

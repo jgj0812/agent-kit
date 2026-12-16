@@ -433,6 +433,16 @@ g_rules() {
     grep -qw -- "$v" <<<"$team_pick" || bad_list+="$v "
   done
   [[ -z "$bad_list" ]] && ok "/ak:team 역할 묶음 안내에 모든 역할 (GitHub 포함)" || bad "/ak:team 역할 묶음에서 빠진 역할: $bad_list"
+  # 1.60.0 스킬 합치기: 흡수된 스킬은 없고, 합친 스킬에 그 갈래 절이 있어야 함
+  bad_list=""
+  for v in dashboard plan budget stats recommend pack checkpoint; do [[ -e "$SRC/skills/$v" ]] && bad_list+="$v(남음) "; done
+  for v in 'status:## 실행 계획 (`plan`)' 'status:## 계속 보기 (`watch`)' 'status:## 상황별 스킬 지도' 'quota:## 위임 예산 (`budget`)' 'quota:## 위임 통계 (`stats`)' \
+           'workflow:## 전문 팩 (`pack`)' 'workflow:## 설정 추천 (`recommend`)' 'resume:## 복구 지점 (`checkpoint`)'; do
+    grep -qF -- "${v#*:}" "$SRC/skills/${v%%:*}/SKILL.md" || bad_list+="${v%%:*}에 '${v#*:}' 없음 "
+  done
+  [[ -z "$bad_list" ]] && ok "겹치던 스킬 7개를 status·quota·workflow·resume 갈래로 합침" || bad "스킬 합치기: $bad_list"
+  grep -q '"다음 뭐 해?"' "$SRC/skills/status/SKILL.md" && ok "/ak:status 가 \"다음 뭐 해?\" 를 받음" || bad "/ak:status description 에 \"다음 뭐 해?\" 없음"
+  grep -q '`다음: <바로 칠 명령>`' "$SRC/kit/WORKFLOW.md" && ok "WORKFLOW.md: 스킬 끝에 '다음:' 명령 한 줄 규칙" || bad "WORKFLOW.md 에 '다음:' 규칙 없음"
   local skbad="$T/skills-broken"; rm -rf "$skbad"; cp -R "$SRC/skills" "$skbad"
   printf '\n`ak budget --nope`  ~/.agent-kit/NOPE.md  /ak:nope\n' >> "$skbad/quick/SKILL.md"
   run node "$SRC/tests/skills.js" "$(winp "$skbad")"
@@ -1083,7 +1093,7 @@ g_approval() {
     const kit=process.argv[2];
     const pj=kit+"/agy-plugin/.agents/plugins/ak/plugin.json";
     if(!fs.existsSync(pj)) miss.push("agy 키트 스킬 플러그인(plugin.json) 없음");
-    else if(!fs.existsSync(kit+"/agy-plugin/.agents/plugins/ak/skills/plan/SKILL.md")) miss.push("agy 키트 스킬 플러그인에 plan 스킬 없음");
+    else if(!fs.existsSync(kit+"/agy-plugin/.agents/plugins/ak/skills/status/SKILL.md")) miss.push("agy 키트 스킬 플러그인에 status 스킬 없음");
     if(fs.existsSync(h+"/.gemini/GEMINI.md")) miss.push("전역 GEMINI.md 에 키트 블록을 넣음 (ak 없이 연 agy 에도 실림)");
     if(fs.existsSync(h+"/.agents/skills/spec")) miss.push("~/.agents/skills 에 키트 스킬을 넣음 (ak 없이 연 agy·codex 에도 보임)");
     if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$HOME")" "$(winp "$KIT")" > "$LAST_OUT" 2>&1
@@ -1382,7 +1392,7 @@ g_plan() {
   run "${plan[@]}" ../bad; expect_rc 2 "경로 거부"
   conf TEST_WRITER agy; conf IMPLEMENTER agy
   run "${plan[@]}" b; expect_rc 3 "금지된 역할 배정 감지"
-  [[ -f "$SRC/skills/plan/SKILL.md" ]] && ok "/plan 스킬 존재" || bad "/plan 스킬 없음"
+  grep -q '^## 실행 계획 (`plan`)' "$SRC/skills/status/SKILL.md" && ok "/ak:status plan 절 존재 (실행 계획 스킬)" || bad "/ak:status 에 plan 절 없음"
   # 3열 AGENTS.md 표의 비고 열 백틱이 허용 목록에 들어가지 않는지 확인
   local pcdir="$T/proj-cmds"; mkdir -p "$pcdir"
   printf '| 목적 | 명령 | 비고 |\n|---|---|---|\n| 전체 테스트 | `npm test` | `rm -rf` 금지 |\n' > "$pcdir/AGENTS.md"
@@ -1496,7 +1506,7 @@ g_repair() {
   printf '내 지침\n@~/.agent-kit/WORKFLOW.md\n' > "$cl/CLAUDE.md"
   echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"mine"}]}]}}' > "$cx/hooks.json"
   echo '{"mine":true}' > "$ag/hooks.json"
-  rm "$KIT/claude-plugin/skills/doctor/SKILL.md" "$KIT/agy-plugin/.agents/plugins/ak/skills/plan/SKILL.md" "$cx/skills/spec/SKILL.md"
+  rm "$KIT/claude-plugin/skills/doctor/SKILL.md" "$KIT/agy-plugin/.agents/plugins/ak/skills/status/SKILL.md" "$cx/skills/spec/SKILL.md"
   run "${fix[@]}" --dry-run; expect_rc 0 "기존 설정 미리보기"
   [[ ! -e "$cx/hooks.json.bak" && ! -e "$cx/skills/spec/SKILL.md" ]] && ok "미리보기 백업·복원 없음" || bad "미리보기 부작용"
   run "${fix[@]}"; expect_rc 0 "누락된 훅·스킬 복구"
@@ -1509,7 +1519,7 @@ g_repair() {
   has "사용자 지침 유지" "내 지침" "$cl/CLAUDE.md"
   has "Codex 스킬 복구" 'name: "ak:spec"' "$cx/skills/spec/SKILL.md"
   has "Claude 스킬 복구" "name: doctor" "$KIT/claude-plugin/skills/doctor/SKILL.md"
-  has "agy 스킬 복구" "name: plan" "$KIT/agy-plugin/.agents/plugins/ak/skills/plan/SKILL.md"
+  has "agy 스킬 복구" "name: status" "$KIT/agy-plugin/.agents/plugins/ak/skills/status/SKILL.md"
   run "${fix[@]}"; expect_rc 0 "다시 실행"
   has "두 번째 변경 없음" "완료 0건" -
   echo 'model = "user-model"' > "$cx/config.toml"
@@ -1532,16 +1542,19 @@ g_repair() {
   has "Auto 플러그인에 API 지침 포함" '### API 계약' -
   hasnt "선택하지 않은 이관 지침 제외" '### 데이터 이관' -
   run node "$query" "$(winp "$PROJ")" checkpoint save 001-x; expect_rc 2 "Auto 조회 도구 저장 거부"
-  rm "$KIT/copilot-plugin/skills/plan/SKILL.md" "$KIT/copilot-plugin/hooks.json"
+  rm "$KIT/copilot-plugin/skills/status/SKILL.md" "$KIT/copilot-plugin/hooks.json"
   run "${fix[@]}"; expect_rc 0 "누락된 Copilot 플러그인 스킬·훅 복구"
-  has "Copilot 스킬 복구" "name: plan" "$KIT/copilot-plugin/skills/plan/SKILL.md"
+  has "Copilot 스킬 복구" "name: status" "$KIT/copilot-plugin/skills/status/SKILL.md"
   has "Copilot 훅 복구" "copilot-guard-hook" "$KIT/copilot-plugin/hooks.json"
   local skill_dir skill_name expected_name
   for skill_dir in "$KIT/claude-plugin/skills" "$cx/skills" "$KIT/agy-plugin/.agents/plugins/ak/skills" "$KIT/copilot-plugin/skills"; do
-    for skill_name in budget recommend dashboard checkpoint workflow; do
+    for skill_name in status quota workflow resume; do   # 1.60.0: dashboard·plan → status, budget·stats → quota, recommend·pack → workflow, checkpoint → resume
       expected_name="$skill_name"
       [[ "$skill_dir" == "$cx/skills" ]] && expected_name="\"ak:$skill_name\""
       has "운영 스킬 등록 $skill_dir/$skill_name" "^name: $expected_name$" "$skill_dir/$skill_name/SKILL.md"
+    done
+    for skill_name in budget recommend dashboard checkpoint; do
+      [[ ! -e "$skill_dir/$skill_name" ]] && ok "합쳐진 스킬 미설치 $skill_dir/$skill_name" || bad "합쳐진 스킬이 남음 $skill_dir/$skill_name"
     done
   done
   rm -rf "$KIT/copilot-plugin"

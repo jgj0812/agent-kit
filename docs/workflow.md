@@ -16,7 +16,7 @@
 
 ## 실행 전 계획
 
-프로젝트나 기능 worktree에서 `ak plan` (또는 세션 안에서 `/plan`·`$plan`)을 실행하면 메인 체크아웃의 스펙과 현재 역할 배정을 읽어 남은 단계를 표시합니다. 파일이나 worktree를 만들지 않으며 외부 엔진을 호출하지 않습니다.
+프로젝트나 기능 worktree에서 `ak plan` (또는 세션 안에서 `/ak:status plan`·`$ak:status plan`)을 실행하면 메인 체크아웃의 스펙과 현재 역할 배정을 읽어 남은 단계를 표시합니다. 파일이나 worktree를 만들지 않으며 외부 엔진을 호출하지 않습니다.
 
 ```bash
 ak plan
@@ -297,7 +297,7 @@ checks:
 
 ## 전문 팩
 
-`ak:pack` 또는 `ak pack list`로 확인합니다. 기본은 전체 비활성입니다. documents는 PDF·Word·Excel·PowerPoint, mcp는 서버·도구 계약, frontend는 반응형 UI와 접근성, browser는 브라우저 진단, performance는 성능 비교, database는 쿼리와 이관을 다룹니다.
+`/ak:workflow pack` 또는 `ak pack list`로 확인합니다. 기본은 전체 비활성입니다. documents는 PDF·Word·Excel·PowerPoint, mcp는 서버·도구 계약, frontend는 반응형 UI와 접근성, browser는 브라우저 진단, performance는 성능 비교, database는 쿼리와 이관을 다룹니다.
 
 ```bash
 ak pack info documents

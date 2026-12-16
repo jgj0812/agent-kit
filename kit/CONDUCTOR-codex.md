@@ -45,4 +45,4 @@
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
 - `ak codex`의 프로젝트 지침 한도는 합계 64 KiB다. 작업별로 연결된 상세 지침은 해당 작업 전에 읽는다.
 
-진행 설정은 `$ak:workflow`, 전문 팩은 `$ak:pack`으로 관리한다. 작업 시작·재개, 검증, 승인과 추천 적용은 함께 실린 WORKFLOW.md를 따른다.
+진행 설정은 `$ak:workflow`, 전문 팩은 `$ak:workflow pack`으로 관리한다. 작업 시작·재개, 검증, 승인과 추천 적용은 함께 실린 WORKFLOW.md를 따른다.

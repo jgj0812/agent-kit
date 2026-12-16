@@ -15,7 +15,7 @@ const userFiles = /^(LOCAL\.md|agents(\.[a-z]+)?\.conf)$/;
 // 사용자만 직접 입력하는 스킬 (승인 잠금·push·머지)
 const userOnly = ['approve', 'push', 'merge'];
 // Agent Skills 규격의 description 한도 (Codex 는 이름 64자 — 설치 이름 "ak:<이름>" 기준)
-const MAX_DESC = 1024, MAX_NAME = 64;
+const MAX_DESC = 1024, MAX_NAME = 64, EXAMPLE_WITHIN = 120;
 
 const skills = fs.readdirSync(skillsDir).filter(s => fs.existsSync(path.join(skillsDir, s, 'SKILL.md')));
 const toolFile = t => ['.sh', '.js'].map(e => path.join(bin, t + e)).find(f => fs.existsSync(f));
@@ -50,6 +50,14 @@ for (const skill of skills) {
   if ([...plain].length > MAX_DESC) bad(skill, `description 이 ${MAX_DESC}자를 넘음`);
   if (userOnly.includes(skill) && field('disable-model-invocation') !== 'true')
     bad(skill, '사용자 전용 스킬인데 disable-model-invocation: true 가 없음');
+  // 따옴표 없는 YAML 값에서 ' #' 뒤는 주석이 되어 description 이 잘린다
+  if (!/^["']/.test(desc) && /\s#/.test(desc)) bad(skill, 'description 의 " #" 뒤가 YAML 주석으로 잘림');
+  // 자연어로 불리게: 모델이 부를 수 있는 스킬은 사용자가 할 법한 말("…")을 앞쪽에 둔다 (스킬이 많으면 목록에서 description 이 잘림)
+  if (field('disable-model-invocation') !== 'true') {
+    const ex = plain.match(/"[^"]{2,}"/);
+    if (!ex) bad(skill, 'description 에 사용자가 할 법한 말 예시("…")가 없음');
+    else if ([...plain.slice(0, ex.index)].length > EXAMPLE_WITHIN) bad(skill, `description 의 첫 예시 말이 앞 ${EXAMPLE_WITHIN}자 안에 없음`);
+  }
 
   const body = text.slice(fm[0].length);
   // ~/.agent-kit/<경로> 가 키트 소스에 있는지

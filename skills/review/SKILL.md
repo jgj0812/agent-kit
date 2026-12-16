@@ -1,6 +1,6 @@
 ---
 name: review
-description: 구현이 끝난 기능을 다른 에이전트(agents.conf 의 REVIEWER)에게 교차 리뷰시키고, 필요한 수정이 있으면 구현자에게 되돌린다.
+description: 사용자가 "리뷰해 줘", "코드 검토", "다시 리뷰", "다른 AI 한테 봐 달라고 해" 라고 할 때 쓴다. 구현이 끝난 기능을 다른 에이전트(agents.conf 의 REVIEWER)에게 교차 리뷰시키고, 필요한 수정이 있으면 구현자에게 되돌린다.
 argument-hint: "<기능 id>"
 ---
 

@@ -22,6 +22,27 @@ Claude Code, Codex, Antigravity, GitHub Copilot 중 하나로 개발을 지휘�
 | 기존 저장소에 적용 | `/ak:adopt` | `$ak:adopt` |
 | 기능 요청 | `/ak:spec 일정 검색` | `$ak:spec 일정 검색` |
 | 진행 중인 작업 재개 | `/ak:resume` | `$ak:resume` |
+| 다음에 무엇을 할지 모를 때 | `/ak:status` (또는 "다음 뭐 해?") | `$ak:status` |
+
+스킬은 일을 마칠 때 `다음: …` 줄로 바로 칠 명령을 알려 줍니다. 명령 이름을 몰라도 "버그 고쳐 줘", "사용량 보여 줘"처럼 말하면 맞는 스킬이 불립니다.
+
+## 상황별 스킬 지도
+
+| 상황 | 세션 명령 (Codex 는 `/ak:` 대신 `$ak:`) |
+|---|---|
+| 새 기능·큰 변경 / 버그 / 사소한 수정 | `/ak:spec` / `/ak:bugfix` / `/ak:quick` |
+| 승인 (직접 입력) | `/ak:approve <id>` |
+| 테스트 → 구현 → 리뷰 → 정리 → 문서 | `/ak:write-tests` → `/ak:implement` → `/ak:review` → `/ak:simplify` → `/ak:docs` |
+| main 반영 · GitHub 올리기·머지 (직접 입력) | `/ak:finish <id>` · `/ak:push` · `/ak:merge` |
+| 현황·다음 할 일 / 실행 계획 | `/ak:status` / `/ak:status plan` |
+| 끊긴 작업 이어 하기 / 복구 지점 | `/ak:resume` / `/ak:resume checkpoint` |
+| 자리 비울 때 / 돌아왔을 때 | `/ak:autopilot` / `/ak:endpilot` |
+| 남은 사용량 / 위임 예산 / 위임 통계 | `/ak:quota` / `/ak:quota budget` / `/ak:quota stats` |
+| 역할별 엔진·모델 | `/ak:team` |
+| 진행 방식 / 전문 팩 / 설정 추천 | `/ak:workflow` / `/ak:workflow pack` / `/ak:workflow recommend` |
+| 설치·실행이 이상할 때 | `/ak:doctor` |
+
+모든 명령은 [작업별 명령](docs/commands.md)에 있습니다.
 
 ## 기능 하나가 흐르는 방식
 

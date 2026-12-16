@@ -461,6 +461,11 @@ g_rules() {
   grep -qF '이어 하기: 예' <<<"$mnt" && grep -qF '**이어 하기 확인**' "$SRC/kit/reference/docs-dev.md" && grep -qF 'reference/docs-dev.md' "$SRC/skills/docs/SKILL.md" && grep -qF '**이어 하기**: 남은 `docs/sync-*`' "$SRC/skills/docs/SKILL.md" \
     && grep -qF '남은 `docs/shots-*` 브랜치' "$SRC/skills/shots/SKILL.md" && grep -qF '**기능 밖 중단 작업**' "$SRC/skills/resume/SKILL.md" \
     && ok "끊긴 작업 이어 하기 절차 (docs dev·all, shots, resume 스킬, maintenance.md)" || bad "끊긴 작업 이어 하기 절차 문구 없음"
+  # 1.66.4 드물게 쓰는 긴 절차는 참고 파일에 (스킬은 가리키기만)
+  grep -qF 'reference/team-notes.md' "$SRC/skills/team/SKILL.md" && grep -qF '**지휘자별 배정**' "$SRC/kit/reference/team-notes.md" \
+    && grep -qF 'reference/autopilot-schedule.md' "$SRC/skills/autopilot/SKILL.md" && grep -qF 'autopilot-task.ps1' "$SRC/kit/reference/autopilot-schedule.md" \
+    && ! grep -qF 'autopilot-task.ps1' "$SRC/skills/autopilot/SKILL.md" \
+    && ok "team 알릴 것·autopilot 예약 명령: 참고 파일로" || bad "team-notes.md·autopilot-schedule.md 연결 확인 실패"
   # 1.66.1 agy 권한 절차는 참고 파일 하나에만 (스킬은 가리키기만)
   bad_list=""; for v in new-project adopt team doctor; do grep -qF 'reference/agy-perms.md' "$SRC/skills/$v/SKILL.md" || bad_list+="$v "; done
   grep -l 'agy-perms.js add --missing' "$SRC"/skills/*/SKILL.md >/dev/null 2>&1 && bad_list+="(스킬에 절차 복사본 남음) "

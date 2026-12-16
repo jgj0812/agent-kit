@@ -14,15 +14,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 ```
 
 ## 0. `schedule` 이면 (예약 관리) — 여기서 끝
-메인 체크아웃 경로를 `<P>` 로 (`git rev-parse --show-toplevel`, Windows 는 `cygpath -w`).
-- **Windows** (`uname -s` 가 `MINGW*`/`MSYS*`/`CYGWIN*`):
-  - `schedule 01:00 6h daily` → `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w ~/.agent-kit/bin/autopilot-task.ps1)" -Project "<P>" -At 01:00 -Duration 6h -Daily` (`weekdays` → `-Weekdays`, `once` → `-Once`, 생략 시 매일)
-  - 예약을 등록하는 지휘자가 Codex 면 `-Conductor codex`, Antigravity 면 `-Conductor agy`, Copilot 이면 `-Conductor copilot` 을 붙인다.
-  - `schedule off` → `... -Project "<P>" -Remove` / `schedule list` → `... -List`
-- **macOS (`launchd`) · Linux (`cron`)**:
-  - `schedule 01:00 6h daily` → `bash ~/.agent-kit/bin/autopilot-task.sh --project "<P>" --at 01:00 --duration 6h --daily` (`weekdays` → `--weekdays`, `once` → `--once`, 지휘자 지정 `--conductor claude|codex|agy|copilot`)
-  - `schedule off` → `bash ~/.agent-kit/bin/autopilot-task.sh --project "<P>" --remove` / `schedule list` → `bash ~/.agent-kit/bin/autopilot-task.sh --list`
-예약은 프로젝트 전체 경로로 구분한다. 기존 이름의 예약이 있으면 해당 경로를 확인하고 사용자가 해제를 요청한 경우에만 `schedule off`로 해제한다.
+운영체제별 등록·해제·목록 명령은 `~/.agent-kit/reference/autopilot-schedule.md` 를 따른다.
 
 등록 전에 `$A preflight` 를 실행해 보여 주고, 경고가 있으면 먼저 고칠지 묻는다 (예약 실행 중에는 권한을 물을 수 없다). 등록 결과와 주의(PC 가 꺼져 있으면 안 됨, 로그인 상태 필요, Windows 절전 해제 타이머)를 전한다. **예약 등록은 사용자가 이 명령으로 요청했을 때만** 한다.
 

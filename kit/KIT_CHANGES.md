@@ -2,6 +2,11 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.66.4 (2026-12-16)
+- 스킬 지침 정리 (동작은 같음). 경우에 따라서만 쓰는 긴 설명을 참고 파일로 옮겨, 스킬을 부를 때 실리는 분량을 줄였습니다.
+  - `/ak:team` 의 "알릴 것" 중 경우별 설명(Copilot 으로 바꿨을 때, 엔진 끄기·켜기, Claude 만 남았을 때, 단독 구성, 지휘자별 배정) → `reference/team-notes.md`. 늘 알리는 짧은 항목은 스킬에 남겼습니다.
+  - `/ak:autopilot schedule` 의 운영체제별 예약 명령(Windows 작업 스케줄러, macOS·Linux) → `reference/autopilot-schedule.md`. 등록 전 점검과 "요청했을 때만 등록" 규칙은 스킬에 그대로 있습니다.
+
 ## 1.66.3 (2026-12-16)
 - 스킬 지침 정리 (동작은 같음). `/ak:implement`·`/ak:design`·`/ak:workflow`·`/ak:review` 에서 문장 속에 그냥 섞여 있던 `ak workflow …`·`ak pack …`·`ak recommend …` 명령을 코드 표기로 바꾸고, 붙어 있던 문장을 항목별로 나눴습니다.
 - `/ak:workflow` 와 `/ak:design` 에 똑같이 있던 설계 독립 반론(`challenge`) 설명은 실제로 쓰는 `/ak:design` 에만 두고, `/ak:workflow` 에는 설정값의 뜻만 남겼습니다.

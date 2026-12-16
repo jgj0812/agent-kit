@@ -1,12 +1,12 @@
 ---
 name: autopilot
-description: 사용자가 "자리 비울게", "자는 동안 진행해 줘", "아침 7시까지 해 둬" 라고 할 때 쓴다. 테스트까지 승인된 기능을 사람 없이 구현·리뷰·문서까지 진행한다 (승인·머지·push 는 안 함). `/autopilot schedule` 은 예약 관리.
-argument-hint: "[기간: 90m | 6h | until 07:30] [기능 id...] | schedule <HH:MM> [기간] [daily|weekdays|once] | schedule off | schedule list"
+description: 사용자가 "자리 비울게", "자는 동안 진행해 줘", "돌아왔어" 라고 할 때 쓴다. 테스트까지 승인된 기능을 사람 없이 구현·리뷰·문서까지 진행한다 (승인·머지·push 는 안 함). 돌아와서 요약·멈춤은 `/autopilot end`, 예약은 `schedule`.
+argument-hint: "[기간: 90m | 6h | until 07:30] [기능 id...] | end [keep] | schedule <HH:MM> [기간] [daily|weekdays|once] | schedule off | schedule list"
 ---
 
 # /autopilot — 자리 비움 실행
 
-인자: $ARGUMENTS
+인자: $ARGUMENTS — 첫 낱말이 `end` 면 아래 "복귀" 절만, `schedule` 이면 0절만 따른다.
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따르고, 아래 **부재 규칙**이 그 위에 덧붙는다.
 ```bash
@@ -18,6 +18,9 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 
 등록 전에 `$A preflight` 를 실행해 보여 주고, 경고가 있으면 먼저 고칠지 묻는다 (예약 실행 중에는 권한을 물을 수 없다). 등록 결과와 주의(PC 가 꺼져 있으면 안 됨, 로그인 상태 필요, Windows 절전 해제 타이머)를 전한다. **예약 등록은 사용자가 이 명령으로 요청했을 때만** 한다.
 
+## 복귀 (`end`) — 여기서 끝
+사용자가 돌아와 직접 입력한 것이다. 이 절에는 아래 부재 규칙을 적용하지 않는다. `~/.agent-kit/reference/autopilot-end.md` 를 읽고 그 절차(진행 중이면 멈추기 → 안 본 보고서 요약 → 다음 행동 제안 → 확인 표시)를 따른다. `end keep` 이면 멈추지 않고 요약만 한다.
+
 ## 1. 시작
 1. 메인 체크아웃(main 브랜치)인지 확인한다.
 2. `$A start <기간> [--scheduled] [id...]` — 기간이 없으면 8h. `AK_CONDUCTOR` 가 설정된 `ak` 세션이면 지휘자를 자동 판별하며, 필요하면 `--conductor <claude|codex|agy|copilot>` 을 직접 지정할 수 있다(`preflight` 도 같음). 이미 진행 중이면 이어 간다 (`--resume` 인자도 같은 뜻).
@@ -26,7 +29,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
    - 예약 실행이면: 보고서에 남았으니 그대로 진행한다. 거부되는 명령은 그때 그 기능을 멈춤 처리한다.
 3-1. **원격 동기화**: `ak github sync` (`~/.agent-kit/GITHUB.md` 4절 — 자리 비움 중엔 무엇이 나와도 멈추지 않고 저널에 남김).
 4. `$A queue` 로 대기열을 본다. 비어 있으면 `$A finish "할 일 없음 (tests-approved 이후 단계의 기능이 없음)"` 하고 끝낸다.
-5. 사용자가 앞에 있으면 한 번에 보여 준다: 대기열, 마감 시각, "이제 자리를 비우셔도 됩니다. 돌아오면 `/endpilot` 을 입력하세요." 그 뒤로는 묻지 않는다.
+5. 사용자가 앞에 있으면 한 번에 보여 준다: 대기열, 마감 시각, "이제 자리를 비우셔도 됩니다. 돌아오면 `/autopilot end` 를 입력하세요." 그 뒤로는 묻지 않는다.
 
 ## 2. 기능마다 반복 (대기열 순서대로)
 각 단계를 시작하기 전에 `$A check` — 0 이 아니면 지금 단계를 마무리하고 4번으로.

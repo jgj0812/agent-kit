@@ -1,12 +1,6 @@
----
-name: endpilot
-description: 사용자가 "돌아왔어", "자리 비운 동안 어떻게 됐어", "자동 진행 멈춰" 라고 할 때 쓴다. 자리 비움 실행을 끝내고 완료·멈춤·질문·사용량을 요약한다.
-argument-hint: "[keep: 진행 중인 실행을 멈추지 않고 요약만]"
----
+# 자리 비움에서 복귀 (`/autopilot end`, 지휘자 절차)
 
-# /endpilot — 복귀
-
-인자: $ARGUMENTS
+`/autopilot end [keep]` 일 때 따른다. 사용자가 돌아와 직접 입력한 것이므로 `/autopilot` 의 부재 규칙은 적용하지 않는다 (질문해도 된다). `keep` 이면 진행 중인 실행을 멈추지 않고 지금까지만 요약한다.
 
 ```bash
 A="bash $HOME/.agent-kit/bin/autopilot.sh"
@@ -16,7 +10,7 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 `$A status`:
 - 진행 중이고 인자가 `keep` 이 아니면 `$A stop` — "지금 단계가 끝나면 멈춥니다" 라고 알린다.
   - 이 세션에서 돌던 실행이면(사용자가 같은 창으로 돌아옴) 진행 중인 외부 실행이 끝나기를 기다린 뒤 `$A finish "사용자 복귀"`.
-  - 예약 실행(`runner.pid` 있음)이면 실행기가 알아서 마무리한다. 기다리지 말고 지금까지의 보고서로 요약한다 (나중에 `/endpilot` 을 다시 하면 마지막 부분까지 보인다).
+  - 예약 실행(`runner.pid` 있음)이면 실행기가 알아서 마무리한다. 기다리지 말고 지금까지의 보고서로 요약한다 (나중에 `/autopilot end` 를 다시 하면 마지막 부분까지 보인다).
 - `keep` 이면 멈추지 않고 지금까지만 요약한다.
 
 ## 2. 요약 (안 본 보고서 전부, 오래된 것부터)
@@ -34,6 +28,6 @@ A="bash $HOME/.agent-kit/bin/autopilot.sh"
 - 남은 작업이 많으면 "다시 맡기고 가실 거면 `/autopilot`" 을 안내한다.
 
 ## 4. 마무리
-요약한 보고서마다 `$A ack <보고서>` — 다음 `/endpilot` 에서 다시 나오지 않게 한다.
+요약한 보고서마다 `$A ack <보고서>` — 다음 `/autopilot end` 에서 다시 나오지 않게 한다.
 `bash ~/.agent-kit/bin/journal.sh - endpilot "<한 줄 결론>"`
 - 보고서에 `대체` 줄이 있으면 어느 역할을 어느 엔진이 대신 맡았는지 묶어서 알린다. 같은 엔진이 여러 번 실패했으면 `/team disable <엔진>` 으로 당분간 끌지, 원인(`/doctor`)부터 볼지 묻는다.

@@ -60,7 +60,7 @@
 | 품질 기준 정하기·바꾸기, 예외 추가 | `/constraints` (7절) | 기준 변경 자체 |
 | 리뷰를 통과한 구현을 동작은 그대로 두고 정리 | `/simplify <id>` | 없음 |
 | 매뉴얼 스크린샷 / MCP 연결 | `/shots` / `/doctor mcp` | 설치·연결 자체 |
-| 자리 비운 동안 진행 / 돌아와서 확인 | `/autopilot [기간]` / `/endpilot` (8절) | 시작 전 점검 경고가 있을 때만 |
+| 자리 비운 동안 진행 / 돌아와서 확인 | `/autopilot [기간]` / `/autopilot end` (8절) | 시작 전 점검 경고가 있을 때만 |
 
 - `/quick` 은 기준(동작 불변, 테스트·설계 변경 없음, 파일 5개 이하)을 넘으면 멈추고 다른 흐름으로 넘긴다.
 - 버그를 고치다 설계가 틀렸다는 걸 알게 되면 `/design-change` 로 옮긴다.
@@ -106,10 +106,10 @@
 - 숫자 기준은 `CONSTRAINTS.md` 의 표이고, 구현 검증 때 `constraints.sh check 검증` 으로 실행한다. 기준과 예외를 바꾸는 것은 사용자뿐이다. `CONSTRAINT_EXCEPTION_NEEDED:` 보고가 오면 사용자에게 묻는다.
 - 리뷰를 통과한 뒤의 정리는 `/simplify` 가 한다 — 동작·테스트는 그대로, 검증을 다시 통과해야 받아들인다.
 
-## 8. 자리 비움 실행 (/autopilot, /endpilot)
+## 8. 자리 비움 실행 (/autopilot, /autopilot end)
 - `bash ~/.agent-kit/bin/autopilot.sh status --json` 이 `"active":true` 면 **부재 모드**다. 어떤 스킬을 따르든 `autopilot` 스킬의 "부재 규칙"이 우선한다: 묻지 않고 `autopilot.sh blocked` 로 질문을 남긴 뒤 그 기능만 멈추고 다음으로 간다.
 - 부재 모드에서도 승인 잠금·테스트 보호·머지 금지는 그대로다. `tests-approved` 이후 단계만 진행한다.
-- 사용자가 돌아왔다고 하면("돌아왔어", "뭐 했어?") `/endpilot` 을 제안한다.
+- 사용자가 돌아왔다고 하면("돌아왔어", "뭐 했어?") `/autopilot end` 를 제안한다.
 
 ## 9. Git / worktree
 - 기능별 기준 브랜치는 `impl/<id>`, 작업 폴더는 저장소 밖 `../<저장소이름>.worktrees/<id>`다. 독립 작업은 여기에 -T번호를 붙여 분리한다.

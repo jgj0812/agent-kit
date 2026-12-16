@@ -13,7 +13,7 @@
 | 승인 | `/ak:approve <id>` |
 | [실행 전 계획](workflow.md#실행-전-계획) | `/ak:status plan` · 터미널에서 `ak plan` (특정 기능은 `ak plan '003-search'`) |
 | 진행 상황·다음에 칠 명령 / 중단된 작업 이어 하기 | 세션에서 `/ak:status` (또는 "다음 뭐 해?") / `/ak:resume` · 터미널에서 [`ak resume`](autopilot.md#터미널에서-이어-하기) |
-| 자리를 비우는 동안 맡기기 / 돌아와서 확인 | `/ak:autopilot [기간]` / `/ak:endpilot` |
+| 자리를 비우는 동안 맡기기 / 돌아와서 확인 | `/ak:autopilot [기간]` / `/ak:autopilot end` |
 | 자리 비움 실행 예약 (작업 스케줄러) | `/ak:autopilot schedule 01:00 6h` |
 | 역할·모델 배정 보기와 바꾸기 | `/ak:team` |
 | [변경에 맞는 설계 점검](workflow.md#변경에-맞는-설계-점검) | `ak design-check '003-search'`로 선택한 설계 항목의 누락 확인. `--guide`로 해당 지침만 조회 |

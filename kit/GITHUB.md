@@ -46,7 +46,7 @@ bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/ex
 - 저널: `journal.sh - github "설계 확인: <판정> …"`
 
 ## 4. 자리 비움 중
-동기화는 그대로 한다. `diverged`·`dirty` 와 설계 확인 `REVISE` 는 **멈추지 않고** 저널에 남기고(`--ack` 하지 않음) 원래 작업을 계속한다. `/endpilot` 이 저널에서 모아 보여 준다.
+동기화는 그대로 한다. `diverged`·`dirty` 와 설계 확인 `REVISE` 는 **멈추지 않고** 저널에 남기고(`--ack` 하지 않음) 원래 작업을 계속한다. `/autopilot end` 가 저널에서 모아 보여 준다.
 
 ## 5. 주의
 - 키트 밖 변경에서 **내 커밋(작성자 이메일 = git user.email)은 뺀다**. 내가 다른 PC 에서 키트 없이 고친 것도 빠진다.

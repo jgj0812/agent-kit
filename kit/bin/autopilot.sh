@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
-# 자리 비움 실행(/autopilot)과 복귀(/endpilot)의 상태 관리. 프로젝트 메인 체크아웃에서 실행한다.
+# 자리 비움 실행(/autopilot)과 복귀(/autopilot end)의 상태 관리. 프로젝트 메인 체크아웃에서 실행한다.
 #
 #   autopilot.sh start [기간] [--scheduled] [id...]   시작 (기간: 90m, 6h, until 07:30 / 없으면 8h). 이미 돌고 있으면 이어 감
 #   autopilot.sh preflight                    시작 전 점검 (권한·엔진). 문제는 보고서에 남긴다
@@ -12,10 +12,10 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   autopilot.sh note <id> <결과> <내용>       보고서에 한 줄 (결과: 완료|멈춤|실패|건너뜀|진행)
 #   autopilot.sh blocked <id> <질문>           사람이 답해야 할 질문을 보고서에 남김
 #   autopilot.sh finish [이유]                 끝내기: 요약·사용량 기록, 잠자기 방지 해제
-#   autopilot.sh stop                         멈춤 요청 (지금 단계가 끝나면 멈춘다) — /endpilot 이 쓴다
+#   autopilot.sh stop                         멈춤 요청 (지금 단계가 끝나면 멈춘다) — /autopilot end 가 쓴다
 #   autopilot.sh status [--json]              진행 중/마지막 실행 요약
-#   autopilot.sh reports [--unread]           보고서 목록 (--unread: /endpilot 이 아직 안 본 것)
-#   autopilot.sh ack <보고서>                  /endpilot 이 봤다고 표시
+#   autopilot.sh reports [--unread]           보고서 목록 (--unread: /autopilot end 가 아직 안 본 것)
+#   autopilot.sh ack <보고서>                  /autopilot end 가 봤다고 표시
 set -uo pipefail
 KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
 [[ -f "$KIT_DIR/bin/env.sh" ]] && source "$KIT_DIR/bin/env.sh" 2>/dev/null

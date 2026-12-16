@@ -15,7 +15,7 @@ argument-hint: "[plan [기능-id ...] [--engine 엔진] | watch | runs [기능 i
 2. 필요하면 `specs/*/spec.md` 의 frontmatter(depends_on, parallel_safe)를 추가로 본다.
 3. 표로 보여준다: id | 제목 | 상태 | worktree 유무 | 보류 사유 | 다음 행동.
 4. 상태와 실제 git 상태가 어긋나거나 의존성 순환·선행 기능 대기가 있으면 보류 사유와 해결 순서를 함께 표시한다.
-5. `state.sh` 에 확인하지 않은 자리 비움 보고서가 있으면 `/endpilot` 으로 확인하자고 안내한다.
+5. `state.sh` 에 확인하지 않은 자리 비움 보고서가 있으면 `/autopilot end` 로 확인하자고 안내한다.
 6. `.agents/lessons.md` 의 "기능별 기록" 최근 5줄로 **하네스 성적표**를 한 줄 요약한다 (예: "최근 5개 기능: 리뷰 평균 1.4회, 설계 변경 2건, 교정 0건 — 개선 중"). `candidate` 교훈이 3개 이상 쌓였으면 `/retro all` 을 제안한다.
 7. `bash ~/.agent-kit/bin/usage.sh` 로 남은 사용량을 한 줄씩 요약한다 (예: "사용량: Claude 5h 34%·7d 12% / Codex 5h 39%·7d 15% / agy 62% 남음"). 90% 이상인 창이 있으면 ⚠ 와 함께 `/quota` 를 제안한다. 위임 통계는 `/quota stats` 로 안내한다.
 8. state.sh 의 "키트 버전" 줄을 그대로 보여 준다. 프로젝트 버전이 낡았거나 기록이 없으면 `/upgrade-project` 를 제안한다.
@@ -69,7 +69,7 @@ R="bash $HOME/.agent-kit/bin/runs.sh"
 | main 에 반영 | `/finish <id>` (직접 입력) · GitHub 은 `/push`·`/merge` (직접 입력) |
 | GitHub 연동·원격 동기화·CI·PR 정리 | `/github` |
 | 같은 실수 막기 (회고) | `/retro <id>` · `/retro all` |
-| 자리 비울 때 · 돌아왔을 때 | `/autopilot` · `/endpilot` |
+| 자리 비울 때 · 돌아왔을 때 | `/autopilot` · `/autopilot end` |
 | 끊긴 작업 이어 하기 · 복구 지점 | `/resume` · `/resume checkpoint` |
 | 리뷰 로그·닫힌 칸·서브에이전트 다시 보기 | `/status runs` |
 | 사용량 · 예산 · 위임 통계 | `/quota` · `/quota budget` · `/quota stats` |

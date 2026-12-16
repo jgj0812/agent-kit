@@ -28,7 +28,7 @@ if [[ -d .agents ]]; then
   AP="$(bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/autopilot.sh" status 2>/dev/null | head -1)"
   [[ -n "$AP" ]] && echo "- 자리 비움: $AP"
   UNREAD="$(bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/autopilot.sh" reports --unread 2>/dev/null | wc -l)"
-  (( UNREAD > 0 )) && echo "- ⚠ 아직 안 본 자리 비움 보고서 ${UNREAD}개 → /endpilot"
+  (( UNREAD > 0 )) && echo "- ⚠ 아직 안 본 자리 비움 보고서 ${UNREAD}개 → /autopilot end"
 fi
 
 echo

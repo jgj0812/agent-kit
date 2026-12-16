@@ -36,7 +36,7 @@ Claude Code, Codex, Antigravity, GitHub Copilot 중 하나로 개발을 지휘�
 | main 반영 · GitHub 올리기·머지 (직접 입력) | `/ak:finish <id>` · `/ak:push` · `/ak:merge` |
 | 현황·다음 할 일 / 실행 계획 | `/ak:status` / `/ak:status plan` |
 | 끊긴 작업 이어 하기 / 복구 지점 | `/ak:resume` / `/ak:resume checkpoint` |
-| 자리 비울 때 / 돌아왔을 때 | `/ak:autopilot` / `/ak:endpilot` |
+| 자리 비울 때 / 돌아왔을 때 | `/ak:autopilot` / `/ak:autopilot end` |
 | 남은 사용량 / 위임 예산 / 위임 통계 | `/ak:quota` / `/ak:quota budget` / `/ak:quota stats` |
 | 역할별 엔진·모델 | `/ak:team` |
 | 진행 방식 / 전문 팩 / 설정 추천 | `/ak:workflow` / `/ak:workflow pack` / `/ak:workflow recommend` |

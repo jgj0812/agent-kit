@@ -1,5 +1,5 @@
 'use strict';
-// GitHub의 최신 정식 릴리스만 사용한다. 인증은 gh에 맡긴다.
+// GitHub의 최신 정식 릴리스만 사용한다. 공개 주소(HTTPS)로 먼저 받고, 막히면 설치·로그인된 gh 로 대신 받는다.
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const {execFileSync} = require('child_process');
 const {join, resolve, dirname, relative, sep} = path;
@@ -48,6 +48,48 @@ function gh(...args) {
   } catch {
     throw Error('GitHub 릴리스 조회·다운로드 실패. gh 설치와 gh auth status, 저장소 읽기 권한, 배포 파일을 확인하세요.');
   }
+}
+
+// ---- 받는 곳: 공개 주소 먼저, 안 되면 gh ----------------------------------------------
+let source = 'web';
+async function fetchOk(url, accept) {
+  if (typeof fetch !== 'function') throw Error('이 Node.js 에는 fetch 가 없음');
+  let res;
+  try {
+    res = await fetch(url, {headers:{'User-Agent':'agent-kit-updater', Accept:accept}, redirect:'follow',
+      signal:AbortSignal.timeout(120000)});
+  } catch (e) { throw Error('연결 실패 ('+String(e.cause?.code || e.name || e.message)+')'); }
+  if (!res.ok) throw Error('HTTP '+res.status+([403,429].includes(res.status) ? ', 요청 한도 초과일 수 있음' : ''));
+  return res;
+}
+function useGh(err) {
+  try { verifyAccess(); }
+  catch (g) { throw Error('GitHub 공개 주소에서 받지 못했습니다 ('+err.message+'). gh 로 대신 받을 수도 없습니다: '+g.message); }
+  source = 'gh';
+}
+async function latestTag() {
+  if (source === 'web') {
+    try {
+      const j = await (await fetchOk('https://api.github.com/repos/'+repo+'/releases/latest','application/vnd.github+json')).json();
+      if (typeof j?.tag_name !== 'string') throw Error('응답 형식 오류');
+      console.log('✅ GitHub 공개 주소 확인');
+      return j.tag_name;
+    } catch (e) { useGh(e); }
+  }
+  return gh('view','--json','tagName','--jq','.tagName');
+}
+async function download(tag, to, dir) {
+  const names = ['agent-kit-'+to+'.zip', 'SHA256SUMS.txt'];
+  if (source === 'web') {
+    try {
+      for (const n of names) {
+        const res = await fetchOk('https://github.com/'+repo+'/releases/download/'+tag+'/'+n, 'application/octet-stream');
+        fs.writeFileSync(join(dir,n), Buffer.from(await res.arrayBuffer()));
+      }
+      return;
+    } catch (e) { useGh(e); }
+  }
+  gh('download',tag,'--pattern',names[0],'--pattern',names[1],'--dir',dir);
 }
 
 function resolveSources(src) {
@@ -162,8 +204,7 @@ async function main(args) {
   const undo = mode[0] === '--rollback';
   const saved = undo && stat(last) ? JSON.parse(text(last)) : null;
   if (undo && saved?.to !== from) throw Error('현재 설치 버전에 맞는 복구 기록이 없습니다.');
-  if (!undo) verifyAccess();
-  const tag = undo ? 'v'+saved.from : gh('view','--json','tagName','--jq','.tagName');
+  const tag = undo ? 'v'+saved.from : await latestTag();
   if (!tag.startsWith('v')) throw Error('정식 릴리스 태그가 아닙니다.');
   const to = tag.slice(1);
   version(to);
@@ -195,7 +236,7 @@ async function main(args) {
     } else {
       const dir = fs.mkdtempSync(join(os.tmpdir(),'agent-kit-release-'));
       try {
-        gh('download',tag,'--pattern','agent-kit-'+to+'.zip','--pattern','SHA256SUMS.txt','--dir',dir);
+        await download(tag,to,dir);
         const src = unpack(dir,to);
         verifyRelease(src);
         install(src,from,to);

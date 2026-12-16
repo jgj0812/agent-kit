@@ -470,6 +470,7 @@ g_rules() {
   bad_list=""; for v in new-project adopt team doctor; do grep -qF 'reference/agy-perms.md' "$SRC/skills/$v/SKILL.md" || bad_list+="$v "; done
   grep -l 'agy-perms.js add --missing' "$SRC"/skills/*/SKILL.md >/dev/null 2>&1 && bad_list+="(스킬에 절차 복사본 남음) "
   [[ -z "$bad_list" ]] && ok "agy 권한 절차: reference/agy-perms.md 한 곳" || bad "agy 권한 절차: $bad_list"
+  for f in kit/roles/simplifier.md engines/claude/agents/simplifier.md kit/reference/simplify.md; do if grep -q 'BLOCKED' "$SRC/$f"; then ok "simplifier BLOCKED 약속: $f"; else bad "simplifier BLOCKED 약속 없음: $f"; fi; done
   if grep -q 'ROLE: <이름>' "$SRC/kit/WORKFLOW.md"; then bad "WORKFLOW.md 에 역할 모드 줄이 남음 (작업자에게 실리지 않음 — delegate.sh 머리말로)"; else ok "WORKFLOW.md 에 역할 모드 줄 없음 (작업자 약속은 delegate.sh 머리말)"; fi
   grep -q '`다음: <바로 칠 명령>`' "$SRC/kit/WORKFLOW.md" && ok "WORKFLOW.md: 스킬 끝에 '다음:' 명령 한 줄 규칙" || bad "WORKFLOW.md 에 '다음:' 규칙 없음"
   local skbad="$T/skills-broken"; rm -rf "$skbad"; cp -R "$SRC/skills" "$skbad"

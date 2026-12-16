@@ -21,6 +21,7 @@ ROLE: simplifier
 bash ~/.agent-kit/bin/delegate.sh simplifier "$WT" "$REPO/.agents/runs/$ID-simplifier.prompt.md" "$REPO/.agents/runs/$ID-simplifier.out.md"
 ```
 엔진이 `claude` 면(종료코드 3) `simplifier` 서브에이전트에게 같은 내용으로 맡긴다. 그 밖의 종료코드는 `~/.agent-kit/DELEGATE.md` 4절.
+결과가 `BLOCKED:` 로 시작하면 2단계 검증을 하지 않는다. simplifier 가 이미 커밋한 것이 있으면 `git -C "$WT" revert --no-edit "$BEFORE"..HEAD` 로 되돌리고 이유를 알린다. 기능은 정리 전 상태로 그대로 진행할 수 있다.
 
 ## 2. 지휘자 검증 — 하나라도 실패하면 정리 전체를 되돌린다
 1. `bash ~/.agent-kit/bin/services.sh up` 후 worktree 에서 전체 테스트·lint 통과

@@ -42,7 +42,7 @@ bash ~/.agent-kit/bin/state.sh
 | `approved` | `tests/<id>` worktree 유무와 미커밋 변경 | `write-tests` (worktree 에 변경이 남아 있으면 3단계 검증부터) |
 | `tests-draft` | worktree 미커밋 변경 | 변경이 있으면 테스트 작성이 중간에 멈춘 것 → `write-tests` 3단계부터. 없으면 승인 대기 → 요약을 다시 보여주고 `/approve <id>` 안내 |
 | `tests-approved` | `impl/<id>` 브랜치 유무 | `implement` |
-| `implementing` | 작업별 계획이 있으면 `ak steps '<id>'`와 커밋·관련 테스트·남은 작업 대조, worktree 미커밋 변경, 테스트 통과 여부 | implement 3단계 전체 검증을 통과하고 변경이 커밋돼 있으면 `review` 로. 아니면 구현자에게 "이전 구현이 중단됨. `git status`·`git diff` 로 진행 상황을 확인하고 이어서 완료할 것" 을 덧붙여 `implement` 2단계부터 |
+| `implementing` | 작업별 계획이 있으면 `ak steps '<id>'`와 커밋·관련 테스트·남은 작업 대조, worktree 미커밋 변경, 테스트 통과 여부 | implement 3단계 전체 검증을 통과하고 변경이 커밋돼 있으면 `review` 로. 아니면 구현자에게 "이전 구현이 중단됨. `git status`·`git diff` 로 진행 상황을 확인하고 이어서 완료할 것" 을 덧붙여 `implement` 2단계부터. `ak steps` 에서 진행·통과·실패·통합을 구분해, 진행 중인 작업은 다시 시작하지 않고 실패한 작업만 `~/.agent-kit/reference/incremental.md` 에 따라 재개한다 |
 | `in-review` | 리뷰 결과 파일 | 결과가 있으면 `review` 3단계(결과 처리)부터, 없으면 리뷰 재위임 |
 | `review-passed` / `review-skipped` | `docs/manual`, `CHANGELOG.md` 변경 여부 | `docs` |
 | `documented` | - | "머지할 준비가 됐어요. `/finish <id>` 를 입력해 주세요" |
@@ -63,10 +63,7 @@ bash ~/.agent-kit/bin/state.sh
 ## 하지 않는 것
 - 남아 있는 승인 토큰을 근거로 승인 처리하지 않는다 (토큰은 `/approve` 스킬만 쓴다. 24시간이 지났으면 무효).
 - 진단만으로 판단이 안 되는 상태(파일이 손상됐거나, 상태값과 git 이 크게 어긋남)는 추측해서 고치지 않는다. 발견한 내용을 보여주고 사용자에게 묻는다.
-
-`ak checkpoint diff <id>`로 마지막 복구 지점과 비교한다. 파일 내용은 저장하지 않으므로 자동 복원을 시도하지 않는다.
-
-ak steps 결과에서 진행·통과·실패·통합을 구분한다. 진행 중인 작업을 다시 시작하지 않는다. 실패한 작업만 incremental.md에 따라 재개한다. 구현과 수정은 implement 2~3단계의 기록된 주체와 검증을 따른다. 직접 구현도 테스트 작성·리뷰와 분리하고 기존 재시도 한도를 유지한다.
+- 복구 지점으로 자동 복원하지 않는다 (파일 내용은 저장하지 않는다). `ak checkpoint diff <id>` 로 마지막 복구 지점과 비교만 한다.
 
 ## 복구 지점 (`checkpoint`)
 1. 인자가 없으면 `ak checkpoint --json`으로 목록을 조회한다. 특정 기능은 `ak checkpoint list '003-search' --json`, 최신 기록과 현재 상태 비교는 `ak checkpoint diff '003-search' --json`을 쓴다.

@@ -1,12 +1,12 @@
 ---
 name: review
-description: 사용자가 "리뷰해 줘", "코드 검토", "다시 리뷰", "다른 AI 한테 봐 달라고 해" 라고 할 때 쓴다. 구현이 끝난 기능을 다른 에이전트(agents.conf 의 REVIEWER)에게 교차 리뷰시키고, 필요한 수정이 있으면 구현자에게 되돌린다.
-argument-hint: "<기능 id>"
+description: 사용자가 "리뷰해 줘", "다시 리뷰", "다른 AI 한테 봐 달라고 해", "정리해 줘" 라고 할 때 쓴다. 구현이 끝난 기능을 다른 에이전트(REVIEWER)에게 교차 리뷰시키고 수정이 필요하면 구현자에게 되돌린다. 통과 뒤 동작은 그대로 둔 정리는 `/review simplify <id>`.
+argument-hint: "<기능 id> | simplify <기능 id>"
 ---
 
 # /review
 
-대상 기능: $ARGUMENTS
+대상 기능: $ARGUMENTS — 첫 낱말이 `simplify` 면 아래 "정리" 절만 따른다 (대상은 그 뒤의 기능 id).
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.
 
@@ -52,13 +52,16 @@ bash ~/.agent-kit/bin/delegate.sh reviewer "$WT" "$REPO/.agents/runs/$ID-reviewe
 - 결과를 worktree 의 `specs/<id>/review.md` 에 **회차별로 덧붙여** 저장하고 커밋한다 (`## Round N — 날짜 — 판정` 제목 아래에 민감정보를 가린 리뷰 결과와 정정 내역). 이전 회차를 지우지 않는다 — `/retro` 가 회차별 지적을 교훈의 근거로 쓴다. (`review.md` 는 보호 브랜치에서도 허용된다)
 - 판정별:
   - `PASS` / `PASS_WITH_NOTES` → 메인 체크아웃 spec 상태 `review-passed`. 제안 사항은 요약해서 보여준다.
-    **정리(Refactor)**: 제안에 `[정리]` 항목이 있으면 해당 작업의 `simplify` 설정에 따라 — `auto` 면 바로 `simplify` 스킬, `ask` 면 "동작은 그대로 두고 정리할까요?" 를 묻고(자리 비움 중이면 묻지 않고 건너뛴 뒤 `autopilot.sh note <id> 진행 "정리 제안 N개 — /simplify <id>"`), `off` 면 건너뛴다.
+    **정리(Refactor)**: 제안에 `[정리]` 항목이 있으면 해당 작업의 `simplify` 설정에 따라 — `auto` 면 바로 아래 "정리" 절, `ask` 면 "동작은 그대로 두고 정리할까요?" 를 묻고(자리 비움 중이면 묻지 않고 건너뛴 뒤 `autopilot.sh note <id> 진행 "정리 제안 N개 — /review simplify <id>"`), `off` 면 건너뛴다.
     그리고 사람 승인 없이 바로 `docs` 스킬로 이어가 매뉴얼과 CHANGELOG 를 갱신한다 (머지 여부는 그 뒤에 묻는다).
   - `CHANGES_REQUIRED` → `~/.agent-kit/reference/debugging.md`에 따라 기존 실패와 원인·가설을 비교하고 "반드시 수정" 항목은 `ak workflow run '<id>' fix` 로 기록하고 기존 구현 주체가 수정한다 (`implement` 스킬의 2~3단계와 같은 방식, 수정 항목을 프롬프트에 포함). 수정 중에도 메인 상태는 in-review를 유지하고 전체 검증 후 다시 리뷰.
     **최대 2회** 반복. 그래도 `CHANGES_REQUIRED` 면 멈추고, 쟁점을 정리해 사용자에게 판단을 요청한다.
 - 리뷰어 지적이 스펙 자체의 문제라면(스펙이 틀렸거나 빠짐) 구현을 고치지 말고 사용자에게 스펙 수정 여부를 묻는다.
 - 리뷰 결과에 **설계 이탈**이 있으면: 구현을 설계에 맞출지, 설계를 구현에 맞게 바꿀지 리뷰어 의견과 함께 사용자에게 묻는다.
   구현 수정 → `CHANGES_REQUIRED` 와 같이 구현자에게 되돌림. 설계 갱신 → `design-change` 스킬.
+
+## 정리 (`simplify`) — 리뷰를 통과한 뒤
+`~/.agent-kit/reference/simplify.md` 를 읽고 그 절차(상태 확인 → SIMPLIFIER 에게 맡기기 → 지휘자 검증, 실패하면 되돌림 → 변경이 크면 재리뷰 → 보고)를 따른다. 테스트 파일은 고치지 않고, 검증을 다시 통과해야만 받아들인다.
 
 ## 웹 UI
 

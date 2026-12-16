@@ -1,6 +1,6 @@
 ---
 name: simplifier
-description: 리뷰를 통과한 구현을 동작을 바꾸지 않고 정리한다 (TDD 의 Refactor 단계). /simplify 에서 SIMPLIFIER 엔진이 claude 일 때 쓴다.
+description: 리뷰를 통과한 구현을 동작을 바꾸지 않고 정리한다 (TDD 의 Refactor 단계). /review simplify 에서 SIMPLIFIER 엔진이 claude 일 때 쓴다.
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---
 

@@ -30,7 +30,7 @@
 | [스킬·프리셋 평가와 리뷰 품질](evaluation.md) | `ak eval workflow` · `ak eval skill review` · `ak eval compare full balanced`로 평가 범위 미리보기. `ak stats`로 리뷰 분류와 수정 회차 확인 |
 | [프로젝트 사용량·성과 통계](watching.md#위임-통계) | `/ak:quota stats` · 터미널에서 `ak stats` (최근 7일 저장은 `ak stats --days '7' --export 'week.csv'`) |
 | 품질 기준 정하기·바꾸기·예외 | `/ak:constraints` |
-| 리뷰 통과 후 동작은 그대로 두고 정리 | `/ak:simplify <id>` |
+| 리뷰 통과 후 동작은 그대로 두고 정리 | `/ak:review simplify <id>` |
 | 매뉴얼 스크린샷 / MCP 연결 | `/ak:shots` / `/ak:doctor mcp` |
 | 개발자 유지보수 매뉴얼 전체 생성·갱신 | `/ak:docs dev` (Codex `$ak:docs dev`) → [사용법](workflow.md#개발자-유지보수-매뉴얼) |
 | 닫힌 Herdr 칸 내용 다시 보기 | `/ak:status runs [기능id] [역할]` |

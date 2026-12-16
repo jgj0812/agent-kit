@@ -440,12 +440,12 @@ g_rules() {
   [[ -z "$bad_list" ]] && ok "/ak:team 역할 묶음 안내에 모든 역할 (GitHub 포함)" || bad "/ak:team 역할 묶음에서 빠진 역할: $bad_list"
   # 1.60.0 스킬 합치기: 흡수된 스킬은 없고, 합친 스킬에 그 갈래 절이 있어야 함
   bad_list=""
-  for v in dashboard plan budget stats recommend pack checkpoint runs mcp-setup endpilot; do [[ -e "$SRC/skills/$v" ]] && bad_list+="$v(남음) "; done
-  for v in 'status:## 실행 계획 (`plan`)' 'status:## 계속 보기 (`watch`)' 'status:## 실행 기록 (`runs`)' 'status:| `/status runs` |' 'doctor:reference/mcp.md' 'autopilot:## 복귀 (`end`)' 'status:## 상황별 스킬 지도' 'quota:## 위임 예산 (`budget`)' 'quota:## 위임 통계 (`stats`)' \
+  for v in dashboard plan budget stats recommend pack checkpoint runs mcp-setup endpilot simplify; do [[ -e "$SRC/skills/$v" ]] && bad_list+="$v(남음) "; done
+  for v in 'status:## 실행 계획 (`plan`)' 'status:## 계속 보기 (`watch`)' 'status:## 실행 기록 (`runs`)' 'status:| `/status runs` |' 'doctor:reference/mcp.md' 'autopilot:## 복귀 (`end`)' 'review:## 정리 (`simplify`)' 'status:## 상황별 스킬 지도' 'quota:## 위임 예산 (`budget`)' 'quota:## 위임 통계 (`stats`)' \
            'workflow:## 전문 팩 (`pack`)' 'workflow:## 설정 추천 (`recommend`)' 'resume:## 복구 지점 (`checkpoint`)'; do
     grep -qF -- "${v#*:}" "$SRC/skills/${v%%:*}/SKILL.md" || bad_list+="${v%%:*}에 '${v#*:}' 없음 "
   done
-  [[ -z "$bad_list" ]] && ok "겹치던 스킬 10개를 status·quota·workflow·resume·doctor·autopilot 갈래로 합침 (runs·mcp-setup·endpilot 포함)" || bad "스킬 합치기: $bad_list"
+  [[ -z "$bad_list" ]] && ok "겹치던 스킬 11개를 status·quota·workflow·resume·doctor·autopilot·review 갈래로 합침 (runs·mcp-setup·endpilot·simplify 포함)" || bad "스킬 합치기: $bad_list"
   grep -q '"다음 뭐 해?"' "$SRC/skills/status/SKILL.md" && ok "/ak:status 가 \"다음 뭐 해?\" 를 받음" || bad "/ak:status description 에 \"다음 뭐 해?\" 없음"
   # 1.66.0 스킬 지도: status 의 "상황별 스킬 지도" 에 모든 스킬이 있어야 함
   local map_tbl; map_tbl="$(sed -n '/^## 상황별 스킬 지도/,$p' "$SRC/skills/status/SKILL.md")"; bad_list=""

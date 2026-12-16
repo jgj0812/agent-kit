@@ -11,7 +11,7 @@
 | 이름 | 값 | 설명 |
 |---|---|---|
 | `TEST_WRITER` `IMPLEMENTER` `REVIEWER` `DOC_WRITER` `DESIGN_REVIEWER` `SPEC_READER` | `claude` · `codex` · `agy` · `copilot` · `custom` | 역할을 맡을 엔진. 비어 있으면 `claude` |
-| `SIMPLIFIER` | 위와 같음 | 정리(`/simplify`) 담당. 비우면 구현자와 같은 엔진 |
+| `SIMPLIFIER` | 위와 같음 | 정리(`/review simplify`) 담당. 비우면 구현자와 같은 엔진 |
 | `GITHUB` | 위와 같음 | GitHub 정리(`/push` 의 PR 초안, CI 실패 분석, PR·이슈 정리 — 읽기 전용) 담당. 비우면 Copilot 이 설치돼 있고 꺼져 있지 않으면 `copilot`, 아니면 `claude` |
 | `<엔진>_MODEL_<역할>` | 모델 이름 | 예: `AGY_MODEL_DOC_WRITER="gemini-4-carbon-low"`, `CLAUDE_MODEL_IMPLEMENTER="sonnet"`(opus·sonnet·haiku·inherit). 엔진마다 따로 저장돼서 엔진을 바꿔도 남음. 없으면 엔진 기본 모델. 단, 되읽기(`SPEC_READER`)·GitHub 정리(`GITHUB`)를 Claude 가 맡으면 기본 `sonnet` (지휘자 모델로 돌리려면 `CLAUDE_MODEL_SPEC_READER="opus"` 처럼 지정) |
 | `CODEX_EFFORT_<역할>` | `minimal` · `low` · `medium` · `high` · `xhigh` | Codex 추론 강도. 없으면 되읽기·GitHub 정리는 `low`, 검토 역할(리뷰·설계 검토)은 `medium`, 나머지는 Codex 기본 |

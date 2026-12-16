@@ -64,7 +64,7 @@ R="bash $HOME/.agent-kit/bin/runs.sh"
 | 오타·문구·설정값 같은 사소한 수정 | `/quick` |
 | 스펙 승인 뒤 테스트 만들기 | `/write-tests <id>` → 사용자가 `/approve <id>` |
 | 구현 | `/implement <id>` |
-| 리뷰 · 정리 · 문서 | `/review <id>` · `/simplify <id>` · `/docs <id>` |
+| 리뷰 · 정리 · 문서 | `/review <id>` · `/review simplify <id>` · `/docs <id>` |
 | 매뉴얼 전체 점검 · 개발자 매뉴얼 · 스크린샷 | `/docs all` · `/docs dev` · `/shots` |
 | main 에 반영 | `/finish <id>` (직접 입력) · GitHub 은 `/push`·`/merge` (직접 입력) |
 | GitHub 연동·원격 동기화·CI·PR 정리 | `/github` |

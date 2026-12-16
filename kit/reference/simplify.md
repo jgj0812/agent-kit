@@ -1,12 +1,6 @@
----
-name: simplify
-description: 사용자가 "정리해 줘", "리팩터링", "코드 다듬어" 라고 할 때 쓴다. 리뷰를 통과한 구현을 동작은 그대로 두고 정리한다 (리뷰의 [정리] 제안 처리).
-argument-hint: "<기능 id>"
----
+# 리뷰 뒤 정리 (`/review simplify <id>`, 지휘자 절차)
 
-# /simplify — 정리 (Refactor)
-
-대상: $ARGUMENTS
+리뷰를 통과한 구현을 동작은 그대로 두고 정리한다 (TDD 의 Refactor 단계). `/review simplify <id>` 이거나, 리뷰 결과 처리에서 `simplify` 설정이 `auto`(또는 `ask` 에 사용자가 동의)일 때 따른다.
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 원칙: `~/.agent-kit/roles/simplifier.md` (Addy Osmani agent-skills 의 code-simplification 기반).
 
 ## 0. 확인

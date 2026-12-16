@@ -2,6 +2,12 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.69.0 (2026-12-16)
+- `/ak:simplify` 를 `/ak:review simplify <id>` 로 합쳤습니다 (스킬 29개 → 28개). 하는 일은 같습니다: 리뷰를 통과한 구현을 동작·테스트는 그대로 두고 정리하고, 검증을 다시 통과하지 못하면 되돌립니다. Codex 지휘자는 `$ak:review simplify <id>`. "정리해 줘" 라고 말해도 됩니다.
+  - 리뷰 직후 자동 정리 설정(`simplify`: `ask`·`auto`·`off`)과 정리 담당 역할(`SIMPLIFIER`)은 그대로입니다.
+  - Claude Code 에 기본으로 있는 `/simplify` 와 이름이 겹치던 것도 없어집니다.
+- 정리 절차는 `reference/simplify.md` 로 옮겨, `/ak:review` 를 부를 때 실리는 분량은 거의 늘지 않습니다.
+
 ## 1.68.0 (2026-12-16)
 - `/ak:endpilot` 을 `/ak:autopilot end` 로 합쳤습니다 (스킬 30개 → 29개). 하는 일은 같습니다: 돌아와서 `/ak:autopilot end` (진행 중이면 멈추고 보고서 요약), 멈추지 않고 요약만 `/ak:autopilot end keep`. Codex 지휘자는 `$ak:autopilot end`. "돌아왔어" 라고 말해도 됩니다.
 - 복귀 절차는 `reference/autopilot-end.md` 로 옮겨, 자리 비움 실행 때 `/ak:autopilot` 을 부를 때 실리는 분량은 거의 늘지 않습니다.

@@ -32,7 +32,7 @@ Claude Code, Codex, Antigravity, GitHub Copilot 중 하나로 개발을 지휘�
 |---|---|
 | 새 기능·큰 변경 / 버그 / 사소한 수정 | `/ak:spec` / `/ak:bugfix` / `/ak:quick` |
 | 승인 (직접 입력) | `/ak:approve <id>` |
-| 테스트 → 구현 → 리뷰 → 정리 → 문서 | `/ak:write-tests` → `/ak:implement` → `/ak:review` → `/ak:simplify` → `/ak:docs` |
+| 테스트 → 구현 → 리뷰 → 정리 → 문서 | `/ak:write-tests` → `/ak:implement` → `/ak:review` → `/ak:review simplify` → `/ak:docs` |
 | main 반영 · GitHub 올리기·머지 (직접 입력) | `/ak:finish <id>` · `/ak:push` · `/ak:merge` |
 | 현황·다음 할 일 / 실행 계획 | `/ak:status` / `/ak:status plan` |
 | 끊긴 작업 이어 하기 / 복구 지점 | `/ak:resume` / `/ak:resume checkpoint` |

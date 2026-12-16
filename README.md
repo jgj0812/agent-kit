@@ -67,3 +67,7 @@ Claude Code, Codex, Antigravity, GitHub Copilot 중 하나로 개발을 지휘�
 | [docs/watching.md](docs/watching.md) | 진행 화면 보기: 로그, Herdr 칸과 배치, `/runs`, 서브에이전트 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 처음 써볼 때 확인할 것, fnm·nvm, 한글 깨짐 |
 | [kit/reference/agents-conf.md](kit/reference/agents-conf.md) | `agents.conf` 의 모든 설정과 기본값 |
+
+## 라이선스
+
+[MIT](LICENSE)

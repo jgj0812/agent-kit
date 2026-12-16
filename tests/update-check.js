@@ -13,7 +13,7 @@ const run = (cmd,args,opts={}) => cp.execFileSync(cmd,args,{windowsHide:true,enc
 const read = f => fs.readFileSync(f,'utf8').trim();
 const write = (f,s) => fs.writeFileSync(f,s);
 fs.mkdirSync(repo);
-for (const p of ['kit','scripts','skills','engines','.gitattributes','docs','install.sh','install.ps1','README.md'])
+for (const p of ['kit','scripts','skills','engines','.gitattributes','docs','install.sh','install.ps1','README.md','LICENSE'])
   fs.cpSync(join(src,p),join(repo,p),{recursive:true});
 const v = read(join(repo,'kit','VERSION'));
 const manifest = join(repo,'kit','reference','prerequisites.json');
@@ -68,7 +68,7 @@ assert.equal(run(bash,[join(kit,'bin','ak'),'version']),'1.48.0');
 env.FAIL_GH = 'auth';
 assert.throws(()=>update('--check'),/gh auth login/);
 env.FAIL_GH = 'repo';
-assert.throws(()=>update('--check'),/읽기 권한/);
+assert.throws(()=>update('--check'),/저장소 접근/);
 delete env.FAIL_GH;
 assert.match(update('--check'),/업데이트 가능/);
 assert.equal(read(version),'1.48.0');
@@ -158,5 +158,6 @@ run(bash,[join(zipInstall,'agent-kit','install.sh'),'--no-mcp','--no-codex-condu
   env:{...env, HOME:zipHome, USERPROFILE:zipHome, AGENT_KIT_HOME:join(zipHome,'.agent-kit'),
     CODEX_HOME:join(zipHome,'.codex'), CLAUDE_CONFIG_DIR:join(zipHome,'.claude')},
 });
+assert.ok(fs.existsSync(join(zipInstall,'agent-kit','LICENSE')), '배포 ZIP 에 LICENSE 없음');
 assert.ok(fs.existsSync(join(zipHome,'.agent-kit','skills','team','SKILL.md')));
 assert.ok(fs.existsSync(join(zipHome,'.claude','agents','doc-writer.md')));

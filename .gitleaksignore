@@ -1,0 +1,2 @@
+# 자체 시험의 비밀값 탐지 확인용 가짜 GitHub 토큰 (순서대로 쓴 값, 실제 토큰 아님)
+ea5825353dd9105267285439aceb1fa9e4d60dd6:tests/selftest.sh:github-pat:1546

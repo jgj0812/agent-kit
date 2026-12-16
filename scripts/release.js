@@ -23,7 +23,7 @@ const prevIdx = prevVersion ? sections.findIndex(s => s.startsWith(prevVersion+'
 const entries = tag === 'v1.47.0' ? sections.slice(0,2)
   : prevIdx > 0 ? sections.slice(0,prevIdx)
   : sections.slice(0,1);
-const files = ['kit','skills','engines','docs','README.md','install.sh','install.ps1'];
+const files = ['kit','skills','engines','docs','README.md','LICENSE','install.sh','install.ps1'];
 const paths = git('ls-tree','-r',sha,'--',...files).split('\n');
 for (const item of paths) {
   const name = item.split('\t')[1];
@@ -54,7 +54,7 @@ function distributionTree(){
       .replace('\tskills/','\tclaude/skills/')
       .replace('\tengines/claude/agents/','\tclaude/agents/'));
     execFileSync('git',['update-index','--index-info'],{...options,input:mapped.join('\n')+'\n'});
-    const archiveFiles=['kit','claude','docs','README.md','install.sh','install.ps1'];
+    const archiveFiles=['kit','claude','docs','README.md','LICENSE','install.sh','install.ps1'];
     if(mapped.some(line=>line.includes('\tengines/'))) archiveFiles.splice(2,0,'engines');
     return { tree: execFileSync('git',['write-tree'],options).trim(), archiveFiles };
   } finally { fs.rmSync(temp,{recursive:true,force:true}); }

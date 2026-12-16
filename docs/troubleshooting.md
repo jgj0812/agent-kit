@@ -1,6 +1,6 @@
 # 처음 써볼 때 확인할 것과 문제 해결
 
-엔진을 시작할 수 없으면 `ak doctor --prerequisites`를 실행하세요. Windows에서 Git Bash나 Node.js를 찾지 못해도 PowerShell에서 이 명령과 `ak update`를 실행할 수 있습니다. 버전 관리자가 여러 개면 표시된 Node.js 경로부터 확인하세요. WinGet이 없으면 Microsoft Store에서 앱 설치 관리자를 받거나 Git for Windows, Node.js LTS, GitHub CLI를 직접 설치하세요. unzip은 Git Bash에서 `unzip -v`로 확인하세요.
+엔진을 시작할 수 없으면 `ak doctor --prerequisites`를 실행하세요. Windows에서 Git Bash나 Node.js를 찾지 못해도 PowerShell에서 이 명령과 `ak update`를 실행할 수 있습니다. 버전 관리자가 여러 개면 표시된 Node.js 경로부터 확인하세요. WinGet이 없으면 Microsoft Store에서 앱 설치 관리자를 받거나 Git for Windows와 Node.js LTS를 직접 설치하세요. GitHub CLI는 `ak update`에 필요하지 않습니다. unzip은 Git Bash에서 `unzip -v`로 확인하세요.
 
 `ak` 실행기까지 없으면 [최신 ZIP을 검증한 뒤 재설치](releases.md)하세요. 기존 역할 설정과 LOCAL.md는 유지됩니다.
 

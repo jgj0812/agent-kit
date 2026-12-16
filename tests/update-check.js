@@ -52,8 +52,17 @@ run(process.execPath,[join(kit,'bin','conductor-setup.js'),'claude']);
 const stub = join(base,'mock-gh.js');
 write(stub,`const cp = require('child_process'), fs = require('fs'), path = require('path');
 const original = cp.execFileSync;
+// 공개 주소(fetch) 가짜: FAKE_HTTP=fail 이면 연결 실패, 아니면 ASSET_DIR 의 파일을 돌려준다
+globalThis.fetch = async (url) => {
+  fs.appendFileSync(process.env.CALL_LOG,'fetch '+url+'\\n');
+  if(process.env.FAKE_HTTP === 'fail') throw Error('mock offline');
+  const body = /\\/releases\\/latest$/.test(url) ? Buffer.from(JSON.stringify({tag_name:'v${v}'}))
+    : fs.readFileSync(path.join(process.env.ASSET_DIR,url.split('/').pop()));
+  return {ok:true,status:200,json:async()=>JSON.parse(body),arrayBuffer:async()=>body};
+};
 cp.execFileSync = (cmd,args,opts) => {
   if(cmd !== 'gh') return original(cmd,args,opts);
+  fs.appendFileSync(process.env.CALL_LOG,'gh '+args.join(' ')+'\\n');
   if(args[0] === process.env.FAIL_GH) throw Error('mock');
   if(args[0] === 'auth' || args[0] === 'repo') return '';
   if(args[1] === 'view') return 'v${v}';
@@ -63,14 +72,24 @@ cp.execFileSync = (cmd,args,opts) => {
   return '';
 };`);
 const update = (...args) => run(process.execPath,['-r',stub,join(kit,'bin','update.js'),...args],
-  {env:{...env, ASSET_DIR:assets},stdio:['ignore','pipe','pipe']});
+  {env:{...env, ASSET_DIR:assets, CALL_LOG:calls},stdio:['ignore','pipe','pipe']});
+const calls = join(base,'calls.log');
+write(calls,'');
 assert.equal(run(bash,[join(kit,'bin','ak'),'version']),'1.48.0');
+// 공개 주소가 막히면 gh 로 대신 받고, gh 도 안 되면 두 이유를 함께 알린다
+env.FAKE_HTTP = 'fail';
 env.FAIL_GH = 'auth';
-assert.throws(()=>update('--check'),/gh auth login/);
+assert.throws(()=>update('--check'),/공개 주소[\s\S]*gh auth login/);
 env.FAIL_GH = 'repo';
 assert.throws(()=>update('--check'),/저장소 접근/);
 delete env.FAIL_GH;
 assert.match(update('--check'),/업데이트 가능/);
+assert.match(read(calls),/gh release view/);
+// 이후 흐름은 gh 가 전혀 안 되는 상태에서 공개 주소로만 받는다
+delete env.FAKE_HTTP;
+env.FAIL_GH = 'auth';
+write(calls,'');
+assert.match(update('--check'),/공개 주소 확인[\s\S]*업데이트 가능/);
 assert.equal(read(version),'1.48.0');
 const originalZip = fs.readFileSync(zip);
 const originalSum = read(sum);
@@ -100,6 +119,8 @@ write(inventory,original);
 update('--yes');
 assert.equal(read(version),v);
 assert.equal(JSON.parse(read(plugin)).version,v);
+assert.doesNotMatch(read(calls),/gh release/, 'gh 없이 업데이트해야 하는데 gh 로 받음');
+assert.match(read(calls),/fetch https:\/\/github\.com\/jgj0812\/agent-kit\/releases\/download\/v[\d.]+\/agent-kit-[\d.]+\.zip/);
 const guide=join(kit,'reference','packs','documents','PACK.md');
 assert.ok(fs.existsSync(guide));
 const splitModules = [
@@ -120,6 +141,7 @@ assert.equal(JSON.parse(read(plugin)).version,'1.48.0');
 assert.ok(!fs.existsSync(guide));
 assert.equal(read(conf),'IMPLEMENTER=claude');
 assert.throws(()=>update('--rollback','--yes'),/복구 기록/);
+delete env.FAIL_GH;   // 예전 실행기(1.48.0)는 gh 로만 받는다
 // 태그가 있는 체크아웃에서는 당시 실행기와 스크립트로도 전환한다.
 const tag = 'refs/tags/v1.48.0';
 if (run('git',['tag','--list','v1.48.0'],{cwd:src})) {

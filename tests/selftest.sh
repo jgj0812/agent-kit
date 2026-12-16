@@ -377,7 +377,7 @@ g_update() {
   fi
   section "정식 릴리스와 자체 업데이트"
   run node "$SRC/tests/update-check.js" "$T"
-  expect_rc 0 "패키지 생성·버전 비교·체크섬·실패 복구·설정 보존·롤백"
+  expect_rc 0 "패키지 생성·gh 없이 공개 주소로 받기·gh 대체·버전 비교·체크섬·실패 복구·설정 보존·롤백"
 }
 
 g_rules() {

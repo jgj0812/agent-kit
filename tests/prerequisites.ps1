@@ -63,12 +63,9 @@ Invoke-KitPrerequisites -InstallMissing -NodeMethod fnm
 Assert-KitTest (@(Get-Content "$Root\calls").Count -eq 3) '기존 fnm 재사용'
 Expect-KitFailure { Install-KitNode fnm $false } '기본값'
 Write-TestCommand gh 'exit /b 1'
-Assert-KitTest (!(Get-KitReport check $manifest).ok -and (Get-KitReport rollback $manifest).ok) '조회와 복구 기준'
-Expect-KitFailure { Invoke-KitPrerequisites -Phase update } '필수'
-Assert-KitTest (@(Get-Content "$Root\calls").Count -eq 3) 'CI에서 외부 설치 생략'
+Assert-KitTest ((Get-KitReport check $manifest).ok -and (Get-KitReport update $manifest).ok -and (Get-KitReport rollback $manifest).ok) 'gh 없이 조회·업데이트·복구 기준 충족'
 Invoke-KitPrerequisites -Phase update -InstallMissing
-Assert-KitTest ((Get-KitReport update $manifest).ok) 'gh 설치 후 재점검'
-Write-TestCommand gh 'exit /b 1'
+Assert-KitTest (@(Get-Content "$Root\calls").Count -eq 3) 'gh 없어도 업데이트 점검에서 외부 설치 없음'
 Write-TestCommand winget 'exit /b 1'
 Expect-KitFailure { Invoke-KitPrerequisites -InstallMissing -IncludeRecommended } '설치 실패'
 $file = "$Root\profile.ps1"

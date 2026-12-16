@@ -2,7 +2,7 @@
 
 ## 처음 설치하거나 1.47.0 이하에서 올릴 때
 
-1. [정식 릴리스](https://github.com/jgj0812/agent-kit/releases/latest)에서 `agent-kit-<버전>.zip`과 `SHA256SUMS.txt`를 같은 폴더에 받습니다. Private 저장소에 접근할 수 있는 계정이 필요합니다.
+1. [정식 릴리스](https://github.com/jgj0812/agent-kit/releases/latest)에서 `agent-kit-<버전>.zip`과 `SHA256SUMS.txt`를 같은 폴더에 받습니다. 로그인 없이 받을 수 있습니다.
 2. Windows에서는 `Get-FileHash .\agent-kit-1.49.0.zip -Algorithm SHA256` 결과를 체크섬 파일과 비교하세요. 파일명은 받은 버전에 맞춥니다. macOS에서는 `shasum -a 256 -c SHA256SUMS.txt`, Linux에서는 `sha256sum -c SHA256SUMS.txt`를 사용합니다. 값이 다르면 설치하지 마세요.
 3. 압축을 풀고 `agent-kit` 폴더에서 Windows는 `powershell -ExecutionPolicy Bypass -File .\install.ps1`, macOS/Linux는 `bash install.sh`를 실행합니다. 새 터미널에서 `ak version`을 확인합니다.
 
@@ -26,9 +26,11 @@ macOS와 Linux에서는 `bash install.sh --check-only`로 확인하고 패키지
 
 1.48.0에서 1.49.0으로 올릴 때는 기존 업데이트 프로그램이 실행됩니다. 실행이 안 되면 1.49.0 ZIP으로 재설치하세요. 1.49.0부터는 내려받은 ZIP에서 요구사항 JSON만 읽어 파일을 교체하기 전에 다시 점검합니다. 호환되지 않거나 설치를 취소하면 기존 키트를 유지합니다.
 
-`--check`는 Node.js와 GitHub CLI, `--rollback`은 Node.js만 확인합니다. 두 모드에서는 외부 프로그램 설치를 제안하지 않습니다. 일반 업데이트는 Git, Bash, Node.js, GitHub CLI와 unzip이 필요합니다. `--yes`는 키트 적용 확인만 생략합니다. CI에서는 미리 도구를 준비하세요. 복구해도 별도로 설치한 프로그램은 유지됩니다.
+`--check`와 `--rollback`은 Node.js만 확인합니다. 두 모드에서는 외부 프로그램 설치를 제안하지 않습니다. 일반 업데이트는 Git, Bash, Node.js와 unzip이 필요합니다. GitHub CLI(`gh`)는 없어도 됩니다. `--yes`는 키트 적용 확인만 생략합니다. CI에서는 미리 도구를 준비하세요. 복구해도 별도로 설치한 프로그램은 유지됩니다.
 
-`gh auth status`로 로그인 상태를 확인하고 필요하면 직접 `gh auth login`을 실행하세요. 로그인 후에도 조회가 실패하면 `gh repo view jgj0812/agent-kit`으로 저장소 접근을 확인하세요.
+1.62.0부터 `ak update`는 GitHub 공개 주소(`api.github.com`, `github.com`)에서 바로 받습니다. 회사 프록시나 요청 한도(시간당 60회) 때문에 막히면, `gh`가 설치·로그인돼 있을 때 `gh`로 대신 받습니다. 둘 다 안 되면 두 이유를 함께 알려 줍니다. 이때는 `gh auth status`로 로그인 상태를 확인하고 필요하면 직접 `gh auth login`을 실행하세요.
+
+1.61.x 이하에 설치된 업데이트 프로그램은 아직 `gh`로만 받습니다. 1.62.0으로 올리는 이번 한 번은 `gh`를 설치·로그인해 `ak update`를 실행하거나, 위 "처음 설치" 절차대로 ZIP으로 재설치하세요.
 
 | 명령 | 동작 |
 |---|---|

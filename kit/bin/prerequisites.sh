@@ -19,9 +19,9 @@ done
 if ! node -e 'process.exit(0)' >/dev/null 2>&1; then
   case "$phase" in
     install) names="git bash node npm gh unzip"; engines="codex claude agy copilot" ;;
-    check) names="node gh"; engines="" ;;
+    check) names="node"; engines="" ;;
     rollback) names="node"; engines="" ;;
-    update) names="git bash node gh unzip"; engines="" ;;
+    update) names="git bash node unzip"; engines="" ;;
     *) exit 2 ;;
   esac
   if ((json)); then printf '{"ok":false,"platform":"%s","tools":[' "$(uname -s)"; fi

@@ -26,7 +26,7 @@ function verifyAccess() {
   try { execFileSync('gh',['auth','status','--hostname','github.com'],{...options,windowsHide:true}); }
   catch { throw Error('GitHub 인증 실패. gh auth login 후 gh auth status로 확인하세요.'); }
   try { execFileSync('gh',['repo','view',repo,'--json','name'],{...options,windowsHide:true}); }
-  catch { throw Error(repo+' 비공개 저장소 읽기 권한과 네트워크 연결을 확인하세요.'); }
+  catch { throw Error(repo+' 저장소 접근과 네트워크 연결을 확인하세요.'); }
   console.log('✅ GitHub 인증 및 저장소 접근 확인');
 }
 

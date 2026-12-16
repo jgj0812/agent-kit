@@ -28,7 +28,7 @@ macOS와 Linux에서는 `bash install.sh --check-only`로 확인하고 패키지
 
 `--check`는 Node.js와 GitHub CLI, `--rollback`은 Node.js만 확인합니다. 두 모드에서는 외부 프로그램 설치를 제안하지 않습니다. 일반 업데이트는 Git, Bash, Node.js, GitHub CLI와 unzip이 필요합니다. `--yes`는 키트 적용 확인만 생략합니다. CI에서는 미리 도구를 준비하세요. 복구해도 별도로 설치한 프로그램은 유지됩니다.
 
-`gh auth status`로 로그인 상태를 확인하고 필요하면 직접 `gh auth login`을 실행하세요. 로그인 후에도 조회가 실패하면 `gh repo view jgj0812/agent-kit`으로 비공개 저장소 접근 권한을 확인하세요.
+`gh auth status`로 로그인 상태를 확인하고 필요하면 직접 `gh auth login`을 실행하세요. 로그인 후에도 조회가 실패하면 `gh repo view jgj0812/agent-kit`으로 저장소 접근을 확인하세요.
 
 | 명령 | 동작 |
 |---|---|

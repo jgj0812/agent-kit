@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: 사용자가 "자리 비울게", "자는 동안 진행해 줘", "회의 동안 돌려 놔", "아침 7시까지 해 둬" 라고 할 때 쓴다. 자리를 비운 동안(잠, 외출, 회의) 테스트까지 승인된 기능을 사람 없이 진행한다 — 구현, 테스트 통과까지 반복, 교차 리뷰, 리뷰 지적 수정, 문서. 승인·머지·push 는 하지 않고, 사람이 정해야 할 일이 생기면 그 기능만 멈추고 다음 기능으로 간다. 돌아오면 /endpilot. "/autopilot schedule ..." 은 작업 스케줄러 예약을 관리한다.
+description: 사용자가 "자리 비울게", "자는 동안 진행해 줘", "아침 7시까지 해 둬" 라고 할 때 쓴다. 테스트까지 승인된 기능을 사람 없이 구현·리뷰·문서까지 진행한다 (승인·머지·push 는 안 함). `/autopilot schedule` 은 예약 관리.
 argument-hint: "[기간: 90m | 6h | until 07:30] [기능 id...] | schedule <HH:MM> [기간] [daily|weekdays|once] | schedule off | schedule list"
 ---
 

@@ -16,6 +16,9 @@ const userFiles = /^(LOCAL\.md|agents(\.[a-z]+)?\.conf)$/;
 const userOnly = ['approve', 'push', 'merge'];
 // Agent Skills 규격의 description 한도 (Codex 는 이름 64자 — 설치 이름 "ak:<이름>" 기준)
 const MAX_DESC = 1024, MAX_NAME = 64, EXAMPLE_WITHIN = 120;
+// 토큰 다이어트 (1.63.0): description 은 ak 세션마다 통째로 실린다 → 스킬마다·합계 바이트 상한 ("description: " 포함)
+const MAX_DESC_BYTES = 400, MAX_DESC_TOTAL = 8500;
+let descTotal = 0;
 
 const skills = fs.readdirSync(skillsDir).filter(s => fs.existsSync(path.join(skillsDir, s, 'SKILL.md')));
 const toolFile = t => ['.sh', '.js'].map(e => path.join(bin, t + e)).find(f => fs.existsSync(f));
@@ -48,6 +51,9 @@ for (const skill of skills) {
   if (!desc.startsWith('"') && desc.includes(': ')) bad(skill, 'description 의 ": " 를 큰따옴표로 감싸지 않음 (Copilot YAML)');
   const plain = desc.replace(/^"(.*)"$/, '$1');
   if ([...plain].length > MAX_DESC) bad(skill, `description 이 ${MAX_DESC}자를 넘음`);
+  const descBytes = Buffer.byteLength('description: ' + desc);
+  descTotal += descBytes;
+  if (descBytes > MAX_DESC_BYTES) bad(skill, `description 이 ${descBytes}바이트 — ${MAX_DESC_BYTES}바이트 이하로 줄이기 (매 세션 실림)`);
   if (userOnly.includes(skill) && field('disable-model-invocation') !== 'true')
     bad(skill, '사용자 전용 스킬인데 disable-model-invocation: true 가 없음');
   // 따옴표 없는 YAML 값에서 ' #' 뒤는 주석이 되어 description 이 잘린다
@@ -110,6 +116,7 @@ if (!process.argv[2]) {
     problems.push(`CONDUCTOR-agy.md 의 사용자 전용 스킬(${listed.join(',')}) ≠ disable-model-invocation 스킬(${marked.join(',')})`);
 }
 
+if (descTotal > MAX_DESC_TOTAL) problems.push(`description 합계 ${descTotal}바이트 — ${MAX_DESC_TOTAL}바이트 이하로 줄이기 (매 세션 실림)`);
 if (problems.length) {
   console.error('스킬 본문 검사 실패:\n  ' + problems.join('\n  '));
   process.exit(1);

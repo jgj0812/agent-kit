@@ -34,9 +34,10 @@ run_engine_codex() {
   CODEX="$(resolve_bin codex "${CODEX_BIN:-}")" || fail "codex 실행 파일을 찾지 못했습니다. bash ~/.agent-kit/bin/herdr-check.sh 또는 env.sh --check 로 확인하고, 필요하면 ~/.agent-kit/agents.conf 의 CODEX_BIN 을 지정하세요."
   SANDBOX="workspace-write"
   [[ $IS_REVIEWER == 1 ]] && SANDBOX="read-only"
-  # 역할별 추론 강도: CODEX_EFFORT_<ROLE> (설정이 없으면 검토 역할은 medium, 나머지는 codex 기본값)
+  # 역할별 추론 강도: CODEX_EFFORT_<ROLE> (설정이 없으면 되읽기·GitHub 정리는 low, 다른 검토 역할은 medium, 나머지는 codex 기본값)
   EFFORT_VAR="CODEX_EFFORT_${KEY}"
   if [[ -n "${!EFFORT_VAR+x}" ]]; then EFFORT="${!EFFORT_VAR}"
+  elif [[ $KEY == SPEC_READER || $KEY == GITHUB ]]; then EFFORT="low"
   elif [[ $IS_REVIEWER == 1 ]]; then EFFORT="medium"
   else EFFORT=""; fi
   [[ -n "$EFFORT" ]] && EFFORT_ARGS=(-c "model_reasoning_effort=\"$EFFORT\"")
@@ -121,8 +122,11 @@ run_engine_copilot() {
   COPILOT="$(resolve_bin copilot "${COPILOT_BIN:-}")" || fail "copilot 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command copilot).Source 로 경로를 확인해 ~/.agent-kit/agents.conf 의 COPILOT_BIN 에 넣어 주세요."
   mapfile -t CP_ARGS < <(node "$KIT_DIR/bin/copilot-args.js" "$ROLE" "$WORKDIR" $( (( SERVICES_ON )) && echo --services) | tr -d '\r')
   [[ ${#CP_ARGS[@]} -gt 0 ]] || fail "copilot 권한 인자를 만들지 못했습니다 (node $KIT_DIR/bin/copilot-args.js)"
-  # 역할별 추론 강도: COPILOT_EFFORT_<ROLE> (none|minimal|low|medium|high|xhigh|max, 없으면 모델 기본)
-  EFFORT_VAR="COPILOT_EFFORT_${KEY}"; EFFORT="${!EFFORT_VAR:-}"
+  # 역할별 추론 강도: COPILOT_EFFORT_<ROLE> (none|minimal|low|medium|high|xhigh|max, 없으면 되읽기·GitHub 정리는 low, 나머지는 모델 기본)
+  EFFORT_VAR="COPILOT_EFFORT_${KEY}"
+  if [[ -n "${!EFFORT_VAR+x}" ]]; then EFFORT="${!EFFORT_VAR}"
+  elif [[ $KEY == SPEC_READER || $KEY == GITHUB ]]; then EFFORT="low"
+  else EFFORT=""; fi
   [[ -n "$EFFORT" ]] && CP_ARGS+=(--reasoning-effort "$EFFORT")
   [[ -n "$MODEL" ]] && { MODEL_ARGS=(--model "$MODEL"); MODEL_Q="$(printf '%q ' "${MODEL_ARGS[@]}")"; }
   TO_VAR="COPILOT_TIMEOUT_${KEY}"; TO_DEF=30m; [[ $KEY == IMPLEMENTER ]] && TO_DEF=60m

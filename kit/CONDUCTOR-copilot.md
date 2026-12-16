@@ -18,11 +18,6 @@
   - `node ~/.agent-kit/bin/<도구>.js <인자>` → `ak <도구> <인자>`
   - 예: `bash ~/.agent-kit/bin/delegate.sh implementer "$WT" ...` → `ak delegate implementer 'C:\...\003-search' ...`
 - 스킬의 다른 셸 코드(`$WT`, `$(...)`, `&&` 등 bash 문법)는 지금 셸에 맞게 옮겨 쓴다. 경로는 실제 값으로 펼쳐 쓴다. git 명령은 그대로 쓴다.
-- **자주 쓰는 키트 CLI**:
-  - 실행 전 계획: `ak plan` 또는 `ak plan '003-search' --engine copilot` (스킬: `/ak:status plan`)
-  - 중단 지점 확인: `ak resume '003-search'` (현재 세션에서 이어 갈 때는 `/ak:resume` 스킬을 쓰고 새 엔진을 띄우지 않음)
-  - 프로젝트 위임 통계: `ak stats` 또는 `ak stats '003-search' --days '7' --export 'report.csv'` (스킬: `/ak:quota stats`, 계정 한도는 `/ak:quota`·`/usage`)
-  - 누락된 키트 파일 복구 미리보기·실행: `ak doctor --fix --dry-run` / 사용자가 요청하면 `ak doctor --fix`
 - **종료코드는 출력의 `[ak] 종료코드 N` 줄로 판단한다.** PowerShell 을 거치면 0 이 아닌 코드가 모두 1 로 보일 수 있다. 그 줄이 없으면 0 이다.
 
 ## 오래 걸리는 위임 (delegate)

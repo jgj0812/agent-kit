@@ -2,6 +2,9 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.69.11 (2026-12-16)
+- 지침 정리 (동작은 같음). `ak agy`·`ak copilot` 세션에 늘 실리는 `CONDUCTOR-agy.md`·`CONDUCTOR-copilot.md` 의 "자주 쓰는 키트 CLI" 목록(`ak plan`·`ak resume`·`ak stats`·`ak doctor --fix` 예시)을 뺐습니다 (세션마다 약 420자). 같은 내용은 `/ak:status plan`·`/ak:resume`·`/ak:quota stats`·`/ak:doctor` 와 `WORKFLOW.md` 에 있습니다. agy 의 상태줄 켜기·끄기(`ak statusline off agy`) 한 줄은 남겼습니다.
+
 ## 1.69.10 (2026-12-16)
 - 고침: 정리 담당(simplifier)에게 "막히면 멈추고 `BLOCKED: <이유>` 로 보고" 약속이 없어, 정리 전부터 테스트가 실패하거나 테스트를 돌릴 수 없을 때 어떻게 할지 정해져 있지 않았습니다. 역할 지침·Claude 서브에이전트에 이 약속을 넣고(커밋하지 않은 변경은 되돌림), `/ak:review simplify` 는 `BLOCKED` 결과를 받으면 검증 없이 정리 커밋을 되돌리고 기능을 정리 전 상태로 이어 갑니다.
 

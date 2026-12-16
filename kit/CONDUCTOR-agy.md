@@ -23,12 +23,7 @@
   - 예: `bash ~/.agent-kit/bin/delegate.sh implementer "$WT" ...` → `ak delegate implementer 'C:\...\003-search' ...`
 - 스킬의 다른 셸 코드(`$WT`, `$(...)`, `&&` 등 bash 문법)는 지금 셸에 맞게 옮겨 쓴다. 경로는 실제 값으로 펼쳐 쓴다. git 명령은 그대로 쓴다.
 - **`ak` 줄은 단순하게**: 한 줄에 `ak` 하나만, 인자는 작은따옴표로. `;`·`&`·`|`·`` ` ``·`$`·`<`·`>`·괄호를 섞지 않는다 — 키트 허용 규칙은 이런 기호가 없는 `ak` 줄만 묻지 않고 실행한다 (섞으면 매번 허락을 묻는다).
-- **자주 쓰는 키트 CLI**:
-  - 실행 전 계획: `ak plan` 또는 `ak plan '003-search' --engine agy` (스킬: `/ak:status plan`)
-  - 중단 지점 확인: `ak resume '003-search'` (현재 세션에서 이어 갈 때는 `/ak:resume` 스킬을 쓰고 새 엔진을 띄우지 않음)
-  - 프로젝트 위임 통계: `ak stats` 또는 `ak stats '003-search' --days '7' --export 'report.csv'` (스킬: `/ak:quota stats`, 계정 한도는 `/ak:quota`)
-  - 상태줄 켜기·끄기·확인: `ak statusline` / `ak statusline off agy` / `ak statusline on agy`
-  - 누락된 키트 파일 복구 미리보기·실행: `ak doctor --fix --dry-run` / 사용자가 요청하면 `ak doctor --fix`
+- 상태줄 켜기·끄기·확인: `ak statusline` / `ak statusline off agy` / `ak statusline on agy`
 - **종료코드는 출력의 `[ak] 종료코드 N` 줄로 판단한다.** PowerShell 을 거치면 0 이 아닌 코드가 모두 1 로 보일 수 있다. 그 줄이 없으면 0 이다.
 
 ## 오래 걸리는 위임 (delegate)

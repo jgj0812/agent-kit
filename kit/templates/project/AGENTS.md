@@ -1,7 +1,7 @@
 # AGENTS.md
 
 이 파일은 이 프로젝트에서 일하는 모든 에이전트(Claude Code, Codex 등)의 공통 지침이다.
-이 프로젝트는 agent-kit 로 관리한다. 키트 작업 규칙(`~/.agent-kit/WORKFLOW.md` — 스펙 → 테스트 → 구현 → 리뷰)과 스킬은 `ak claude`·`ak codex`·`ak agy` 로 연 세션에만 실린다. 지시에 그 규칙이 없고 프롬프트가 `ROLE:` 로 시작하지도 않는데 사용자가 키트 작업(스펙·승인·구현 위임 등)을 요청하면, `ak claude`(또는 `ak codex`·`ak agy`)로 다시 열라고 한 줄 알린다.
+이 프로젝트는 agent-kit 로 관리한다. 키트 작업 규칙(`~/.agent-kit/WORKFLOW.md` — 스펙 → 테스트 → 구현 → 리뷰)과 스킬은 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 으로 연 세션에만 실린다. 지시에 그 규칙이 없고 프롬프트가 `ROLE:` 로 시작하지도 않는데 사용자가 키트 작업(스펙·승인·구현 위임 등)을 요청하면, `ak claude`(또는 `ak codex`·`ak agy`·`ak copilot`)로 다시 열라고 한 줄 알린다.
 이 파일은 **이 프로젝트에만 해당하는 정보**를 담는다.
 
 ## 프로젝트 정보

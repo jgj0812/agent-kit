@@ -2300,6 +2300,19 @@ g_upgrade() {
   [[ -f "$PROJ/.agents/approvals/001-x" ]] && ok "올린 프로젝트에서 agent-kit:approve 토큰 생성" || bad "올린 뒤 토큰이 안 생김"
   run "${UP[@]}"; expect_rc 0 "다시 계획하면 할 일 없음"
 
+  section "업그레이드 — 1.69.7: AGENTS.md 키트 줄에 ak copilot"
+  fresh_kit; new_project; UP=(node "$KIT/bin/upgrade-project.js" --project "$PROJ")
+  run "${UP[@]}" --init; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "기준점" >/dev/null
+  # 1.69.6 프로젝트 흉내: copilot 이 빠진 키트 줄 + 사용자가 더한 줄
+  sed -i "4s/\`ak agy\`·\`ak copilot\` 으로 연/\`ak agy\` 로 연/; 4s/\`ak agy\`·\`ak copilot\`)로/\`ak agy\`)로/" "$PROJ/AGENTS.md"
+  echo "- 사용자: 우리 팀 메모" >> "$PROJ/AGENTS.md"
+  hasnt "흉내: 예전 줄에 copilot 없음" "ak copilot" "$PROJ/AGENTS.md"
+  git -C "$PROJ" commit -qam "예전 프로젝트" >/dev/null
+  run "${UP[@]}"; has "계획: AGENTS.md 키트 줄 갱신 (copilot)" "\[병합\] AGENTS.md — 키트가 쓴 줄 갱신" -
+  run "${UP[@]}" --apply; expect_rc 0 "--apply"
+  has "AGENTS.md 키트 줄에 ak copilot" "ak agy.·.ak copilot. 으로 연 세션에만" "$PROJ/AGENTS.md"
+  has "AGENTS.md 사용자 내용 보존 (copilot 갱신)" "우리 팀 메모" "$PROJ/AGENTS.md"
+
   section "업그레이드 — 1.25.1: 서브에이전트 훅을 프로젝트에서 뺌"
   fresh_kit; new_project; UP=(node "$KIT/bin/upgrade-project.js" --project "$PROJ")
   run "${UP[@]}" --init; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "기준점" >/dev/null

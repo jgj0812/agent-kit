@@ -2,6 +2,10 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.66.0 (2026-12-16)
+- `/ak:runs` 를 `/ak:status runs` 로 합쳤습니다 (스킬 32개 → 31개). 하는 일은 같습니다: `/ak:status runs` (최근 실행 목록), `/ak:status runs 002-list 구현`, `… open`, `… prev 1`, `/ak:status runs sub` (Claude 서브에이전트). Codex 지휘자는 `$ak:status runs`. 터미널 명령 `runs.sh` 는 그대로입니다.
+- `/ak:status` 의 "상황별 스킬 지도" 에 빠져 있던 스킬을 모두 넣었습니다: interview·design·design-change·docs all/dev·shots·github·retro·resume checkpoint·constraints·mcp-setup·upgrade-project. "무슨 스킬 써야 돼?" 라고 물으면 모든 스킬 중에서 골라 줍니다.
+
 ## 1.65.1 (2026-12-16)
 - 스킬 지침 정리 (동작은 같음). 스킬 끝에 따로 붙어 있던 문단을 알맞은 절 안으로 옮겼습니다 (autopilot·resume·quota·team·retro).
 - 여러 스킬에 똑같이 복사돼 있던 문장을 한 곳으로 모았습니다.

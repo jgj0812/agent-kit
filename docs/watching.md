@@ -4,7 +4,7 @@
 - [외부 엔진 진행 상황](#외부-엔진-진행-상황)
 - [Herdr 와 같이 쓰기 (추천)](#herdr-와-같이-쓰기-추천)
 - [칸 배치](#칸-배치-herdr_placement-기본-smart)
-- [닫힌 칸 다시 보기 (`/runs`)](#닫힌-칸-다시-보기-runs)
+- [닫힌 칸 다시 보기 (`/ak:status runs`)](#닫힌-칸-다시-보기-akstatus-runs)
 - [Claude 서브에이전트 진행 보기](#claude-서브에이전트-진행-보기)
 - [worktree 정리](#worktree-정리)
 
@@ -83,18 +83,19 @@ ak stats --engine codex --export 'codex.json'
 - 끝난 칸: 성공은 **5분** 뒤 닫힘(Enter 로 바로 닫기), 실패는 Enter 를 누를 때까지 열려 있습니다.
 - 다른 방식: `split`(항상 지휘자 옆), `agents-tab`(항상 agents 탭), `new-tab`(실행마다 새 탭), `child`(App: 사이드바 자식). 미리 보기: `bash ~/.agent-kit/bin/herdr-check.sh --placement split`
 
-## 닫힌 칸 다시 보기 (`/runs`)
+## 닫힌 칸 다시 보기 (`/ak:status runs`)
 칸에 나온 화면은 `.agents/runs/<이름>.out.md.screen` 에 그대로 남습니다 (같은 기능·역할의 이전 실행 3개까지 보관).
 ```
-/runs                     → 최근 실행 목록
-/runs 002-list 구현       → 그 화면 내용 (prev 1 = 그 전 실행)
-/runs 002-list 구현 open  → Herdr 옆 칸에 다시 띄우기 (q 로 닫기)
+/ak:status runs                     → 최근 실행 목록
+/ak:status runs 002-list 구현       → 그 화면 내용 (prev 1 = 그 전 실행)
+/ak:status runs 002-list 구현 open  → Herdr 옆 칸에 다시 띄우기 (q 로 닫기)
+/ak:status runs sub                 → Claude 서브에이전트 목록
 ```
-명령줄: `bash ~/.agent-kit/bin/runs.sh list | show <id> [역할] | open <id> [역할]`
+Codex 지휘자는 `$ak:status runs`. 명령줄: `bash ~/.agent-kit/bin/runs.sh list | show <id> [역할] | open <id> [역할]`
 
 ## Claude 서브에이전트 진행 보기
 Claude 가 맡은 역할(서브에이전트)도 외부 엔진처럼 볼 수 있습니다.
-- **Herdr 안**: 서브에이전트가 시작되면 옆 칸(또는 agents 탭)에 진행 화면이 뜹니다 — 실행한 명령, 읽고 고친 파일, 중간 메시지, 끝나면 마지막 보고. 5분 뒤 닫히고, 닫힌 뒤에도 `/runs` 로 다시 볼 수 있습니다.
+- **Herdr 안**: 서브에이전트가 시작되면 옆 칸(또는 agents 탭)에 진행 화면이 뜹니다 — 실행한 명령, 읽고 고친 파일, 중간 메시지, 끝나면 마지막 보고. 5분 뒤 닫히고, 닫힌 뒤에도 `/ak:status runs sub` 로 다시 볼 수 있습니다.
 - **상태줄**: `🧩 구현·리뷰 2개 12초 전` — 마지막 활동이 5분 넘게 없으면 노란색 ⚠.
 - **다른 창에서**: `bash ~/.agent-kit/bin/runs.sh sub --follow` (가장 최근 것을 실시간으로), `runs.sh sub` (목록), `runs.sh sub implementer` (지금까지 기록).
 - Claude Code 자체 기능도 있습니다: 입력창 아래 서브에이전트 패널, `/tasks` 에서 골라 Enter 로 대화 기록 보기.

@@ -64,7 +64,7 @@ Claude Code, Codex, Antigravity, GitHub Copilot 중 하나로 개발을 지휘�
 | [docs/workflow.md](docs/workflow.md) | 승인 잠금, 의도 확인·되읽기 검사, 설계 문서, 설계 변경, 품질 기준, 문서화·스크린샷, 버그, 사소한 변경, GitHub 연동, 회고 |
 | [docs/engines.md](docs/engines.md) | `/team` 과 프리셋, 못 쓰는 엔진, 설정 파일, 사용량, Codex·Antigravity·Copilot 지휘자, agy 주의, 의존 서비스(DB), MCP |
 | [docs/autopilot.md](docs/autopilot.md) | 자리 비움 실행과 예약, 중단했다가 이어 하기 |
-| [docs/watching.md](docs/watching.md) | 진행 화면 보기: 로그, Herdr 칸과 배치, `/runs`, 서브에이전트 |
+| [docs/watching.md](docs/watching.md) | 진행 화면 보기: 로그, Herdr 칸과 배치, `/status runs`, 서브에이전트 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 처음 써볼 때 확인할 것, fnm·nvm, 한글 깨짐 |
 | [kit/reference/agents-conf.md](kit/reference/agents-conf.md) | `agents.conf` 의 모든 설정과 기본값 |
 

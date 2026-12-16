@@ -38,7 +38,7 @@
   ```
   124 면 진행 상황 한 줄(출력의 "최근 진행")을 사용자에게 알리고 다시 `ak wait`. 여러 기능을 동시에 맡길 때는 `ak bg` 를 여러 번 한 뒤 차례로 `ak wait`.
 - 종료코드 처리는 `DELEGATE.md` 4절 그대로다. 단, **종료코드 3 은 나오지 않는다** — 역할이 `claude` 엔진이면 `delegate` 가 `claude -p` 를, `copilot` 엔진이면 별도의 `copilot -p` 를 실행한다.
-- **Copilot 자체의 서브에이전트(`task`)·`/fleet`·`run_dynamic_workflow` 로 키트 역할을 맡기지 않는다.** 역할 배정(`/ak:team`)·실행 기록(`/ak:runs`)·Herdr 칸·사용량 확인이 모두 `ak delegate` 를 거친다.
+- **Copilot 자체의 서브에이전트(`task`)·`/fleet`·`run_dynamic_workflow` 로 키트 역할을 맡기지 않는다.** 역할 배정(`/ak:team`)·실행 기록(`/ak:status runs`)·Herdr 칸·사용량 확인이 모두 `ak delegate` 를 거친다.
 
 ## Claude 전용 표현 바꿔 읽기
 | 스킬에 적힌 것 | GitHub Copilot CLI 에서 |

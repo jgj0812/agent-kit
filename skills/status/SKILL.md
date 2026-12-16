@@ -1,14 +1,14 @@
 ---
 name: status
-description: 사용자가 "다음 뭐 해?", "어디까지 했지", "실행 계획 보여 줘", "무슨 스킬 써야 돼?" 라고 할 때 쓴다. 기능별 진행 상황과 다음 명령을 보여 주고, 실행 계획(plan)과 한 화면 현황(watch)도 맡는다. 읽기만 한다.
-argument-hint: "[plan [기능-id ...] [--engine 엔진] | watch]"
+description: 사용자가 "다음 뭐 해?", "무슨 스킬 써야 돼?", "리뷰 로그 보여 줘", "서브에이전트 뭐 해?" 라고 할 때 쓴다. 진행 상황·다음 명령·스킬 지도와 실행 계획(plan)·계속 보기(watch)·실행 기록(runs)을 보여 준다. 읽기만 한다.
+argument-hint: "[plan [기능-id ...] [--engine 엔진] | watch | runs [기능 id] [역할] [prev N | open | sub]]"
 ---
 
-# /status — 현황·다음 할 일·실행 계획
+# /status — 현황·다음 할 일·실행 계획·실행 기록
 
-인자: $ARGUMENTS — 첫 낱말이 `plan` 이면 "실행 계획", `watch` 면 "계속 보기", 그 밖(비어 있음)은 "현황" 절을 따른다.
+인자: $ARGUMENTS — 첫 낱말이 `plan` 이면 "실행 계획", `watch` 면 "계속 보기", `runs` 면 "실행 기록", 그 밖(비어 있음)은 "현황" 절을 따른다.
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. **조회만 한다** — 파일·worktree 를 만들거나 외부 엔진에 위임하거나 배정을 바꾸지 않는다.
+전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. **조회만 한다** — 파일·worktree 를 만들거나 외부 엔진에 위임하거나 배정을 바꾸지 않는다 (`runs open` 이 Herdr 칸에 기록을 띄우는 것은 보기만 하는 것이라 괜찮다).
 
 ## 현황 (인자 없음)
 1. `bash ~/.agent-kit/bin/state.sh` 로 저장소·기능·외부 실행·저널 상태를 한 번에 읽는다. 엔진별 사용률·기능 예산·최근 7일 위임 성과가 필요하면 `ak dashboard --json` 도 한 번 읽는다 (오류 항목은 확인하지 못한 이유를 밝히고 나머지를 보여 준다).
@@ -37,23 +37,46 @@ argument-hint: "[plan [기능-id ...] [--engine 엔진] | watch]"
 ## 계속 보기 (`watch`)
 세션 안에서 무기한 기다리지 않는다. 터미널에서 `ak dashboard --watch '30'` 을 실행하라고 안내한다 (요청한 초 간격으로 갱신, Ctrl+C 로 끝냄). 지금 한 번 보는 것은 위 "현황" 을 따른다.
 
+## 실행 기록 (`runs`)
+외부 에이전트와 Claude 서브에이전트의 실행 기록·화면을 다시 보여 준다. 아래 "인자" 는 `runs` 뒤의 낱말이다.
+```bash
+R="bash $HOME/.agent-kit/bin/runs.sh"
+```
+- 인자 없음 → `$R list` 를 표로 보여 준다 (실행 · 시작 · 상태 · 화면 기록). 어느 것을 볼지 묻는다.
+- `<id> [역할]` → `$R show <id> [역할]`. 길면 처음 20줄과 끝 40줄, 오류·경고·결과 부분을 골라 보여 주고 전체 경로를 알려 준다. 역할은 한국어로 말해도 된다 (구현=implementer, 리뷰=reviewer, 테스트=test-writer, 문서=doc-writer, 설계 검토=design-reviewer, 되읽기=spec-reader, 정리=simplifier, GitHub=github).
+- `prev N` → `--prev N` (같은 기능·역할의 N번째 전 실행, 최근 3개까지 보관)
+- `open` → `$R open <id> [역할]` — Herdr 옆 칸에 기록을 다시 띄운다 (q 로 닫기). 사용자가 직접 스크롤하며 보고 싶어 할 때.
+- 진행 중인 실행이면 지금까지의 화면을 보여 주고, 계속 보려면 `open` 을 제안한다.
+- **Claude 서브에이전트** (`sub`, "서브에이전트 뭐 해?", "구현 서브에이전트 보여 줘"):
+  - 목록: `$R sub` (진행 중 · 마지막 활동 · 완료 시간)
+  - 지금까지 한 일: `$R sub <id 앞 몇 글자|역할>` — 실행한 명령·수정한 파일·중간 메시지가 시간순으로 나온다. 길면 끝 40줄과 마지막 보고만 보여 준다.
+  - 사용자가 직접 계속 보고 싶어 하면: 다른 창(또는 Herdr 칸)에서 `bash ~/.agent-kit/bin/runs.sh sub --follow` 를 실행하라고 안내한다. Claude Code 안에서는 `/tasks` 에서 그 서브에이전트를 골라 Enter 로도 볼 수 있다.
+
 ## 상황별 스킬 지도
 | 상황 | 명령 |
 |---|---|
 | 빈 폴더에서 새 프로젝트 | `/new-project` (직접 입력) |
 | 이미 있는 저장소에 키트 붙이기 | `/adopt` (직접 입력) |
+| 원하는 게 아직 흐릿할 때 (한 질문씩 확인) | `/interview` |
 | 새 기능·큰 변경 | `/spec` → 사용자가 `/approve <id>` |
+| 설계 문서(아키텍처·화면설계서·ADR) · 승인한 설계 바꾸기 | `/design <id>` · `/design-change <id>` → 사용자가 `/approve <id>` |
 | 버그 | `/bugfix` |
 | 오타·문구·설정값 같은 사소한 수정 | `/quick` |
 | 스펙 승인 뒤 테스트 만들기 | `/write-tests <id>` → 사용자가 `/approve <id>` |
 | 구현 | `/implement <id>` |
 | 리뷰 · 정리 · 문서 | `/review <id>` · `/simplify <id>` · `/docs <id>` |
+| 매뉴얼 전체 점검 · 개발자 매뉴얼 · 스크린샷 | `/docs all` · `/docs dev` · `/shots` |
 | main 에 반영 | `/finish <id>` (직접 입력) · GitHub 은 `/push`·`/merge` (직접 입력) |
+| GitHub 연동·원격 동기화·CI·PR 정리 | `/github` |
+| 같은 실수 막기 (회고) | `/retro <id>` · `/retro all` |
 | 자리 비울 때 · 돌아왔을 때 | `/autopilot` · `/endpilot` |
-| 끊긴 작업 이어 하기 | `/resume` |
+| 끊긴 작업 이어 하기 · 복구 지점 | `/resume` · `/resume checkpoint` |
+| 리뷰 로그·닫힌 칸·서브에이전트 다시 보기 | `/status runs` |
 | 사용량 · 예산 · 위임 통계 | `/quota` · `/quota budget` · `/quota stats` |
 | 역할별 엔진·모델 | `/team` |
 | 진행 방식 · 전문 팩 · 설정 추천 | `/workflow` · `/workflow pack` · `/workflow recommend` |
-| 설치·실행이 이상할 때 | `/doctor` |
+| 품질 기준·예외 | `/constraints` |
+| 설치·실행이 이상할 때 · MCP 연결 | `/doctor` · `/mcp-setup` |
+| 프로젝트의 키트 파일 올리기 | `/upgrade-project` |
 
 지휘자가 Codex 면 `/ak:` 대신 `$ak:` 로 적는다 (`ak claude`·`ak agy`·`ak copilot` 은 `/ak:<스킬>`).

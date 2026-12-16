@@ -441,7 +441,7 @@ g_rules() {
   # 1.60.0 스킬 합치기: 흡수된 스킬은 없고, 합친 스킬에 그 갈래 절이 있어야 함
   bad_list=""
   for v in dashboard plan budget stats recommend pack checkpoint runs mcp-setup endpilot simplify; do [[ -e "$SRC/skills/$v" ]] && bad_list+="$v(남음) "; done
-  for v in 'status:## 실행 계획 (`plan`)' 'status:## 계속 보기 (`watch`)' 'status:## 실행 기록 (`runs`)' 'status:| `/status runs` |' 'doctor:reference/mcp.md' 'autopilot:## 복귀 (`end`)' 'review:## 정리 (`simplify`)' 'status:## 상황별 스킬 지도' 'quota:## 위임 예산 (`budget`)' 'quota:## 위임 통계 (`stats`)' \
+  for v in 'status:## 실행 계획 (`plan`)' 'status:## 계속 보기 (`watch`)' 'status:## 실행 기록 (`runs`)' 'status:| `/status runs` |' 'status:reference/runs.md' 'doctor:reference/mcp.md' 'autopilot:## 복귀 (`end`)' 'review:## 정리 (`simplify`)' 'status:## 상황별 스킬 지도' 'quota:## 위임 예산 (`budget`)' 'quota:## 위임 통계 (`stats`)' \
            'workflow:## 전문 팩 (`pack`)' 'workflow:## 설정 추천 (`recommend`)' 'resume:## 복구 지점 (`checkpoint`)'; do
     grep -qF -- "${v#*:}" "$SRC/skills/${v%%:*}/SKILL.md" || bad_list+="${v%%:*}에 '${v#*:}' 없음 "
   done

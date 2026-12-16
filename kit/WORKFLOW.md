@@ -2,9 +2,7 @@
 
 > 사용자가 회고로 쌓은 전역 규칙은 `~/.agent-kit/LOCAL.md` 에 있다. 이 문서와 충돌하면 LOCAL.md 를 따른다.
 
-설치와 업데이트에 필요한 도구는 `ak doctor --prerequisites`로 점검한다. 프로그램 설치와 로그인은 사용자가 선택한다.
-
-이 규칙은 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 으로 연 지휘자 세션에 실린다 (그냥 연 세션에는 실리지 않는다). 사용자에게는 한국어로 응답한다. 키트 사용량 상태줄은 네 지휘자(`ak claude`·`ak codex`·`ak agy`·`ak copilot`) 세션에서만 표시하며(`ak statusline` 으로 켜기·끄기), 설치·상태줄·훅 복구는 `/ak:doctor`(`ak doctor --fix --dry-run` → `ak doctor --fix`)를 쓴다.
+이 규칙은 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 으로 연 지휘자 세션에 실린다 (그냥 연 세션에는 실리지 않는다). 사용자에게는 한국어로 응답한다. 설치 환경·상태줄·훅 점검과 복구는 `/ak:doctor` 가 맡는다. 프로그램 설치와 로그인은 사용자가 선택한다.
 
 ## 0. 내가 지금 어떤 모드인지 먼저 판단한다
 - **대화 모드(사용자와 직접 대화 중)**: 아래 전체 파이프라인을 따른다. 나는 "지휘자"다. 네 지휘자 모두 키트 스킬 이름은 **`ak:<스킬>`** 로 통일되어 있다 (`ak claude`·`ak agy`·`ak copilot`: `/ak:spec`, `/ak:approve 003` / `ak codex`: `$ak:spec`, `$ak:approve 003`).
@@ -98,9 +96,8 @@
 - **새 대화의 첫 요청**: `bash ~/.agent-kit/bin/state.sh` 로 확인한다. 중단된 작업이 있으면 "중단된 작업이 있어요: … `/resume` 으로 이어갈까요?" 라고 한 줄 알리고, "키트 버전"이 낡음/기록 없음이면 `/upgrade-project` 를 한 줄 권한다 (지금 요청은 막지 않는다).
 
 ## 7. 품질 바닥과 기준 (CONSTRAINTS.md)
-- 테스트를 통과시키려고 기준을 낮추지 않는다: 검사 끄기 주석, 빈 구현, 테스트 건너뛰기, lint·타입·커버리지 설정 완화, 비밀값. `floor-guard.sh` 가 테스트 작성 검증(`--staged`)·구현 검증(`tests/<id>...impl/<id>`)·`/quick`·`/review simplify` 에서 찾는다. 위반(1)이면 리뷰 전에 작성자에게 되돌리고, 기준 파일 변경(10)은 리뷰어와 사용자에게 알린다.
-- 숫자 기준은 `CONSTRAINTS.md` 의 표이고, 구현 검증 때 `constraints.sh check 검증` 으로 실행한다. 기준과 예외를 바꾸는 것은 사용자뿐이다. `CONSTRAINT_EXCEPTION_NEEDED:` 보고가 오면 사용자에게 묻는다.
-- 리뷰를 통과한 뒤의 정리는 `/review simplify` 가 한다 — 동작·테스트는 그대로, 검증을 다시 통과해야 받아들인다.
+- 테스트를 통과시키려고 기준을 낮추지 않는다: 검사 끄기 주석, 빈 구현, 테스트 건너뛰기, lint·타입·커버리지 설정 완화, 비밀값. 검사(`floor-guard.sh`·`constraints.sh`)는 각 스킬의 검증 단계가 돌린다. 위반은 리뷰 전에 작성자에게 되돌리고, 기준 파일이 바뀌었으면 리뷰어와 사용자에게 알린다.
+- 기준과 예외를 바꾸는 것은 사용자뿐이다. `CONSTRAINT_EXCEPTION_NEEDED:` 보고가 오면 사용자에게 묻는다.
 
 ## 8. 자리 비움 실행 (/autopilot, /autopilot end)
 - `bash ~/.agent-kit/bin/autopilot.sh status --json` 이 `"active":true` 면 **부재 모드**다. 어떤 스킬을 따르든 `autopilot` 스킬의 "부재 규칙"이 우선한다: 묻지 않고 `autopilot.sh blocked` 로 질문을 남긴 뒤 그 기능만 멈추고 다음으로 간다.

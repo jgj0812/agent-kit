@@ -20,7 +20,7 @@ argument-hint: "[바꿀 내용]"
 판단 결과를 한 줄로 말하고 시작한다. 애매하면 사용자에게 묻는다.
 
 ## 2. 작업 (메인 체크아웃)
-WORKFLOW.md에 따라 고유한 quick 작업 ID로 설정을 귀속하고 저널에 기록한다. 먼저 **원격 동기화**: `ak github sync` — 연동이 꺼져 있으면(`AK_SYNC=off`) 아무것도 하지 않는다. 결과 처리는 `~/.agent-kit/GITHUB.md`.
+WORKFLOW.md에 따라 고유한 quick 작업 ID로 설정을 귀속하고 저널에 기록한다. 먼저 **원격 동기화**: `ak github sync` (`~/.agent-kit/GITHUB.md`).
 ```bash
 git switch main && git switch -c quick/<짧은-이름>
 ```

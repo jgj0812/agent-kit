@@ -1,8 +1,6 @@
 # Antigravity 가 지휘자일 때 (스킬 바꿔 읽기)
 
-실행 환경만 확인할 때는 `ak doctor --prerequisites`를 사용한다.
-
-키트 스킬(원본 `~/.agent-kit/skills/*`)은 Claude Code 기준으로 쓰여 있다. **Antigravity(agy)가 대화 모드(지휘자)로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
+키트 스킬(원본 `~/.agent-kit/skills/*`)은 Claude Code 기준으로 쓰여 있다. **Antigravity(agy)가 지휘자로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
 
 ## 시작 방법
 - 사용자는 프로젝트 폴더에서 **`ak agy`** 로 agy 를 연다. `ak agy` 는 키트 에이전트(`--agent agent-kit` — 이 문서·키트 작업 규칙·도구 제한), 세션 전용 키트 스킬 플러그인(`--add-dir ~/.agent-kit/agy-plugin` → `/ak:<스킬>` 자동완성), 세션 전용 사용량 상태줄(`--settings`), 선택한 시작 모드, worktree 폴더 `../<저장소>.worktrees` 를 함께 넘겨 연다.
@@ -16,12 +14,9 @@
 - 사용자가 접두사 없이 `/스킬` 을 글로 적어 물으면(예: "`/doctor` 가 안 돼") **`/ak:doctor`** (또는 `$doctor`) 로 입력하라고 알려 준다.
 - 사용자에게 다음 할 일을 안내할 때도 스킬에 `/spec`, `/approve 003` 처럼 적혀 있으면 **`/ak:spec`, `/ak:approve 003`** 으로 바꿔 말한다.
 
-`/ak:docs dev` 는 요청 시 개발자 유지보수 매뉴얼만 전체 생성·갱신한다. 위임 프롬프트 첫 두 줄은 docs 스킬 그대로 유지한다.
-
 `/ak:team auto` 는 `ak team auto agy` 로 미리 보고 사용자가 선택해야 `--yes` 로 적용한다.
 
 ## 명령 실행
-- 설치 버전은 `ak version`, 정식 릴리스 확인은 `ak update --check`를 사용한다. 실행 중인 세션에서 키트 파일을 교체하지 않는다.
 - 키트 도구는 **`ak`** 로 부른다. agy 의 셸(Windows 는 PowerShell)에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
   - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`
   - `node ~/.agent-kit/bin/<도구>.js <인자>` → `ak <도구> <인자>`
@@ -66,5 +61,3 @@
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
 - `AGENTS.md`에 작업별로 연결된 상세 지침은 해당 작업 전에 읽는다.
 - 프로젝트 키트 버전이 1.23.0 보다 낡았으면(`/ak:status`·`/ak:doctor` 가 알림) 승인 전에 `/ak:upgrade-project` 를 권한다 — 예전 커밋 훅은 agy 승인 토큰을 세션 기록과 대조하지 않는다.
-
-진행 설정은 `/ak:workflow`, 전문 팩은 `/ak:workflow pack`으로 관리한다. 작업 시작·재개, 검증, 승인과 추천 적용은 함께 실린 WORKFLOW.md를 따른다.

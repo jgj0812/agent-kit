@@ -2,6 +2,9 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.69.9 (2026-12-16)
+- 지침 정리 (동작은 같음). `ak codex`·`ak agy`·`ak copilot` 세션에 `WORKFLOW.md` 와 함께 실리는 `CONDUCTOR-*.md` 에서 같은 세션에 이미 있는 줄을 뺐습니다 (세션마다 약 200~330자): `ak version`·`ak update --check` 안내, `/ak:docs dev` 설명, "진행 설정은 `/ak:workflow`…", `ak doctor --prerequisites` (`/ak:doctor` 에 있음). "대화 모드(지휘자)" 표현도 "지휘자" 로 맞췄습니다.
+
 ## 1.69.8 (2026-12-16)
 - 지침 정리 (동작은 같음). `WORKFLOW.md` "진행 방식" 절의 문장을 다듬었습니다 (약 60자). 규칙은 모두 그대로이고, `ak:workflow` 로 설정을 본다는 안내 한 문장만 뺐습니다 (`/ak:workflow` 스킬 설명에 있음).
 

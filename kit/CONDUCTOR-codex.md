@@ -3,7 +3,6 @@
 프로젝트에서 `ak codex`로 열면 WORKFLOW·LOCAL과 이 지침, 세션 전용 키트 스킬이 적용된다. 작업 공간과 인접 worktree만 쓴다. 아래는 Claude용 스킬을 Codex에서 실행하는 방법이다. `ak doctor --prerequisites`로 환경을 점검한다. `ak team auto codex`는 미리 본 뒤 사용자가 선택해야 적용한다. `$ak:docs dev`는 요청 시에만 실행하고 docs 위임 첫 두 줄을 유지한다.
 
 ## 명령 실행
-- 설치 버전은 `ak version`, 정식 릴리스 확인은 `ak update --check`를 사용한다. 실행 중인 세션에서 키트 파일을 교체하지 않는다.
 - 키트 도구는 **`ak`** 로 부른다. PowerShell 에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
   - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`
   - `node ~/.agent-kit/bin/<도구>.js <인자>` → `ak <도구> <인자>`
@@ -44,5 +43,3 @@
 - 역할 분리: 테스트 작성자 ≠ 구현자. 지휘자가 Codex 라도 `codex` 엔진 역할은 `ak delegate` 로 **별도 실행**한다 (단독 직접 구현 제외).
 - 프로젝트 `AGENTS.md`, `CONSTRAINTS.md` 를 따른다.
 - `ak codex`의 프로젝트 지침 한도는 합계 64 KiB다. 작업별로 연결된 상세 지침은 해당 작업 전에 읽는다.
-
-진행 설정은 `$ak:workflow`, 전문 팩은 `$ak:workflow pack`으로 관리한다. 작업 시작·재개, 검증, 승인과 추천 적용은 함께 실린 WORKFLOW.md를 따른다.

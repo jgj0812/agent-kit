@@ -454,8 +454,9 @@ g_rules() {
   done
   [[ -z "$bad_list" ]] && ok "maintenance.md: 화면별 가이드·API 표·검증 구분" || bad "maintenance.md: $bad_list"
   # 1.64.0 중단된 /docs dev 이어 하기
-  grep -qF '이어 하기: 예' <<<"$mnt" && grep -qF '**이어 하기 확인**' "$SRC/skills/docs/SKILL.md" && grep -qF '중단된 개발자 매뉴얼' "$SRC/skills/resume/SKILL.md" \
-    && ok "/docs dev 이어 하기 절차 (docs·resume 스킬, maintenance.md)" || bad "/docs dev 이어 하기 절차 문구 없음"
+  grep -qF '이어 하기: 예' <<<"$mnt" && grep -qF '**이어 하기 확인**' "$SRC/skills/docs/SKILL.md" && grep -qF '**이어 하기**: 남은 `docs/sync-*`' "$SRC/skills/docs/SKILL.md" \
+    && grep -qF '남은 `docs/shots-*` 브랜치' "$SRC/skills/shots/SKILL.md" && grep -qF '**기능 밖 중단 작업**' "$SRC/skills/resume/SKILL.md" \
+    && ok "끊긴 작업 이어 하기 절차 (docs dev·all, shots, resume 스킬, maintenance.md)" || bad "끊긴 작업 이어 하기 절차 문구 없음"
   grep -q '`다음: <바로 칠 명령>`' "$SRC/kit/WORKFLOW.md" && ok "WORKFLOW.md: 스킬 끝에 '다음:' 명령 한 줄 규칙" || bad "WORKFLOW.md 에 '다음:' 규칙 없음"
   local skbad="$T/skills-broken"; rm -rf "$skbad"; cp -R "$SRC/skills" "$skbad"
   printf '\n`ak budget --nope`  ~/.agent-kit/NOPE.md  /ak:nope\n' >> "$skbad/quick/SKILL.md"
@@ -1506,29 +1507,51 @@ g_resume() {
   run "${resume[@]}"; hasnt "정리 끝난 기능 제외" "002-y" -
   run "${resume[@]}" 002-y --engine claude; has "완료 기능 다시 시작 안 함" "남은 정리 없음" -
   has "기존 작업 보존" work "$wt/incomplete.txt"
-  # 1.64.0 중단된 /docs dev: 남은 브랜치·문서를 찾아 이어 하기로 안내
-  local mbr=docs/maintenance-20260101-000000
-  git branch "$mbr" || { bad "매뉴얼 브랜치 준비"; cd "$start"; return; }
-  run "${resume[@]}"; hasnt "합친 뒤 남은 매뉴얼 브랜치는 알리지 않음" "개발자 매뉴얼" -
-  mkdir -p docs/maintenance; echo '# 쓰다 만 문서' > docs/maintenance/README.md
+  # 1.64.0 기능 밖 중단 작업: 남은 작업 브랜치·main 미커밋·끝나지 않은 단계·멈춘 위임을 찾아 안내
+  local mbr=docs/maintenance-20260101-000000 sbr=docs/sync-20260101
+  local -a state=(bash "$KIT/bin/state.sh")
+  git branch "$mbr" && git branch "$sbr" || { bad "작업 브랜치 준비"; cd "$start"; return; }
+  run "${resume[@]}"; hasnt "합친 뒤 남은 작업 브랜치는 알리지 않음" "개발자 매뉴얼|매뉴얼 전체 점검|main 미커밋" -
+  mkdir -p docs/maintenance docs/manual; echo '# 쓰다 만 문서' > docs/maintenance/README.md; echo '# 새 쪽' > docs/manual/new.md
   echo '[01:00] 위임 시작' > .agents/runs/maintenance-doc-writer.out.md.log
-  run "${resume[@]}"; expect_rc 0 "중단된 매뉴얼 확인"
-  has "중단된 매뉴얼 표시" "개발자 매뉴얼 · 중단됨" -
-  has "매뉴얼 브랜치·미커밋·위임 상태" "$mbr · 미커밋 문서 1개 · 위임 중단됨" -
+  run "${resume[@]}"; expect_rc 0 "기능 밖 중단 작업 확인"
+  has "개발자 매뉴얼 브랜치" "개발자 매뉴얼 · $mbr" -
+  has "매뉴얼 미커밋·위임 상태" "미커밋 1개 · 위임 중단됨" -
   has "매뉴얼 이어 하기 안내" "/ak:docs dev \\(이어 하기" -
-  run bash "$KIT/bin/state.sh"; has "ak state 에 이어 쓸 매뉴얼" "이어 쓸 개발자 매뉴얼 작업: $mbr" -
-  run "${resume[@]}" 001-x; hasnt "기능을 지정하면 매뉴얼 안내 안 함" "개발자 매뉴얼" -
-  git branch -D -q "$mbr"
-  run "${resume[@]}"; hasnt "매뉴얼 브랜치가 없으면 안내 안 함" "개발자 매뉴얼" -
-  run bash "$KIT/bin/state.sh"; hasnt "브랜치 없으면 state 에도 없음" "이어 쓸 개발자 매뉴얼" -
-  rm -rf docs/maintenance .agents/runs/maintenance-doc-writer.out.md.log
-  # 스펙이 없는 프로젝트에서도 매뉴얼 이어 하기 세션을 연다
-  local mp="$T/maint-only"
+  has "전체 점검 브랜치" "매뉴얼 전체 점검 · $sbr" -
+  has "전체 점검 이어 하기 안내" "/ak:docs all \\(이어 하기" -
+  hasnt "브랜치가 설명한 문서·위임은 따로 안 알림" "main 미커밋|중단된 위임 · maintenance" -
+  run "${state[@]}"; has "ak state 의 기능 밖 절" "개발자 매뉴얼 · $mbr — 미커밋 1개" -
+  run "${resume[@]}" 001-x; hasnt "기능을 지정하면 기능 밖 안내 안 함" "개발자 매뉴얼|매뉴얼 전체 점검" -
+  git branch -D -q "$mbr" "$sbr"
+  run "${resume[@]}"; hasnt "브랜치가 없으면 작업 브랜치 안내 안 함" "개발자 매뉴얼 · |매뉴얼 전체 점검 · " -
+  has "브랜치 없는 남은 문서는 main 미커밋으로" "^  2개 \\(docs/maintenance/README.md docs/manual/new.md\\)" -
+  has "브랜치 없는 멈춘 위임" "중단된 위임 · maintenance-doc-writer.out.md" -
+  rm -rf docs/maintenance .agents/runs/maintenance-doc-writer.out.md.log; rm -f docs/manual/new.md
+  echo '2026-01-01 00:00 | - | design | 시작 init' >> .agents/journal.md
+  mkdir -p docs/design; echo '# 쓰다 만 설계' > docs/design/x.md
+  run "${resume[@]}"; has "main 미커밋과 마지막 기능 밖 기록" "^  1개 \\(docs/design/x.md\\) · 최근 기록 .*시작 init" -
+  has "끝나지 않은 단계" "끝나지 않은 단계 · design" -
+  has "단계를 다시 부르는 안내" "/ak:design \\(같은 명령" -
+  echo '2026-01-01 00:10 | - | design | 완료 init' >> .agents/journal.md
+  run "${resume[@]}"; hasnt "완료가 있으면 단계 안내 없음" "끝나지 않은 단계" -
+  rm -f docs/design/x.md
+  mkdir -p .agents/runs/github; echo '[01:00] 위임 시작' > .agents/runs/github/pr-draft.out.md.log
+  run "${resume[@]}"; has "GitHub 위임 멈춤" "중단된 위임 · github/pr-draft.out.md" -
+  has "같은 프롬프트로 다시 맡길지 확인" "github/pr-draft.prompt.md\\)로 다시 맡길지" -
+  run "${state[@]}"; has "ak state 실행 목록에 github 위임" "github/pr-draft: ⚠ 중단됨" -
+  rm -f .agents/runs/github/pr-draft.out.md.log
+  git branch quick/fix-typo
+  run "${resume[@]}"; has "남은 quick 브랜치" "quick · quick/fix-typo" -
+  git branch -D -q quick/fix-typo
+  run "${resume[@]}"; hasnt "정리된 상태면 기능 밖 안내 없음" "개발자 매뉴얼|매뉴얼 전체 점검|main 미커밋|끝나지 않은 단계|중단된 위임|quick · " -
+  # 스펙이 없는 프로젝트에서도 기능 밖 작업을 진단하고 이어 하는 세션을 연다
+  local mp="$T/side-only"
   mkdir -p "$mp/.agents" && cd "$mp" && git init -q -b main && git commit -q --allow-empty -m init && git checkout -q -b "$mbr" || { bad "스펙 없는 프로젝트 준비"; cd "$start"; return; }
-  run "${resume[@]}"; expect_rc 0 "스펙 없어도 매뉴얼 진단"
+  run "${resume[@]}"; expect_rc 0 "스펙 없어도 기능 밖 진단"
   has "스펙 없는 프로젝트의 매뉴얼 안내" "/ak:docs dev" -
-  PATH="$T/resume-bin:$PATH" run "${resume[@]}" --engine claude; expect_rc 0 "매뉴얼 이어 하기 세션 실행"
-  has "매뉴얼 이어 하기 프롬프트" "claude .*docs 스킬을 dev 로 실행해 중단된 개발자 매뉴얼\\($mbr\\)" -
+  PATH="$T/resume-bin:$PATH" run "${resume[@]}" --engine claude; expect_rc 0 "기능 밖 이어 하기 세션 실행"
+  has "기능 밖 이어 하기 프롬프트" "claude .*resume 스킬로 기능 밖 중단 작업\\(개발자 매뉴얼 $mbr\\)" -
   cd "$start" || return
 }
 

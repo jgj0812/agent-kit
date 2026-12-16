@@ -52,19 +52,21 @@ if ls specs/*/spec.md >/dev/null 2>&1; then
 else
   echo "(스펙 없음)"
 fi
-QB="$(git branch --list 'quick/*' --format='%(refname:short)' | tr '\n' ' ')"
-[[ -n "$QB" ]] && echo "- 정리 안 된 quick 브랜치: $QB"
-MS="$(bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/maint-state.sh")"
-if [[ -n "$MS" ]]; then
-  IFS=$'\t' read -r mb md mr <<<"$MS"
-  echo "- 이어 쓸 개발자 매뉴얼 작업: $mb (미커밋 문서 ${md}개, 위임 $mr) → /docs dev"
+
+echo
+echo "## 기능 밖 중단된 작업 (/docs dev·all, /shots, quick, main 미커밋, 끝나지 않은 단계, 멈춘 위임)"
+SIDE="$(bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/side-state.sh")"
+if [[ -n "$SIDE" ]]; then
+  while IFS=$'\t' read -r k w d n; do echo "- $k · $w — $d → $n"; done <<<"$SIDE"
+else
+  echo "(없음)"
 fi
 
 echo
 echo "## 외부 에이전트 실행 (.agents/runs)"
 found=0
-for log in $(ls -t .agents/runs/*.log 2>/dev/null | head -8); do
-  found=1; base="${log%.log}"; name="$(basename "$base" .out.md)"
+for log in $(ls -t .agents/runs/*.log .agents/runs/github/*.log 2>/dev/null | head -8); do
+  found=1; base="${log%.log}"; name="$(basename "$base" .out.md)"; [[ "$log" == .agents/runs/github/* ]] && name="github/$name"
   if grep -q '\] 종료 (코드' "$log"; then
     rc="$(grep '\] 종료 (코드' "$log" | tail -1 | sed 's/.*코드 \([0-9]*\).*/\1/')"
     res="결과 파일 없음"; [[ -s "$base" ]] && res="결과 있음"

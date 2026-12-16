@@ -9,6 +9,7 @@ argument-hint: "<기능 id> | all | init"
 대상: $ARGUMENTS
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 설계 문서는 **메인 체크아웃(main 브랜치)** 에서만 수정한다.
+`init`·`all` 모드는 시작할 때 `bash ~/.agent-kit/bin/journal.sh _ design "시작 <모드>"`, 커밋하거나 사용자가 그만두면 `"완료 <모드>"`(그만두면 `"완료 (취소)"`)를 남긴다. 다시 부를 때 main 에 이 모드로 고치던 미커밋 설계 문서가 있으면 지우지 않고 읽어서 이어 쓴다.
 설계 결정은 사용자와 대화하며 정하므로, 작성은 지휘자인 네가 직접 한다. 독립 검토를 실행할 때만 DESIGN_REVIEWER 에게 맡긴다.
 
 ## 모드

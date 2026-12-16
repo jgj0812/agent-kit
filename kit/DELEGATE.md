@@ -44,6 +44,7 @@
 | `9` | 의존 서비스(`.agents/project.conf` 의 `SERVICES_*`)를 띄우지 못함 | 출력의 원인(대개 Docker Desktop 꺼짐)을 알리고, 고친 뒤 다시 실행 |
 
 - 결과 맨 위에 `SERVICE_UNAVAILABLE:` 이 있으면 외부 에이전트가 서비스에 접속하지 못한 것이다 — 결과를 받아들이지 말고 `bash ~/.agent-kit/bin/services.sh check` 로 확인한 뒤 다시 맡긴다.
+- 결과에 `BLOCKED:` 가 있으면 작업자가 역할 밖의 판단이 필요해 멈춘 것이다 — 결과를 받아들이지 말고 이유를 사용자에게 전해 정한다 (자리 비움 중이면 `autopilot.sh blocked` 로 남기고 그 기능만 멈춘다).
 - 대체가 일어났는지는 `<결과파일>.engine`(실제로 맡은 엔진)으로 확인하고, 보고할 때 "agy 대신 codex 가 구현" 처럼 한 줄 알린다.
 
 ## 민감정보 최소화

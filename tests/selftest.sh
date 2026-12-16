@@ -470,6 +470,7 @@ g_rules() {
   bad_list=""; for v in new-project adopt team doctor; do grep -qF 'reference/agy-perms.md' "$SRC/skills/$v/SKILL.md" || bad_list+="$v "; done
   grep -l 'agy-perms.js add --missing' "$SRC"/skills/*/SKILL.md >/dev/null 2>&1 && bad_list+="(스킬에 절차 복사본 남음) "
   [[ -z "$bad_list" ]] && ok "agy 권한 절차: reference/agy-perms.md 한 곳" || bad "agy 권한 절차: $bad_list"
+  if grep -q 'ROLE: <이름>' "$SRC/kit/WORKFLOW.md"; then bad "WORKFLOW.md 에 역할 모드 줄이 남음 (작업자에게 실리지 않음 — delegate.sh 머리말로)"; else ok "WORKFLOW.md 에 역할 모드 줄 없음 (작업자 약속은 delegate.sh 머리말)"; fi
   grep -q '`다음: <바로 칠 명령>`' "$SRC/kit/WORKFLOW.md" && ok "WORKFLOW.md: 스킬 끝에 '다음:' 명령 한 줄 규칙" || bad "WORKFLOW.md 에 '다음:' 규칙 없음"
   local skbad="$T/skills-broken"; rm -rf "$skbad"; cp -R "$SRC/skills" "$skbad"
   printf '\n`ak budget --nope`  ~/.agent-kit/NOPE.md  /ak:nope\n' >> "$skbad/quick/SKILL.md"
@@ -700,6 +701,7 @@ g_delegate() {
   has "codex 는 workspace-write 샌드박스" "--sandbox workspace-write" "$FAKE_LOG"
   has "codex 승인 정책 never" 'approval_policy="never"' "$FAKE_LOG"
   has "역할 지침이 프롬프트에 붙음" "아래는 이 역할의 지침이다" "$FAKE_DIR/codex.prompt"
+  has "작업자 머리말: 역할 밖 일 금지·BLOCKED 보고" "'BLOCKED: <이유>' 로 보고한다" "$FAKE_DIR/codex.prompt"
   has "LOCAL.md 전역 규칙이 프롬프트에 붙음" "L-T01" "$FAKE_DIR/codex.prompt"
   has "진행 기록(.log)에 시작·종료" "종료 \(코드 0" "$OUTF.log"
 

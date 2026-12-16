@@ -103,6 +103,7 @@ TASK_TEXT="$(node "$KIT_DIR/bin/evidence.js" < "$PROMPT_FILE")" || exit 2
 FULL_PROMPT="$TASK_TEXT
 
 ---
+너는 지휘자가 맡긴 작업자다. 아래 역할 지침만 따르고, 역할 밖의 일(스펙 변경, 다른 기능 작업, 사용자에게 질문)은 하지 않는다. 질문이 필요하면 멈추고 최종 메시지에 'BLOCKED: <이유>' 로 보고한다.
 아래는 이 역할의 지침이다. 반드시 따른다. 응답·오류·증거에서 인증값과 개인정보를 제거하고 필요한 근거만 남긴다.
 
 $(cat "$ROLE_FILE" 2>/dev/null)"

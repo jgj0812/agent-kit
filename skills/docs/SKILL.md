@@ -14,7 +14,12 @@ argument-hint: "<기능 id> | all | dev"
 
 ## 개발자 유지보수 매뉴얼 (`/docs dev`)
 
-1. 메인 체크아웃이 main 이고 작업 폴더가 깨끗한지 확인한다. 아니면 변경을 보존하고 중단한다. 기준 커밋(`git rev-parse HEAD`)과 날짜를 기록하고 새 브랜치 `docs/maintenance-<YYYYMMDD-HHmmss>` 를 만든다. 기존 프로젝트도 템플릿 업그레이드나 스펙 없이 진행한다.
+0. **이어 하기 확인**: `git branch --list 'docs/maintenance-*'` 와 `git status --porcelain --no-renames -uall` 을 본다. 현재 브랜치가 `docs/maintenance-*` 이거나, 그런 브랜치가 남아 있고 `docs/maintenance/` 아래 미커밋 변경이 있거나 `maintenance-doc-writer` 위임이 끝나지 않은 채 멈췄으면 중단된 작업을 **이어 하기**다 (`ak state` 의 "이어 쓸 개발자 매뉴얼 작업" 줄과 같은 기준) (PC 가 꺼지거나 세션이 끊긴 경우). 여러 개면 가장 최근 것을 고르고 목록을 보여 준다.
+   - 새 브랜치를 만들지 않고 그 브랜치로 옮긴다(이미 그 브랜치면 그대로). 미커밋 문서를 지우거나 되돌리지 않는다. `docs/maintenance/` 밖의 변경이 섞여 있으면 보존하고 중단한다.
+   - 기준 커밋은 `.agents/runs/maintenance-doc-writer.prompt.md` 의 `기준 커밋:` 값, 없으면 `git merge-base main HEAD` 다. 브랜치에 그 뒤 커밋이 있으면 추측하지 않고 사용자에게 묻는다.
+   - 위임 기록(`.agents/runs/maintenance-doc-writer.out.md` 와 `.log`)을 본다. 종료 코드 0 이고 결과가 프롬프트보다 새것이면 다시 맡기지 않고 4단계 검증부터 한다. 실패·중단·기록 없음이면 남은 파일 목록을 보여 주고 이어서 맡길지 한 번 묻는다. 맡길 때는 2단계 프롬프트에 `이어 하기: 예 — docs/maintenance/ 에 이전 실행이 남긴 문서가 있다` 줄을 더한다.
+   - `bash ~/.agent-kit/bin/journal.sh _ docs-dev "이어 하기 <브랜치>"` 로 남기고 2단계부터 진행한다.
+1. 메인 체크아웃이 main 이고 작업 폴더가 깨끗한지 확인한다. 아니면 변경을 보존하고 중단한다. 기준 커밋(`git rev-parse HEAD`)과 날짜를 기록하고 새 브랜치 `docs/maintenance-<YYYYMMDD-HHmmss>` 를 만든다. 기존 프로젝트도 템플릿 업그레이드나 스펙 없이 진행한다. `bash ~/.agent-kit/bin/journal.sh _ docs-dev "시작 <브랜치>"` 로 남긴다. 위임 직전·검증 시작·커밋 때도 같은 방식으로 한 줄씩 남긴다.
 2. `~/.agent-kit/reference/maintenance.md` 를 읽는다. 아래 첫 두 줄을 그대로 유지해 UTF-8(BOM 없음)으로 `$REPO/.agents/runs/maintenance-doc-writer.prompt.md` 를 쓴다.
 
 ```

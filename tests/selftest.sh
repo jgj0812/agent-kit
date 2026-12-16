@@ -453,6 +453,9 @@ g_rules() {
     grep -qF -- "$v" <<<"$mnt" || bad_list+="'$v' 없음 "
   done
   [[ -z "$bad_list" ]] && ok "maintenance.md: 화면별 가이드·API 표·검증 구분" || bad "maintenance.md: $bad_list"
+  # 1.64.0 중단된 /docs dev 이어 하기
+  grep -qF '이어 하기: 예' <<<"$mnt" && grep -qF '**이어 하기 확인**' "$SRC/skills/docs/SKILL.md" && grep -qF '중단된 개발자 매뉴얼' "$SRC/skills/resume/SKILL.md" \
+    && ok "/docs dev 이어 하기 절차 (docs·resume 스킬, maintenance.md)" || bad "/docs dev 이어 하기 절차 문구 없음"
   grep -q '`다음: <바로 칠 명령>`' "$SRC/kit/WORKFLOW.md" && ok "WORKFLOW.md: 스킬 끝에 '다음:' 명령 한 줄 규칙" || bad "WORKFLOW.md 에 '다음:' 규칙 없음"
   local skbad="$T/skills-broken"; rm -rf "$skbad"; cp -R "$SRC/skills" "$skbad"
   printf '\n`ak budget --nope`  ~/.agent-kit/NOPE.md  /ak:nope\n' >> "$skbad/quick/SKILL.md"
@@ -1503,6 +1506,29 @@ g_resume() {
   run "${resume[@]}"; hasnt "정리 끝난 기능 제외" "002-y" -
   run "${resume[@]}" 002-y --engine claude; has "완료 기능 다시 시작 안 함" "남은 정리 없음" -
   has "기존 작업 보존" work "$wt/incomplete.txt"
+  # 1.64.0 중단된 /docs dev: 남은 브랜치·문서를 찾아 이어 하기로 안내
+  local mbr=docs/maintenance-20260101-000000
+  git branch "$mbr" || { bad "매뉴얼 브랜치 준비"; cd "$start"; return; }
+  run "${resume[@]}"; hasnt "합친 뒤 남은 매뉴얼 브랜치는 알리지 않음" "개발자 매뉴얼" -
+  mkdir -p docs/maintenance; echo '# 쓰다 만 문서' > docs/maintenance/README.md
+  echo '[01:00] 위임 시작' > .agents/runs/maintenance-doc-writer.out.md.log
+  run "${resume[@]}"; expect_rc 0 "중단된 매뉴얼 확인"
+  has "중단된 매뉴얼 표시" "개발자 매뉴얼 · 중단됨" -
+  has "매뉴얼 브랜치·미커밋·위임 상태" "$mbr · 미커밋 문서 1개 · 위임 중단됨" -
+  has "매뉴얼 이어 하기 안내" "/ak:docs dev \\(이어 하기" -
+  run bash "$KIT/bin/state.sh"; has "ak state 에 이어 쓸 매뉴얼" "이어 쓸 개발자 매뉴얼 작업: $mbr" -
+  run "${resume[@]}" 001-x; hasnt "기능을 지정하면 매뉴얼 안내 안 함" "개발자 매뉴얼" -
+  git branch -D -q "$mbr"
+  run "${resume[@]}"; hasnt "매뉴얼 브랜치가 없으면 안내 안 함" "개발자 매뉴얼" -
+  run bash "$KIT/bin/state.sh"; hasnt "브랜치 없으면 state 에도 없음" "이어 쓸 개발자 매뉴얼" -
+  rm -rf docs/maintenance .agents/runs/maintenance-doc-writer.out.md.log
+  # 스펙이 없는 프로젝트에서도 매뉴얼 이어 하기 세션을 연다
+  local mp="$T/maint-only"
+  mkdir -p "$mp/.agents" && cd "$mp" && git init -q -b main && git commit -q --allow-empty -m init && git checkout -q -b "$mbr" || { bad "스펙 없는 프로젝트 준비"; cd "$start"; return; }
+  run "${resume[@]}"; expect_rc 0 "스펙 없어도 매뉴얼 진단"
+  has "스펙 없는 프로젝트의 매뉴얼 안내" "/ak:docs dev" -
+  PATH="$T/resume-bin:$PATH" run "${resume[@]}" --engine claude; expect_rc 0 "매뉴얼 이어 하기 세션 실행"
+  has "매뉴얼 이어 하기 프롬프트" "claude .*docs 스킬을 dev 로 실행해 중단된 개발자 매뉴얼\\($mbr\\)" -
   cd "$start" || return
 }
 

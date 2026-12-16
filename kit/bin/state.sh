@@ -54,6 +54,11 @@ else
 fi
 QB="$(git branch --list 'quick/*' --format='%(refname:short)' | tr '\n' ' ')"
 [[ -n "$QB" ]] && echo "- 정리 안 된 quick 브랜치: $QB"
+MS="$(bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/maint-state.sh")"
+if [[ -n "$MS" ]]; then
+  IFS=$'\t' read -r mb md mr <<<"$MS"
+  echo "- 이어 쓸 개발자 매뉴얼 작업: $mb (미커밋 문서 ${md}개, 위임 $mr) → /docs dev"
+fi
 
 echo
 echo "## 외부 에이전트 실행 (.agents/runs)"

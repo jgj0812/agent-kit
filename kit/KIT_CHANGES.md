@@ -2,6 +2,10 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.66.3 (2026-12-16)
+- 스킬 지침 정리 (동작은 같음). `/ak:implement`·`/ak:design`·`/ak:workflow`·`/ak:review` 에서 문장 속에 그냥 섞여 있던 `ak workflow …`·`ak pack …`·`ak recommend …` 명령을 코드 표기로 바꾸고, 붙어 있던 문장을 항목별로 나눴습니다.
+- `/ak:workflow` 와 `/ak:design` 에 똑같이 있던 설계 독립 반론(`challenge`) 설명은 실제로 쓰는 `/ak:design` 에만 두고, `/ak:workflow` 에는 설정값의 뜻만 남겼습니다.
+
 ## 1.66.2 (2026-12-16)
 - 스킬 지침 정리 (동작은 같음). `/ak:spec`·`/ak:bugfix`·`/ak:quick`·`/ak:design-change`·`/ak:resume`·`/ak:autopilot` 마다 길게 반복되던 원격 동기화 설명을 `ak github sync` (`GITHUB.md`) 한 줄로 줄였습니다. 연동이 꺼졌을 때·결과별 처리·자리 비움 중 처리는 `GITHUB.md` 한 곳에 있습니다. 스킬마다 다른 부분(버그가 이미 고쳐졌을 수 있음, 설계 확인에서 넘어오면 건너뜀)은 남겼습니다.
 

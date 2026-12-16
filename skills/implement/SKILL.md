@@ -28,11 +28,14 @@ git -C "$WT" switch -c "impl/$ID"      # tests/<id> 에서 분기 — 승인된 
 - 첫 구현은 메인 체크아웃의 spec 상태를 `implementing` 으로 바꾸고 커밋한다. 리뷰 수정 중에는 `in-review`를 유지한다.
 
 ## 2. 구현 주체 확인
-상태 커밋 후 메인에서 ak workflow run '<id>' start single 실행(여러 기능 요청이면 single 대신 multiple). 실패하면 보류한다. direct이면 아래 위임 호출을 생략하고 ~/.agent-kit/roles/implementer.md와 같은 제약·커밋 절차로 해당 기능 worktree에서만 직접 순차 구현한다. delegate이면 아래 절차로 맡긴다. 재개 때도 start로 기존 주체와 보호 파일을 재확인한다.
-전체 테스트 실패 시 ak workflow run '<id>' fail, 수정 직전 fix, 전체 검증 성공 시 pass를 기록한다. pass 뒤에는 해당 구현의 총 토큰 수가 확인될 때만 숫자를 붙인다. 설계 변경은 기존 승인 절차를 거친다.
+상태 커밋 뒤 메인 체크아웃에서 `ak workflow run '<id>' start single` 을 실행한다 (여러 기능을 함께 요청했으면 `single` 대신 `multiple`). 실패하면 보류한다.
+- 구현 주체가 `direct` 면 아래 위임 호출을 생략하고, `~/.agent-kit/roles/implementer.md` 와 같은 제약·커밋 절차로 그 기능의 worktree 에서만 직접 차례로 구현한다. `delegate` 면 아래 절차로 맡긴다.
+- 재개할 때도 `start` 로 기존 주체와 보호 파일을 다시 확인한다.
+- 기록: 전체 테스트가 실패하면 `ak workflow run '<id>' fail`, 수정 직전에 `ak workflow run '<id>' fix`, 전체 검증이 성공하면 `ak workflow run '<id>' pass`. `pass` 뒤에는 그 구현의 총 토큰 수가 확인될 때만 숫자를 붙인다.
+- 설계 변경은 기존 승인 절차를 거친다.
 
 ### 위임하는 경우
-- parallel auto이고 승인된 계획의 다음 작업들이 독립 실행 조건을 모두 만족하면 **일반 기능 위임 대신** ~/.agent-kit/reference/incremental.md에 따라 작업별 위임을 진행한다. 시작 전부터 동일 기능의 다른 위임과 실행 한도를 확인한다. 작업 상태는 ak steps로 복원한다. 상태·승인·범위·통합 충돌 시 보류한다. 다음 작업이 독립적이지 않으면 기존 구현자가 순서대로 진행한다.
+- `parallel` 이 `auto` 이고 승인된 계획의 다음 작업들이 독립 실행 조건을 모두 만족하면 **일반 기능 위임 대신** `~/.agent-kit/reference/incremental.md` 에 따라 작업별로 맡긴다. 시작 전에 같은 기능의 다른 위임과 실행 한도를 확인한다. 작업 상태는 `ak steps '<id>'` 로 복원한다. 상태·승인·범위·통합 충돌 시 보류한다. 다음 작업이 독립적이지 않으면 기존 구현자가 순서대로 진행한다.
 - 병렬 통합 후에도 아래 3~4단계를 기능별로 진행한다. 작업마다 리뷰어를 호출하지 않는다.
 
 DELEGATE.md 3절대로 역할에 필요한 경로·기준 커밋·제약·관련 테스트 명령과 직전 결과만 선별한다. 구현 계획이 있으면 `~/.agent-kit/reference/incremental.md`를 읽고 `ak steps '<id>'`로 확인한다. 승인된 스펙·테스트와 충돌하거나 근거가 불명확하면 보류한다. 아래 병렬 조건이 충족되지 않으면 한 기능 안에서는 같은 구현자가 남은 작업을 차례로 맡는다.

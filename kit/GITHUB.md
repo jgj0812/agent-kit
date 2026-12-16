@@ -67,6 +67,7 @@ bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/ex
 - **원격 main 에 새 커밋이 있을 때(`PUSH_SYNC`)**: `auto`(기본)는 저장소에 선형 기록 강제가 있거나 team 첫 push 면 `rebase`, 이미 원격에 올라간 브랜치는 `merge`(선형 기록 강제 또는 `PUSH_SYNC=rebase` 면 force push 대신 중단하고 사용자에게 안내). 맞춘 뒤 전체 테스트를 실행해 통과해야 push 한다.
 - solo와 team 모두 원격 변경이 없는 재시도에도 전체 테스트를 실행한다. 테스트 명령이 없으면 건너뛴 사실을 보고한다. 종료코드 7이면 로그와 변경 파일을 확인하고 재시도한다.
 - CI 조회 전 PR의 `headRefOid`를 읽고 머지 시 `--match-head-commit`으로 같은 SHA를 요구한다. 조회 실패나 불일치로 중단되면 최신 변경과 검사 결과를 다시 확인한다. 지휘자가 직접 머지 명령을 실행하지 않는다.
+- **gh 가 없거나 로그인 안 됐을 때**: `ak github push` 는 브랜치만 git 으로 올리고 `AK_PR=web`·`AK_PR_URL=<PR 만들기 주소>` 를 낸다. 같은 브랜치가 원격에 있고 원격 main 에 아직 안 합쳐졌으면 그 브랜치에 이어 올린다. `ak github ci` 는 `AK_CI=web`(웹에서 확인), `ak github merge` 는 4 로 끝나며 토큰을 쓰지 않는다 — 사용자가 웹에서 머지한 뒤 `ak github sync` 가 로컬 main 을 맞추고 기록을 정리한다. 토큰·pre-push 훅 규칙은 같다.
 - merge 는 CI 통과(또는 CI 없음)·충돌 없음일 때만. 기본은 머지 커밋. squash·rebase 머지 뒤에도 내용이 같으면 로컬 main 을 원격에 맞춘다.
 
 ## 7. github 역할 (GitHub 자료 정리)

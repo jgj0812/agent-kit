@@ -53,16 +53,31 @@ design_check() {
   echo "AK_DESIGN=check"; echo "AK_DESIGN_FILE=$f"
 }
 
+clear_web_prs() {   # gh 없이 올린(web=1) 기록: 브랜치가 원격에서 없어졌거나 원격 main 에 합쳐졌으면 지운다
+  local pf br
+  for pf in "$PRF" "$STATE"/pr-*; do
+    [[ -f "$pf" ]] || continue
+    grep -qx 'web=1' < <(tr -d '\r' < "$pf") || continue
+    br="$(tr -d '\r' < "$pf" | sed -n 's/^branch=//p' | head -1)"
+    if [[ -z "$br" ]] || ! g rev-parse -q --verify "refs/remotes/origin/$br" >/dev/null \
+       || g merge-base --is-ancestor "refs/remotes/origin/$br" "$REM" 2>/dev/null; then
+      rm -f "$pf"; echo "웹에서 만든 PR 이 끝나 기록을 정리했습니다: $br"; journal "웹 PR 기록 정리: $br"
+    fi
+  done
+  return 0
+}
+
 cmd_sync() {
   if [[ "$GITHUB_FLOW" == off ]]; then echo "AK_SYNC=off"; echo "AK_DESIGN=off"; return; fi
   remote_url >/dev/null || { echo "⚠ 원격(origin)이 없습니다 — 동기화를 건너뜁니다."; echo "AK_SYNC=no-remote"; echo "AK_DESIGN=off"; return; }
   mkdir -p "$STATE"
-  if ! GIT_TERMINAL_PROMPT=0 run_timeout 60 git -C "$MAIN" fetch --quiet origin 2>"$STATE.fetch.err"; then
+  if ! GIT_TERMINAL_PROMPT=0 run_timeout 60 git -C "$MAIN" fetch --quiet --prune origin 2>"$STATE.fetch.err"; then
     echo "⚠ 원격에 닿지 못했습니다 ($(head -1 "$STATE.fetch.err" 2>/dev/null)) — 로컬 기준으로 진행합니다."
     rm -f "$STATE.fetch.err"; journal "동기화 실패 (원격에 못 닿음) — 로컬 기준으로 진행"; echo "AK_SYNC=offline"; echo "AK_DESIGN=off"; return
   fi
   rm -f "$STATE.fetch.err"
   g rev-parse -q --verify "$REM" >/dev/null || { echo "원격에 $MB 브랜치가 아직 없습니다."; echo "AK_SYNC=no-remote-branch"; echo "AK_DESIGN=off"; return; }
+  clear_web_prs
   local pre rem st a b
   pre="$(g rev-parse -q --verify "refs/heads/$MB")" || { echo "로컬에 $MB 브랜치가 없습니다."; echo "AK_SYNC=no-remote-branch"; echo "AK_DESIGN=off"; return; }
   rem="$(g rev-parse "$REM")"
@@ -92,19 +107,21 @@ cmd_status() {
   fi
   local ck; ck="$(tr -d '\r\n' 2>/dev/null < "$CKF")"
   if [[ -n "$ck" ]]; then echo "설계 확인 기준점: $(g rev-parse --short "$ck" 2>/dev/null || echo "$ck")"; else echo "설계 확인 기준점: 없음 (다음 동기화 때 기록)"; fi
-  if command -v gh >/dev/null 2>&1 || [[ -x "/c/Program Files/GitHub CLI/gh.exe" ]]; then echo "gh: 있음"; else echo "gh: 없음 (/push·/merge 에 필요 — winget install --id GitHub.cli)"; fi
+  if find_gh; then echo "gh: 있음"; else echo "gh: 없음 — /ak:push 는 브랜치만 올리고 PR 만들기·머지는 GitHub 웹에서 (gh 설치: winget install --id GitHub.cli)"; fi
   case "$(ci_state)" in
     present) echo "CI: 있음 (.github/workflows 에 $(ci_count)개)";;
     off) echo "CI: 없이 쓰기로 함 — /push 의 CI 확인을 건너뜀 (바꾸기: /github ci-setup)";;
     *) echo "CI: 없음 — 만들지 아직 정하지 않음 (/github ci-setup)";;
   esac
   if [[ "$GITHUB_FLOW" != off ]]; then echo "브랜치 맞추기(PUSH_SYNC): $PUSH_SYNC  (auto 자동 / merge / rebase)"; fi
-  if [[ -n "$(pr_get number)" ]]; then echo "열린 키트 PR: #$(pr_get number) ($(pr_get branch)) $(pr_get url)"; fi
+  if [[ "$(pr_get web)" == 1 ]]; then echo "올린 브랜치: $(pr_get branch) (PR 은 웹에서) $(pr_get url)"
+  elif [[ -n "$(pr_get number)" ]]; then echo "열린 키트 PR: #$(pr_get number) ($(pr_get branch)) $(pr_get url)"; fi
   local pf fid
   for pf in "$STATE"/pr-*; do
     [[ -f "$pf" ]] || continue
     fid="${pf##*/pr-}"
-    echo "열린 키트 PR ($fid): #$(pr_get number "$fid") ($(pr_get branch "$fid")) $(pr_get url "$fid")"
+    if [[ "$(pr_get web "$fid")" == 1 ]]; then echo "올린 브랜치 ($fid): $(pr_get branch "$fid") (PR 은 웹에서) $(pr_get url "$fid")"
+    else echo "열린 키트 PR ($fid): #$(pr_get number "$fid") ($(pr_get branch "$fid")) $(pr_get url "$fid")"; fi
   done
   if [[ "$GITHUB_FLOW" == team && -d "$MAIN/specs" ]]; then
     local sf s_id s_st ready_list="" pushed_list=""

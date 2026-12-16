@@ -51,12 +51,13 @@ $G push <id> --title '<제목>' --body .agents/runs/github/pr-body.md
 | 코드 | 뜻 | 할 일 |
 |---|---|---|
 | 0 | 올라감 (`AK_PR=<번호>`, `AK_PR_URL=`) | team 이면 메인 체크아웃에서 `specs/<id>/spec.md` 상태를 `pushed` 로 갱신·커밋 후 4단계 |
+| 0 + `AK_PR=web` | gh 가 없어 브랜치만 올라감 | `AK_PR_URL` 주소와 제목, `pr-body.md` 본문을 보여 주고 "이 주소를 열어 GitHub 웹에서 PR 을 만들어 주세요 (이미 만들었으면 이번 커밋이 그 PR 에 더해졌어요)" 라고 안내. team 상태 갱신은 같다. 4단계는 `AK_CI=web` 으로 끝난다 |
 | 5 | main/worktree 에 커밋 안 된 변경 | 보여 주고 멈춤 |
 | 6 | 원격과 합치기·rebase 충돌 또는 `blocked`(이미 올라간 브랜치 rebase 불가) | 충돌 파일이나 차단 이유를 보여 주고 해결 방법 안내 → 해결 뒤 `/ak:push` 재입력 요청 |
 | 7 | 맞춘 뒤 테스트 실패 | 실패를 보여 주고 `/ak:bugfix` 를 제안 |
 | 8 | push·PR 실패 | 오류를 그대로 보여 줌 (권한·네트워크) |
 | 9 | 토큰 없음·만료 | `/ak:push` 재입력 요청 |
-| 4 | gh 없음·로그인 안 됨 | 안내를 그대로 보여 줌 (로그인은 사용자가 직접) |
+| 4 | (push 에서는 나지 않음 — gh 가 없으면 `AK_PR=web` 으로 올림) | — |
 | 3 | 연동 꺼짐, 원격에 main 이 없음(처음 한 번은 사용자가 직접 `git push -u origin main`), team 의 기능 브랜치 없음 | 출력의 안내를 그대로 보여 주고 멈춤 |
 
 ## 4. CI
@@ -64,6 +65,7 @@ $G push <id> --title '<제목>' --body .agents/runs/github/pr-body.md
 - solo: `$G ci --wait 20` / team: `$G ci <id> --wait 20` → `AK_CI=`:
   - `pass`·`none`·`skipped` → solo 는 "PR #N 이 준비됐어요. 머지하려면 `/ak:merge` 를 입력해 주세요." / team 은 "PR #N 이 준비됐어요. 팀 리뷰 후 GitHub 에서 머지하거나 필요하면 `/ak:merge <id>` 를 입력해 주세요." + URL
   - `pending` → "CI 가 아직 진행 중이에요. 나중에 다시 확인하세요."
+  - `web` → gh 가 없어 키트가 CI 를 볼 수 없다. "CI 결과와 머지는 GitHub 웹의 PR 화면에서 해 주세요. 머지한 뒤에는 다음 작업 때 동기화가 로컬 main 을 맞춰요." 라고 안내.
   - `fail` → github 역할에 `작업: ci` 와 `AK_CI_FILE` 을 넘겨 분석을 받고 보여 준다. 코드 문제면 `/ak:bugfix` 를 제안한다 — 고친 뒤 다시 `/ak:push` 하면 같은 PR 에 더해진다.
 - 끝으로 저널: `bash ~/.agent-kit/bin/journal.sh - push "PR #<번호> <URL>"`.
 

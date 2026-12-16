@@ -7,8 +7,8 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   github.sh sync                   작업 전 동기화: fetch → 로컬 main fast-forward → 설계 확인 1단계
 #   github.sh design-check [--ack]   설계 확인 1단계만 (fetch 없이) / --ack: 확인 기준점을 지금 원격 main 으로 옮김
 #   github.sh plan [id]              /ak:push 로 올라갈 것 정리 (fetch 함, team 은 기능 id 필수) → .agents/runs/github/plan*.md   AK_PLAN=nothing|ready|diverged
-#   github.sh push [id] --title <제목> --body <파일>   올리기 (사용자가 입력한 /ak:push 토큰 필요 — pre-push 훅이 확인)  AK_PR=<번호>
-#   github.sh ci [id] [--wait <분>]  열린 키트 PR 의 CI 결과 (실패면 로그를 .agents/runs/github/ci*.md 로)   AK_CI=pass|fail|pending|none|skipped
+#   github.sh push [id] --title <제목> --body <파일>   올리기 (사용자가 입력한 /ak:push 토큰 필요 — pre-push 훅이 확인)  AK_PR=<번호> (gh 없으면 web)
+#   github.sh ci [id] [--wait <분>]  열린 키트 PR 의 CI 결과 (실패면 로그를 .agents/runs/github/ci*.md 로)   AK_CI=pass|fail|pending|none|skipped|web
 #   github.sh ci-setup [on|off]      CI 가 있는지·쓸지 보기 / 정하기 (project.conf 의 GITHUB_CI — 커밋은 부른 쪽이)   AK_CI_SETUP=present|off|ask
 #                                    present: .github/workflows 에 CI 있음 / off: CI 없이 쓰기로 함 (CI 확인 생략) / ask: 없고 아직 안 정함
 #   github.sh merge [id] [--method merge|squash|rebase]   머지 (사용자가 입력한 /ak:merge 토큰, CI 통과 필요)   AK_MERGE=done
@@ -46,6 +46,11 @@ FENCE='```'
 
 remote_url() { g config --get remote.origin.url 2>/dev/null; }   # 설정에 적힌 주소 그대로 (insteadOf 로 바꾸기 전)
 is_github() { [[ "$(remote_url)" =~ github\.com[:/] ]]; }
+repo_web() {   # https://github.com/<owner>/<repo> (https·ssh 주소 모두)
+  local u; u="$(remote_url)"; u="${u%/}"; u="${u%.git}"
+  u="$(sed -E 's#^(ssh://)?git@github\.com[:/]#https://github.com/#; s#^https?://[^@/]*@github\.com/#https://github.com/#' <<<"$u")"
+  echo "$u"
+}
 ci_count() { find "$MAIN/.github/workflows" -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | grep -c . || true; }
 ci_state() {   # present | off | ask
   if (( $(ci_count) > 0 )); then echo present
@@ -65,17 +70,22 @@ run_timeout() {
 }
 
 GH=""
+find_gh() {   # AK_GH_BIN: gh 경로를 직접 주거나 none(gh 없는 것으로 봄)
+  case "${AK_GH_BIN:-}" in
+    none) GH=""; return 1;;
+    "") GH="$(command -v gh 2>/dev/null)"
+        [[ -z "$GH" && -x "/c/Program Files/GitHub CLI/gh.exe" ]] && GH="/c/Program Files/GitHub CLI/gh.exe";;
+    *) GH="$AK_GH_BIN";;
+  esac
+  [[ -n "$GH" ]]
+}
 need_gh() {
-  GH="$(command -v gh 2>/dev/null)"
-  [[ -z "$GH" && -x "/c/Program Files/GitHub CLI/gh.exe" ]] && GH="/c/Program Files/GitHub CLI/gh.exe"
-  [[ -n "$GH" ]] || { echo "gh(GitHub CLI)가 없습니다. 설치: winget install --id GitHub.cli, 그다음 사용자가 직접 gh auth login" >&2; exit 4; }
+  find_gh || { echo "gh(GitHub CLI)가 없습니다. 설치: winget install --id GitHub.cli, 그다음 사용자가 직접 gh auth login" >&2; exit 4; }
   (cd "$MAIN" && "$GH" auth status >/dev/null 2>&1) || { echo "gh 가 GitHub 에 로그인돼 있지 않습니다. 사용자가 직접 gh auth login 을 하세요." >&2; exit 4; }
 }
-try_gh() {
+try_gh() {   # gh 가 있고 로그인돼 있으면 0 (없어도 멈추지 않음)
   [[ -n "$GH" ]] && return 0
-  GH="$(command -v gh 2>/dev/null)"
-  [[ -z "$GH" && -x "/c/Program Files/GitHub CLI/gh.exe" ]] && GH="/c/Program Files/GitHub CLI/gh.exe"
-  [[ -n "$GH" ]] && (cd "$MAIN" && "$GH" auth status >/dev/null 2>&1)
+  find_gh && (cd "$MAIN" && "$GH" auth status >/dev/null 2>&1) || { GH=""; return 1; }
 }
 ghc() { (cd "$MAIN" && "$GH" "$@"); }
 need_flow() {

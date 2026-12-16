@@ -18,6 +18,17 @@ cmd_ci_setup() {
   echo "AK_CI_SETUP=$st"
 }
 
+web_pr_num() {   # $1 fid — gh 없이 웹에서 만든 PR 이면, gh 가 생긴 뒤 브랜치로 번호를 찾는다
+  local fid="${1:-}" n=""
+  [[ "$(pr_get web "$fid")" == 1 && -n "$GH" ]] && n="$(ghc pr view "$(pr_get branch "$fid")" --json number,state --jq 'select(.state=="OPEN") | .number' 2>/dev/null | tr -d '\r')"
+  echo "$n"
+}
+no_gh_url() {   # $1 fid — 웹에서 볼 PR 주소 (기록이 없으면 저장소의 PR 목록)
+  local u; u="$(pr_get url "${1:-}")"
+  if [[ -z "$u" || "$u" == */compare/* ]]; then u="$(repo_web)/pulls"; fi
+  echo "$u"
+}
+
 cmd_ci() {
   local wait=0 fid="" num end rc f br id rrc
   while (( $# )); do
@@ -30,7 +41,6 @@ cmd_ci() {
   if [[ "$(ci_state)" == off ]]; then
     echo "CI 없이 쓰기로 해서 CI 확인을 건너뜁니다 (바꾸기: /ak:github ci-setup)."; echo "AK_CI=skipped"; return
   fi
-  need_gh
   if [[ "$GITHUB_FLOW" == team ]]; then
     fid="$(resolve_team_pr_id "$fid")"; rrc=$?
     if (( rrc == 2 )); then exit 2; fi
@@ -39,6 +49,10 @@ cmd_ci() {
   else
     num="$(pr_get number)"; br="$(pr_get branch)"
   fi
+  if ! try_gh; then
+    echo "gh 가 없거나 로그인돼 있지 않아 CI 결과는 GitHub 웹에서 확인하세요: $(no_gh_url "$fid")"; echo "AK_CI=web"; return
+  fi
+  [[ -n "$num" ]] || num="$(web_pr_num "$fid")"
   [[ -n "$num" ]] || { echo "열린 키트 PR 이 없습니다."; echo "AK_CI=none"; return; }
   end=$(( $(date +%s) + wait * 60 ))
   while :; do
@@ -96,7 +110,7 @@ cmd_merge() {
     esac
   done
   [[ "$method" =~ ^(merge|squash|rebase)$ ]] || { echo "머지 방식은 merge·squash·rebase 중 하나: $method" >&2; exit 2; }
-  need_flow; need_gh
+  need_flow
   if [[ "$GITHUB_FLOW" == team ]]; then
     fid="$(resolve_team_pr_id "$fid")"; rrc=$?
     if (( rrc == 2 )); then exit 2; fi
@@ -106,6 +120,12 @@ cmd_merge() {
   else
     prf="$PRF"; num="$(pr_get number)"; br="$(pr_get branch)"
   fi
+  if ! try_gh; then
+    echo "gh 가 없거나 로그인돼 있지 않아 머지는 GitHub 웹의 PR 화면에서 하세요: $(no_gh_url "$fid")" >&2
+    echo "머지한 뒤 ak github sync 로 로컬 $MB 를 맞춥니다. gh 로 머지하려면 사용자가 직접 gh 를 설치하고 gh auth login 을 하세요." >&2
+    exit 4
+  fi
+  [[ -n "$num" ]] || num="$(web_pr_num "$fid")"
   [[ -n "$num" ]] || { echo "열린 키트 PR 이 없습니다 (/ak:push 먼저)." >&2; exit 10; }
   token_ok merge "$fid" || { echo "머지하려면 사용자가 직접 /ak:merge (Codex 는 \$ak:merge, 기존 /merge·\$merge 호환) 를 입력해야 합니다 (토큰이 없거나 30분이 지남${TOKEN_WHY:+: $TOKEN_WHY})." >&2; exit 9; }
   need_clean_main

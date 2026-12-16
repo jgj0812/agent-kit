@@ -6,6 +6,15 @@ linear_history_required() {
   [[ "$v" == "true" ]]
 }
 
+NO_GH=""
+pr_state() {   # $1 PR 번호, $2 브랜치, $3 web 기록(1) → OPEN 이면 OPEN 출력
+  local num="$1" br="$2" web="$3"
+  if [[ -z "$NO_GH" && -n "$num" ]]; then ghc pr view "$num" --json state --jq .state 2>/dev/null; return; fi
+  # gh 없이 웹에서 만든 PR: 올린 브랜치가 원격에 있고 원격 main 에 아직 안 합쳐졌으면 열린 것으로 본다
+  if [[ "$web" == 1 && -n "$br" ]] && g rev-parse -q --verify "refs/remotes/origin/$br" >/dev/null \
+     && ! g merge-base --is-ancestor "refs/remotes/origin/$br" "$REM" 2>/dev/null; then echo OPEN; fi
+}
+
 decide_push_sync() {   # $1 mode(solo|team), $2 already_pushed(0|1) → merge|rebase|blocked
   local mode="$1" pushed="$2"
   case "$PUSH_SYNC" in
@@ -103,7 +112,8 @@ cmd_plan() {
       changelog_unreleased
     } | node "$BIN/evidence.js" > "$f" || exit 2
     echo "올릴 것(team): 기능 $id, 커밋 ${a}개 ($src_br → $push_br)${extra:+ — 원격 새 커밋 ${b}개 ($sync_mode)}"
-    if [[ -n "$(pr_get number "$id")" ]]; then echo "열린 키트 PR #$(pr_get number "$id") ($(pr_get branch "$id")) 에 이어서 올립니다."; fi
+    if [[ -n "$(pr_get number "$id")" ]]; then echo "열린 키트 PR #$(pr_get number "$id") ($(pr_get branch "$id")) 에 이어서 올립니다."
+    elif [[ "$(pr_state "" "$(pr_get branch "$id")" "$(pr_get web "$id")")" == OPEN ]]; then echo "웹에서 만든 PR 의 브랜치 $(pr_get branch "$id") 에 이어서 올립니다."; fi
     if (( b > 0 )); then echo "AK_PLAN=diverged"; echo "AK_PUSH_SYNC=$sync_mode"; else echo "AK_PLAN=ready"; fi
     echo "AK_FEATURE=$id"; echo "AK_PUSH_BRANCH=$push_br"; echo "AK_PLAN_FILE=$f"
     return
@@ -131,7 +141,8 @@ cmd_plan() {
     changelog_unreleased
   } | node "$BIN/evidence.js" > "$f" || exit 2
   echo "올릴 것: 커밋 ${a}개, 기능 ${n}개${extra:+ — 원격에 새 커밋 ${b}개가 있어 올리기 전에 합칩니다}"
-  if [[ -n "$(pr_get number)" ]]; then echo "열린 키트 PR #$(pr_get number) ($(pr_get branch)) 에 이어서 올립니다."; fi
+  if [[ -n "$(pr_get number)" ]]; then echo "열린 키트 PR #$(pr_get number) ($(pr_get branch)) 에 이어서 올립니다."
+  elif [[ "$(pr_state "" "$(pr_get branch)" "$(pr_get web)")" == OPEN ]]; then echo "웹에서 만든 PR 의 브랜치 $(pr_get branch) 에 이어서 올립니다."; fi
   if (( b > 0 )); then echo "AK_PLAN=diverged"; else echo "AK_PLAN=ready"; fi
   echo "AK_PLAN_FILE=$f"
 }
@@ -162,6 +173,18 @@ push_and_upsert_pr() {   # $1 br, $2 num(기존 열린 PR), $3 prf, $4 title, $5
     echo "push 실패:" >&2; cat "$STATE.push.err" >&2; return 8
   fi
   rm -f "$MAIN/.agents/approvals/push/main"   # 한 번 = 한 번 사용 (에이전트 셸이면 pre-push 훅이 이미 지움)
+  if [[ -z "$num" && -n "$NO_GH" ]]; then
+    local q
+    q="$(node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$title")"
+    url="$(repo_web)/compare/$MB...$br?expand=1&title=$q"
+    mkdir -p "$STATE"
+    { printf 'number=\nbranch=%s\nurl=%s\nweb=1\n' "$br" "$url"; [[ -n "$fid" ]] && printf 'feature=%s\n' "$fid"; } > "$prf"
+    echo "브랜치 $br 를 올렸습니다. gh 가 없어 PR 은 GitHub 웹에서 만들어 주세요:"
+    echo "  $url"
+    echo "  본문: $body"
+    journal "push: $br → 웹에서 PR 만들기${fid:+ ($fid)}"
+    PR_NUM=web; return 0
+  fi
   if [[ -z "$num" ]]; then
     url="$(ghc pr create --base "$MB" --head "$br" --title "$title" --body-file "$body" 2>"$STATE.pr.err")" \
       || { echo "PR 만들기 실패 (브랜치 $br 는 올라감):" >&2; cat "$STATE.pr.err" >&2; return 8; }
@@ -175,6 +198,9 @@ push_and_upsert_pr() {   # $1 br, $2 num(기존 열린 PR), $3 prf, $4 title, $5
       printf 'number=%s\nbranch=%s\nurl=%s\n' "$num" "$br" "$url" > "$prf"
       echo "PR #$num 을 만들었습니다: $url"; journal "push: $br → PR #$num"
     fi
+  elif [[ "$num" == web ]]; then
+    echo "브랜치 $br 에 이어서 올렸습니다. 웹에서 만든 PR 에 그대로 더해집니다: $(pr_get url "$fid")"
+    journal "push: $br 이어 올림 (웹 PR)${fid:+ ($fid)}"
   else
     echo "열린 PR #$num ($br) 에 이어서 올렸습니다."
     if [[ -n "$fid" ]]; then journal "push(team): $fid ($br) → PR #$num 갱신"
@@ -193,7 +219,8 @@ cmd_push() {
       *) [[ -z "$id" ]] && id="$1" || { echo "모르는 인자: $1" >&2; exit 2; }; shift;;
     esac
   done
-  need_flow; need_gh
+  need_flow
+  if ! try_gh; then NO_GH=1; echo "gh 가 없거나 로그인돼 있지 않아 브랜치만 올리고, PR 은 GitHub 웹에서 만듭니다."; fi
   if [[ "$GITHUB_FLOW" == team && -z "$id" ]]; then echo "팀 모드에서는 기능 ID가 필요합니다." >&2; exit 2; fi
   if [[ -f "$body" ]]; then
     { printf "%s\n" "$title"; cat "$body"; } | node "$BIN/evidence.js" check || exit 2
@@ -225,7 +252,8 @@ cmd_push() {
     local prf num br state="" already=0 b sync_mode PR_NUM="" failure
     prf="$(pr_file "$id")"
     num="$(pr_get number "$id")"; br="$(pr_get branch "$id")"
-    [[ -n "$num" ]] && state="$(ghc pr view "$num" --json state --jq .state 2>/dev/null)"
+    state="$(pr_state "$num" "$br" "$(pr_get web "$id")")"
+    [[ "$state" == OPEN && -z "$num" ]] && num=web
     if [[ "$state" != OPEN ]]; then
       num=""; br="${PUSH_BRANCH_PREFIX}${id}"
     fi
@@ -269,7 +297,8 @@ cmd_push() {
   if (( $(g rev-list --count "$REM..$MB") == 0 )); then echo "올릴 것이 없습니다."; echo "AK_PR=none"; return; fi
   local num br state="" i=2 PR_NUM=""
   num="$(pr_get number)"; br="$(pr_get branch)"
-  [[ -n "$num" ]] && state="$(ghc pr view "$num" --json state --jq .state 2>/dev/null)"
+  state="$(pr_state "$num" "$br" "$(pr_get web)")"
+  [[ "$state" == OPEN && -z "$num" ]] && num=web
   if [[ "$state" != OPEN ]]; then
     [[ -n "$title" && -f "$body" ]] || { echo "새 PR 을 만들려면 제목(--title)과 본문 파일(--body)이 필요합니다." >&2; exit 2; }
     num=""; br="$PUSH_BRANCH_PREFIX$(date +%Y-%m-%d)"

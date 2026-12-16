@@ -1,6 +1,6 @@
 ---
 name: team
-description: 역할별 담당 엔진(claude·codex·agy·copilot)과 모델을 보여 주고 바꾼다. 프리셋으로 배정을 한 번에 바꾸거나 지금 배정을 프리셋으로 저장한다. 사용자가 "구현은 claude 로", "리뷰를 agy 에게", "구현은 copilot 한테", "문서는 carbon low 로", "모델 바꿔", "역할 바꿔", "배정 보여 줘" 처럼 말할 때, 그리고 "agy 못 써", "codex 다시 돼", "Claude 만 쓸래" 처럼 엔진을 끄고 켤 때도 사용한다. 설치 환경에 맞는 팀 추천과 단독 구성은 auto 로 처리한다.
+description: 사용자가 "구현은 claude 로", "리뷰를 agy 에게", "구현은 copilot 한테", "문서는 carbon low 로", "모델 바꿔", "역할 바꿔", "배정 보여 줘", "agy 못 써", "codex 다시 돼", "Claude 만 쓸래" 라고 할 때 쓴다. 역할별 담당 엔진(claude·codex·agy·copilot)과 모델을 보여 주고 바꾸며, 엔진을 끄고 켠다. 프리셋으로 배정을 한 번에 바꾸거나 지금 배정을 프리셋으로 저장한다. 설치 환경에 맞는 팀 추천과 단독 구성은 auto 로 처리한다.
 ---
 
 # /team — 역할·모델 배정

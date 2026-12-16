@@ -11,8 +11,8 @@
 | 진행 중인 기능의 설계·요구 변경 | `/ak:design-change <id> <내용>` |
 | 만들기 전에 "정말 이게 맞는지" 따져 보기 | `/ak:interview` (또는 "인터뷰해 줘") |
 | 승인 | `/ak:approve <id>` |
-| [실행 전 계획](workflow.md#실행-전-계획) | `/ak:plan` · 터미널에서 `ak plan` (특정 기능은 `ak plan '003-search'`) |
-| 진행 상황 / 중단된 작업 이어 하기 | 세션에서 `/ak:status` / `/ak:resume` · 터미널에서 [`ak resume`](autopilot.md#터미널에서-이어-하기) |
+| [실행 전 계획](workflow.md#실행-전-계획) | `/ak:status plan` · 터미널에서 `ak plan` (특정 기능은 `ak plan '003-search'`) |
+| 진행 상황·다음에 칠 명령 / 중단된 작업 이어 하기 | 세션에서 `/ak:status` (또는 "다음 뭐 해?") / `/ak:resume` · 터미널에서 [`ak resume`](autopilot.md#터미널에서-이어-하기) |
 | 자리를 비우는 동안 맡기기 / 돌아와서 확인 | `/ak:autopilot [기간]` / `/ak:endpilot` |
 | 자리 비움 실행 예약 (작업 스케줄러) | `/ak:autopilot schedule 01:00 6h` |
 | 역할·모델 배정 보기와 바꾸기 | `/ak:team` |
@@ -21,14 +21,14 @@
 | [작업 단위 구현과 재개](workflow.md#작업-단위-구현과-재개) | `ak steps '003-search'`로 승인된 계획과 완료 커밋·남은 작업 확인. `ak stats`로 키트 버전별 시간·토큰·재시도 비교 |
 | [직접 구현과 병렬 작업](workflow.md#구현-방식과-병렬-작업) | `ak workflow implementation auto` · `ak workflow parallel auto` · `ak steps '003-search'` |
 | [설계 반론](workflow.md#설계-반론) | `ak workflow challenge auto`로 고위험 설계에만 독립 검토를 추가합니다. |
-| [전문 팩](workflow.md#전문-팩) | `ak pack list` · `ak pack enable frontend browser` · `ak:pack` |
-| [진행 방식·팀·팩 추천](workflow.md#추천과-승인) | `ak recommend`로 변경 전후와 근거를 확인합니다. 승인해야 적용합니다. |
+| [전문 팩](workflow.md#전문-팩) | `ak pack list` · `ak pack enable frontend browser` · `/ak:workflow pack` |
+| [진행 방식·팀·팩 추천](workflow.md#추천과-승인) | `/ak:workflow recommend` 또는 `ak recommend`로 변경 전후와 근거를 확인합니다. 승인해야 적용합니다. |
 | [검토와 문서 작성 방식](workflow.md#프로젝트별-진행-방식) | `ak workflow` · `/ak:workflow` (Codex `$ak:workflow`). 프리셋은 사용자가 선택할 때만 적용합니다. |
 | [설치 환경에 맞는 팀 추천](engines.md#설치-환경에-맞는-팀-추천) | `/ak:team auto` (Codex `$ak:team auto`) 또는 터미널에서 `ak team auto codex` |
-| 남은 AI 사용량 | `/ak:quota` |
+| 남은 AI 사용량 / 기능별 위임 예산 | `/ak:quota` / `/ak:quota budget` |
 | [예산·추천·현황·복구 지점](watching.md#예산과-작업-현황) | `ak budget` · `ak recommend` · `ak dashboard` · `ak checkpoint` |
 | [스킬·프리셋 평가와 리뷰 품질](evaluation.md) | `ak eval workflow` · `ak eval skill review` · `ak eval compare full balanced`로 평가 범위 미리보기. `ak stats`로 리뷰 분류와 수정 회차 확인 |
-| [프로젝트 사용량·성과 통계](watching.md#위임-통계) | `/ak:stats` · 터미널에서 `ak stats` (최근 7일 저장은 `ak stats --days '7' --export 'week.csv'`) |
+| [프로젝트 사용량·성과 통계](watching.md#위임-통계) | `/ak:quota stats` · 터미널에서 `ak stats` (최근 7일 저장은 `ak stats --days '7' --export 'week.csv'`) |
 | 품질 기준 정하기·바꾸기·예외 | `/ak:constraints` |
 | 리뷰 통과 후 동작은 그대로 두고 정리 | `/ak:simplify <id>` |
 | 매뉴얼 스크린샷 / MCP 연결 | `/ak:shots` / `/ak:mcp-setup` |
@@ -57,14 +57,14 @@
 
 ## 예산과 작업 현황
 
-Claude Code·Antigravity·Copilot에서는 **/ak:dashboard**, Codex에서는 **$ak:dashboard**로 시작하세요. 나머지 세 스킬도 같은 접두어를 씁니다.
+Claude Code·Antigravity·Copilot에서는 **/ak:status**, Codex에서는 **$ak:status**로 시작하세요. 아래 세션 명령도 Codex 에서는 `$ak:` 로 씁니다.
 
 | 목적 | 세션에서 입력 | 터미널에서 실행 |
 |---|---|---|
-| 전체 현황 | `/ak:dashboard` | `ak dashboard --watch 30` |
-| 기능별 예산 확인 | `/ak:budget 003-search` | `ak budget 003-search --engine codex --check` |
-| 구현 엔진 비교 | `/ak:recommend implementer` | `ak recommend implementer --days 30` |
-| 변경 목록 비교 | `/ak:checkpoint diff 003-search` | `ak checkpoint diff 003-search` |
+| 전체 현황 | `/ak:status` | `ak dashboard --watch 30` |
+| 기능별 예산 확인 | `/ak:quota budget 003-search` | `ak budget 003-search --engine codex --check` |
+| 구현 엔진 비교 | `/ak:workflow recommend implementer` | `ak recommend implementer --days 30` |
+| 변경 목록 비교 | `/ak:resume checkpoint diff 003-search` | `ak checkpoint diff 003-search` |
 
 아래는 가상 프로젝트의 출력 예시입니다. 대시보드는 최근 7일 성과와 30일 추천을 구분합니다.
 

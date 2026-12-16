@@ -1,6 +1,6 @@
 ---
 name: write-tests
-description: 승인된 스펙의 수용 기준을 실패하는 테스트(Red)로 만든다. 테스트 작성은 구현자와 다른 에이전트(agents.conf 의 TEST_WRITER)에게 맡기고 사용자 승인을 받는다.
+description: 사용자가 "테스트 만들어 줘", "테스트 먼저 써", "실패하는 테스트" 라고 할 때, 그리고 스펙이 승인된 뒤 쓴다. 승인된 스펙의 수용 기준을 실패하는 테스트(Red)로 만든다. 테스트 작성은 구현자와 다른 에이전트(agents.conf 의 TEST_WRITER)에게 맡기고 사용자 승인을 받는다.
 argument-hint: "<기능 id>"
 ---
 

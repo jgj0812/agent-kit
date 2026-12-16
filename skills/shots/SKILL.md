@@ -1,6 +1,6 @@
 ---
 name: shots
-description: 사용자 매뉴얼의 스크린샷을 자동으로 찍는다 — 앱을 띄우고(시연 데이터 포함) docs/manual/shots.yml 목록대로 화면을 찍어 docs/manual/images 에 넣는다. 웹·Tauri/Electron(webview)·CLI·네이티브 창·안드로이드·iOS. "스크린샷 찍어 줘", "매뉴얼 그림 다시", "스크린샷 설정" 에도 사용한다.
+description: 사용자가 "스크린샷 찍어 줘", "매뉴얼 그림 다시", "스크린샷 설정" 이라고 할 때 쓴다. 사용자 매뉴얼의 스크린샷을 자동으로 찍는다 — 앱을 띄우고(시연 데이터 포함) docs/manual/shots.yml 목록대로 화면을 찍어 docs/manual/images 에 넣는다. 웹·Tauri/Electron(webview)·CLI·네이티브 창·안드로이드·iOS.
 argument-hint: "[setup | run [id,...] | missing | screens <화면id,...> | check | list]"
 ---
 

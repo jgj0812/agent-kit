@@ -135,7 +135,7 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 `ak codex`는 해당 세션에 `project_doc_max_bytes=65536`을 전달합니다. 프로젝트 지침 파일을 합쳐 64 KiB까지 읽으며 전역 설정 파일은 바꾸지 않습니다. 자주 쓰는 명령과 공통 규칙은 `AGENTS.md`에 두고 상세 절차는 `docs/`에 두세요. 어떤 작업 전에 어느 파일을 읽어야 하는지 `AGENTS.md`에 적어 두세요.
 
 ## Antigravity(agy) 를 지휘자로 쓰기
-Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 **`/ak:<스킬>`** 로 부르며 TUI `/` 자동완성과 `Tab` 완성을 지원합니다 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:plan` — `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌 없음; 기존 `$doctor`, `$spec` 도 호환 유지). 키트 규칙·스킬·상태줄은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
+Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 **`/ak:<스킬>`** 로 부르며 TUI `/` 자동완성과 `Tab` 완성을 지원합니다 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:status plan` — `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌 없음; 기존 `$doctor`, `$spec` 도 호환 유지). 키트 규칙·스킬·상태줄은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
 - **설치**: `install.ps1` 이 "Also set up Antigravity (agy) as a conductor?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js agy` (지우기: `--remove`). 설치되는 것:
   - 세션 전용 키트 스킬 플러그인(`~/.agent-kit/agy-plugin/.agents/plugins/ak/`): `ak agy` 가 `--add-dir` 로 이 세션에만 실어 키트 스킬을 `/ak:<스킬>` 로 노출
   - 키트 에이전트(`~/.gemini/config/agents/agent-kit.md`): 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-agy.md`)과 도구 제한을 이 에이전트에만 싣습니다. `ak agy` 가 `--agent agent-kit` 로 고릅니다. 도구 목록(명령 실행·파일 수정·질문 등)을 직접 적어 두므로 agy 가 도구 이름을 바꾸면 `ak agy` 가 시작하지 못할 수 있습니다 → 키트를 갱신하세요

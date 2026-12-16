@@ -39,6 +39,7 @@ bash ~/.agent-kit/bin/shots.sh run --app studio          # 앱 하나만
 ```
 - 결과를 **직접 확인한다**: 새로 찍힌 그림 몇 장을 Read 로 열어 본다. 종료코드 10(확인 필요)인 그림은 전부 연다.
 - 빈 화면 → `steps` 에 `wait: "<그 화면에 꼭 있는 글자>"` 를 추가하거나 `settle` 을 늘린다. 오류 화면 → 앱 로그 `.agents/runs/shots-<앱>-app.log`. 깨진 글자 → 페이지의 `<meta charset="utf-8">`.
+- 메인 체크아웃에서 `run` 할 때는 시작에 `bash ~/.agent-kit/bin/journal.sh _ shots "시작 run"`, 커밋·머지 여부를 정하면 `"완료 run"` 을 남긴다. 남은 `docs/shots-*` 브랜치가 있고 지금 그 브랜치이거나 그림·shots.yml 미커밋 변경이 있으면 끊긴 작업이다: 새 브랜치를 만들지 않고 그 브랜치에서 이어 가며, 남은 그림은 지우지 않는다.
 - 바뀐 그림은 메인 체크아웃이면 브랜치 `docs/shots-<날짜>` 에서 커밋하고 머지 여부를 묻는다. worktree 안이면 그 기능의 문서 커밋에 넣는다.
 
 ## check / list

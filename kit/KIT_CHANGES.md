@@ -2,6 +2,13 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.73.0 (2026-12-17)
+- 기능: 작업 유형(플레이북) 형식과 검사기 `ak playbook list|show|check` 를 더했습니다. 지금의 개발 흐름을 `dev` 플레이북(`reference/playbooks/dev/`)으로 옮겨 적었고, 진행 판정(`ak plan`·`ak resume` 등)이 단계 번호를 여기서 읽습니다. 쓰는 방법과 흐름은 그대로입니다. 플레이북 2단계입니다 (설계안: `docs/proposals/playbooks.md`).
+  - 검사기는 형식과 최소 규칙을 봅니다: 작업자에게 맡기기 전 사람 승인, 끝나기 전 사람 확인(또는 `/ak:finish` 같은 사용자 전용 명령), 채점 역할은 읽기 전용이고 결과물을 만든 역할과 다른 엔진, 사람 승인 단계의 이름은 `approved`·`-approved`.
+- [프로젝트] 승인 훅(`.githooks/pre-commit`)이 바뀝니다. `/ak:upgrade-project` 가 교체합니다.
+  - 승인이 필요한 상태를 `approved`·`tests-approved` 두 이름 대신 "`approved` 이거나 `-approved` 로 끝나는 이름"으로 알아봅니다. 지금 개발 흐름에서는 같은 두 상태라 달라지는 것이 없습니다. 훅은 플레이북 파일을 읽지 않으므로 키트를 설치하지 않은 팀원 PC 에서도 같은 검사를 합니다.
+  - `spec.md` 에 `playbook:` 을 적을 수 있습니다 (없으면 `dev`). 진행이 시작된 작업은 플레이북을 바꿀 수 없고, 훅이 모르는 플레이북의 작업은 상태를 바꾸지 못하게 막습니다.
+
 ## 1.72.0 (2026-12-17)
 - 기능(안쪽 구조): 역할 지침(`roles/<역할>.md`) 맨 위에 역할의 성질을 적는 머리말을 두었습니다. 사용하는 방법과 동작은 그대로입니다. 개발 밖의 일(번역·기획·보고서)까지 팀을 짜서 맡기는 작업 유형(플레이북)의 1단계입니다 (설계안: `docs/proposals/playbooks.md`).
   - 머리말 항목: `label`(화면 이름), `readonly`(작업 폴더 수정 금지), `write_scope`(고칠 수 있는 경로), `needs_services`(의존 서비스 기동), `runs_commands`(Copilot 에 빌드·테스트 명령 허용), `light`(가벼운 역할: 기본 추론 low, Claude 는 sonnet), `long_running`(agy·copilot 기본 제한시간 60m), `default_engine`(배정이 비었을 때의 엔진).

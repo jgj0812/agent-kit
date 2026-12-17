@@ -1,6 +1,6 @@
 # 설계안: 작업 유형(플레이북)으로 팀 편성 — 개발 밖의 일까지
 
-> 상태: **1단계 구현 완료 (1.72.0)** — 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`). 2단계부터는 구현 전. 처음 기준 버전 1.71.1.
+> 상태: **2단계까지 구현 (1.73.0)** — 1단계 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`), 2단계 플레이북 형식·검사(`kit/bin/playbook.js`, `kit/reference/playbooks/dev/`)와 승인 훅 이름 규칙. 3단계부터는 구현 전. 처음 기준 버전 1.71.1.
 
 ## 1. 목표와 범위
 
@@ -46,7 +46,7 @@
 ## 4. 플레이북 형식
 
 ```
-kit/playbooks/translation/
+kit/reference/playbooks/translation/   (예전 ak update 가 reference 아래만 복사하므로 여기에 둔다)
   playbook.json        # 역할·단계·관문·결과물
   PLAYBOOK.md          # 지휘자가 읽는 진행 안내
   roles/
@@ -96,7 +96,8 @@ default_engine: agy
     { "status": "translating",     "do": "translator",    "worktree": true },
     { "status": "checked",         "gate": "check", "run": ["checks/placeholders.js", "checks/length.js", "checks/glossary.js"] },
     { "status": "in-review",       "do": "loc-reviewer",  "gate": "rubric", "rubric": "rubrics/style.md" },
-    { "status": "done",            "gate": "human" }
+    { "status": "result-approved", "gate": "human" },
+    { "status": "done" }
   ],
   "deliverable": "locales/<언어>/*.json"
 }
@@ -105,10 +106,11 @@ default_engine: agy
 - `independent`: 같은 엔진이 맡으면 안 되는 역할 짝. 지금 `team.sh` 의 "테스트 작성자 ≠ 구현자" 규칙을 일반화한 것이다.
 - `locks`: 이 관문을 지난 뒤 작업자가 바꾸면 커밋이 막힌다. dev 의 `tests-approved` + `TEST_GLOBS` 와 같은 구조다.
 - `worktree`: 이 단계를 기능별 작업 폴더에서 할지. 문서 한 편처럼 충돌 걱정이 없으면 `false`.
+- `step`: 진행 단계 번호 (`/ak:status plan` 표). `alt`: 다른 상태 대신 오는 상태 (예: `review-skipped` 는 `review-passed` 대신). `optional`: 건너뛸 수 있는 단계 (예: GitHub 연동의 `ready`·`pushed`). `gate: command` + `command`: 사용자만 입력하는 스킬로 넘어가는 단계 (dev 의 `done` = `/ak:finish`).
 
 ### 4.3 dev 플레이북
 
-지금 흐름을 그대로 옮겨 적은 것이다. `draft → approved(human) → tests-draft → tests-approved(human, locks: TEST_GLOBS) → implementing → checked(check: 전체 테스트) → in-review(rubric: reviewer) → documented → done`. `spec.md` 에 `playbook:` 이 없으면 `dev` 로 본다. 그래서 기존 프로젝트는 아무것도 바뀌지 않는다.
+지금 흐름을 그대로 옮겨 적은 것이다 (`kit/reference/playbooks/dev/playbook.json`, `ak playbook show dev`). `draft → approved(human) → tests-draft → tests-approved(human, locks: TEST_GLOBS) → implementing → in-review(rubric: reviewer) → review-passed | review-skipped → documented → (ready → pushed) → done(command: /ak:finish)`, 그리고 `draft` 에서 `no-change` 로 닫기. 전체 테스트 실행은 지금처럼 구현 단계 안에서 지휘자가 한다. `spec.md` 에 `playbook:` 이 없으면 `dev` 로 본다. 그래서 기존 프로젝트는 아무것도 바뀌지 않는다.
 
 ## 5. 흐름
 
@@ -144,11 +146,13 @@ default_engine: agy
 
 바뀌는 것은 **어떤 상태값이 승인 대상인지**를 읽는 곳뿐이다.
 
-- `pre-commit` 은 `approved`·`tests-approved` 대신 "그 스펙의 플레이북에서 `gate: human` 인 상태값"으로 바뀌는 커밋에 승인 토큰을 요구한다. 토큰 형식·검증(`approval-verify.js`)은 그대로다.
-- **플레이북 파일 자체가 잠금 대상**이다. 스펙이 `approved` 된 뒤 그 스펙이 쓰는 플레이북(프로젝트 안 사본)을 바꾸는 커밋은 막힌다. 관문을 빼는 식으로 잠금을 우회하지 못하게 하기 위해서다.
+- **이름 규칙 (2단계 구현)**: 사람 승인 관문의 상태값은 반드시 `approved` 이거나 `-approved` 로 끝난다 (`tests-approved`, `glossary-approved`, `result-approved`). 거꾸로 그런 이름은 반드시 사람 승인 관문이다. `ak playbook check` 가 두 방향을 모두 검사한다.
+- `pre-commit` 은 **플레이북 파일을 읽지 않고** 이 이름만 보고 승인 토큰을 요구한다. 키트를 설치하지 않은 팀원 PC 에서도 같은 검사를 하기 위해서다. 그래서 에이전트가 플레이북을 고쳐 관문을 빼도 훅의 판단은 바뀌지 않는다. 토큰 형식·검증(`approval-verify.js`)은 그대로다.
+- 진행이 시작된 작업(`draft` 를 지난 스펙)은 `playbook:` 을 바꿀 수 없다. 다른 플레이북으로 옮겨 관문을 피하지 못하게 하기 위해서다.
+- 훅이 단계 순서를 모르는 플레이북의 스펙은 상태를 바꾸지 못하게 막는다 (모르는 흐름은 통과시키지 않음). 번역 플레이북을 넣는 4단계에서 훅이 승인 건너뛰기를 그 플레이북 순서로도 검사하게 넓힌다.
 - 키트가 강제하는 **최소 규칙** (플레이북 검증에서 거부):
-  - 작업 시작 전 `human` 관문이 하나 이상 있다.
-  - 마지막 상태(`done`) 직전에 `human` 관문이 있다.
+  - 작업자에게 맡기기 전에 `human` 관문이 하나 이상 있다.
+  - 마지막 상태(`done`)는 사용자 전용 명령(`command`, dev 의 `/ak:finish`) 관문이거나, 바로 앞(건너뛸 수 있는 단계 제외)이 `human` 관문이다.
   - `rubric` 관문의 판정 역할은 `readonly: true` 이고, 결과물을 만든 역할과 `independent` 로 묶여 있다.
   - dev 플레이북의 `tests-approved` 잠금은 다른 플레이북이 덮어쓸 수 없다.
 - push·merge 규칙(`/ak:push`·`/ak:merge` 직접 입력)과 gitleaks `--redact` 는 플레이북과 상관없이 그대로다.
@@ -184,7 +188,7 @@ default_engine: agy
 | 단계 | 버전 | 내용 | 사용자에게 바뀌는 것 |
 |---|---|---|---|
 | 1 | 1.72.0 | 역할 머리말 도입. `delegate.sh`·`delegate-herdr.sh`·`team.sh` 의 이름 분기를 머리말 읽기로 교체 | 없음 |
-| 2 | 1.73.0 | 플레이북 형식·검증(`ak playbook check`), dev 플레이북 작성. `feature-state.js`·`pre-commit`·`implementation.js` 가 플레이북에서 단계·관문·잠금을 읽음 | 없음 (`[프로젝트]` 훅 갱신) |
+| 2 | 1.73.0 | 플레이북 형식·검증(`ak playbook check`), dev 플레이북 작성. `feature-state.js` 가 단계 번호를 dev 플레이북에서 읽음. 승인 훅은 이름 규칙(7절)으로 승인 관문을 알아보고, 모르는 플레이북은 막음. 잠금(`implementation.js`)은 dev 의 `TEST_GLOBS` 그대로 두고 4단계에서 일반화 | 없음 (`[프로젝트]` 훅 갱신) |
 | 3 | 1.74.0 | `check` 관문 실행기, `rubric` 관문 (리뷰 형식 재사용), 범용 `worker` 서브에이전트 | 없음 |
 | 4 | 1.75.0 | `translation` 플레이북, `/ak:task` 스킬, `/ak:team` 의 플레이북 역할 배정 | 번역 작업 가능 |
 | 5 | 1.76.0 | `planning`·`report` 플레이북, `/ak:new-project` 비개발 폴더 | 기획·보고서 작업 가능 |

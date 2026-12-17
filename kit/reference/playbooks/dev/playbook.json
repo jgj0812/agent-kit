@@ -1,0 +1,26 @@
+{
+  "name": "dev",
+  "version": "1.0.0",
+  "applies": "새 기능·큰 변경·버그 — 스펙, 테스트, 구현, 리뷰, 문서",
+  "minKitVersion": "1.73.0",
+  "entry": "spec",
+  "types": ["feature", "bug"],
+  "roles": ["test-writer", "implementer", "reviewer", "doc-writer", "design-reviewer", "spec-reader", "simplifier", "github"],
+  "independent": [["test-writer", "implementer"], ["reviewer", "implementer"]],
+  "stages": [
+    { "status": "draft",          "step": 0, "do": "conductor",   "out": "specs/<id>/spec.md" },
+    { "status": "approved",       "step": 3, "gate": "human" },
+    { "status": "tests-draft",    "step": 4, "do": "test-writer", "worktree": true },
+    { "status": "tests-approved", "step": 5, "gate": "human", "locks": ["$TEST_GLOBS"] },
+    { "status": "implementing",   "step": 5, "do": "implementer", "worktree": true },
+    { "status": "in-review",      "step": 6, "do": "reviewer",    "gate": "rubric" },
+    { "status": "review-passed",  "step": 7 },
+    { "status": "review-skipped", "step": 7, "alt": "review-passed" },
+    { "status": "documented",     "step": 8, "do": "doc-writer" },
+    { "status": "ready",          "step": 8, "optional": true },
+    { "status": "pushed",         "step": 8, "optional": true },
+    { "status": "done",           "step": 9, "gate": "command", "command": "finish" },
+    { "status": "no-change",      "step": 9, "alt": "done" }
+  ],
+  "deliverable": "코드·테스트, docs/manual/, CHANGELOG.md"
+}

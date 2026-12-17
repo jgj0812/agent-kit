@@ -311,6 +311,17 @@ checks:
 
 `ak workflow challenge off`에서도 가정·실패 조건·대안·호환성·복구 방법을 검토합니다. `auto`는 인증·권한, 데이터 이관, 기존 API 호환성, 핵심 아키텍처, 복구가 어려운 변경, 공통 계약 변경에 독립 반론을 추가합니다. `on`은 모든 설계에 적용합니다. 설계 검토를 끄거나 질문에 거절하면 두 호출을 모두 생략합니다. 두 번째 검토에는 첫 결론을 전달하지 않습니다.
 
+## 작업 유형(플레이북)
+
+작업 유형(플레이북)은 한 종류의 일을 하는 방법입니다. 역할, 단계, 단계마다의 확인 방법을 담습니다. 지금은 개발용 `dev` 하나가 있고, 위 파이프라인이 그대로 `dev` 입니다. 번역·기획·보고서용 플레이북은 차례로 더할 예정입니다 (설계안: `docs/proposals/playbooks.md`).
+
+```bash
+ak playbook list
+ak playbook show dev
+```
+
+사람이 승인해야 넘어가는 단계는 어느 플레이북이든 이름이 `approved` 이거나 `-approved` 로 끝납니다 (`tests-approved` 등). 승인 훅은 이 이름만 보고 `/ak:approve` 토큰을 요구하므로, 키트를 설치하지 않은 팀원 PC 에서도 같은 검사를 합니다. 진행이 시작된 작업은 `spec.md` 의 `playbook:` 을 바꿀 수 없습니다.
+
 ## 전문 팩
 
 `/ak:workflow pack` 또는 `ak pack list`로 확인합니다. 기본은 전체 비활성입니다. documents는 PDF·Word·Excel·PowerPoint, mcp는 서버·도구 계약, frontend는 반응형 UI와 접근성, browser는 브라우저 진단, performance는 성능 비교, database는 쿼리와 이관을 다룹니다.

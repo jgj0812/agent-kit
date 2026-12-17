@@ -4,10 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const start = new Map(Object.entries({
-  draft: 0, approved: 3, 'tests-draft': 4, 'tests-approved': 5,
-  implementing: 5, 'in-review': 6, 'review-passed': 7, 'review-skipped': 7, documented: 8, ready: 8, pushed: 8, done: 9, 'no-change': 9
-}));
+// 상태값 → 진행 단계 번호는 dev 플레이북(reference/playbooks/dev/playbook.json)의 step 에서 읽는다.
+const start = require('./playbook').steps('dev');
 // no-change(검토 결과 바꿀 것 없음)도 끝난 기능으로 다룬다.
 const closed = status => status === 'done' || status === 'no-change';
 const read = f => fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
@@ -30,7 +28,7 @@ function spec(id) {
       continue;
     }
     list = false;
-    const m = line.match(/^(id|status|type|parallel_safe|depends_on):\s*(.*)$/);
+    const m = line.match(/^(id|status|type|playbook|parallel_safe|depends_on):\s*(.*)$/);
     if (!m) continue;
     const [, key, value] = m;
     if (fields.has(key)) throw Error(id + ' — 중복 항목 ' + key);
@@ -44,12 +42,15 @@ function spec(id) {
   }
   const status = fields.get('status'), type = fields.get('type') || 'feature';
   const dependencies = fields.get('depends_on') || [];
+  // 머리말에 playbook 이 없으면 dev. 다른 플레이북 진행은 아직 이 판정기가 다루지 않는다 (설계안 11절 4단계) — 모르는 흐름으로 진행하지 않게 멈춘다
+  const playbook = fields.has('playbook') ? fields.get('playbook') : 'dev';
+  if (playbook !== 'dev') throw Error(id + " — '" + playbook + "' 플레이북 작업은 이 키트 버전에서 진행할 수 없습니다. ak update 로 키트를 올리세요.");
   if (!start.has(status) || (fields.has('id') && fields.get('id') !== id) ||
       !dependencies.every(d => idPattern.test(d)) || !['bug', 'feature'].includes(type))
     throw Error(id + ' — 스펙 ID·상태·종류·의존성을 확인하세요.');
   const changes = path.join(dir, 'changes.md');
   const pendingChange = fs.existsSync(changes) && /^- 결정: *(?:\(승인 후 기록\))?[ \t]*$/m.test(read(changes));
-  return { id, status, type, dependencies, parallelSafe: fields.get('parallel_safe') === 'true', pendingChange };
+  return { id, status, type, playbook, dependencies, parallelSafe: fields.get('parallel_safe') === 'true', pendingChange };
 }
 
 function inspect(requested = [], mode = 'plan') {

@@ -53,7 +53,7 @@ const AGY_RULE_FILES = ['WORKFLOW.md', 'LOCAL.md', 'CONDUCTOR-agy.md'];
 const AGY_PLUGIN_TOOLS = [
   'agy-query.js', 'stats.js', 'review-stats.js', 'implementation.js', 'workflow.js',
   'project-config.js', 'parallel.js', 'checkpoint.js', 'evidence.js', 'steps.js',
-  'design-check.js', 'project-tools.js', 'feature-state.js',
+  'design-check.js', 'project-tools.js', 'feature-state.js', 'playbook.js', 'role-meta.js',
 ];
 
 function agyPluginMeta(ctx) {
@@ -88,6 +88,12 @@ function agyPlugin(ctx) {
   for (const topic of require('./design-check').topics) {
     const guide = 'reference/design/' + topic + '.md';
     files.set(guide, fs.readFileSync(path.join(ctx.KIT, guide)));
+  }
+  // feature-state.js 가 단계 번호를 내장 플레이북에서 읽는다 (playbook.js → ../reference/playbooks)
+  const pbDir = path.join(ctx.KIT, 'reference', 'playbooks');
+  for (const name of fs.existsSync(pbDir) ? fs.readdirSync(pbDir) : []) {
+    const pb = 'reference/playbooks/' + name + '/playbook.json';
+    if (fs.existsSync(path.join(ctx.KIT, pb))) files.set(pb, fs.readFileSync(path.join(ctx.KIT, pb)));
   }
   if (cross) {
     for (const f of AGY_RULE_FILES) {

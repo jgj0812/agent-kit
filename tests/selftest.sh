@@ -51,7 +51,7 @@ while (( $# )); do
   shift
 done
 [[ -z "$JOBS" || "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "-j 뒤에는 1 이상의 숫자: '$JOBS'" >&2; exit 2; }
-ALL_GROUPS=(rules eval browser design steps workflow update install repair resume plan stats auto roles delegate fallback approval session hooks upgrade herdr github)
+ALL_GROUPS=(rules eval browser design steps workflow update install repair resume plan stats auto roles delegate fallback approval playbook session hooks upgrade herdr github)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -1827,6 +1827,60 @@ EOF
     hasnt "$mode 실패 시 완료 메시지 없음" 'Done .*agent-kit' -
     is "$mode 실패 시 이전 키트 복구" "$(tr -d '\r\n' < "$root/.agent-kit/VERSION")" "1.48.0"
   done
+}
+
+g_playbook() {
+  section "플레이북 — 형식·최소 규칙 (1.73.0)"
+  fresh_kit
+  run node "$KIT/bin/playbook.js" check dev; expect_rc 0 "내장 dev 플레이북이 형식·최소 규칙 통과"
+  run node "$KIT/bin/playbook.js" list; has "목록에 dev" "^dev	" -
+  run node "$KIT/bin/playbook.js" check 없는것; expect_rc 1 "없는 플레이북은 실패"
+  run node "$KIT/bin/playbook.js"; expect_rc 2 "인자 없으면 사용법 (2)"
+  is "dev 의 단계 번호가 예전 상태표와 같음" \
+    "$(node -e 'console.log(JSON.stringify([...require(process.argv[1]).steps("dev")]))' "$KIT/bin/playbook.js")" \
+    '[["draft",0],["approved",3],["tests-draft",4],["tests-approved",5],["implementing",5],["in-review",6],["review-passed",7],["review-skipped",7],["documented",8],["ready",8],["pushed",8],["done",9],["no-change",9]]'
+
+  # pb <폴더 이름> <stages JSON> [independent JSON] → $T/pb/<이름>/playbook.json
+  pb() { mkdir -p "$T/pb/$1"; printf '{"name":"%s","version":"1.0.0","applies":"시험","minKitVersion":"1.73.0","roles":["implementer","reviewer","test-writer"],"independent":%s,"stages":%s}\n' \
+    "$1" "${3:-[[\"implementer\",\"reviewer\"]]}" "$2" > "$T/pb/$1/playbook.json"; run node "$KIT/bin/playbook.js" check "$T/pb/$1"; }
+  local D='{"status":"draft","do":"conductor"}' A='{"status":"approved","gate":"human"}' W='{"status":"working","do":"implementer"}'
+  local R='{"status":"in-review","do":"reviewer","gate":"rubric"}' F='{"status":"result-approved","gate":"human"}' E='{"status":"done"}'
+  pb good "[$D,$A,$W,$R,$F,$E]"; expect_rc 0 "규칙을 지킨 플레이북 통과"
+  pb noapprove "[$D,$W,$R,$F,$E]"; expect_rc 1 "작업 전 사람 승인 없음 → 거부"; has "작업 전 승인 안내" "맡기기 전에 사람 승인" -
+  pb nofinal "[$D,$A,$W,$R,$E]"; expect_rc 1 "done 직전 사람 확인 없음 → 거부"; has "끝 확인 안내" "done 은 사용자 전용 명령" -
+  pb badname "[$D,{\"status\":\"ok\",\"gate\":\"human\"},$W,$R,$F,$E]"; expect_rc 1 "사람 승인 관문의 이름이 -approved 가 아니면 거부"
+  has "이름 규칙 안내" "approved 이거나 -approved" -
+  pb fakegate "[$D,$A,{\"status\":\"x-approved\",\"do\":\"implementer\"},$R,$F,$E]"; expect_rc 1 "-approved 이름인데 사람 관문이 아니면 거부"
+  pb rwrite "[$D,$A,$W,{\"status\":\"in-review\",\"do\":\"test-writer\",\"gate\":\"rubric\"},$F,$E]" '[["implementer","test-writer"]]'
+  expect_rc 1 "채점 역할이 읽기 전용이 아니면 거부"
+  pb notindep "[$D,$A,$W,$R,$F,$E]" '[]'; expect_rc 1 "채점 역할과 만든 역할이 independent 가 아니면 거부"
+  pb lockbad "[$D,{\"status\":\"approved\",\"gate\":\"human\"},{\"status\":\"working\",\"do\":\"implementer\",\"locks\":[\"a\"]},$R,$F,$E]"; expect_rc 1 "사람 관문이 아닌 단계의 잠금 거부"
+  pb tokenrole "[$D,$A,$W,$R,$F,$E]"; sed -i 's/"test-writer"\]/"test-writer","api-token"]/' "$T/pb/tokenrole/playbook.json"
+  run node "$KIT/bin/playbook.js" check "$T/pb/tokenrole"; expect_rc 1 "역할 이름에 token 거부 (Codex 가 설정을 지움)"
+  mkdir -p "$T/pb/other"; sed 's/"name":"good"/"name":"elsewhere"/' "$T/pb/good/playbook.json" > "$T/pb/other/playbook.json"
+  run node "$KIT/bin/playbook.js" check "$T/pb/other"; expect_rc 1 "name 이 폴더 이름과 다르면 거부"
+
+  section "플레이북 — 스펙 머리말과 승인 훅"
+  new_project
+  pbspec() {   # pbspec <status> [playbook]
+    printf -- '---\nid: 001-x\ntitle: 시험\n%sstatus: %s\n---\n\n## 의도\n- 성공 기준: 된다\n- 되읽기 검사: 통과\n' "${2:+playbook: $2
+}" "$1" > "$PROJ/specs/001-x/spec.md"; }
+  pbspec draft dev; commit_spec "dev 명시"; expect_rc 0 "playbook: dev 명시한 초안 커밋"
+  run bash -c 'cd "$1" && node -e "console.log(require(process.argv[1]).spec(\"001-x\").playbook)" "$2/bin/feature-state.js"' _ "$PROJ" "$KIT"
+  has "판정기가 playbook: dev 를 읽음" "^dev$" -
+  pbspec approved dev; commit_spec "dev 승인 시도"; expect_fail "playbook: dev 도 토큰 없이 승인 거부"
+  pbspec glossary-approved; commit_spec "다른 -approved 시도"; expect_fail "-approved 로 끝나는 상태는 이름만으로 토큰 요구"
+  has "토큰 요구 안내" "사용자 승인이 필요합니다" -
+  pbspec translating translation; commit_spec "모르는 플레이북"; expect_fail "훅이 모르는 플레이북은 상태 변경 거부 (모르는 흐름 막기)"
+  has "갱신 안내" "upgrade-project" -
+  git -C "$PROJ" reset -q --hard
+  run bash -c 'cd "$1" && printf -- "---\nid: 001-x\nplaybook: translation\nstatus: draft\n---\n" > specs/001-x/spec.md && node -e "require(process.argv[1]).spec(\"001-x\")" "$2/bin/feature-state.js"' _ "$PROJ" "$KIT"
+  expect_fail "판정기도 아직 다루지 않는 플레이북은 멈춤"; has "판정기 안내" "진행할 수 없습니다" -
+  git -C "$PROJ" checkout -q -- specs
+  # 승인 이후 플레이북 바꾸기: 훅을 거치지 않고 tests-draft 까지 기록해 둔 뒤 시도
+  pbspec tests-draft; git -C "$PROJ" add specs && git -C "$PROJ" commit -qm "준비" --no-verify
+  pbspec tests-draft report; commit_spec "플레이북 바꾸기"; expect_fail "진행이 시작된 작업의 플레이북 변경 거부"
+  has "플레이북 변경 안내" "플레이북을 바꿀 수 없습니다" -
 }
 
 g_session() {

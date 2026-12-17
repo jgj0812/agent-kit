@@ -1,0 +1,7 @@
+{
+  "output": "docs/reports/보고서.md",
+  "sections": ["요약", "배경", "내용", "결론", "출처"],
+  "minChars": 0,
+  "maxChars": 0,
+  "sources": []
+}

@@ -1,0 +1,22 @@
+{
+  "name": "planning",
+  "version": "1.0.0",
+  "applies": "프로그램·서비스·기능 기획서 (조사 → 목차 → 본문, 결과는 Markdown 문서 하나)",
+  "minKitVersion": "1.76.0",
+  "entry": "task",
+  "roles": ["researcher", "planner", "plan-reviewer"],
+  "independent": [["planner", "plan-reviewer"]],
+  "stages": [
+    { "status": "draft",            "do": "conductor",     "out": "specs/<id>/spec.md, specs/<id>/document.json" },
+    { "status": "approved",         "gate": "human", "locks": ["specs/<id>/document.json"] },
+    { "status": "researching",      "do": "researcher",    "out": "specs/<id>/research.md" },
+    { "status": "outline-draft",    "do": "planner",       "out": "specs/<id>/outline.md" },
+    { "status": "outline-approved", "gate": "human", "locks": ["specs/<id>/research.md", "specs/<id>/outline.md"] },
+    { "status": "drafting",         "do": "planner" },
+    { "status": "checked",          "gate": "check", "run": ["checks/structure.js", "checks/links.js"] },
+    { "status": "in-review",        "do": "plan-reviewer", "gate": "rubric", "rubric": "rubrics/plan.md" },
+    { "status": "result-approved",  "gate": "human" },
+    { "status": "done" }
+  ],
+  "deliverable": "document.json 의 output 문서"
+}

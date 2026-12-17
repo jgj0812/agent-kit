@@ -1916,10 +1916,10 @@ g_playbook() {
   pbspec approved dev; commit_spec "dev 승인 시도"; expect_fail "playbook: dev 도 토큰 없이 승인 거부"
   pbspec glossary-approved; commit_spec "다른 -approved 시도"; expect_fail "-approved 로 끝나는 상태는 이름만으로 토큰 요구"
   has "토큰 요구 안내" "사용자 승인이 필요합니다" -
-  pbspec writing report; commit_spec "모르는 플레이북"; expect_fail "훅이 모르는 플레이북은 상태 변경 거부 (모르는 흐름 막기)"
+  pbspec writing memo; commit_spec "모르는 플레이북"; expect_fail "훅이 모르는 플레이북은 상태 변경 거부 (모르는 흐름 막기)"
   has "갱신 안내" "upgrade-project" -
   git -C "$PROJ" reset -q --hard
-  run bash -c 'cd "$1" && printf -- "---\nid: 001-x\nplaybook: report\nstatus: draft\n---\n" > specs/001-x/spec.md && node -e "require(process.argv[1]).spec(\"001-x\")" "$2/bin/feature-state.js"' _ "$PROJ" "$KIT"
+  run bash -c 'cd "$1" && printf -- "---\nid: 001-x\nplaybook: memo\nstatus: draft\n---\n" > specs/001-x/spec.md && node -e "require(process.argv[1]).spec(\"001-x\")" "$2/bin/feature-state.js"' _ "$PROJ" "$KIT"
   expect_fail "판정기도 아직 다루지 않는 플레이북은 멈춤"; has "판정기 안내" "진행할 수 없습니다" -
   git -C "$PROJ" checkout -q -- specs
   # 승인 이후 플레이북 바꾸기: 훅을 거치지 않고 tests-draft 까지 기록해 둔 뒤 시도
@@ -2021,6 +2021,71 @@ g_playbook() {
   has "플레이북 역할 지침 경로 안내" "ROLE_FILE: .*playbooks/translation/roles/translator.md" -
   dl loc-reviewer AK_ENGINE=codex; has "현지화 검토는 읽기 전용 샌드박스" "--sandbox read-only" "$FAKE_LOG"
   has "플레이북 역할 지침 본문이 프롬프트에" "^# ROLE: loc-reviewer" "$FAKE_DIR/codex.prompt"
+
+  section "기획·보고서 플레이북 — 형식·공용 역할 (1.76.0)"
+  fresh_kit
+  run node "$KIT/bin/playbook.js" check planning; expect_rc 0 "내장 planning 플레이북 통과"
+  run node "$KIT/bin/playbook.js" check report; expect_rc 0 "내장 report 플레이북 통과 (기획의 researcher 를 함께 씀)"
+  run node "$KIT/bin/playbook.js" list; hasnt "공용 검사 폴더(_lib)는 플레이북 목록에 없음" "^_lib" -
+  run node "$KIT/bin/playbook.js" next report researching; has "보고서: 자료 정리 다음은 사용자 승인" "^sources-approved	human" -
+  run node "$KIT/bin/playbook.js" next planning outline-draft; has "기획: 목차 다음은 사용자 승인" "^outline-approved	human" -
+
+  section "기획·보고서 플레이북 — 문서 검사"
+  new_project
+  local DP="$PROJ/specs/001-x" DO="$PROJ/out/r.md"
+  mkdir -p "$PROJ/out" "$PROJ/자료"; echo "회의록" > "$PROJ/자료/회의.md"
+  printf '{"output":"out/r.md","sections":["요약","결론","출처"],"maxChars":400,"sources":["자료/회의.md","자료/없음.md","https://example.com/a"]}\n' > "$DP/document.json"
+  printf '# 보고서\n\n## 요약\n매출이 12%% 늘었다.\nTODO 숫자 확인\n\n자세한 것은 [부록](부록.md) 참고 [3].\n\n## 출처\n[1] 회의록 — 자료/회의.md\n[2] 쓰지 않음 — x\n' > "$DO"
+  run node "$KIT/bin/playbook.js" run report checked "$PROJ" 001-x; expect_rc 1 "문제가 있는 보고서는 기계 검사 미달"
+  has "필수 제목 없음" "필수 제목 없음: '결론'" -
+  has "남은 자리표시" "r.md:5 남은 자리표시" -
+  has "없는 링크" "링크 대상 없음 — 부록.md" -
+  has "없는 자료" "자료 없음 — 자료/없음.md" -
+  hasnt "웹 주소 자료는 검사하지 않음" "example.com" -
+  has "수치에 인용 없음" "수치가 있는데 인용\\(\\[n\\]\\)이 없음" -
+  has "목록에 없는 인용" "인용 \\[3\\] 이 출처 목록에 없음" -
+  has "쓰이지 않은 출처" "출처 \\[2\\] 이 본문에서 쓰이지 않음" -
+  printf '{"output":"out/r.md","sections":["요약","결론","출처"],"maxChars":400,"sources":["자료/회의.md"]}\n' > "$DP/document.json"
+  printf '# 보고서\n\n## 1. 요약\n매출이 12%% 늘었다 [1].\n\n## 결론\n늘었다.\n\n\x60\x60\x60\nTODO 코드 블록 안은 보지 않음\n\x60\x60\x60\n\n## 출처\n[1] 회의록 — 자료/회의.md\n' > "$DO"
+  run node "$KIT/bin/playbook.js" run report checked "$PROJ" 001-x; expect_rc 0 "고친 보고서는 통과 (번호 붙은 제목·코드 블록 무시)"
+  run node "$KIT/bin/playbook.js" run planning checked "$PROJ" 001-x; expect_rc 0 "기획 검사(구조·링크)도 같은 공용 검사"
+  printf '{"output":"out/r.md","maxChars":10}\n' > "$DP/document.json"
+  run node "$KIT/bin/playbook.js" run planning checked "$PROJ" 001-x; expect_rc 1 "최대 글자 수 넘으면 미달"; has "길이 안내" "너무 김" -
+  printf '{"output":"../밖.md"}\n' > "$DP/document.json"
+  run node "$KIT/bin/playbook.js" run planning checked "$PROJ" 001-x; expect_rc 1 "작업 폴더 밖 output 거부"; has "경로 안내" "작업 폴더 안의 .md" -
+  rm -rf "$PROJ/out" "$PROJ/자료"; git -C "$PROJ" reset -q --hard
+
+  section "기획·보고서 플레이북 — 승인 훅·역할 배정"
+  rpspec() { printf -- '---\nid: 001-x\ntitle: 보고\nplaybook: report\nstatus: %s\n---\n' "$1" > "$DP/spec.md"; }
+  printf '{"output":"out/r.md"}\n' > "$DP/document.json"
+  rpspec draft; commit_spec "보고서 초안"; expect_rc 0 "보고서 draft"
+  rpspec approved; claude_approve slash_command approve 001-x; commit_spec "승인"; expect_rc 0 "토큰으로 approved"
+  rpspec researching; printf '# 조사\n' > "$DP/research.md"; commit_spec "조사"; expect_rc 0 "researching"
+  rpspec writing; claude_approve slash_command approve 001-x; commit_spec "자료 승인 건너뛰기"; expect_fail "sources-approved 건너뛰기 거부"
+  rm -rf "$PROJ/.agents/approvals"; git -C "$PROJ" reset -q --hard
+  rpspec sources-approved; claude_approve slash_command approve 001-x; commit_spec "자료 승인"; expect_rc 0 "토큰으로 sources-approved"
+  printf '# 조사 (몰래 고침)\n' > "$DP/research.md"; commit_spec "자료 바꾸기"; expect_fail "자료 승인 뒤 research.md 변경 거부"
+  git -C "$PROJ" reset -q --hard
+  conf IMPLEMENTER codex; conf REVIEWER agy; conf TEST_WRITER claude
+  run bash "$KIT/bin/team.sh" get report-writer; has "보고서 배정을 비우면 구현자 엔진" "^codex" -
+  run bash "$KIT/bin/team.sh" get researcher; has "조사 배정을 비우면 테스트 작성자 엔진" "^claude" -
+  run bash "$KIT/bin/team.sh" set fact-checker claude; expect_rc 4 "사실 확인 = 조사 엔진이면 확인 필요 (4)"
+  run bash "$KIT/bin/team.sh" set fact-checker agy; expect_rc 0 "다른 엔진이면 바로 저장"
+
+  section "작업 폴더 (PROJECT_KIND=work)"
+  new_project
+  sed -i 's/^PROJECT_KIND="dev"/PROJECT_KIND="work"/' "$PROJ/.agents/project.conf"
+  rm -rf "$PROJ/docs" "$PROJ/CHANGELOG.md" "$PROJ/CONSTRAINTS.md" "$PROJ/specs/PRODUCT.md"
+  cp -f "$KIT/templates/workspace/AGENTS.md" "$PROJ/AGENTS.md"
+  git -C "$PROJ" add -A && git -C "$PROJ" commit -qm "작업 폴더" --no-verify
+  run bash -c 'cd "$1" && bash "$2/bin/state.sh"' _ "$PROJ" "$KIT"
+  has "작업 폴더 점검표" "작업 폴더 정보 기록" -
+  hasnt "작업 폴더엔 스택·스캐폴딩 항목 없음" "스택 결정 기록|스캐폴딩" -
+  has "작업별 상태 제목" "## 작업별 상태" -
+  run node "$KIT/bin/upgrade-project.js" --project "$PROJ" --init; expect_rc 0 "작업 폴더 업그레이드 기준점"
+  run node "$KIT/bin/upgrade-project.js" --project "$PROJ" --apply
+  [[ ! -e "$PROJ/docs" && ! -e "$PROJ/CHANGELOG.md" && ! -e "$PROJ/specs/PRODUCT.md" ]] && ok "업그레이드가 작업 폴더에 개발용 문서를 다시 만들지 않음" || bad "개발용 문서가 다시 생김" "$(ls "$PROJ")"
+  run node "$KIT/bin/upgrade-project.js" --project "$PROJ"; hasnt "작업 폴더 AGENTS.md 에 개발용 절 추가 안내 없음" "AGENTS.md .*새로 생긴 절" -
 }
 
 g_session() {

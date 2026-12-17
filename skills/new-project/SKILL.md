@@ -1,6 +1,6 @@
 ---
 name: new-project
-description: 빈 폴더에서 새 프로젝트를 시작한다. 요구사항 인터뷰 → 스택 후보 비교·선택 → 제품 개요 작성 → 스캐폴딩과 에이전트 키트 설치까지 진행한다.
+description: 빈 폴더에서 새 프로젝트를 시작한다 (번역·기획서·보고서용 작업 폴더도). 요구사항 인터뷰 → 스택 후보 비교·선택 → 제품 개요 작성 → 스캐폴딩과 에이전트 키트 설치까지 진행한다.
 argument-hint: "[만들고 싶은 앱 설명]"
 disable-model-invocation: true
 ---
@@ -13,6 +13,9 @@ disable-model-invocation: true
 
 ## 0. 이어하기 확인 (항상 먼저)
 `~/.agent-kit/reference/setup-resume.md` 를 따른다. 키트 파일이 이미 있으면 처음부터 다시 하지 않고 체크되지 않은 첫 단계부터 잇는다. 키트 파일 없이 소스 코드만 있으면 `/adopt` 를 안내하고 멈춘다.
+
+## 0-1. 개발인지 작업 폴더인지
+만들려는 것이 앱·프로그램이 아니라 번역·기획서·보고서 같은 **일**이면(설명으로 애매하면 한 번 묻는다) `~/.agent-kit/reference/new-workspace.md` 를 따르고, 이 아래 1~9단계는 하지 않는다.
 
 ## 1. 준비
 - 아직 git 저장소가 아니면 `git init -b main` 한다 (커밋은 7단계에서).

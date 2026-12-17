@@ -172,6 +172,9 @@ function migrateLines(rel, cur, tpl) {
 // ---- 계획 세우기 -------------------------------------------------------------------------
 const manifest = loadManifest();
 const PV = (read(VERFILE) || '').trim();
+// 작업 폴더(PROJECT_KIND="work" — 번역·기획서·보고서)는 개발용 문서를 지운 채 시작한다 → 없다고 다시 더하지 않는다
+const WORK = /^PROJECT_KIND=["']?work["']?\s*$/m.test(read(path.join(ROOT, '.agents', 'project.conf')) || '');
+const DEV_ONLY = (rel) => /^(docs\/|CHANGELOG\.md$|CONSTRAINTS\.md$|specs\/PRODUCT\.md$)/.test(rel);
 const plan = [];
 for (const rel of walk(TPL)) {
   const kind = KIND(rel);
@@ -179,7 +182,8 @@ for (const rel of walk(TPL)) {
   const cur = read(path.join(ROOT, rel));
   const base = manifest[rel];
   const it = { rel, kind, tplHash: hash(tpl) };
-  if (cur === null) { it.action = 'add'; it.why = '새 파일'; }
+  if (cur === null && WORK && DEV_ONLY(rel)) { it.action = 'keep'; it.why = '작업 폴더 — 개발용 파일은 두지 않음'; }
+  else if (cur === null) { it.action = 'add'; it.why = '새 파일'; }
   else if (kind === 'json') {
     const p = planJson(cur, tpl);
     if (p.error) { it.action = 'conflict'; it.why = p.error; }
@@ -192,7 +196,7 @@ for (const rel of walk(TPL)) {
     else { it.action = 'ok'; it.why = '빠진 설정 없음'; }
   } else if (kind === 'user') {
     it.action = 'keep'; it.why = '사용자 문서 (건드리지 않음)';
-    if (['AGENTS.md', 'specs/PRODUCT.md'].includes(rel)) {
+    if (['AGENTS.md', 'specs/PRODUCT.md'].includes(rel) && !WORK) {   // 작업 폴더의 AGENTS.md 는 다른 틀(templates/workspace)
       const missing = headings(tpl).filter((h) => !headings(cur).includes(h));
       if (missing.length) { it.action = 'note'; it.why = `템플릿에 새로 생긴 절: ${missing.join(', ')} — 필요하면 내용을 채워 추가`; }
     }

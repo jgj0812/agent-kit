@@ -68,12 +68,16 @@ is_approval_status() { [[ "$1" == approved || "$1" == *-approved ]]; }
 pb_order() {
   case "$1" in
     translation) echo "draft approved glossary-draft glossary-approved translating checked in-review result-approved done";;
+    planning) echo "draft approved researching outline-draft outline-approved drafting checked in-review result-approved done";;
+    report) echo "draft approved researching sources-approved writing checked in-review result-approved done";;
     *) return 1;;
   esac
 }
 pb_locks() {   # 줄마다 "<잠그는 단계> <경로>" (<id> 는 작업 id)
   case "$1" in
     translation) printf '%s\n' "approved specs/<id>/translation.json" "glossary-approved specs/<id>/glossary.csv";;
+    planning) printf '%s\n' "approved specs/<id>/document.json" "outline-approved specs/<id>/research.md" "outline-approved specs/<id>/outline.md";;
+    report) printf '%s\n' "approved specs/<id>/document.json" "sources-approved specs/<id>/research.md";;
   esac
 }
 pb_pos() {   # $1 순서표 $2 상태 → 0부터 위치 (없으면 -1)

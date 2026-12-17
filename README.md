@@ -31,7 +31,7 @@ Claude Code, Codex, Antigravity, GitHub Copilot 중 하나로 개발을 지휘�
 | 상황 | 세션 명령 (Codex 는 `/ak:` 대신 `$ak:`) |
 |---|---|
 | 새 기능·큰 변경 / 버그 / 사소한 수정 | `/ak:spec` / `/ak:bugfix` / `/ak:quick` |
-| 개발이 아닌 일 (게임·앱 번역 등) | `/ak:task` |
+| 개발이 아닌 일 (번역·기획서·보고서) | `/ak:task` · 작업 폴더는 `/ak:new-project` 에서 "작업 폴더" 선택 |
 | 승인 (직접 입력) | `/ak:approve <id>` |
 | 테스트 → 구현 → 리뷰 → 정리 → 문서 | `/ak:write-tests` → `/ak:implement` → `/ak:review` → `/ak:review simplify` → `/ak:docs` |
 | main 반영 · GitHub 올리기·머지 (직접 입력) | `/ak:finish <id>` · `/ak:push` · `/ak:merge` |

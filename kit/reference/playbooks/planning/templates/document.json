@@ -1,0 +1,7 @@
+{
+  "output": "docs/plans/기획서.md",
+  "sections": ["배경", "목표", "대상 사용자", "핵심 기능", "범위 밖", "일정", "위험과 대책"],
+  "minChars": 0,
+  "maxChars": 0,
+  "sources": []
+}

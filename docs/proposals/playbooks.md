@@ -1,6 +1,6 @@
 # 설계안: 작업 유형(플레이북)으로 팀 편성 — 개발 밖의 일까지
 
-> 상태: **4단계까지 구현 (1.75.0)** — 1단계 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`), 2단계 플레이북 형식·검사(`kit/bin/playbook.js`, `kit/reference/playbooks/dev/`)와 승인 훅 이름 규칙, 3단계 관문 실행(`ak playbook run`·`rubric`·`verdict`)과 범용 서브에이전트(`ak-worker`·`ak-worker-readonly`), 4단계 번역 플레이북(`kit/reference/playbooks/translation/`)·`/ak:task`·플레이북 역할 배정·승인 훅의 순서·잠금 검사. 5단계부터는 구현 전. 처음 기준 버전 1.71.1.
+> 상태: **5단계까지 구현 (1.76.0)** — 1단계 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`), 2단계 플레이북 형식·검사(`kit/bin/playbook.js`, `kit/reference/playbooks/dev/`)와 승인 훅 이름 규칙, 3단계 관문 실행(`ak playbook run`·`rubric`·`verdict`)과 범용 서브에이전트(`ak-worker`·`ak-worker-readonly`), 4단계 번역 플레이북(`kit/reference/playbooks/translation/`)·`/ak:task`·플레이북 역할 배정·승인 훅의 순서·잠금 검사, 5단계 기획서·보고서 플레이북(`planning/`·`report/`, 공용 문서 검사 `_lib/doc.js`)과 작업 폴더(`PROJECT_KIND="work"`). 6단계는 구현 전. 처음 기준 버전 1.71.1.
 
 ## 1. 목표와 범위
 
@@ -196,7 +196,7 @@ default_engine: agy
 | 2 | 1.73.0 | 플레이북 형식·검증(`ak playbook check`), dev 플레이북 작성. `feature-state.js` 가 단계 번호를 dev 플레이북에서 읽음. 승인 훅은 이름 규칙(7절)으로 승인 관문을 알아보고, 모르는 플레이북은 막음. 잠금(`implementation.js`)은 dev 의 `TEST_GLOBS` 그대로 두고 4단계에서 일반화 | 없음 (`[프로젝트]` 훅 갱신) |
 | 3 | 1.74.0 | `check` 관문 실행기(`ak playbook run`: 플레이북 폴더 안 `.js` 만, 시간 제한·출력 가림), `rubric` 관문(`ak playbook rubric`·`verdict`, 리뷰 판정 형식 재사용), 범용 `ak-worker`·`ak-worker-readonly` 서브에이전트 | 없음 |
 | 4 | 1.75.0 | `translation` 플레이북, `/ak:task` 스킬, `/ak:team` 의 플레이북 역할 배정, 승인 훅의 순서·잠금 검사, 진행 판정(`ak plan`·`resume`·`state`)의 플레이북 작업 처리 (구현) | 번역 작업 가능 (`[프로젝트]` 훅 갱신) |
-| 5 | 1.76.0 | `planning`·`report` 플레이북, `/ak:new-project` 비개발 폴더 | 기획·보고서 작업 가능 |
+| 5 | 1.76.0 | `planning`·`report` 플레이북 (조사 역할 `researcher` 를 함께 씀, 문서 검사는 `reference/playbooks/_lib/doc.js` 공용), `/ak:new-project` 의 작업 폴더(`reference/new-workspace.md`, `templates/workspace/AGENTS.md`, `PROJECT_KIND="work"` — 점검표·업그레이드가 개발용 항목을 다루지 않음) (구현) | 기획·보고서 작업 가능 (`[프로젝트]` 훅·project.conf) |
 | 6 | 1.77.0 | 즉석 편성, 회고에서 플레이북 저장 | 아무 일이나 편성 시도 |
 
 1~3단계는 사용자에게 보이는 변화 없이 안쪽 구조만 바꾼다. 여기서 dev 흐름이 깨지지 않는 것을 확인한 뒤에 새 플레이북을 더한다.
@@ -206,6 +206,11 @@ default_engine: agy
 - 2단계: `playbook` 이 없는 기존 스펙이 dev 로 동작, 관문 상태로 바꾸는 커밋이 토큰 없이 막힘, 승인 뒤 플레이북 파일 수정이 막힘, 최소 규칙을 어긴 플레이북 거부.
 - 3단계: `check` 스크립트 실패 때 다음 단계로 못 감, `rubric` 판정 역할과 작성 역할이 같은 엔진이면 `/ak:team` 이 거부.
 - 4단계 (구현): 번역 플레이북 형식 통과, 훅 순서표·잠금표 = `playbook.json`, 훅이 건너뛰기·토큰 없는 승인·잠긴 용어집 변경을 막음, 되돌리는 커밋에서는 허용, 기계 검사가 빠진 키·자리표시자·줄바꿈·글자 수·용어집을 잡음, 상태표·계획·이어 하기가 번역 작업을 읽음, 플레이북 역할 배정·짝 경고·위임(`ROLE_FILE`, 읽기 전용 샌드박스), 맡기기 전부터 바뀌어 있던 파일은 쓰기 범위 위반이 아님.
+
+### 5단계에서 정한 것
+- 역할은 다른 내장 플레이북의 것을 가져다 쓸 수 있다 (`report` 가 `planning` 의 `researcher` 를 씀). 지침 파일은 한 곳에만 두고, 이름이 겹치지 않게 하는 규칙(4단계)은 그대로다.
+- 검사 스크립트는 플레이북 폴더 안에만 두되(7절), 내장 플레이북끼리 공용 모듈(`_lib/`)을 `require` 할 수 있다. `_lib` 은 이름 규칙에 맞지 않아 플레이북 목록에 나오지 않는다.
+- 보고서의 "수치에는 인용" 검사는 단위가 붙은 숫자(%, 원, 명, 배 …)와 천 단위 쉼표 숫자만 본다. 날짜(2026-12-17)는 뺀다. 나머지 사실 확인은 채점(`fact-checker`) 몫이다.
 
 ## 12. 위험과 대책
 

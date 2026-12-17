@@ -34,7 +34,13 @@ fi
 echo
 echo "## 초기 설정 (/new-project, /adopt)"
 chk() { if eval "$2"; then echo "- [x] $1"; else echo "- [ ] $1"; fi; }
+KIND=dev; grep -qE '^PROJECT_KIND=["'"'"']?work' .agents/project.conf 2>/dev/null && KIND=work
 chk "에이전트 키트 파일 (AGENTS.md, .agents/)" '[[ -f AGENTS.md && -d .agents ]]'
+if [[ $KIND == work ]]; then   # 작업 폴더(번역·기획서·보고서): 개발용 항목(스택·스캐폴딩·설계)은 없다
+  chk "작업 폴더 정보 기록 (AGENTS.md 에 {{ }} 없음)" '[[ -f AGENTS.md ]] && ! grep -q "{{" AGENTS.md'
+  chk "git 훅 설정 (core.hooksPath=.githooks)" '[[ "$(git config core.hooksPath)" == ".githooks" ]]'
+  chk "첫 커밋" 'git log -1 >/dev/null 2>&1'
+else
 chk "제품 개요 작성 (specs/PRODUCT.md 에 {{ }} 없음)" '[[ -f specs/PRODUCT.md ]] && ! grep -q "{{" specs/PRODUCT.md'
 chk "인터뷰 기록 있음 (specs/PRODUCT.md '인터뷰 기록')" 'grep -q "## 인터뷰 기록" specs/PRODUCT.md 2>/dev/null && [[ $(sed -n "/## 인터뷰 기록/,\$p" specs/PRODUCT.md | grep -c "^- ") -gt 0 ]]'
 chk "스택 결정 기록 (docs/design/decisions/ADR-001-*)" 'ls docs/design/decisions/ADR-001-* >/dev/null 2>&1'
@@ -43,9 +49,10 @@ chk "스캐폴딩 (빌드/패키지 파일 존재)" 'ls package.json Cargo.toml 
 chk "프로젝트 정보 기록 (AGENTS.md 에 {{ }} 없음)" '[[ -f AGENTS.md ]] && ! grep -q "{{" AGENTS.md'
 chk "git 훅 설정 (core.hooksPath=.githooks)" '[[ "$(git config core.hooksPath)" == ".githooks" ]]'
 chk "첫 커밋" 'git log -1 >/dev/null 2>&1'
+fi
 
 echo
-echo "## 기능별 상태"
+if [[ $KIND == work ]]; then echo "## 작업별 상태 (/ak:task)"; else echo "## 기능별 상태"; fi
 if ls specs/*/spec.md >/dev/null 2>&1; then
   printf '| id | 종류 | 상태 | worktree | 브랜치 | worktree 미커밋 | 보류 이유 |\n|---|---|---|---|---|---|---|\n'
   bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/feature-state.sh" state || exit 1

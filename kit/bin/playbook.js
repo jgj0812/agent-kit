@@ -55,8 +55,8 @@ function load(ref) {
 function roleInfo(p, role) {
   const own = path.join(p.dir, 'roles', role + '.md');
   if (fs.existsSync(own)) return { found: true, ...roleMeta.parse(fs.readFileSync(own, 'utf8'), role) };
-  const kitFile = path.join(KIT, 'roles', role + '.md');
-  return { found: fs.existsSync(kitFile), ...roleMeta.meta(role, KIT) };
+  // 키트 roles/ 또는 다른 내장 플레이북의 roles/ (예: 보고서가 기획의 researcher 를 함께 씀)
+  return { found: fs.existsSync(roleMeta.fileOf(role, KIT)), ...roleMeta.meta(role, KIT) };
 }
 
 // 형식 + 최소 규칙. 문제 목록을 돌려준다 (비면 통과)

@@ -313,7 +313,7 @@ checks:
 
 ## 작업 유형(플레이북)
 
-작업 유형(플레이북)은 한 종류의 일을 하는 방법입니다. 역할, 단계, 단계마다의 확인 방법을 담습니다. 개발용 `dev`(위 파이프라인)와 게임·앱 문자열 번역용 `translation` 이 있습니다. 기획·보고서용은 차례로 더할 예정입니다 (설계안: `docs/proposals/playbooks.md`).
+작업 유형(플레이북)은 한 종류의 일을 하는 방법입니다. 역할, 단계, 단계마다의 확인 방법을 담습니다. 개발용 `dev`(위 파이프라인), 게임·앱 문자열 번역 `translation`, 기획서 `planning`, 보고서 `report` 가 있습니다 (설계안: `docs/proposals/playbooks.md`). 개발이 아닌 일만 하는 폴더는 `/ak:new-project` 에서 "작업 폴더"로 만듭니다 — 스택·테스트·매뉴얼 없이 키트 파일과 승인 훅만 둡니다 (`.agents/project.conf` 의 `PROJECT_KIND="work"`).
 
 ```bash
 ak playbook list
@@ -335,6 +335,21 @@ ak playbook show dev
 | 결과 | 지휘자가 보고 | **[승인]** `result-approved` → `done` |
 
 승인 훅이 단계를 한 단계씩만 넘기고, 잠긴 파일을 바꾸는 커밋을 막습니다. 잠긴 파일을 고쳐야 하면 상태를 그 승인 앞으로 되돌리는 커밋에서 함께 고치고 다시 승인받습니다. 역할 엔진은 `/ak:team` 으로 정합니다 (비워 두면 번역 = 구현자, 용어 정리 = 테스트 작성자, 현지화 검토 = 리뷰어 엔진). 진행 중인 작업은 `ak resume`·`ak plan`·`ak state` 에 함께 나옵니다.
+
+### 기획서·보고서 (`/ak:task`)
+
+`/ak:task 습관 기록 앱 기획서 써 줘`, `/ak:task 자료 폴더로 3분기 보고서 만들어 줘` 처럼 말하면 시작합니다. 결과는 Markdown 문서 하나이고, 경로·꼭 있어야 할 제목·분량은 `specs/<id>/document.json` 에 적습니다.
+
+| 단계 | 기획서 (`planning`) | 보고서 (`report`) |
+|---|---|---|
+| 요청서 | **[승인]** `approved` — `document.json` 잠김 | 같음 |
+| 조사 (`researcher`, `specs/<id>/research.md` 만 씀) | 조사 → 목차(`planner`) → **[승인]** `outline-approved` — 조사·목차 잠김 | 자료 정리 → **[승인]** `sources-approved` — 조사 잠김 |
+| 본문 | `planner` | `report-writer` (승인된 조사의 사실만) |
+| 기계 검사 `checked` | 필수 제목·남은 자리표시(`TODO` 등)·글자 수·링크 | 같음 + 인용 `[n]` ↔ 출처 목록, 수치가 든 문단의 인용 |
+| 채점 | 기획 검토(`plan-reviewer`): 목적·범위·빈틈·실현 가능성 | 사실 확인(`fact-checker`): 인용한 내용이 출처와 맞는지 |
+| 결과 | **[승인]** `result-approved` → `done` | 같음 |
+
+내용이 맞는지는 기계가 다 확인할 수 없어서, 결과 보고에 "기계로 확인하지 못한 범위" 를 함께 적습니다.
 
 사람이 승인해야 넘어가는 단계는 어느 플레이북이든 이름이 `approved` 이거나 `-approved` 로 끝납니다 (`tests-approved` 등). 승인 훅은 이 이름만 보고 `/ak:approve` 토큰을 요구하므로, 키트를 설치하지 않은 팀원 PC 에서도 같은 검사를 합니다. 진행이 시작된 작업은 `spec.md` 의 `playbook:` 을 바꿀 수 없습니다.
 

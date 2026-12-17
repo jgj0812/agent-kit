@@ -1,0 +1,21 @@
+{
+  "name": "report",
+  "version": "1.0.0",
+  "applies": "업무 보고서·조사 보고서 (자료 정리 → 출처 확인 → 본문, 결과는 Markdown 문서 하나)",
+  "minKitVersion": "1.76.0",
+  "entry": "task",
+  "roles": ["researcher", "report-writer", "fact-checker"],
+  "independent": [["report-writer", "fact-checker"], ["researcher", "fact-checker"]],
+  "stages": [
+    { "status": "draft",            "do": "conductor",     "out": "specs/<id>/spec.md, specs/<id>/document.json" },
+    { "status": "approved",         "gate": "human", "locks": ["specs/<id>/document.json"] },
+    { "status": "researching",      "do": "researcher",    "out": "specs/<id>/research.md" },
+    { "status": "sources-approved", "gate": "human", "locks": ["specs/<id>/research.md"] },
+    { "status": "writing",          "do": "report-writer" },
+    { "status": "checked",          "gate": "check", "run": ["checks/structure.js", "checks/links.js", "checks/citations.js"] },
+    { "status": "in-review",        "do": "fact-checker", "gate": "rubric", "rubric": "rubrics/facts.md" },
+    { "status": "result-approved",  "gate": "human" },
+    { "status": "done" }
+  ],
+  "deliverable": "document.json 의 output 문서"
+}

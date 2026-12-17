@@ -8,7 +8,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync, spawn } = require('child_process');
 const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
-const KIT_ROLES = ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier', 'github'];
+const KIT_ROLES = ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier', 'github', 'ak-worker', 'ak-worker-readonly'];
 
 function conf() {
   const c = {};
@@ -34,7 +34,9 @@ function subTranscript(tp, id) {   // ~/.claude/projects/<p>/<session>.jsonl →
   if (!tp || !id) return '';
   return path.join(tp.replace(/\.jsonl$/, ''), 'subagents', `agent-${id}.jsonl`);
 }
-const roleLabel = require('./role-meta').label;   // 역할 이름표는 지침 머리말 label
+// 역할 이름표는 지침 머리말 label. 범용 서브에이전트(ak-worker·ak-worker-readonly)는 지침 파일이 없어 여기서 정한다
+const WORKER_LABEL = { 'ak-worker': '작업자', 'ak-worker-readonly': '검토자' };
+const roleLabel = (r) => WORKER_LABEL[r] || require('./role-meta').label(r);
 
 function main(input) {
   let h; try { h = JSON.parse(input || '{}'); } catch (e) { return; }

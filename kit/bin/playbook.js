@@ -29,6 +29,13 @@ function dirOf(ref) {
   return path.resolve(ref);
 }
 
+// rel 이 dir 안의 파일을 가리키는지 (절대 경로·.. 로 빠져나가기 거부)
+function inside(dir, rel) {
+  if (typeof rel !== 'string' || path.isAbsolute(rel) || /^[a-zA-Z]:/.test(rel)) return false;
+  const r = path.relative(dir, path.resolve(dir, rel));
+  return !!r && !r.startsWith('..') && !path.isAbsolute(r);
+}
+
 const cache = new Map();
 // load(<이름|폴더>) → { dir, name, ..., stages } (형식 오류면 Error, 최소 규칙은 check 가 따로 본다)
 function load(ref) {
@@ -92,6 +99,18 @@ function problems(ref) {
     if (s.gate !== undefined && !GATES.includes(s.gate)) bad(`${at}: gate 는 ${GATES.join('·')} 중 하나`);
     if (s.gate === 'command' && !(str(s.command) && NAME.test(s.command))) bad(`${at}: command 관문에는 사용자 전용 스킬 이름(command)이 필요`);
     if (s.gate === 'check' && !(Array.isArray(s.run) && s.run.length && s.run.every(str))) bad(`${at}: check 관문에는 실행할 검사(run) 목록이 필요`);
+    // 검사 스크립트·채점 기준표는 플레이북 폴더 안의 파일만 (작업자가 고칠 수 있는 프로젝트 파일을 실행·신뢰하지 않음)
+    if (s.gate === 'check' && Array.isArray(s.run)) for (const r of s.run) {
+      if (!str(r)) continue;
+      if (!/\.js$/.test(r)) bad(`${at}: 검사 스크립트는 .js 파일 (${r})`);
+      else if (!inside(p.dir, r)) bad(`${at}: 검사 스크립트가 플레이북 폴더 밖을 가리킴 (${r})`);
+      else if (!fs.existsSync(path.join(p.dir, r))) bad(`${at}: 검사 스크립트가 없음 (${r})`);
+    }
+    if (s.rubric !== undefined) {
+      if (s.gate !== 'rubric') bad(`${at}: rubric 파일은 rubric 관문에만`);
+      else if (!str(s.rubric) || !inside(p.dir, s.rubric)) bad(`${at}: 채점 기준표가 플레이북 폴더 밖을 가리킴 (${s.rubric})`);
+      else if (!fs.existsSync(path.join(p.dir, s.rubric))) bad(`${at}: 채점 기준표가 없음 (${s.rubric})`);
+    }
     if (s.alt !== undefined && (!statuses.includes(s.alt) || s.alt === s.status)) bad(`${at}: alt '${s.alt}' 는 다른 단계의 상태값이어야 함`);
     if (s.locks !== undefined && !(Array.isArray(s.locks) && s.locks.every(str))) bad(`${at}: locks 는 경로 목록`);
     if (s.locks !== undefined && s.gate !== 'human') bad(`${at}: locks 는 사람 승인(human) 관문에만`);
@@ -130,12 +149,84 @@ function steps(ref) {
   return new Map(p.stages.map((s) => [s.status, s.step]));
 }
 
-module.exports = { load, problems, steps, builtinNames, isApprovalStatus };
+function stageOf(ref, status, gate) {
+  const p = load(ref);
+  const s = (p.stages || []).find((x) => x && x.status === status);
+  if (!s) throw Error(`${p.name} 에 '${status}' 단계가 없습니다.`);
+  if (gate && s.gate !== gate) throw Error(`${p.name} 의 '${status}' 단계는 ${gate} 관문이 아닙니다.`);
+  return { p, s };
+}
+
+// check 관문: 플레이북 폴더의 검사 스크립트를 작업 폴더에서 차례로 실행한다 (작업자가 고칠 수 있는 프로젝트 파일은 실행하지 않음)
+//   스크립트 약속: 작업 폴더가 현재 폴더, 환경변수 AK_PLAYBOOK·AK_STATUS·AK_WORKDIR. 통과 0, 미달은 0 이 아닌 코드와 이유(표준 출력)
+function runChecks(ref, status, workdir) {
+  const { p, s } = stageOf(ref, status, 'check');
+  const list = problems(ref);
+  if (list.length) throw Error(`${p.name} 플레이북 검사 실패 — ak playbook check ${p.name}`);
+  if (!fs.existsSync(workdir) || !fs.statSync(workdir).isDirectory()) throw Error('작업 폴더가 없습니다: ' + workdir);
+  const { execFileSync } = require('child_process');
+  const { redact } = require('./evidence');
+  const timeout = Math.max(1, Number(process.env.AK_CHECK_TIMEOUT) || 120) * 1000;
+  return s.run.map((rel) => {
+    const env = { ...process.env, AK_PLAYBOOK: p.name, AK_STATUS: status, AK_WORKDIR: path.resolve(workdir) };
+    try {
+      const out = execFileSync(process.execPath, [path.join(p.dir, rel)], { cwd: workdir, env, timeout, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      return { check: rel, ok: true, output: redact(out || '').trim() };
+    } catch (e) {
+      const why = e.code === 'ETIMEDOUT' || e.signal === 'SIGTERM' ? `시간 초과 (${timeout / 1000}초)` : `종료코드 ${e.status ?? '?'}`;
+      return { check: rel, ok: false, why, output: redact(`${e.stdout || ''}${e.stderr || ''}`).trim() };
+    }
+  });
+}
+
+// rubric 관문: 채점 역할에게 붙일 기준표와 판정 형식 (판정 형식은 리뷰와 같아 review.md·승인 훅 검사를 그대로 쓴다)
+function rubricText(ref, status) {
+  const { p, s } = stageOf(ref, status, 'rubric');
+  const body = s.rubric ? fs.readFileSync(path.join(p.dir, s.rubric), 'utf8').replace(/^\uFEFF/, '').trim()
+    : `(이 단계의 기준표 파일은 없다. 역할 지침 roles/${s.do}.md 의 검토 항목으로 채점한다.)`;
+  return [`## 채점 기준 (${p.name} · ${status})`, '', body, '', '## 판정 형식',
+    '- 기준표 항목마다 통과·미달과 근거(파일·줄·문장)를 적는다. 근거 없는 감점·칭찬은 쓰지 않는다.',
+    '- 기계 검사로 확인하지 못한 범위를 "확인하지 못한 것" 으로 따로 적는다.',
+    '- 파일을 고치지 않는다.',
+    '- 맨 끝에 한 줄로: `판정: PASS` · `판정: PASS_WITH_NOTES` · `판정: CHANGES_REQUIRED` 중 하나.'].join('\n') + '\n';
+}
+
+// 결과에서 판정 읽기 → PASS | PASS_WITH_NOTES | CHANGES_REQUIRED | null(없음·서로 다른 판정이 섞임)
+function verdict(text) {
+  const re = /^[ \t]*(?:[-*][ \t]*)?\**[ \t]*(?:판정|Verdict)[ \t]*\**[ \t]*[:：][ \t]*\**[ \t]*`?(PASS_WITH_NOTES|PASS|CHANGES_REQUIRED)\b/gm;
+  const found = new Set([...String(text).matchAll(re)].map((m) => m[1]));
+  return found.size === 1 ? [...found][0] : null;
+}
+
+module.exports = { load, problems, steps, builtinNames, isApprovalStatus, runChecks, rubricText, verdict, inside };
 
 if (require.main === module) {
-  const [cmd, ref] = process.argv.slice(2);
-  const usage = () => { console.error('사용법: ak playbook list | show <이름> | check <이름|폴더>'); process.exit(2); };
+  const [cmd, ref, status, workdir] = process.argv.slice(2);
+  const usage = () => {
+    console.error('사용법: ak playbook list | show <이름> | check <이름|폴더>');
+    console.error('        ak playbook run <이름> <상태> [작업 폴더]   기계 검사 관문 실행 (통과 0 / 미달 1)');
+    console.error('        ak playbook rubric <이름> <상태>            채점 관문의 기준표·판정 형식');
+    console.error('        ak playbook verdict <결과 파일>             판정 읽기 (PASS·PASS_WITH_NOTES 0 / CHANGES_REQUIRED 1 / 없음 3)');
+    process.exit(2);
+  };
   try {
+    if (cmd === 'run' && ref && status) {
+      const results = runChecks(ref, status, workdir || process.cwd());
+      for (const r of results) {
+        console.log(`${r.ok ? '✔' : '✖'} ${r.check}${r.ok ? '' : ' — ' + r.why}`);
+        if (r.output) console.log(r.output.split('\n').slice(-20).map((l) => '    ' + l).join('\n'));
+      }
+      const failed = results.filter((r) => !r.ok).length;
+      console.log(failed ? `기계 검사 미달 ${failed}개 / ${results.length}개` : `기계 검사 모두 통과 (${results.length}개)`);
+      process.exit(failed ? 1 : 0);
+    }
+    if (cmd === 'rubric' && ref && status) { process.stdout.write(rubricText(ref, status)); process.exit(0); }
+    if (cmd === 'verdict' && ref) {
+      const v = verdict(fs.readFileSync(ref, 'utf8'));
+      if (!v) { console.log('판정 없음 (또는 서로 다른 판정이 섞임) — 결과를 받아들이지 말고 다시 채점'); process.exit(3); }
+      console.log(v);
+      process.exit(v === 'CHANGES_REQUIRED' ? 1 : 0);
+    }
     if (cmd === 'list') {
       for (const n of builtinNames()) { const p = load(n); console.log(`${p.name}\t${p.version}\t${p.applies}`); }
     } else if (cmd === 'show' && ref) {

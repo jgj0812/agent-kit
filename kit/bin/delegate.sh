@@ -110,7 +110,14 @@ fi
 CLAUDE_CLI=0
 if [[ "$ENGINE" == "claude" ]]; then
   if [[ ( "${CLAUDECODE:-}" == "1" || "${AK_CONDUCTOR:-}" == "claude" ) && "${AK_CONDUCTOR:-}" != "codex" && "${AK_CONDUCTOR:-}" != "agy" && "${AK_CONDUCTOR:-}" != "copilot" && "${AK_CLAUDE_CLI:-}" != "1" ]]; then
-    echo "ENGINE=claude: use the Claude Code subagent '$ROLE' instead." >&2
+    # 전용 서브에이전트(~/.claude/agents/<역할>.md)가 없는 역할(플레이북 역할 등)은 범용 ak-worker(읽기 전용이면 ak-worker-readonly)에 지침 경로를 넘긴다
+    if [[ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents/$ROLE.md" ]]; then
+      echo "ENGINE=claude: use the Claude Code subagent '$ROLE' instead." >&2
+    else
+      _worker=ak-worker; [[ $RM_READONLY == 1 ]] && _worker=ak-worker-readonly
+      _rf="$(cygpath -m "$ROLE_FILE" 2>/dev/null || printf '%s' "$ROLE_FILE")"   # Windows: Claude 의 Read 도구가 여는 C:/... 모양
+      echo "ENGINE=claude: use the Claude Code subagent '$_worker' instead. Start its prompt with this line: ROLE_FILE: $_rf" >&2
+    fi
     exit 3
   fi
   CLAUDE_CLI=1

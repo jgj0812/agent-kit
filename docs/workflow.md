@@ -320,6 +320,8 @@ ak playbook list
 ak playbook show dev
 ```
 
+단계마다의 확인 방법(관문)은 네 가지입니다. 사용자 승인(`/ak:approve`), 사용자 전용 명령(`/ak:finish` 등), 기계 검사, 채점입니다. 기계 검사는 플레이북 폴더 안의 검사 스크립트만 실행하고(`ak playbook run <플레이북> <단계>`), 채점은 결과물을 만든 역할과 다른 엔진의 읽기 전용 역할이 기준표로 판정합니다(`ak playbook rubric`, 판정 읽기 `ak playbook verdict <결과 파일>`). 판정 형식은 리뷰와 같은 `PASS`·`PASS_WITH_NOTES`·`CHANGES_REQUIRED` 입니다.
+
 사람이 승인해야 넘어가는 단계는 어느 플레이북이든 이름이 `approved` 이거나 `-approved` 로 끝납니다 (`tests-approved` 등). 승인 훅은 이 이름만 보고 `/ak:approve` 토큰을 요구하므로, 키트를 설치하지 않은 팀원 PC 에서도 같은 검사를 합니다. 진행이 시작된 작업은 `spec.md` 의 `playbook:` 을 바꿀 수 없습니다.
 
 ## 전문 팩

@@ -1,6 +1,6 @@
 # 설계안: 작업 유형(플레이북)으로 팀 편성 — 개발 밖의 일까지
 
-> 상태: **2단계까지 구현 (1.73.0)** — 1단계 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`), 2단계 플레이북 형식·검사(`kit/bin/playbook.js`, `kit/reference/playbooks/dev/`)와 승인 훅 이름 규칙. 3단계부터는 구현 전. 처음 기준 버전 1.71.1.
+> 상태: **3단계까지 구현 (1.74.0)** — 1단계 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`), 2단계 플레이북 형식·검사(`kit/bin/playbook.js`, `kit/reference/playbooks/dev/`)와 승인 훅 이름 규칙, 3단계 관문 실행(`ak playbook run`·`rubric`·`verdict`)과 범용 서브에이전트(`ak-worker`·`ak-worker-readonly`). 4단계부터는 구현 전. 처음 기준 버전 1.71.1.
 
 ## 1. 목표와 범위
 
@@ -173,7 +173,7 @@ default_engine: agy
   - 이름에 `KEY`·`SECRET`·`TOKEN` 이 들어가지 않게 한다 (Codex 가 지운다). 역할 이름 검사에서 거부한다.
 - 모델은 지금처럼 `<엔진>_MODEL_<키>`. 키가 `TRANSLATION_TRANSLATOR` 처럼 길어질 뿐 형식은 같다.
 - `team.sh` 의 `ROLES` 고정 배열은 "dev 역할 + 켜진 플레이북의 역할"을 모아 만드는 함수로 바꾼다. `independent` 짝을 보고 지금의 규칙 위반 검사(종료코드 3·4)를 한다.
-- Claude 지휘자에서 claude 엔진이 맡는 새 역할은 범용 서브에이전트 `worker` 로 처리한다. 지금처럼 역할마다 서브에이전트 파일을 늘리지 않는다. 읽기 전용 역할은 도구를 `Read, Glob, Grep` 으로 줄인 `worker-readonly` 를 쓴다.
+- Claude 지휘자에서 claude 엔진이 맡는 새 역할은 범용 서브에이전트 `ak-worker` 로 처리한다 (3단계 구현). 지금처럼 역할마다 서브에이전트 파일을 늘리지 않는다. 읽기 전용 역할은 도구를 `Read, Glob, Grep` 으로 줄인 `ak-worker-readonly` 를 쓴다. 키트 서브에이전트는 전역 `~/.claude/agents` 에 설치되므로, 사용자 것과 겹치지 않게 `ak-` 를 붙였다. `delegate.sh` 가 종료코드 3 과 함께 `ROLE_FILE: <지침 경로>` 줄을 알려 주고, 지휘자는 그 줄을 프롬프트 첫 줄에 넣는다.
 
 ## 10. 저장 위치
 
@@ -189,7 +189,7 @@ default_engine: agy
 |---|---|---|---|
 | 1 | 1.72.0 | 역할 머리말 도입. `delegate.sh`·`delegate-herdr.sh`·`team.sh` 의 이름 분기를 머리말 읽기로 교체 | 없음 |
 | 2 | 1.73.0 | 플레이북 형식·검증(`ak playbook check`), dev 플레이북 작성. `feature-state.js` 가 단계 번호를 dev 플레이북에서 읽음. 승인 훅은 이름 규칙(7절)으로 승인 관문을 알아보고, 모르는 플레이북은 막음. 잠금(`implementation.js`)은 dev 의 `TEST_GLOBS` 그대로 두고 4단계에서 일반화 | 없음 (`[프로젝트]` 훅 갱신) |
-| 3 | 1.74.0 | `check` 관문 실행기, `rubric` 관문 (리뷰 형식 재사용), 범용 `worker` 서브에이전트 | 없음 |
+| 3 | 1.74.0 | `check` 관문 실행기(`ak playbook run`: 플레이북 폴더 안 `.js` 만, 시간 제한·출력 가림), `rubric` 관문(`ak playbook rubric`·`verdict`, 리뷰 판정 형식 재사용), 범용 `ak-worker`·`ak-worker-readonly` 서브에이전트 | 없음 |
 | 4 | 1.75.0 | `translation` 플레이북, `/ak:task` 스킬, `/ak:team` 의 플레이북 역할 배정 | 번역 작업 가능 |
 | 5 | 1.76.0 | `planning`·`report` 플레이북, `/ak:new-project` 비개발 폴더 | 기획·보고서 작업 가능 |
 | 6 | 1.77.0 | 즉석 편성, 회고에서 플레이북 저장 | 아무 일이나 편성 시도 |

@@ -858,6 +858,13 @@ g_delegate() {
   dl old-reviewer AK_ENGINE=codex; has "머리말 없는 지침은 예전 이름 규칙(…reviewer → 읽기 전용)" "--sandbox read-only" "$FAKE_LOG"
   printf -- '---\nrole: helper\ndefault_engine: role:implementer\n---\n\n# ROLE: helper\n' > "$KIT/roles/helper.md"
   dl helper; is "머리말 default_engine role:<역할> → 그 역할의 엔진" "$(engine_used)" "$(grep -E '^IMPLEMENTER=' "$KIT/agents.conf" | tail -1 | cut -d= -f2 | tr -d '"')"
+  dl proofreader CLAUDECODE=1; expect_rc 3 "전용 서브에이전트 없는 역할도 Claude 지휘면 서브에이전트로 (3)"
+  has "읽기 전용 역할은 ak-worker-readonly 안내" "subagent 'ak-worker-readonly'" -
+  has "역할 지침 경로(ROLE_FILE)를 함께 안내" "ROLE_FILE: .*roles/proofreader.md" -
+  dl helper CLAUDECODE=1 AK_ENGINE=claude; has "쓰는 역할은 ak-worker 안내" "subagent 'ak-worker' " -
+  mkdir -p "$HOME/.claude/agents" && : > "$HOME/.claude/agents/helper.md"
+  dl helper CLAUDECODE=1 AK_ENGINE=claude; has "전용 서브에이전트가 있으면 그 이름" "subagent 'helper' instead\.$" -
+  rm -f "$HOME/.claude/agents/helper.md"
   rm -f "$KIT"/roles/{proofreader,translator,old-reviewer,helper}.md
 
   section "위임 — Codex 지휘자 배정"
@@ -1859,6 +1866,40 @@ g_playbook() {
   run node "$KIT/bin/playbook.js" check "$T/pb/tokenrole"; expect_rc 1 "역할 이름에 token 거부 (Codex 가 설정을 지움)"
   mkdir -p "$T/pb/other"; sed 's/"name":"good"/"name":"elsewhere"/' "$T/pb/good/playbook.json" > "$T/pb/other/playbook.json"
   run node "$KIT/bin/playbook.js" check "$T/pb/other"; expect_rc 1 "name 이 폴더 이름과 다르면 거부"
+
+  section "플레이북 — 기계 검사·채점 관문 (1.74.0)"
+  local G="$T/pb/gated" C='{"status":"checked","gate":"check","run":["checks/ok.js","checks/bad.js"]}'
+  local RB='{"status":"in-review","do":"reviewer","gate":"rubric","rubric":"rubrics/style.md"}'
+  mkdir -p "$G/checks" "$G/rubrics" "$T/work"
+  printf 'console.log("cwd=" + process.cwd().replace(/\\\\/g, "/") + " status=" + process.env.AK_STATUS)\n' > "$G/checks/ok.js"
+  printf 'console.log("자리표시자 {name} 빠짐 token=sk-ant-abcdefghijklmnopqrstuvwxyz0123"); process.exit(4)\n' > "$G/checks/bad.js"
+  printf '# 문체\n- 존댓말을 지킨다 (RUBRIC-MARK)\n' > "$G/rubrics/style.md"
+  pb gated "[$D,$A,$W,$C,$RB,$F,$E]"; expect_rc 0 "검사·기준표가 플레이북 안에 있으면 통과"
+  run node "$KIT/bin/playbook.js" run "$G" checked "$T/work"; expect_rc 1 "검사 하나라도 미달이면 1"
+  has "통과한 검사 표시" "✔ checks/ok.js" -
+  has "검사는 작업 폴더에서·상태 전달" "cwd=.*/work status=checked" -
+  has "미달 검사와 종료코드" "✖ checks/bad.js — 종료코드 4" -
+  has "미달 이유를 보여 줌" "자리표시자 \\{name\\} 빠짐" -
+  hasnt "검사 출력의 인증값은 가림" "sk-ant-abcdefghijklmnop" -
+  printf 'process.exit(0)\n' > "$G/checks/bad.js"
+  run node "$KIT/bin/playbook.js" run "$G" checked "$T/work"; expect_rc 0 "모두 통과하면 0"
+  printf 'setInterval(()=>{},1000)\n' > "$G/checks/bad.js"
+  run env AK_CHECK_TIMEOUT=1 node "$KIT/bin/playbook.js" run "$G" checked "$T/work"; expect_rc 1 "멈춘 검사는 시간 초과로 미달"
+  has "시간 초과 안내" "시간 초과 \\(1초\\)" -
+  run node "$KIT/bin/playbook.js" run "$G" in-review "$T/work"; expect_rc 1 "check 관문이 아닌 단계는 실행 거부"
+  pb escape "[$D,$A,$W,{\"status\":\"checked\",\"gate\":\"check\",\"run\":[\"../gated/checks/ok.js\"]},$RB,$F,$E]"
+  expect_rc 1 "플레이북 폴더 밖의 검사 스크립트 거부"; has "폴더 밖 안내" "플레이북 폴더 밖" -
+  run node "$KIT/bin/playbook.js" rubric "$G" in-review; expect_rc 0 "채점 관문 기준표 출력"
+  has "기준표 내용" "RUBRIC-MARK" -
+  has "판정 형식 안내" "판정: CHANGES_REQUIRED" -
+  run node "$KIT/bin/playbook.js" rubric dev in-review; has "기준표 파일이 없으면 역할 지침으로 채점" "roles/reviewer.md" -
+  verdict_is() { printf '%b' "$2" > "$T/v.md"; run node "$KIT/bin/playbook.js" verdict "$T/v.md"; expect_rc "$3" "$1"; }
+  verdict_is "판정 PASS → 0" '본문\n판정: PASS\n' 0
+  verdict_is "굵은 글씨 판정 PASS_WITH_NOTES → 0" '**판정**: PASS_WITH_NOTES\n' 0
+  has "판정 이름 출력" "^PASS_WITH_NOTES$" -
+  verdict_is "CHANGES_REQUIRED → 1" '- 판정: CHANGES_REQUIRED\n' 1
+  verdict_is "판정이 없으면 3" '좋아 보입니다\n' 3
+  verdict_is "서로 다른 판정이 섞이면 3" '판정: PASS\n판정: CHANGES_REQUIRED\n' 3
 
   section "플레이북 — 스펙 머리말과 승인 훅"
   new_project

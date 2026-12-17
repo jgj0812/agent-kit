@@ -4,7 +4,7 @@
 
 ## 1. 누가 맡는지
 - 확인: `bash ~/.agent-kit/bin/team.sh get <role>` → `엔진<TAB>모델`. 배정 바꾸기는 `/team` 스킬로만 한다 (파일 직접 수정 금지).
-- **엔진이 `claude`**: Claude Code 가 지휘자면 같은 이름의 서브에이전트를 쓴다 (`delegate.sh` 는 종료코드 3). 모델이 `opus`·`sonnet`·`haiku` 면 model 로 넘기고, `inherit`·빈 값이면 넘기지 않는다. Codex·Antigravity 가 지휘자면 `delegate.sh` 가 `claude -p` 를 외부 엔진으로 실행한다.
+- **엔진이 `claude`**: Claude Code 가 지휘자면 `delegate.sh` 가 종료코드 3 과 함께 stderr 에 쓸 서브에이전트를 알려 준다. 보통 역할과 같은 이름이고, 전용 서브에이전트가 없는 역할(플레이북 역할 등)은 `ak-worker`(읽기 전용이면 `ak-worker-readonly`)다 — 이때 안내된 `ROLE_FILE: <경로>` 줄을 프롬프트 첫 줄에 그대로 넣는다. 모델이 `opus`·`sonnet`·`haiku` 면 model 로 넘기고, `inherit`·빈 값이면 넘기지 않는다. Codex·Antigravity 가 지휘자면 `delegate.sh` 가 `claude -p` 를 외부 엔진으로 실행한다.
 - **Claude 서브에이전트가 여러 역할을 맡을 때** (Claude 만 남은 경우 등): 테스트 작성·구현·리뷰는 **각각 새 서브에이전트 호출**로 한다 — 앞 역할의 대화를 이어 쓰지 않는다. 다른 회사 모델의 교차 검증이 없으므로 리뷰 결과를 보고할 때 그 점을 한 줄 덧붙인다.
 - **Codex·Antigravity·Copilot 단독 구성**에서도 단독 직접 구현을 제외하고 테스트·구현·리뷰는 각각 별도 위임으로 실행하고 리뷰 결과에 교차 검증의 한계를 알린다.
 - **엔진이 `copilot`** (GitHub Copilot CLI): `delegate.sh` 가 `copilot -p` 로 실행한다. **Copilot 작업자는 커밋하지 않는다** (키트가 막음) — 구현·정리가 끝나면 지휘자가 테스트를 돌려 확인하고 `feat(<id>): …`·`refactor(<id>): …` 로 커밋한다. 셸 명령은 프로젝트 `AGENTS.md` 명령표의 빌드·테스트·lint 명령과 읽기용 git 만 허용되니, 명령표가 비어 있으면 테스트를 못 돌린다.
@@ -34,7 +34,7 @@
 |---|---|---|
 | `0` | 성공 | `<결과파일>` 을 읽는다. stderr 에 "사용량 경고"가 있으면 한 줄로 알린다 |
 | `1` | 실패 | stderr 에 `ℹ ... 대신 맡을 수 있는 엔진: <엔진>` 이 있으면 엔진 자체가 안 되는 것(장애·로그인 만료·설치 안 됨). 한 번 재시도하고, 또 실패하면 묻는다: 이번만 그 엔진으로(`AK_ENGINE=<엔진> bash ~/.agent-kit/bin/delegate.sh ...`, `claude` 면 서브에이전트) / 당분간 끄기(`team.sh disable <엔진>`, 역할이 규칙대로 재배정) / 원인 확인(`/doctor`). `작업 폴더에 변경이 남아 있어` 가 보이면 변경부터 확인한다 |
-| `3` | Claude 가 맡음 | 같은 이름의 서브에이전트로 처리. stderr 에 `ℹ ... → claude` 가 있으면 원래 엔진 대신 맡은 것 (자리 비움 중 자동 대체, 또는 꺼진 엔진) |
+| `3` | Claude 가 맡음 | stderr 에 안내된 서브에이전트로 처리 (`ak-worker` 류면 `ROLE_FILE:` 줄을 프롬프트 첫 줄에). stderr 에 `ℹ ... → claude` 가 있으면 원래 엔진 대신 맡은 것 (자리 비움 중 자동 대체, 또는 꺼진 엔진) |
 | `4` | 끝났지만 거부된 동작이 있을 수 있음 | `<결과파일>.err` 확인. 테스트 실행·git 명령이 거부됐다면 결과를 그대로 믿지 말고 지휘자가 직접 확인하고 알린다. stderr 에 `approval tokens … invalidated` 가 있으면 copilot 실행 중에 승인 토큰이 생겨 무효로 돌린 것 — 사용자에게 알리고(그사이 직접 `/approve` 했다면 다시 입력), 작업 폴더 변경을 의심하고 확인한다 |
 | `5` | 리뷰어가 작업 폴더를 수정함 | `git -C <작업폴더> stash -u` 로 치우고, 리뷰 결과를 무효로 보고 알린다 |
 | `6` | 문서 작성자가 모드별 범위(dev 는 `docs/maintenance/`, 그 외는 `docs/manual/`·`CHANGELOG.md`) 밖을 수정함 | 그 파일만 `git -C <작업폴더> checkout -- <파일>` (새 파일은 삭제)로 되돌리고, 문서 결과는 검토 후 사용 |

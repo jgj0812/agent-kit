@@ -46,6 +46,7 @@ bash ~/.agent-kit/bin/state.sh
 | `in-review` | 리뷰 결과 파일 | 결과가 있으면 `review` 3단계(결과 처리)부터, 없으면 리뷰 재위임 |
 | `review-passed` / `review-skipped` | `docs/manual`, `CHANGELOG.md` 변경 여부 | `docs` |
 | `documented` | - | "머지할 준비가 됐어요. `/finish <id>` 를 입력해 주세요" |
+| `no-change` | - | 변경 없음으로 닫힌 기능. 할 일 없음 (스펙 미커밋 변경만 있으면 보여 주고 묻는다) |
 | `done` 인데 worktree·브랜치 남음 | - | `~/.agent-kit/reference/worktree-cleanup.md` 의 정리 절차만 (지우기 전에 한 번 묻는다 — 아래 3절) |
 
 ## 3. 보고 후 진행

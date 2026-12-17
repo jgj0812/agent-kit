@@ -10,7 +10,7 @@ async function dashboard(){
   if(!plan && process.env.AK_CONDUCTOR==='agy'){
     // Bash를 실행할 수 없는 경우 진행 상태만 제공한다. 실행 후보와 다음 단계는 추정하지 않는다.
     plan=await read('state',()=>({partial:true,features:require('./feature-state').inspect()
-      .filter(f=>f.status!=='done').map(f=>({...f,steps:[]}))}));
+      .filter(f=>!require('./feature-state').closed(f.status)).map(f=>({...f,steps:[]}))}));
   }
   const budget=await read('budget',()=>require('./budget').report());
   if(plan&&budget) for(const f of plan.features){

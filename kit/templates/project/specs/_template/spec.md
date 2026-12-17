@@ -1,7 +1,7 @@
 ---
 id: {{ID}}
 title: {{TITLE}}
-status: draft          # draft → approved → tests-draft → tests-approved → implementing → (in-review → review-passed | review-skipped) → documented → done
+status: draft          # draft → approved → tests-draft → tests-approved → implementing → (in-review → review-passed | review-skipped) → documented → done · 검토 결과 바꿀 것 없음: draft → no-change
 depends_on: []         # 먼저 끝나야 하는 기능 id
 parallel_safe: true    # 다른 기능과 동시에 구현해도 충돌이 적은지
 updated: {{DATE}}

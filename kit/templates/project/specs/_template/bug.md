@@ -2,7 +2,7 @@
 id: {{ID}}
 type: bug
 title: {{TITLE}}
-status: draft          # draft → tests-draft → tests-approved → implementing → (in-review → review-passed | review-skipped) → documented → done
+status: draft          # draft → tests-draft → tests-approved → implementing → (in-review → review-passed | review-skipped) → documented → done · 검토 결과 바꿀 것 없음: draft → no-change
 severity: medium       # critical(데이터 손실·사용 불가) / high / medium / low
 depends_on: []
 parallel_safe: true

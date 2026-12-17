@@ -23,7 +23,7 @@
 
 | 단계 | 명령 | 산출물 | 상태값 (spec.md `status`) |
 |---|---|---|---|
-| 스펙·설계 | `/spec` (→ `/design` 자동) | `specs/<id>/spec.md`, `docs/design/` | `draft` → **[승인]** `approved` |
+| 스펙·설계 | `/spec` (→ `/design` 자동) | `specs/<id>/spec.md`, `docs/design/` | `draft` → **[승인]** `approved` (근거 있게 바꿀 것 없음: `no-change`, `reference/no-change.md`) |
 | 테스트 | `/write-tests` | 실패하는 테스트 | `tests-draft` → **[승인]** `tests-approved` |
 | 구현 | `/implement` (기능별 worktree, 병렬 가능) | `impl/<id>` 브랜치 | `implementing` |
 | 리뷰 | `/review` (교차 리뷰) | `specs/<id>/review.md` | `in-review` → `review-passed` 또는 검증 후 `review-skipped` |

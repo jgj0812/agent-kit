@@ -937,6 +937,12 @@ g_approval() {
   has "상태 점프 거부 안내" "승인 단계를 건너뛰어" -
   write_spec "$PROJ" tests-draft; commit_spec "스펙 승인 생략 점프 시도"
   expect_fail "일반 기능은 draft 에서 tests-draft 로 바로 점프 거부"
+  write_spec "$PROJ" no-change; commit_spec "변경 없음으로 닫기"
+  expect_rc 0 "draft 에서 no-change 로 닫기 허용"
+  write_spec "$PROJ" tests-draft; commit_spec "변경 없음 우회 점프 시도"
+  expect_fail "no-change 에서 tests-draft 로 바로 점프 거부"
+  write_spec "$PROJ" draft; commit_spec "다시 열기"
+  expect_rc 0 "no-change 에서 draft 로 다시 열기 허용"
   write_spec "$PROJ" approved
 
   claude_approve skill approve 001-x
@@ -964,6 +970,10 @@ g_approval() {
   commit_spec "테스트 승인"; expect_rc 0 "새 토큰으로 tests-approved 허용"
 
   write_spec "$PROJ" implementing; commit_spec "다른 상태"; expect_rc 0 "approved·tests-approved 가 아닌 상태 변경은 토큰 불필요"
+  write_spec "$PROJ" no-change; commit_spec "진행 중 닫기 시도"
+  expect_fail "진행 중(implementing) 기능은 no-change 로 닫기 거부"
+  has "no-change 거부 안내" 'draft\)일 때만' -
+  write_spec "$PROJ" implementing; git -C "$PROJ" add specs
   run git -C "$PROJ" commit -q --allow-empty -m "빈 커밋"; expect_rc 0 "스펙과 상관없는 커밋은 통과"
 
   section "승인 잠금 — 의도 검사"
@@ -1386,16 +1396,17 @@ g_plan() {
   local -a plan=(bash "$KIT/bin/ak" plan)
   mkdir -p "$p/.agents"; cd "$p" || return
   git init -q
-  for id in a b c d solo blocked missing draft bug done docs; do
+  for id in a b c d solo blocked missing draft bug done docs nochg; do
     mkdir -p "specs/$id"
     st=tests-approved; deps='[]'; safe=true
     case "$id" in
-      a) deps="['done']";;
+      a) deps="['done', nochg]";;
       solo) safe=false;;
       blocked) deps='[a]';;
       missing) deps='[unknown]';;
       draft|bug) st=draft;;
       done) st=done;;
+      nochg) st=no-change;;
       docs) st=review-passed;;
     esac
     printf -- '---\nid: %s\nstatus: %s # 상태\ndepends_on: %s\nparallel_safe: %s\n' "$id" "$st" "$deps" "$safe" > "specs/$id/spec.md"
@@ -1418,9 +1429,9 @@ g_plan() {
   run "${plan[@]}" --json; expect_rc 0 "전체 계획 JSON"
   node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
     const groups=p.groups.map(g=>g.ids.join(",")).join("/");
-    if(groups!=="a,b,c/d/solo" || p.features.some(f=>f.id==="done") || p.newWorktrees!==2 ||
+    if(groups!=="a,b,c/d/solo" || p.features.some(f=>f.id==="done"||f.id==="nochg") || p.newWorktrees!==2 ||
        !p.features.find(f=>f.id==="missing").blockers.length || !p.features.find(f=>f.id==="blocked").blockers.length)
-      throw Error(groups)' "$(winp "$LAST_OUT")" && ok "병렬 3개·단독·의존 대기·완료 제외" || bad "전체 계획 구성" "$(lastlog)"
+      throw Error(groups)' "$(winp "$LAST_OUT")" && ok "병렬 3개·단독·의존 대기·완료·변경 없음 제외" || bad "전체 계획 구성" "$(lastlog)"
   printf 'IMPLEMENTER=claude\nCLAUDE_MODEL_IMPLEMENTER=opus\n' > "$KIT/agents.codex.conf"
   cd "$p.worktrees/a" || return
   run "${plan[@]}" --engine codex a a; expect_rc 0 "worktree에서 지휘자 지정"
@@ -1431,6 +1442,11 @@ g_plan() {
   local -a cli=(bash "$KIT/bin/ak")
   run "${cli[@]}" resume blocked --engine codex; expect_rc 10 "의존 기능 완료 전 재개 차단"
   has "재개 대기 이유" 'a 완료 대기' -
+  hasnt "변경 없음(no-change) 기능은 의존을 막지 않음" 'nochg 완료 대기' -
+  run "${cli[@]}" resume nochg --engine codex
+  has "변경 없음 기능은 재개할 일 없음" '변경 없음으로 닫힘' -
+  run bash "$KIT/bin/ak" steps nochg
+  has "변경 없음 기능은 작업 단계 없음" '변경 없음으로 닫힌 기능' -
   mkdir -p .agents/autopilot
   printf 'RUN_ID=test\nONLY="a b"\n' > .agents/autopilot/current.env
   echo '| 11:00 | b | 실패 | test |' > .agents/autopilot/test.md

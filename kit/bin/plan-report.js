@@ -1,5 +1,5 @@
 'use strict';
-const { inspect, start } = require('./feature-state');
+const { inspect, start, closed } = require('./feature-state');
 const [format, roles, rule, note, ...requested] = process.argv.slice(2);
 const stages = [
   ['설계 검토', 'design-reviewer'], ['되읽기', 'spec-reader'], ['스펙 승인'],
@@ -18,12 +18,12 @@ function build() {
   const multiple=targets.filter(f=>f.status==='tests-approved'&&!f.blockers.length).length>1;
   for (const f of targets) {
     const { id, worktree, blockers } = f;
-    if (!requested.length && f.status === 'done' && !f.specDirty) continue;
-    if (worktree === '재사용' && f.status !== 'done') reusedWorktrees++;
+    if (!requested.length && closed(f.status) && !f.specDirty) continue;
+    if (worktree === '재사용' && !closed(f.status)) reusedWorktrees++;
     if (worktree === '생성') newWorktrees++;
     const from = f.type === 'bug' && f.status === 'draft' ? 3 : start.get(f.status);
     const settings=workflow.resolve(data,id,preview && !blockers.length,f.status);
-    if (preview && !data.tasks['id:'+id] && !blockers.length && f.status!=='done') {
+    if (preview && !data.tasks['id:'+id] && !blockers.length && !closed(f.status)) {
       warnings.push(id+'에 일회 설정을 가정했습니다. 실제로 먼저 시작하는 작업에 적용됩니다.');
       preview=false;
     }

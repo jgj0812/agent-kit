@@ -112,7 +112,10 @@ while IFS= read -r f; do
         fail "수정 요구가 기록된 기능은 리뷰를 마쳐야 합니다."
       fi
     fi
-    if [[ "$NEW" == "tests-draft" && ( -z "$OLD" || "$OLD" == "draft" ) ]] && ! is_bug_spec "$f"; then
+    if [[ "$NEW" == no-change && -n "$OLD" && "$OLD" != draft ]]; then
+      fail "'$ID' 는 승인 전(draft)일 때만 변경 없음(no-change)으로 닫을 수 있습니다 (지금 '$OLD')."
+    fi
+    if [[ "$NEW" == "tests-draft" && ( -z "$OLD" || "$OLD" == "draft" || "$OLD" == no-change ) ]] && ! is_bug_spec "$f"; then
       fail "스펙 승인을 건너뛰어 '$ID' 상태를 '${OLD:-새 파일}' 에서 'tests-draft' 로 바꿀 수 없습니다." \
         "먼저 스펙 승인(/ak:approve $ID 또는 \$ak:approve $ID)을 받으세요. (버그는 type: bug)"
     fi

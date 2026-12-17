@@ -6,8 +6,10 @@ const { execFileSync } = require('child_process');
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const start = new Map(Object.entries({
   draft: 0, approved: 3, 'tests-draft': 4, 'tests-approved': 5,
-  implementing: 5, 'in-review': 6, 'review-passed': 7, 'review-skipped': 7, documented: 8, ready: 8, pushed: 8, done: 9
+  implementing: 5, 'in-review': 6, 'review-passed': 7, 'review-skipped': 7, documented: 8, ready: 8, pushed: 8, done: 9, 'no-change': 9
 }));
+// no-change(검토 결과 바꿀 것 없음)도 끝난 기능으로 다룬다.
+const closed = status => status === 'done' || status === 'no-change';
 const read = f => fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 const git = (...args) => execFileSync('git', ['--no-optional-locks', ...args], { windowsHide: true, encoding: 'utf8' });
 const unquote = s => s.trim().replace(/^(['"])(.*)\1$/, '$2');
@@ -123,7 +125,7 @@ function inspect(requested = [], mode = 'plan') {
     for (const dep of f.dependencies) {
       const other = get(dep);
       if (!other) blockers.push(dep + ' 스펙 없음');
-      else if (other.status !== 'done' || dirty.has(dep) || other.pendingChange || cycles.has(dep)) blockers.push(dep + ' 완료 대기');
+      else if (!closed(other.status) || dirty.has(dep) || other.pendingChange || cycles.has(dep)) blockers.push(dep + ' 완료 대기');
     }
     for (const role of ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier']) {
       if (active.has(id + '-' + role)) blockers.push(role + ' 실행 중 — ak progress 로 확인');
@@ -133,7 +135,7 @@ function inspect(requested = [], mode = 'plan') {
     if (branch && fs.existsSync(path.join(wt, '.git'))) {
       changes = git('-C', wt, 'status', '--porcelain').split('\n').filter(Boolean).length;
       const expected = ['implementing', 'in-review', 'review-passed', 'review-skipped', 'documented', 'ready', 'pushed'].includes(f.status) ? 'impl/' : 'tests/';
-      if (f.status !== 'done' && branch !== expected + id) {
+      if (!closed(f.status) && branch !== expected + id) {
         worktree = '브랜치 확인'; blockers.push('예상 브랜치 ' + expected + id + ' · 현재 ' + branch);
       } else worktree = '재사용';
       if (changes && (f.status === 'tests-approved' || mode === 'queue')) blockers.push('worktree 미커밋 변경 — ak resume 확인');
@@ -142,7 +144,7 @@ function inspect(requested = [], mode = 'plan') {
     } else if (branch || fs.existsSync(wt)) {
       worktree = '경로 충돌'; blockers.push('worktree 경로 확인');
     } else if (['draft', 'approved'].includes(f.status)) worktree = '생성';
-    else if (f.status !== 'done') { worktree = '복구 확인'; blockers.push('기존 worktree 누락 — 브랜치와 경로 확인'); }
+    else if (!closed(f.status)) { worktree = '복구 확인'; blockers.push('기존 worktree 누락 — 브랜치와 경로 확인'); }
     if (['tests-approved','implementing','in-review'].includes(f.status) && worktree==='재사용') {
       try {
         const progress=require('./steps').inspect(id,wt,branch);
@@ -161,7 +163,7 @@ function inspect(requested = [], mode = 'plan') {
   });
 }
 
-module.exports = { inspect, start, spec };
+module.exports = { inspect, start, spec, closed };
 if (require.main === module) {
   const [mode, target] = process.argv.slice(2);
   try {

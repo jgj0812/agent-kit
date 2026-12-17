@@ -99,6 +99,11 @@ if (require.main===module) main(()=>{
     throw Error('사용법: ak steps <id> [--json | --check]');
   process.chdir(root());
   const {status}=require('./feature-state').spec(id);
+  if (status==='no-change') {
+    if (mode==='--check') throw Error('변경 없음으로 닫힌 기능입니다.');
+    const message='변경 없음으로 닫힌 기능이라 진행할 작업이 없습니다.';
+    return console.log(mode==='--json' ? JSON.stringify({status,message}) : message);
+  }
   const wt=process.cwd()+'.worktrees/'+id;
   const active=['tests-approved','implementing','in-review','review-passed','review-skipped','documented','ready','pushed','done'].includes(status);
   if (active && !fs.existsSync(path.join(wt,'.git'))) {

@@ -55,6 +55,10 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
     [[ -z "$target" ]] || echo "$id · 완료 — 남은 정리 없음"
     continue
   fi
+  if [[ "$st" == no-change && $spec_dirty == 0 ]]; then
+    [[ -z "$target" ]] || echo "$id · 변경 없음으로 닫힘 — 할 일 없음"
+    continue
+  fi
   count=$((count+1)); selected="$id"; role=""
   case "$st" in
     draft) next="스펙 작성·설계 검토 확인 후 사용자 승인 대기"
@@ -70,6 +74,7 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
     ready) next="PR 올릴 준비 완료(team) — 사용자가 /ak:push $id 입력";;
     pushed) next="PR 열림(team) — CI·리뷰 확인 후 GitHub 또는 /ak:merge $id";;
     done) next="남은 브랜치·worktree 정리 여부 확인";;
+    no-change) next="변경 없음으로 닫힌 스펙의 미커밋 변경 확인";;
     *) reason="알 수 없는 스펙 상태 — spec.md 확인"; next="상태 확인";;
   esac
   echo

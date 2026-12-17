@@ -36,3 +36,14 @@ fs.writeFileSync(path.join(cache,'agy-auth-failed'),String(now));
 assert.equal(health(temp,'agy',90,now),'최근 인증 실패');
 assert.equal(health(temp,'agy',90,now+3600001),'설치됨');
 // selftest.sh 가 전용 임시 키트와 함께 정리한다.
+// 다시 묻는 기준: 배정된 엔진의 5시간·주간·월간 창이 기준 이상이고 아직 초기화 전인 것만.
+const { alerts } = require(path.resolve(root, 'bin/team-auto.js'));
+fs.writeFileSync(path.join(cache,'claude-usage.json'), JSON.stringify({saved_ms:1,
+  five_hour:{used_percentage:91,resets_at:Math.floor(now/1000)+600}, seven_day:{used_percentage:40,resets_at:Math.floor(now/1000)+9000}}));
+fs.writeFileSync(path.join(cache,'codex-usage.json'), JSON.stringify({saved_ms:1,
+  windows:[{label:'5시간',used:99,resetsAt:now-1},{label:'주간',used:90,resetsAt:now+5000}]}));
+fs.writeFileSync(path.join(cache,'copilot-usage.json'), JSON.stringify({saved_ms:1,windows:[{label:'월간',used:95,resetsAt:now+9}]}));
+assert.deepEqual(alerts(temp,['claude','codex'],90,now),
+  {'claude 5시간':(Math.floor(now/1000)+600)*1000, 'codex 주간':now+5000});
+assert.deepEqual(Object.keys(alerts(temp,['copilot'],90,now)), ['copilot 월간']);
+assert.deepEqual(alerts(temp,['agy'],90,now), {});

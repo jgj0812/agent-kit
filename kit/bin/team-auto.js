@@ -30,6 +30,35 @@ function health(root, engine, warn, now = Date.now()) {
   return high ? '사용량 주의' : '설치됨';
 }
 
+// 사용량 기록의 창(5시간·주간·월간)을 한 모양으로 읽는다.
+function windows(root, engine) {
+  let data;
+  try { data = JSON.parse(read(path.join(root, 'cache', engine + '-usage.json'))); } catch { return []; }
+  if (!data || typeof data !== 'object') return [];
+  const list = engine === 'claude' ? [['5시간', data.five_hour], ['주간', data.seven_day]]
+    : Array.isArray(data.windows) ? data.windows.map(w => [w && (w.label || w.kind), w]) : [];
+  return list.filter(([label, w]) => label && w).map(([label, w]) => {
+    const t = Number(w.resetsAt || w.resets_at);
+    return {label, used: Number(w.used ?? w.used_percentage), resets: t ? (t < 1e12 ? t * 1000 : t) : 0,
+      asOf: Number(data.asOf || data.saved_ms) || 0};
+  });
+}
+
+// 배정된 엔진 중 한도 기준을 넘은 창: '엔진 창이름' → 그 창이 초기화되는 시각.
+function alerts(root, assigned, warn, now = Date.now()) {
+  const out = {};
+  for (const e of assigned) for (const w of windows(root, e)) {
+    if (!(w.used >= warn)) continue;
+    if (w.resets > now) out[e + ' ' + w.label] = w.resets;
+    else if (!w.resets && w.asOf > now - 3600000 && w.asOf <= now) out[e + ' ' + w.label] = now + 3600000;
+  }
+  return out;
+}
+
+const loginHint = {
+  claude: 'claude 실행 후 /login', codex: 'codex login', agy: 'agy 실행 후 로그인', copilot: 'copilot login'
+};
+
 function candidates(status) {
   const ready = engines.filter(e => status[e] === '설치됨');
   return ready.length ? ready : engines.filter(e => status[e] === '사용량 주의');
@@ -110,22 +139,48 @@ function main([mode, conductor, threshold, ...args]) {
   const root = path.resolve(__dirname, '..');
   const file = path.join(root, conductor === 'claude' ? 'agents.conf' : 'agents.' + conductor + '.conf');
   const before = read(file);
-  const status = {};
+  const warn = Number(threshold) || 90;
+  const now = Date.now();
+  const status = {}, installed = {};
   for (const e of engines) {
     const s = args.shift();
-    status[e] = s === 'on' ? health(root, e, Number(threshold) || 90) : s === 'off' ? '사용 중지' : '미설치';
+    installed[e] = s === 'on' ? 'on' : s === 'off' ? 'off' : 'missing';
+    status[e] = s === 'on' ? health(root, e, warn, now) : s === 'off' ? '사용 중지' : '미설치';
   }
   const current = Object.fromEntries(Object.keys(roles).map(k => [k, args.shift()]));
-  const next = recommend(current, status);
+  const assigned = [...new Set(Object.values(current).filter(e => engines.includes(e)))];
   const state = path.join(root, 'state', 'team-auto-' + conductor + '.json');
-  const signature = JSON.stringify({status, current});
+  const over = alerts(root, assigned, warn, now);
+  let prior = {installed: null, seen: {}};
+  try {
+    const saved = JSON.parse(read(state));
+    // 이전 형식({status, current})은 설치 여부만 옮겨, 업그레이드 뒤 한 번 더 묻지 않게 한다.
+    const old = saved.status && Object.fromEntries(engines.map(e =>
+      [e, saved.status[e] === '사용 중지' ? 'off' : saved.status[e] === '미설치' ? 'missing' : 'on']));
+    prior = {installed: saved.installed || old || null,
+      seen: saved.seen && typeof saved.seen === 'object' ? saved.seen : {}};
+  } catch {}
+  // 고른 뒤에는 설치 여부와 이미 알린 한도 창만 기억한다. 알린 창은 초기화될 때까지 다시 알리지 않는다.
+  const remember = () => {
+    const seen = Object.fromEntries(Object.entries(prior.seen).filter(([, t]) => t > now));
+    fs.mkdirSync(path.dirname(state), {recursive:true});
+    fs.writeFileSync(state, JSON.stringify({installed, seen: {...seen, ...over}}));
+  };
+  if (mode === 'start') {
+    for (const e of assigned) if (status[e] === '최근 인증 실패')
+      console.error('ak: ' + e + ' 로그인이 필요합니다 — ' + loginHint[e]);
+    const moved = !prior.installed || engines.some(e => prior.installed[e] !== installed[e]);
+    const fresh = Object.keys(over).filter(k => !(prior.seen[k] > now));
+    if (!moved && !fresh.length) return 0;
+    for (const k of fresh) console.log('사용량 ' + warn + '% 이상 · ' + k);
+  }
+  const next = recommend(current, status);
   const changed = () => Object.keys(roles).filter(k => current[k] !== next[k]);
   if (next && next.TEST_WRITER === next.IMPLEMENTER && ['agy','copilot'].includes(next.IMPLEMENTER)
       && next.REVIEWER === 'custom') {
     console.error('사용자 지정 리뷰 배정을 보존하려면 테스트와 구현을 분리할 엔진이 필요합니다.');
     return 2;
   }
-  if (mode === 'start' && read(state) === signature) return 0;
   console.log('팀 구성 · ' + conductor + ' 지휘 · ' + file);
   console.log(engines.map(e => e + ' ' + status[e]).join(' / '));
   console.log('설치 여부와 최근 1시간 기록 기준입니다. 로그인은 실시간으로 확인하지 않습니다.');
@@ -138,18 +193,14 @@ function main([mode, conductor, threshold, ...args]) {
     if (!changed().length) console.log('현재 배정을 유지합니다.');
   }
   show();
-  const remember = current => {
-    fs.mkdirSync(path.dirname(state), {recursive:true});
-    fs.writeFileSync(state, JSON.stringify({status, current}));
-  };
   if (mode === 'start' && changed().length) {
     let action = menu('팀 구성 선택', 'keep', ['apply|추천 적용', 'edit|직접 설정', 'keep|현재 설정 유지']);
     if (action === 'edit') {
-      if (!edit(next, status)) return 0;
+      if (!edit(next, status)) { remember(); return 0; }
       show();
       action = menu('선택한 구성 저장', 'keep', ['apply|적용', 'keep|현재 설정 유지']);
     }
-    if (action !== 'apply') { remember(current); return 0; }
+    if (action !== 'apply') { remember(); return 0; }
   }
   if (mode === 'preview') {
     if (changed().length) console.log('적용하려면 ak team auto ' + conductor + ' --yes');
@@ -162,10 +213,10 @@ function main([mode, conductor, threshold, ...args]) {
     save(file,before,{...next,AK_NEW_SOLO:solo?'"'+conductor+'"':'off'},[...keys,'AK_NEW_SOLO']);
     console.log('팀 배정을 적용했습니다.');
   }
-  remember(next);
+  remember();
   return 0;
 }
-module.exports = {recommend, health};
+module.exports = {recommend, health, alerts};
 if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); }
   catch (err) { console.error('팀 구성 확인 실패 · ' + err.message); process.exitCode = 1; }

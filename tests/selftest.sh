@@ -571,6 +571,32 @@ g_auto() {
   [[ ! -f "$KIT/agents.copilot.conf" ]] && ok "유지 선택 시 설정 미생성" || bad "유지 선택 시 설정 변경"
   run env AK_TEAM_START=1 AK_MENU_KEYS=1 "${start[@]}"
   [[ ! -s "$LAST_OUT" ]] && ok "동일 환경에서 반복 안내 안 함" || bad "메뉴 반복"
+  mkdir -p "$KIT/cache"
+  local soon=$(( ($(date +%s) + 86400) * 1000 )) later=$(( ($(date +%s) + 172800) * 1000 ))
+  echo "{\"saved_ms\":1,\"windows\":[{\"label\":\"주간\",\"used\":80,\"resetsAt\":$soon}]}" > "$KIT/cache/codex-usage.json"
+  echo "{\"saved_ms\":1,\"windows\":[{\"label\":\"월간\",\"used\":99,\"resetsAt\":$soon}]}" > "$KIT/cache/copilot-usage.json"
+  run env AK_TEAM_START=1 AK_MENU_KEYS=1 "${start[@]}"
+  [[ ! -s "$LAST_OUT" ]] && ok "한도 미만·배정 안 된 엔진의 한도는 다시 묻지 않음" || bad "불필요한 메뉴" "$(cat "$LAST_OUT")"
+  echo "{\"saved_ms\":1,\"windows\":[{\"label\":\"주간\",\"used\":93,\"resetsAt\":$soon}]}" > "$KIT/cache/codex-usage.json"
+  run env AK_TEAM_START=1 AK_MENU_KEYS=enter "${start[@]}"
+  has "배정된 엔진 주간 한도 90% 넘으면 다시 물음" '사용량 90% 이상 · codex 주간' -
+  run env AK_TEAM_START=1 AK_MENU_KEYS=1 "${start[@]}"
+  [[ ! -s "$LAST_OUT" ]] && ok "같은 한도 창에서는 한 번만 물음" || bad "같은 창에서 반복" "$(cat "$LAST_OUT")"
+  echo "{\"saved_ms\":1,\"windows\":[{\"label\":\"주간\",\"used\":95,\"resetsAt\":$later}]}" > "$KIT/cache/codex-usage.json"
+  run env AK_TEAM_START=1 AK_MENU_KEYS=1 "${start[@]}"
+  [[ ! -s "$LAST_OUT" ]] && ok "초기화 시각이 늦게 갱신돼도 같은 창으로 봄" || bad "초기화 시각 변화로 반복" "$(cat "$LAST_OUT")"
+  rm -f "$KIT/cache/codex-usage.json"
+  local withagy=(node "$KIT/bin/team-auto.js" start copilot 90 missing missing on on codex agy codex agy codex claude agy claude)
+  run env AK_TEAM_START=1 AK_MENU_KEYS=enter "${withagy[@]}"
+  has "엔진 설치가 바뀌면 다시 물음" '팀 구성' -
+  date +%s000 > "$KIT/cache/agy-auth-failed"
+  run env AK_TEAM_START=1 AK_MENU_KEYS=1 "${withagy[@]}"
+  has "인증 실패는 로그인 안내" 'agy 로그인이 필요합니다' -
+  hasnt "인증 실패만으로는 메뉴 없음" '팀 구성' -
+  rm -f "$KIT/cache/agy-auth-failed"
+  echo '{"status":{"claude":"설치됨","codex":"미설치","agy":"사용 중지","copilot":"사용량 주의"},"current":{}}' > "$KIT/state/team-auto-copilot.json"
+  run env AK_TEAM_START=1 AK_MENU_KEYS=1 node "$KIT/bin/team-auto.js" start copilot 90 on missing off on codex agy codex agy codex claude agy claude
+  [[ ! -s "$LAST_OUT" ]] && ok "이전 형식 기록은 설치 여부만 이어받음" || bad "업그레이드 뒤 다시 물음" "$(cat "$LAST_OUT")"
   fresh_kit
   run env AK_TEAM_START=1 AK_MENU_KEYS=1 node "$KIT/bin/team-auto.js" start copilot 90 missing missing missing on codex agy codex agy codex claude agy claude
   expect_rc 0 "메뉴에서 Copilot 단독 구성 선택"

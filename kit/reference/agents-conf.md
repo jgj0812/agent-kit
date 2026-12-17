@@ -39,7 +39,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 | `USAGE_CHECK` | `on` | 외부 엔진에 맡기기 전에 남은 사용량 확인 |
 | `STATS_ENABLED` | `on` | `off`이면 새 외부 위임 통계를 기록하지 않음. 기존 통계 조회와 서브에이전트 훅은 유지 |
 | `STATS_RETENTION_DAYS` | `0` | 양의 정수로 지정하면 다음 기록 때 해당 일수보다 오래된 외부 위임 통계를 삭제. 0은 무기한 보관 |
-| `USAGE_WARN_PERCENT` | `90` | 5시간·주간·월간 창 중 하나라도 이 비율(%) 이상이면 경고. `ak team auto` 는 최근 1시간 기록에서 이 기준을 넘거나 같으면 다른 후보를 우선 추천 |
+| `USAGE_WARN_PERCENT` | `90` | 5시간·주간·월간 창 중 하나라도 이 비율(%) 이상이면 경고. `ak team auto` 는 최근 1시간 기록에서 이 기준을 넘거나 같으면 다른 후보를 우선 추천. 대화형 시작은 배정된 엔진의 창이 이 기준을 넘으면 창마다 한 번 팀 추천을 다시 보여 줌 |
 | `USAGE_BLOCK` | `no` | `yes` 면 경고 기준을 넘었을 때 맡기지 않고 멈춤 (종료코드 8) |
 | `COPILOT_MONTHLY_AIC` | 없음 | Copilot 월간 기본 크레딧(AIC) 한도 (예: Free `200`, Pro `1500`, Pro+ `7000`, Max `20000`). 적으면 4개 지휘자 상태줄과 `/ak:quota` 에 이번 달 CLI 로컬 합산 사용률(`%`)과 90% 경고를 표시. 비우면 누적 `AIC` 만 표시 |
 | `COPILOT_USAGE_REFRESH_MIN` | `5` | 상태줄이 `~/.copilot/session-state` 로컬 사용량 캐시를 다시 집계하는 간격(분) |

@@ -1,0 +1,9 @@
+{
+  "goal": "한 줄로: 무엇을 누구를 위해 만드는가",
+  "steps": [
+    { "role": "researcher", "task": "자료를 읽고 사실을 출처와 함께 정리", "out": ["specs/<id>/research.md"] },
+    { "role": "copywriter", "task": "조사로 광고 문구 초안 10개", "out": ["결과/문구.md"], "after": [1] }
+  ],
+  "checks": [],
+  "rubric": ["문구마다 30자 이하", "브랜드 이름을 바꾸지 않음"]
+}

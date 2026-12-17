@@ -1,0 +1,18 @@
+{
+  "name": "custom",
+  "version": "1.0.0",
+  "applies": "맞는 작업 유형이 없을 때 즉석 편성 — 역할·작업 순서·검사·채점 기준을 작업마다 짜고 사용자가 승인",
+  "minKitVersion": "1.77.0",
+  "entry": "task",
+  "roles": ["task-reviewer"],
+  "stages": [
+    { "status": "draft",           "do": "conductor", "out": "specs/<id>/spec.md, specs/<id>/team.json, specs/<id>/roles/" },
+    { "status": "approved",        "gate": "human", "locks": ["specs/<id>/team.json", "specs/<id>/roles/", "specs/<id>/document.json"] },
+    { "status": "working",         "do": "conductor" },
+    { "status": "checked",         "gate": "check", "run": ["checks/run.js"] },
+    { "status": "in-review",       "do": "task-reviewer", "gate": "rubric", "rubric": "rubrics/generic.md" },
+    { "status": "result-approved", "gate": "human" },
+    { "status": "done" }
+  ],
+  "deliverable": "team.json 의 steps[].out"
+}

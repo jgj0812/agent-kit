@@ -70,14 +70,16 @@ pb_order() {
     translation) echo "draft approved glossary-draft glossary-approved translating checked in-review result-approved done";;
     planning) echo "draft approved researching outline-draft outline-approved drafting checked in-review result-approved done";;
     report) echo "draft approved researching sources-approved writing checked in-review result-approved done";;
+    custom) echo "draft approved working checked in-review result-approved done";;
     *) return 1;;
   esac
 }
-pb_locks() {   # 줄마다 "<잠그는 단계> <경로>" (<id> 는 작업 id)
+pb_locks() {   # 줄마다 "<잠그는 단계> <경로>" (<id> 는 작업 id, / 로 끝나면 그 폴더 아래 전부)
   case "$1" in
     translation) printf '%s\n' "approved specs/<id>/translation.json" "glossary-approved specs/<id>/glossary.csv";;
     planning) printf '%s\n' "approved specs/<id>/document.json" "outline-approved specs/<id>/research.md" "outline-approved specs/<id>/outline.md";;
     report) printf '%s\n' "approved specs/<id>/document.json" "sources-approved specs/<id>/research.md";;
+    custom) printf '%s\n' "approved specs/<id>/team.json" "approved specs/<id>/roles/" "approved specs/<id>/document.json";;
   esac
 }
 pb_pos() {   # $1 순서표 $2 상태 → 0부터 위치 (없으면 -1)
@@ -199,7 +201,9 @@ while IFS= read -r f; do
   PB_ORDER="$(pb_order "$PB")" || continue   # 모르는 플레이북은 상태를 바꿀 수 없어 위에서 이미 막힌다
   ST="$(status_of "$src")"; SI="$(pb_pos "$PB_ORDER" "$ST")"
   while read -r gate lp; do
-    [[ -n "$gate" && "$f" == "${lp//<id>/$ID}" ]] || continue
+    [[ -n "$gate" ]] || continue
+    lp="${lp//<id>/$ID}"
+    if [[ "$lp" == */ ]]; then [[ "$f" == "$lp"* ]] || continue; else [[ "$f" == "$lp" ]] || continue; fi
     if (( SI >= $(pb_pos "$PB_ORDER" "$gate") )); then
       fail "'$ID' 는 '$gate' 로 승인된 뒤라 $f 를 바꿀 수 없습니다 (지금 '$ST')." \
         "바꿔야 하면 같은 커밋에서 상태를 '$gate' 앞으로 되돌리고 다시 승인받으세요."

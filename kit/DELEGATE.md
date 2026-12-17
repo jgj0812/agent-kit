@@ -13,6 +13,7 @@
   bash ~/.agent-kit/bin/delegate.sh <role> <작업폴더> <프롬프트파일> <결과파일>
   ```
   프롬프트 파일 첫 줄은 반드시 `ROLE: <role>`. 역할 지침(`roles/<role>.md`)은 스크립트가 붙이므로 넣지 않는다.
+- **즉석 편성(`custom`) 작업**: 맨 앞에 `--task '<작업 id>'` 를 붙인다. 승인된 편성(`specs/<id>/team.json`)을 다시 검사하고, 그 작업의 역할 지침(`specs/<id>/roles/`)과 편성의 결과물 경로(`out`)를 쓰기 범위로 쓴다. 승인 전(draft)이거나 편성에 없는 역할이면 종료코드 2.
 - **이번 한 번만 다른 모델**: 사용자가 스킬 인자에 `--model <이름>` 을 붙이면 (예: `/implement 003 --model neon xhigh`) `team.sh resolve <role> <이름>` 으로 실제 이름을 얻어 `AK_MODEL=<실제이름> bash ~/.agent-kit/bin/delegate.sh ...` 로 실행한다 (claude 엔진이면 서브에이전트 model 로). 설정 파일은 바꾸지 않고, 어떤 모델로 돌았는지 보고에 적는다.
 
 ## 2. 진행 상황 알리기

@@ -72,6 +72,9 @@ Codex에서는 지휘자 지침의 선택형 질문 방식으로 제안마다 �
 3. `AGENTS.md` 규칙이 30개를 넘었거나 서로 겹치면 **통합·삭제안**을 낸다 (규칙이 많을수록 지켜지지 않는다). 장치(lint·테스트)로 옮겨진 규칙은 문장에서 빼도 된다.
 4. `adopted` 인데 오랫동안(최근 기능 5개 이상) 다시 발생하지 않은 교훈은 그대로 둔다 (효과가 있다는 뜻).
 
+## 즉석 편성 작업이 끝났을 때
+- 회고한 작업이 `playbook: custom` 이고 `done` 이며 편성을 아직 저장하지 않았으면 한 번 묻는다: "이 편성을 다음에도 쓸까요?" — 이름을 받으면 `ak playbook save-team '<id>' '<이름>'` 후 커밋 (`~/.agent-kit/reference/playbooks/custom/PLAYBOOK.md` 7절).
+
 ## 회고 뒤 설정 추천
 - `/finish` 안에서 실행된 회고면 건너뛴다 — `/finish` 가 끝에서 한 번 실행한다.
 - 그 밖의 경우(직접 부른 `/retro`·`/retro all`, 팀 모드 `/merge` 뒤 회고)에는 `~/.agent-kit/reference/recommend.md` 절차를 따른다.

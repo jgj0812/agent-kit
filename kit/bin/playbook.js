@@ -273,6 +273,9 @@ if (require.main === module) {
     console.error('        ak playbook verdict <결과 파일>             판정 읽기 (PASS·PASS_WITH_NOTES 0 / CHANGES_REQUIRED 1 / 없음 3)');
     console.error('        ak playbook next <이름> <상태>              다음 할 일 (상태<TAB>종류<TAB>역할<TAB>안내)');
     console.error('        ak playbook roles | pairs                 플레이북 역할 목록 · 다른 엔진이어야 하는 역할 짝');
+    console.error('        ak playbook team <작업 id>                즉석 편성(team.json·roles/) 검사와 승인 화면용 요약 (통과 0 / 문제 1)');
+    console.error('        ak playbook scope <작업 id> <역할>        즉석 편성에서 그 역할의 쓰기 범위 (delegate.sh 용)');
+    console.error('        ak playbook save-team <작업 id> <이름>     끝난 편성을 .agents/teams/<이름>/ 에 틀로 저장 · teams: 저장된 편성 목록');
     process.exit(2);
   };
   try {
@@ -289,7 +292,25 @@ if (require.main === module) {
       console.log(failed ? `기계 검사 미달 ${failed}개 / ${results.length}개` : `기계 검사 모두 통과 (${results.length}개)`);
       process.exit(failed ? 1 : 0);
     }
-    if (cmd === 'rubric' && ref && status) { process.stdout.write(rubricText(ref, status)); process.exit(0); }
+    if (cmd === 'rubric' && ref && status) {
+      // 작업 id 를 주면 그 작업 편성(team.json)의 기준을 덧붙인다 (즉석 편성)
+      process.stdout.write(rubricText(ref, status) + (workdir ? require('./custom-team').rubricExtra(workdir) : ''));
+      process.exit(0);
+    }
+    if (cmd === 'team' && ref) {
+      const ct = require('./custom-team');
+      const list = ct.problems(ref);
+      if (list.length) { console.log(`✖ 편성 '${ref}' 문제 ${list.length}개`); for (const m of list) console.log('  - ' + m); process.exit(1); }
+      process.stdout.write(ct.summary(ref));
+      process.exit(0);
+    }
+    if (cmd === 'scope' && ref && status) { console.log(require('./custom-team').scope(ref, status)); process.exit(0); }
+    if (cmd === 'save-team' && ref && status) {
+      const r2 = require('./custom-team').save(ref, status);
+      console.log(`✔ 편성을 ${r2.dest} 에 저장 (역할 지침 ${r2.roles.length}개). 다음 즉석 편성의 초안으로 쓸 수 있습니다 — 커밋하면 팀원도 씁니다.`);
+      process.exit(0);
+    }
+    if (cmd === 'teams') { for (const t of require('./custom-team').saved()) console.log(t.name + '\t' + t.goal); process.exit(0); }
     if (cmd === 'verdict' && ref) {
       const v = verdict(fs.readFileSync(ref, 'utf8'));
       if (!v) { console.log('판정 없음 (또는 서로 다른 판정이 섞임) — 결과를 받아들이지 말고 다시 채점'); process.exit(3); }

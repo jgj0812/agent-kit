@@ -1,6 +1,6 @@
 # 설계안: 작업 유형(플레이북)으로 팀 편성 — 개발 밖의 일까지
 
-> 상태: **5단계까지 구현 (1.76.0)** — 1단계 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`), 2단계 플레이북 형식·검사(`kit/bin/playbook.js`, `kit/reference/playbooks/dev/`)와 승인 훅 이름 규칙, 3단계 관문 실행(`ak playbook run`·`rubric`·`verdict`)과 범용 서브에이전트(`ak-worker`·`ak-worker-readonly`), 4단계 번역 플레이북(`kit/reference/playbooks/translation/`)·`/ak:task`·플레이북 역할 배정·승인 훅의 순서·잠금 검사, 5단계 기획서·보고서 플레이북(`planning/`·`report/`, 공용 문서 검사 `_lib/doc.js`)과 작업 폴더(`PROJECT_KIND="work"`). 6단계는 구현 전. 처음 기준 버전 1.71.1.
+> 상태: **6단계까지 구현 (1.77.0)** — 1단계 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`), 2단계 플레이북 형식·검사(`kit/bin/playbook.js`, `kit/reference/playbooks/dev/`)와 승인 훅 이름 규칙, 3단계 관문 실행(`ak playbook run`·`rubric`·`verdict`)과 범용 서브에이전트(`ak-worker`·`ak-worker-readonly`), 4단계 번역 플레이북(`kit/reference/playbooks/translation/`)·`/ak:task`·플레이북 역할 배정·승인 훅의 순서·잠금 검사, 5단계 기획서·보고서 플레이북(`planning/`·`report/`, 공용 문서 검사 `_lib/doc.js`)과 작업 폴더(`PROJECT_KIND="work"`), 6단계 즉석 편성(`custom/`, `kit/bin/custom-team.js`, `delegate.sh --task`). 처음 기준 버전 1.71.1.
 
 ## 1. 목표와 범위
 
@@ -197,7 +197,7 @@ default_engine: agy
 | 3 | 1.74.0 | `check` 관문 실행기(`ak playbook run`: 플레이북 폴더 안 `.js` 만, 시간 제한·출력 가림), `rubric` 관문(`ak playbook rubric`·`verdict`, 리뷰 판정 형식 재사용), 범용 `ak-worker`·`ak-worker-readonly` 서브에이전트 | 없음 |
 | 4 | 1.75.0 | `translation` 플레이북, `/ak:task` 스킬, `/ak:team` 의 플레이북 역할 배정, 승인 훅의 순서·잠금 검사, 진행 판정(`ak plan`·`resume`·`state`)의 플레이북 작업 처리 (구현) | 번역 작업 가능 (`[프로젝트]` 훅 갱신) |
 | 5 | 1.76.0 | `planning`·`report` 플레이북 (조사 역할 `researcher` 를 함께 씀, 문서 검사는 `reference/playbooks/_lib/doc.js` 공용), `/ak:new-project` 의 작업 폴더(`reference/new-workspace.md`, `templates/workspace/AGENTS.md`, `PROJECT_KIND="work"` — 점검표·업그레이드가 개발용 항목을 다루지 않음) (구현) | 기획·보고서 작업 가능 (`[프로젝트]` 훅·project.conf) |
-| 6 | 1.77.0 | 즉석 편성, 회고에서 플레이북 저장 | 아무 일이나 편성 시도 |
+| 6 | 1.77.0 | 즉석 편성 (`custom` 플레이북 + 작업별 편성 파일 `team.json`·`roles/`), 회고에서 편성 저장(`.agents/teams/`) (구현) | 아무 일이나 편성 시도 (`[프로젝트]` 훅) |
 
 1~3단계는 사용자에게 보이는 변화 없이 안쪽 구조만 바꾼다. 여기서 dev 흐름이 깨지지 않는 것을 확인한 뒤에 새 플레이북을 더한다.
 
@@ -211,6 +211,12 @@ default_engine: agy
 - 역할은 다른 내장 플레이북의 것을 가져다 쓸 수 있다 (`report` 가 `planning` 의 `researcher` 를 씀). 지침 파일은 한 곳에만 두고, 이름이 겹치지 않게 하는 규칙(4단계)은 그대로다.
 - 검사 스크립트는 플레이북 폴더 안에만 두되(7절), 내장 플레이북끼리 공용 모듈(`_lib/`)을 `require` 할 수 있다. `_lib` 은 이름 규칙에 맞지 않아 플레이북 목록에 나오지 않는다.
 - 보고서의 "수치에는 인용" 검사는 단위가 붙은 숫자(%, 원, 명, 배 …)와 천 단위 쉼표 숫자만 본다. 날짜(2026-12-17)는 뺀다. 나머지 사실 확인은 채점(`fact-checker`) 몫이다.
+
+### 6단계에서 정한 것 (8절을 이렇게 구현)
+- 편성마다 새 플레이북을 만들지 않는다. 단계·관문은 고정된 내장 `custom` 플레이북(편성 짜기 → 승인 → 진행 → 기계 검사 → 결과 검토 → 결과 승인)이 정하고, 작업마다 바뀌는 것(누가·무엇을·어떤 순서로·어디에 쓰는지)만 `specs/<id>/team.json` 에 둔다. 그래서 승인 훅·순서·최소 규칙은 다른 플레이북과 똑같이 검사된다.
+- 8절의 "프로젝트 안 스크립트 실행" 위험은 없앴다: 즉석 편성의 기계 검사는 키트 내장 검사를 **이름으로만** 고른다. 작업자·지휘자가 쓴 스크립트는 어떤 관문에서도 실행하지 않는다.
+- 쓰기 범위는 편성의 `out` 으로 `delegate.sh` 가 강제한다 (Claude 서브에이전트로 맡긴 경우는 지휘자가 `git status` 로 확인). 요청서·편성 파일·키트 설정 폴더는 `out` 이 될 수 없다.
+- 저장한 편성은 `.agents/teams/<이름>/` (플레이북이 아님). 다음 작업의 초안일 뿐 승인을 건너뛰게 하지 않는다. 프로젝트 플레이북(`.agents/playbooks/`)은 아직 만들지 않는다.
 
 ## 12. 위험과 대책
 

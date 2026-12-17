@@ -2,8 +2,9 @@
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # 역할(role)에 맞는 외부 에이전트를 비대화형으로 호출한다.
-# 사용법: delegate.sh <role> <workdir> <prompt_file> <out_file>
+# 사용법: delegate.sh [--task <작업 id>] <role> <workdir> <prompt_file> <out_file>
 #   role: 키트 roles/<역할>.md 또는 내장 플레이북 roles/<역할>.md 가 있는 역할 (test-writer, implementer, translator …)
+#   --task: 즉석 편성(custom) 작업 — 그 작업의 역할 지침(specs/<id>/roles/)과 편성의 쓰기 범위를 쓴다
 #
 # 종료코드
 #   0 성공
@@ -25,6 +26,8 @@ set -u
 
 # 진단용: delegate.sh --which <codex|agy|copilot|hc> → 키트가 실제로 쓸 실행 파일 경로 (못 찾으면 종료코드 1)
 WHICH=""; [[ "${1:-}" == "--which" ]] && { WHICH="${2:-}"; set -- which / /dev/null /dev/null; }
+# 즉석 편성 작업: delegate.sh --task <작업 id> <role> ... (환경변수로 넘겨 엔진 대체로 다시 부를 때도 이어진다)
+if [[ "${1:-}" == "--task" ]]; then export AK_TASK_ID="${2:-}"; shift 2 || shift $#; fi
 ROLE="${1:-}"; WORKDIR="${2:-}"; PROMPT_FILE="${3:-}"; OUT_FILE="${4:-}"
 if [[ -n "$WHICH" ]]; then :
 elif [[ -z "$ROLE" || -z "$WORKDIR" || -z "$PROMPT_FILE" || -z "$OUT_FILE" ]]; then
@@ -56,8 +59,28 @@ ROLE_FILE="$(role_file_of "$ROLE")"   # 키트 roles/ → 없으면 내장 플�
 if [[ "$ROLE" == doc-writer && -f "$PROMPT_FILE" && "$(head -n 2 "$PROMPT_FILE" | tr -d '\r')" == $'ROLE: doc-writer\n모드: dev' ]]; then
   ROLE_FILE="$KIT_DIR/reference/maintenance.md"
 fi
+# 즉석 편성(custom 플레이북): 작업 id(--task 또는 AK_TASK_ID)를 주면 승인된 편성(specs/<id>/team.json)을 따른다
+#   - 키트·내장 플레이북에 없는 역할은 그 작업의 지침(specs/<id>/roles/<역할>.md, 승인 뒤 잠김)
+#   - 쓰기 범위는 편성에서 그 역할이 맡은 결과물(out) — 편성에 없는 역할·승인 전(draft) 작업은 거부
+CUSTOM_SCOPE=0
+if [[ -z "$WHICH" && -n "${AK_TASK_ID:-}" ]]; then
+  [[ "$AK_TASK_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "작업 id 형식 확인: $AK_TASK_ID" >&2; exit 2; }
+  _spec="$WORKDIR/specs/$AK_TASK_ID/spec.md"
+  [[ -f "$_spec" ]] || { echo "작업 '$AK_TASK_ID' 의 요청서가 없습니다: $_spec" >&2; exit 2; }
+  _fm="$(tr -d '\r' < "$_spec" | sed -n '2,/^---$/p')"
+  _pb="$(sed -n 's/^playbook:[ \t]*\([a-z0-9-]*\).*/\1/p' <<< "$_fm" | head -n 1)"
+  _st="$(sed -n 's/^status:[ \t]*\([a-z0-9-]*\).*/\1/p' <<< "$_fm" | head -n 1)"
+  if [[ "$_pb" == custom ]]; then
+    [[ -n "$_st" && "$_st" != draft ]] || { echo "작업 '$AK_TASK_ID' 의 편성이 아직 승인되지 않았습니다 (status: ${_st:-없음}) — 사용자가 /ak:approve 한 뒤 맡깁니다." >&2; exit 2; }
+    if [[ ! -f "$ROLE_FILE" && -f "$WORKDIR/specs/$AK_TASK_ID/roles/$ROLE.md" ]]; then ROLE_FILE="$WORKDIR/specs/$AK_TASK_ID/roles/$ROLE.md"; fi
+    _cs="$(cd "$WORKDIR" && node "$DELEGATE_BIN/playbook.js" scope "$AK_TASK_ID" "$ROLE" 2>&1)" || { echo "$_cs" >&2; exit 2; }
+    CUSTOM_SCOPE=1
+  fi
+fi
 role_meta_read "$ROLE_FILE" "$ROLE"
 WRITE_SCOPE="$RM_WRITE_SCOPE"
+# 즉석 편성에서 결과물을 만드는 역할은 편성의 out 만 (빈 범위 = 아무 파일도 못 씀)
+if [[ $CUSTOM_SCOPE == 1 && $RM_READONLY != 1 ]]; then WRITE_SCOPE="${_cs:-^$}"; fi
 
 # 쓰는 엔진이 이 PC 에서 쓸 수 있는지 (기본 엔진 고르기용). claude 는 늘 쓸 수 있다
 engine_usable() {

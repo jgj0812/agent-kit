@@ -15,6 +15,7 @@
 | `GITHUB` | 위와 같음 | GitHub 정리(`/push` 의 PR 초안, CI 실패 분석, PR·이슈 정리 — 읽기 전용) 담당. 비우면 Copilot 이 설치돼 있고 꺼져 있지 않으면 `copilot`, 아니면 `claude` |
 | `TRANSLATOR` `TERMINOLOGIST` `LOC_REVIEWER` | 위와 같음 | 번역 플레이북(`/task`) 역할. 비우면 번역 = 구현자, 용어 정리 = 테스트 작성자, 현지화 검토 = 리뷰어와 같은 엔진. 번역과 현지화 검토가 같은 엔진이면 `/team` 이 확인을 묻습니다. 배정표에는 직접 정했을 때만 보입니다 (`team.sh show --all` 이면 늘) |
 | `RESEARCHER` `PLANNER` `PLAN_REVIEWER` `REPORT_WRITER` `FACT_CHECKER` | 위와 같음 | 기획·보고서 플레이북 역할. 비우면 조사 = 테스트 작성자, 기획·보고서 = 구현자, 기획 검토·사실 확인 = 리뷰어와 같은 엔진. 조사는 기획과 보고서가 함께 씁니다 |
+| `TASK_REVIEWER` | 위와 같음 | 즉석 편성(`custom`)의 결과 검토. 비우면 리뷰어와 같은 엔진. 즉석 편성에서 그 작업만 쓰는 역할(`specs/<id>/roles/`)은 지침 머리말의 `default_engine` 을 따릅니다 |
 | `<엔진>_MODEL_<역할>` | 모델 이름 | 예: `AGY_MODEL_DOC_WRITER="gemini-4-carbon-low"`, `CLAUDE_MODEL_IMPLEMENTER="sonnet"`(opus·sonnet·haiku·inherit). 엔진마다 따로 저장돼서 엔진을 바꿔도 남음. 없으면 엔진 기본 모델. 단, 되읽기(`SPEC_READER`)·GitHub 정리(`GITHUB`)를 Claude 가 맡으면 기본 `sonnet` (지휘자 모델로 돌리려면 `CLAUDE_MODEL_SPEC_READER="opus"` 처럼 지정) |
 | `CODEX_EFFORT_<역할>` | `minimal` · `low` · `medium` · `high` · `xhigh` | Codex 추론 강도. 없으면 되읽기·GitHub 정리는 `low`, 검토 역할(리뷰·설계 검토)은 `medium`, 나머지는 Codex 기본 |
 | `COPILOT_EFFORT_<역할>` | `none` · `minimal` · `low` · `medium` · `high` · `xhigh` · `max` | Copilot 추론 강도 (`--reasoning-effort`). 없으면 되읽기·GitHub 정리는 `low`, 나머지는 모델 기본 |

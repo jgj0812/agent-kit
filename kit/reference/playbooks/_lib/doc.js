@@ -57,11 +57,13 @@ function report(name, problems, okNote) {
   process.exit(1);
 }
 
+// 검사 함수는 { name, problems, note } 를 돌려준다. 단독 실행용 structure()·links()·citations() 는 출력하고 끝낸다
+function noOutput(name, c) { return { name, problems: [`결과 문서 ${c.output} 이(가) 없습니다`] }; }
+
 // 구조: 결과 문서가 있음, 필수 제목, 남은 자리표시, 글자 수
-function structure(name = '구조') {
-  const c = config();
+function checkStructure(c = config(), name = '구조') {
   const text = readOutput(c);
-  if (text === null) report(name, [`결과 문서 ${c.output} 이(가) 없습니다`]);
+  if (text === null) return noOutput(name, c);
   const problems = [];
   const have = headings(text).map((h) => norm(h.title));
   for (const s of c.sections) if (!have.includes(norm(s))) problems.push(`필수 제목 없음: '${s}' (## ${s})`);
@@ -70,14 +72,13 @@ function structure(name = '구조') {
   const chars = [...text.replace(/\s/g, '')].length;
   if (Number(c.minChars) > 0 && chars < c.minChars) problems.push(`너무 짧음: ${chars}자 < 최소 ${c.minChars}자 (공백 제외)`);
   if (Number(c.maxChars) > 0 && chars > c.maxChars) problems.push(`너무 김: ${chars}자 > 최대 ${c.maxChars}자 (공백 제외)`);
-  report(name, problems, `${chars}자, 제목 ${have.length}개`);
+  return { name, problems, note: `${chars}자, 제목 ${have.length}개` };
 }
 
 // 링크: 결과 문서의 로컬 링크·그림과 document.json 의 로컬 자료가 실제로 있음
-function links(name = '링크') {
-  const c = config();
+function checkLinks(c = config(), name = '링크') {
   const text = readOutput(c);
-  if (text === null) report(name, [`결과 문서 ${c.output} 이(가) 없습니다`]);
+  if (text === null) return noOutput(name, c);
   const problems = [];
   const base = path.dirname(c.output);
   const external = (u) => /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i.test(u);
@@ -95,18 +96,17 @@ function links(name = '링크') {
     if (!relOk(s)) problems.push(`document.json sources: 작업 폴더 안의 상대 경로가 아님 — ${s}`);
     else if (!fs.existsSync(s)) problems.push(`document.json sources: 자료 없음 — ${s}`);
   }
-  report(name, problems);
+  return { name, problems };
 }
 
 // 출처: 본문의 [n] 인용이 출처 목록에 있고, 목록 항목이 모두 쓰이고, 수치가 든 문단에 인용이 있음
-function citations(name = '출처') {
-  const c = config();
+function checkCitations(c = config(), name = '출처') {
   const text = readOutput(c);
-  if (text === null) report(name, [`결과 문서 ${c.output} 이(가) 없습니다`]);
+  if (text === null) return noOutput(name, c);
   const ls = lines(text);
   const SRC = /^\s{0,3}#{1,6}\s+(출처|참고 ?자료|참고 ?문헌|Sources|References)\s*$/i;
   const at = ls.findIndex((l) => SRC.test(l.text));
-  if (at < 0) report(name, ['출처 절이 없습니다 (## 출처 아래에 "[1] 자료 이름 — 위치" 줄을 둡니다)']);
+  if (at < 0) return { name, problems: ['출처 절이 없습니다 (## 출처 아래에 "[1] 자료 이름 — 위치" 줄을 둡니다)'] };
   const body = ls.slice(0, at), tail = ls.slice(at + 1);
   const end = tail.findIndex((l) => /^\s{0,3}#{1,6}\s/.test(l.text));
   const list = new Map();
@@ -143,7 +143,25 @@ function citations(name = '출처') {
     if (!found && NUM.test(joined.replace(/\d{4}-\d{2}-\d{2}/g, ''))) problems.push(`${c.output}:${p[0].n} 수치가 있는데 인용([n])이 없음 — ${joined.trim().slice(0, 60)}`);
   }
   for (const [k, v] of list) if (!used.has(k)) problems.push(`${c.output}:${v.n} 출처 [${k}] 이 본문에서 쓰이지 않음`);
-  report(name, problems, `출처 ${list.size}개`);
+  return { name, problems, note: `출처 ${list.size}개` };
 }
 
-module.exports = { config, readOutput, lines, headings, report, structure, links, citations };
+const CHECKS = { structure: checkStructure, links: checkLinks, citations: checkCitations };
+const exitWith = (r) => report(r.name, r.problems, r.note);
+const structure = () => exitWith(checkStructure());
+const links = () => exitWith(checkLinks());
+const citations = () => exitWith(checkCitations());
+
+// 여러 검사를 차례로: 모두 출력하고 하나라도 미달이면 종료코드 1 (즉석 편성 custom 의 checks/run.js)
+function runAll(names) {
+  const c = config();
+  let failed = 0;
+  for (const n of names) {
+    const r = CHECKS[n](c);
+    if (r.problems.length) { failed++; console.log(`${r.name}: ${r.problems.length}건`); for (const p of r.problems.slice(0, 30)) console.log('- ' + p); }
+    else console.log(`${r.name}: 통과${r.note ? ' — ' + r.note : ''}`);
+  }
+  process.exit(failed ? 1 : 0);
+}
+
+module.exports = { config, readOutput, lines, headings, report, structure, links, citations, runAll, CHECKS };

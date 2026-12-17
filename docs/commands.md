@@ -22,7 +22,7 @@
 | [직접 구현과 병렬 작업](workflow.md#구현-방식과-병렬-작업) | `ak workflow implementation auto` · `ak workflow parallel auto` · `ak steps '003-search'` |
 | [설계 반론](workflow.md#설계-반론) | `ak workflow challenge auto`로 고위험 설계에만 독립 검토를 추가합니다. |
 | 개발이 아닌 일 (번역·기획서·보고서) | `/ak:task <하고 싶은 일>` · 이어 하기 `/ak:task <작업 id>` · 단계마다 `/ak:approve <작업 id>` (직접 입력) |
-| [작업 유형(플레이북)](workflow.md#작업-유형플레이북) | `ak playbook list` · `ak playbook show <플레이북>` · `ak playbook check <플레이북>` · 다음 할 일 `ak playbook next <플레이북> <상태>` · 관문: `ak playbook run <플레이북> <상태> . '<작업 id>'`·`rubric`·`verdict` |
+| [작업 유형(플레이북)](workflow.md#작업-유형플레이북) | `ak playbook list` · `ak playbook show <플레이북>` · `ak playbook check <플레이북>` · 다음 할 일 `ak playbook next <플레이북> <상태>` · 관문: `ak playbook run <플레이북> <상태> . '<작업 id>'`·`rubric`·`verdict` · 즉석 편성: `ak playbook team '<작업 id>'`(검사·요약)·`save-team '<작업 id>' '<이름>'`·`teams` |
 | [전문 팩](workflow.md#전문-팩) | `ak pack list` · `ak pack enable frontend browser` · `/ak:workflow pack` |
 | [진행 방식·팀·팩 추천](workflow.md#추천과-승인) | `/ak:workflow recommend` 또는 `ak recommend`로 변경 전후와 근거를 확인합니다. 승인해야 적용합니다. |
 | [검토와 문서 작성 방식](workflow.md#프로젝트별-진행-방식) | `ak workflow` · `/ak:workflow` (Codex `$ak:workflow`). 프리셋은 사용자가 선택할 때만 적용합니다. |

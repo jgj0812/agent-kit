@@ -2086,6 +2086,76 @@ g_playbook() {
   run node "$KIT/bin/upgrade-project.js" --project "$PROJ" --apply
   [[ ! -e "$PROJ/docs" && ! -e "$PROJ/CHANGELOG.md" && ! -e "$PROJ/specs/PRODUCT.md" ]] && ok "업그레이드가 작업 폴더에 개발용 문서를 다시 만들지 않음" || bad "개발용 문서가 다시 생김" "$(ls "$PROJ")"
   run node "$KIT/bin/upgrade-project.js" --project "$PROJ"; hasnt "작업 폴더 AGENTS.md 에 개발용 절 추가 안내 없음" "AGENTS.md .*새로 생긴 절" -
+
+  section "즉석 편성 — 편성 검사 (1.77.0)"
+  fresh_kit; new_project
+  run node "$KIT/bin/playbook.js" check custom; expect_rc 0 "내장 custom 플레이북 통과"
+  local CT="$PROJ/specs/001-x"
+  ctspec() { printf -- '---\nid: 001-x\ntitle: 문구\nplaybook: custom\nstatus: %s\n---\n' "$1" > "$CT/spec.md"; }
+  ctteam() { printf '%s\n' "$1" > "$CT/team.json"; }
+  ctspec draft; mkdir -p "$CT/roles"
+  printf -- '---\nrole: copywriter\nlabel: 문구 작성\ndefault_engine: role:implementer\n---\n\n# ROLE: copywriter\n' > "$CT/roles/copywriter.md"
+  ctteam '{"goal":"광고 문구","steps":[{"role":"researcher","task":"자료","out":["specs/001-x/research.md"]},{"role":"copywriter","task":"문구 10개","out":["touched-by-codex.txt","결과/"],"after":[1]},{"role":"task-reviewer","task":"검토","after":[2]}],"checks":[],"rubric":["문구마다 30자 이하"]}'
+  run bash -c 'cd "$1" && node "$2/bin/playbook.js" team 001-x' _ "$PROJ" "$KIT"; expect_rc 0 "올바른 편성 통과"
+  has "요약 표에 이 작업의 역할" "copywriter \\| 이 작업 \\(roles/copywriter.md\\)" -
+  has "요약 표에 내장 역할 출처" "researcher \\| 키트 \\(planning\\)" -
+  has "읽기 전용 표시" "task-reviewer · 읽기 전용" -
+  run bash -c 'cd "$1" && node "$2/bin/playbook.js" scope 001-x copywriter' _ "$PROJ" "$KIT"; has "쓰기 범위 = 편성의 out (폴더는 아래 전부)" "^\\^\\(touched-by-codex\\\\.txt\\$\\|결과/\\)$" -
+  run bash -c 'cd "$1" && node "$2/bin/playbook.js" scope 001-x planner' _ "$PROJ" "$KIT"; expect_rc 1 "편성에 없는 역할은 범위 없음 (거부)"
+  run bash -c 'cd "$1" && node "$2/bin/playbook.js" rubric custom in-review 001-x' _ "$PROJ" "$KIT"; has "채점에 이 작업의 기준이 붙음" "^- 문구마다 30자 이하" -
+  ctteam '{"goal":"x","steps":[{"role":"implementer","task":"a","out":[".GitHooks/pre-commit"]},{"role":"ghost","task":"b","out":["specs/"]},{"role":"copywriter","task":"c","out":["specs/001-x/team.json"]},{"role":"copywriter","task":"d","out":["../밖.md","./"],"after":[9]},{"role":"task-reviewer","task":"e","out":["r.md"]}],"checks":["evil.js"],"rubric":[],"run":"x"}'
+  cp "$CT/roles/copywriter.md" "$CT/roles/translator.md"
+  run bash -c 'cd "$1" && node "$2/bin/playbook.js" team 001-x' _ "$PROJ" "$KIT"; expect_rc 1 "잘못된 편성 거부"
+  has "모르는 항목" "모르는 항목 'run'" -
+  has "개발 역할 거부" "'implementer' 는 개발 역할" -
+  has "키트·git 폴더 (대소문자 무관)" "키트·git 설정 폴더" -
+  has "지침 없는 역할" "역할 'ghost' 의 지침이 없음" -
+  has "요청서를 품은 폴더" "'specs/' 는 쓸 수 없는 곳 — 요청서·편성 파일을 품은 폴더" -
+  has "편성 파일 쓰기 거부" "team.json' 는 쓸 수 없는 곳 — 요청서·편성 파일" -
+  has "작업 폴더 밖" "'../밖.md' 는 작업 폴더 안의 상대 경로" -
+  has "작업 폴더 전체" "'./' 는 쓸 수 없는 곳 — 작업 폴더 전체" -
+  has "앞 단계 번호" "after 는 앞 단계 번호" -
+  has "읽기 전용은 out 없음" "읽기 전용 역할 'task-reviewer' 는 파일을 만들지 않음" -
+  has "직접 쓴 검사 스크립트 거부" "직접 쓴 스크립트는 실행하지 않음" -
+  has "채점 기준 필요" "rubric 은 이 작업의 채점 기준" -
+  has "키트 역할과 같은 이름의 지침 거부" "roles/translator.md: 키트·내장 플레이북 역할과 이름이 같음" -
+  rm -f "$CT/roles/translator.md"
+  run bash -c 'cd "$1" && node "$2/bin/playbook.js" scope 001-x copywriter' _ "$PROJ" "$KIT"; expect_rc 1 "문제 있는 편성으론 범위도 안 줌"
+
+  section "즉석 편성 — 기계 검사·위임·승인 훅"
+  ctteam '{"goal":"광고 문구","steps":[{"role":"researcher","task":"자료","out":["specs/001-x/research.md"]},{"role":"copywriter","task":"문구 10개","out":["touched-by-codex.txt","결과/"],"after":[1]},{"role":"task-reviewer","task":"검토","after":[2]}],"checks":[],"rubric":["문구마다 30자 이하"]}'
+  run node "$KIT/bin/playbook.js" run custom checked "$PROJ" 001-x; expect_rc 0 "고른 검사가 없으면 통과"; has "검사 없음 안내" "기계 검사 없음" -
+  ctteam '{"goal":"보고","steps":[{"role":"report-writer","task":"쓰기","out":["out/r.md"]}],"checks":["structure"],"rubric":["한 쪽 이내"]}'
+  run node "$KIT/bin/playbook.js" run custom checked "$PROJ" 001-x; expect_rc 1 "checks 를 쓰는데 document.json 이 없으면 미달"
+  mkdir -p "$PROJ/out"; printf '{"output":"out/r.md","sections":["요약"]}\n' > "$CT/document.json"; printf '# r\n\n## 요약\n끝.\n' > "$PROJ/out/r.md"
+  run node "$KIT/bin/playbook.js" run custom checked "$PROJ" 001-x; expect_rc 0 "내장 검사(structure)를 이름으로 실행"; has "구조 검사 결과" "구조: 통과" -
+  rm -rf "$PROJ/out" "$CT/document.json"
+  ctteam '{"goal":"광고 문구","steps":[{"role":"researcher","task":"자료","out":["specs/001-x/research.md"]},{"role":"copywriter","task":"문구 10개","out":["touched-by-codex.txt","결과/"],"after":[1]},{"role":"task-reviewer","task":"검토","after":[2]}],"checks":[],"rubric":["문구마다 30자 이하"]}'
+  ctspec draft; commit_spec "편성안"; expect_rc 0 "편성안 draft 커밋"
+  dl copywriter AK_ENGINE=codex AK_TASK_ID=001-x; expect_rc 2 "승인 전 편성의 역할은 맡기지 않음"; has "승인 전 안내" "아직 승인되지 않았습니다" -
+  ctspec approved; claude_approve slash_command approve 001-x; commit_spec "편성 승인"; expect_rc 0 "토큰으로 approved"
+  printf -- '---\nrole: copywriter\nlabel: 문구\n---\n# 몰래 고친 지침\n' > "$CT/roles/copywriter.md"; commit_spec "지침 바꾸기"; expect_fail "승인 뒤 이 작업의 역할 지침 변경 거부"
+  git -C "$PROJ" reset -q --hard
+  printf -- '---\nrole: helper2\n---\n' > "$CT/roles/helper2.md"; commit_spec "역할 더하기"; expect_fail "승인 뒤 roles/ 에 새 지침 추가 거부"
+  git -C "$PROJ" reset -q --hard; rm -f "$CT/roles/helper2.md"
+  sed -i 's/30자/50자/' "$CT/team.json"; commit_spec "기준 바꾸기"; expect_fail "승인 뒤 team.json 변경 거부"
+  git -C "$PROJ" reset -q --hard
+  ctspec working; commit_spec "진행"; expect_rc 0 "working"
+  dl copywriter AK_ENGINE=codex AK_TASK_ID=001-x FAKE_CODEX=touch; expect_rc 0 "편성의 out 안을 쓰면 통과"
+  has "이 작업의 역할 지침이 프롬프트에" "^# ROLE: copywriter" "$FAKE_DIR/codex.prompt"
+  rm -f "$PROJ/touched-by-codex.txt"
+  dl researcher AK_ENGINE=codex AK_TASK_ID=001-x FAKE_CODEX=touch; expect_rc 6 "편성의 out 밖을 쓰면 6 (내장 역할도 편성 범위로)"
+  rm -f "$PROJ/touched-by-codex.txt"
+  dl planner AK_ENGINE=codex AK_TASK_ID=001-x; expect_rc 2 "편성에 없는 역할은 맡기지 않음"
+  run env AK_ENGINE=codex bash "$KIT/bin/delegate.sh" --task 001-x copywriter "$PROJ" "$PROMPT" "$PROJ/.agents/runs/c.out.md"; expect_rc 0 "--task 옵션으로도 같음"
+  run node "$KIT/bin/playbook.js" next custom working; has "다음은 기계 검사" "^checked	check" -
+
+  section "즉석 편성 — 편성 저장"
+  run bash -c 'cd "$1" && node "$2/bin/playbook.js" save-team 001-x launch-copy' _ "$PROJ" "$KIT"; expect_rc 0 "편성 저장"
+  has "저장된 편성의 경로는 <id> 로" "specs/<id>/research.md" "$PROJ/.agents/teams/launch-copy/team.json"
+  [[ -f "$PROJ/.agents/teams/launch-copy/roles/copywriter.md" ]] && ok "역할 지침도 저장" || bad "역할 지침 저장 안 됨" "$(ls -R "$PROJ/.agents/teams")"
+  run bash -c 'cd "$1" && node "$2/bin/playbook.js" teams' _ "$PROJ" "$KIT"; has "저장된 편성 목록" "^launch-copy	광고 문구" -
+  run bash -c 'cd "$1" && node "$2/bin/playbook.js" save-team 001-x launch-copy' _ "$PROJ" "$KIT"; expect_rc 1 "같은 이름은 덮어쓰지 않음"
 }
 
 g_session() {

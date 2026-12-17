@@ -75,6 +75,9 @@ run_engine_codex() {
 
 run_engine_agy() {
   local TO_VAR TO_DEF agy_to MODE_ARGS=() AGY_ARGS=() MODEL_ARGS=() MODEL_Q="" ARGS_Q PROMPT_Q CMD STREAM_Q
+  # 위임 실행에서는 agy 자체 업데이트 점검을 끈다: 점검기가 Windows 에서 새 터미널 창을 띄운다 (usage.js 참고).
+  # 업데이트는 사용자가 직접 여는 ak agy 지휘자 세션에서 받는다. 값은 'true' 여야 한다
+  local -x AGY_CLI_DISABLE_AUTO_UPDATE=true
   AGY="$(resolve_bin agy "${AGY_BIN:-}")" || fail "agy 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command agy).Source 로 경로를 확인해 ~/.agent-kit/agents.conf 의 AGY_BIN 에 넣어 주세요."
   # 역할별 제한시간: AGY_TIMEOUT_<ROLE>, 없으면 AGY_TIMEOUT (구현은 테스트를 여러 번 돌리므로 기본 60m)
   TO_VAR="AGY_TIMEOUT_${KEY}"; TO_DEF=30m; [[ $KEY == IMPLEMENTER ]] && TO_DEF=60m
@@ -93,9 +96,9 @@ run_engine_agy() {
     PROMPT_Q="\"\$(cat $(printf '%q' "$FULL_PROMPT_FILE"))\""
     if [[ $STREAM == 1 ]]; then
       STREAM_Q="$(delegate_stream_cmd_q agy-stream.js)"
-      CMD="$(printf '%q' "$AGY") $ARGS_Q ${AGY_EXTRA_ARGS:-} $MODEL_Q --output-format stream-json -p $PROMPT_Q 2>>$(printf '%q' "$ERR_FILE") | $STREAM_Q; ( exit \$(( \${PIPESTATUS[0]} ? \${PIPESTATUS[0]} : \${PIPESTATUS[1]} )) )"
+      CMD="AGY_CLI_DISABLE_AUTO_UPDATE=true $(printf '%q' "$AGY") $ARGS_Q ${AGY_EXTRA_ARGS:-} $MODEL_Q --output-format stream-json -p $PROMPT_Q 2>>$(printf '%q' "$ERR_FILE") | $STREAM_Q; ( exit \$(( \${PIPESTATUS[0]} ? \${PIPESTATUS[0]} : \${PIPESTATUS[1]} )) )"
     else
-      CMD="$(printf '%q' "$AGY") $ARGS_Q ${AGY_EXTRA_ARGS:-} $MODEL_Q -p $PROMPT_Q > >(tee $(printf '%q' "$OUT_FILE")) 2> >(tee $(printf '%q' "$ERR_FILE") >&2)"
+      CMD="AGY_CLI_DISABLE_AUTO_UPDATE=true $(printf '%q' "$AGY") $ARGS_Q ${AGY_EXTRA_ARGS:-} $MODEL_Q -p $PROMPT_Q > >(tee $(printf '%q' "$OUT_FILE")) 2> >(tee $(printf '%q' "$ERR_FILE") >&2)"
     fi
     write_runner "$OUT_FILE.run.sh" "$CMD"
     run_in_herdr "$OUT_FILE.run.sh" "$(to_seconds "${agy_to:-30m}")" || RC=99

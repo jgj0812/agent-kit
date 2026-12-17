@@ -121,7 +121,9 @@ trap cleanup EXIT
 # ---- 격리된 환경 ------------------------------------------------------------------------
 REAL_PATH="$PATH"
 # 실제로 설치된 copilot 은 빼 둔다: 다른 묶음은 엔진 셋(codex·agy·claude) 기준이고, Copilot 시험은 가짜를 따로 PATH 에 넣는다
-REAL_PATH="$(tr ':' '\n' <<<"$REAL_PATH" | while IFS= read -r d; do [[ -n "$d" && ( -e "$d/copilot" || -e "$d/copilot.exe" || -e "$d/copilot.cmd" ) ]] || printf '%s:' "$d"; done)"; REAL_PATH="${REAL_PATH%:}"
+# 실제 agy 도 뺀다: 가짜 agy 는 확장자 없는 bash 스크립트라 node·cmd 는 못 보고 PATH 뒤의 진짜 agy.exe 를 실행한다
+#   (상태줄 → usage.js → agy usage). 진짜 agy 는 자체 업데이트 점검으로 Windows 에 터미널 창을 띄운다 (1.69.14)
+REAL_PATH="$(tr ':' '\n' <<<"$REAL_PATH" | while IFS= read -r d; do [[ -n "$d" && ( -e "$d/copilot" || -e "$d/copilot.exe" || -e "$d/copilot.cmd" || -e "$d/agy.exe" || -e "$d/agy.cmd" ) ]] || printf '%s:' "$d"; done)"; REAL_PATH="${REAL_PATH%:}"
 FAKEBIN="$T/fakebin"; FAKE_DIR="$T/fake"; mkdir -p "$FAKEBIN" "$FAKE_DIR" "$T/home" "$T/appdata" "$T/localappdata"
 export FAKE_DIR FAKE_LOG="$FAKE_DIR/calls.log" FAKE_HERDR_DIR="$FAKE_DIR/herdr"
 export HOME="$T/home" APPDATA="$T/appdata" LOCALAPPDATA="$T/localappdata"
@@ -166,6 +168,7 @@ printf 'FAKE-CODEX-RESULT\n' > "$out"
 EOF
 cat > "$FAKEBIN/agy" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "${AGY_CLI_DISABLE_AUTO_UPDATE:-unset}" > "$FAKE_DIR/agy.autoupdate"   # 키트가 화면 없이 부를 때 업데이트 점검을 끄는지
 if [[ "${1:-}" == models ]]; then
   printf '%s\n' 'gemini-4-neon-high     Gemini 4 Neon (High)' 'gemini-4-neon-low      Gemini 4 Neon (Low)' \
                 'gemini-4-carbon-low    Gemini 4 Carbon (Low)' 'claude-sonnet-5-5-medium   Claude Sonnet 5.5 (Medium)'
@@ -605,7 +608,9 @@ g_roles() {
   run "${TEAM[@]}" set reviewer codex; run "${TEAM[@]}" set implementer agy
 
   # agy 모델 줄임말 (가짜 agy models 목록)
+  rm -f "$FAKE_DIR/agy.autoupdate"
   run "${TEAM[@]}" resolve implementer 'neon high'; is "줄임말 'neon high' → 모델 id" "$(cat "$LAST_OUT")" gemini-4-neon-high
+  is "agy models 조회도 자체 업데이트 점검을 끔" "$(cat "$FAKE_DIR/agy.autoupdate" 2>/dev/null)" true
   run "${TEAM[@]}" resolve implementer 'Gemini 4 Carbon (Low)'; is "표시 이름 → 모델 id" "$(cat "$LAST_OUT")" gemini-4-carbon-low
   run "${TEAM[@]}" model implementer neon; expect_rc 4 "여럿에 맞는 줄임말은 거부하고 후보를 보여 줌"
   has "후보 목록 표시" "gemini-4-neon-low" -
@@ -720,7 +725,9 @@ g_delegate() {
   dl github; has "CODEX_EFFORT_GITHUB 설정이 기본 low 보다 우선" 'model_reasoning_effort="high"' "$FAKE_LOG"
   hasnt "설정이 있으면 low 를 붙이지 않음" 'model_reasoning_effort="low"' "$FAKE_LOG"
 
+  rm -f "$FAKE_DIR/agy.autoupdate"
   dl implementer; expect_rc 0 "구현 → agy 실행"
+  is "위임 agy 는 자체 업데이트 점검을 끔 (창 뜸 방지)" "$(cat "$FAKE_DIR/agy.autoupdate" 2>/dev/null)" true
   is "agy 결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-AGY-RESULT
   has "agy 는 작업 폴더에서 실행" "cwd=$(basename "$PROJ")" "$FAKE_LOG"
   has "구현 제한시간 기본 60m (agents.conf 에 없어도)" "--print-timeout 60m" "$FAKE_LOG"
@@ -1870,6 +1877,15 @@ EOF
   expect_rc 0 "statusline.js --engine agy 실행"
   has "agy 상태줄 자기 엔진(Agy) 우선 + Claude 표시" "Gemini 4 Neon high · ctx 18%.*Agy .*5h 20%.*7d 10%.*Claude .*5h 40%" -
   [[ -f "$KIT/cache/agy-usage.json" ]] && has "agy 상태줄 실시간 quota 캐시 저장" '"source":"agy-statusline"' "$KIT/cache/agy-usage.json" || bad "agy-usage.json 미생성"
+  # usage.js 가 agy 를 부를 때 자체 업데이트 점검을 끄는지 (점검기가 Windows 에 터미널 창을 띄움)
+  local ua="$T/agy-usage-env"; mkdir -p "$ua"
+  if command -v cygpath >/dev/null; then
+    printf '@echo off\r\necho auto-update-off=%%AGY_CLI_DISABLE_AUTO_UPDATE%%\r\n' > "$ua/agy.cmd"; ua="$(cygpath -w "$ua/agy.cmd")"
+  else
+    printf '#!/bin/sh\necho "auto-update-off=$AGY_CLI_DISABLE_AUTO_UPDATE"\n' > "$ua/agy"; chmod +x "$ua/agy"; ua="$ua/agy"
+  fi
+  run env AK_AGY="$ua" node "$KIT/bin/usage.js" --engine agy --json; expect_rc 0 "usage.js --engine agy (가짜 agy)"
+  has "usage.js 의 agy usage 는 자체 업데이트 점검을 끔" 'auto-update-off=true' -
   # 세 지휘자 상태줄 공통: 진행 중인 외부 위임(⚙) 표시 및 종료 후 숨김
   local dp="$T/del-status-proj"; mkdir -p "$dp/.agents/runs"
   printf '# role=implementer engine=codex start_epoch=%s workdir=%s\n[00:00:01] ▶ 명령 실행\n' "$(date +%s)" "$dp" > "$dp/.agents/runs/001-x-implementer.out.md.log"
@@ -2360,6 +2376,7 @@ g_herdr() {
   has "새 칸에서 실행" "herdr pane run w1:p2" "$FAKE_LOG"
   has "어디서 보는지 안내" "실행 중 — 지휘자 옆 칸" -
   has "칸 화면 기록(.screen)" "FAKE-AGY-RESULT" "$OUTF.screen"
+  has "칸 실행 명령도 agy 자체 업데이트 점검을 끔" "AGY_CLI_DISABLE_AUTO_UPDATE=true " "$OUTF.run.sh"
   [[ ! -f "$OUTF.pane" ]] && ok "끝난 칸 표시 파일 정리" || bad ".pane 파일이 남음"
   dl test-writer HERDR_ENV=1 HERDR_PANE_ID=w1:p1; expect_rc 0 "Herdr 칸에서 codex 실행"
   is "codex 결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-CODEX-RESULT

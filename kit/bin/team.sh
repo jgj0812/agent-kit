@@ -186,7 +186,8 @@ run_timeout() {
 # agy models 출력: "<id>   <표시 이름>" (예: gemini-4-neon-high   Gemini 4 Neon (High)) → "id<TAB>표시 이름"
 agy_models_full() {
   local b esc=$'\033'; b="$(agy_bin)"; [[ -n "$b" ]] || return 1
-  run_timeout 20 "$b" models 2>/dev/null | tr -d '\r' | sed -E "s/${esc}\\[[0-9;]*m//g" \
+  # AGY_CLI_DISABLE_AUTO_UPDATE: agy 업데이트 점검기가 Windows 에서 띄우는 터미널 창 막기 (usage.js 참고)
+  AGY_CLI_DISABLE_AUTO_UPDATE=true run_timeout 20 "$b" models 2>/dev/null | tr -d '\r' | sed -E "s/${esc}\\[[0-9;]*m//g" \
     | awk '$1 ~ /^[a-z0-9][a-z0-9._-]*-[a-z0-9._-]+$/ { id=$1; $1=""; sub(/^[ \t]+/, ""); if (!s[id]++) print id "\t" $0 }'
 }
 # agy 는 모델 그룹마다 사용 한도가 따로다 (agy usage). id 로 그룹 이름을 붙인다

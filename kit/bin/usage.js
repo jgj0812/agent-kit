@@ -117,7 +117,11 @@ function agy() {
   const runAgy = (a) => {
     const needShell = process.platform === 'win32' && !/\.exe$/i.test(bin);
     const cmd = needShell && /\s/.test(bin) && !/^".*"$/.test(bin) ? `"${bin}"` : bin;
-    return execFileSync(cmd, a, { windowsHide: true, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'], shell: needShell });
+    // agy 는 실행될 때마다 자체 업데이트 점검기(agy --bg-updater)를 띄우고, 그 점검기가 창을 숨기지 않고
+    // agy --version 을 실행해 Windows 에서 터미널 창이 잠깐 떴다 닫힌다 (windowsHide 는 손자 프로세스까지 안 감).
+    // 키트가 화면 없이 부를 때는 점검을 끈다. 값은 'true' 여야 한다 ('1' 은 안 먹음, agy 1.5.32 확인)
+    return execFileSync(cmd, a, { windowsHide: true, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'], shell: needShell,
+                                  env: { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } });
   };
   try {
     raw = runAgy(['usage', '--json']);

@@ -5,7 +5,8 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // 상태값 → 진행 단계 번호는 dev 플레이북(reference/playbooks/dev/playbook.json)의 step 에서 읽는다.
-const start = require('./playbook').steps('dev');
+const playbooks = require('./playbook');
+const start = playbooks.steps('dev');
 // no-change(검토 결과 바꿀 것 없음)도 끝난 기능으로 다룬다.
 const closed = status => status === 'done' || status === 'no-change';
 const read = f => fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
@@ -42,9 +43,16 @@ function spec(id) {
   }
   const status = fields.get('status'), type = fields.get('type') || 'feature';
   const dependencies = fields.get('depends_on') || [];
-  // 머리말에 playbook 이 없으면 dev. 다른 플레이북 진행은 아직 이 판정기가 다루지 않는다 (설계안 11절 4단계) — 모르는 흐름으로 진행하지 않게 멈춘다
+  // 머리말에 playbook 이 없으면 dev. 키트가 모르는 플레이북은 모르는 흐름으로 진행하지 않게 멈춘다
   const playbook = fields.has('playbook') ? fields.get('playbook') : 'dev';
-  if (playbook !== 'dev') throw Error(id + " — '" + playbook + "' 플레이북 작업은 이 키트 버전에서 진행할 수 없습니다. ak update 로 키트를 올리세요.");
+  if (playbook !== 'dev') {
+    if (!playbooks.builtinNames().includes(playbook)) throw Error(id + " — '" + playbook + "' 플레이북 작업은 이 키트 버전에서 진행할 수 없습니다. ak update 로 키트를 올리세요.");
+    const known = playbooks.load(playbook).stages.map(s => s.status);
+    if (!known.includes(status) || (fields.has('id') && fields.get('id') !== id) || !dependencies.every(d => idPattern.test(d)))
+      throw Error(id + ' — 작업 ID·상태·의존성을 확인하세요 (' + playbook + ' 단계: ' + known.join(' ') + ').');
+    // 개발이 아닌 작업: 종류 칸에 플레이북 이름, worktree·병렬 구현은 쓰지 않는다
+    return { id, status, type: playbook, playbook, dependencies, parallelSafe: false, pendingChange: false };
+  }
   if (!start.has(status) || (fields.has('id') && fields.get('id') !== id) ||
       !dependencies.every(d => idPattern.test(d)) || !['bug', 'feature'].includes(type))
     throw Error(id + ' — 스펙 ID·상태·종류·의존성을 확인하세요.');
@@ -128,9 +136,12 @@ function inspect(requested = [], mode = 'plan') {
       if (!other) blockers.push(dep + ' 스펙 없음');
       else if (!closed(other.status) || dirty.has(dep) || other.pendingChange || cycles.has(dep)) blockers.push(dep + ' 완료 대기');
     }
-    for (const role of ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier']) {
+    const roles = f.playbook === 'dev' ? ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier'] : playbooks.load(f.playbook).roles;
+    for (const role of roles) {
       if (active.has(id + '-' + role)) blockers.push(role + ' 실행 중 — ak progress 로 확인');
     }
+    // 개발이 아닌 작업은 메인 체크아웃에서 진행한다 (worktree 를 쓰지 않음)
+    if (f.playbook !== 'dev') return { ...f, specDirty, changes: 0, blockers, worktree: '사용 안 함', branch: null };
     const wt = path.join(wtRoot, id), branch = trees.get(normKey(wt));
     let worktree = '없음', changes = 0;
     if (branch && fs.existsSync(path.join(wt, '.git'))) {
@@ -175,7 +186,7 @@ if (require.main === module) {
       const { id, status, type, branch, changes, blockers } = f;
       const reason = blockers.join(' · ') || '-';
       if (mode === 'queue') {
-        if (!order.includes(status)) continue;
+        if (!order.includes(status) || f.playbook !== 'dev') continue;   // 자리 비움 구현 대기열은 개발 작업만
         if (blockers.length) console.error('⚠ ' + id + ' 보류 — ' + reason);
         else console.log([id, status, type].join('\t'));
       } else if (mode === 'resume') {

@@ -1,6 +1,6 @@
 # 설계안: 작업 유형(플레이북)으로 팀 편성 — 개발 밖의 일까지
 
-> 상태: **3단계까지 구현 (1.74.0)** — 1단계 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`), 2단계 플레이북 형식·검사(`kit/bin/playbook.js`, `kit/reference/playbooks/dev/`)와 승인 훅 이름 규칙, 3단계 관문 실행(`ak playbook run`·`rubric`·`verdict`)과 범용 서브에이전트(`ak-worker`·`ak-worker-readonly`). 4단계부터는 구현 전. 처음 기준 버전 1.71.1.
+> 상태: **4단계까지 구현 (1.75.0)** — 1단계 역할 지침 머리말(`kit/bin/role-meta.sh`·`role-meta.js`), 2단계 플레이북 형식·검사(`kit/bin/playbook.js`, `kit/reference/playbooks/dev/`)와 승인 훅 이름 규칙, 3단계 관문 실행(`ak playbook run`·`rubric`·`verdict`)과 범용 서브에이전트(`ak-worker`·`ak-worker-readonly`), 4단계 번역 플레이북(`kit/reference/playbooks/translation/`)·`/ak:task`·플레이북 역할 배정·승인 훅의 순서·잠금 검사. 5단계부터는 구현 전. 처음 기준 버전 1.71.1.
 
 ## 1. 목표와 범위
 
@@ -78,30 +78,35 @@ default_engine: agy
 
 기존 `kit/roles/*.md` 에도 같은 머리말을 붙인다. 그러면 3절 표의 이름 분기가 모두 머리말 읽기로 바뀐다.
 
-### 4.2 playbook.json (번역 예)
+### 4.2 playbook.json (번역 — 4단계에서 구현한 것)
 
 ```json
 {
   "name": "translation",
   "version": "1.0.0",
-  "applies": "게임·앱 문자열 번역과 현지화",
+  "applies": "게임·앱 문자열 번역과 현지화 (JSON 문자열 파일, 작업 하나 = 목표 언어 하나)",
   "minKitVersion": "1.75.0",
-  "roles": ["translator", "terminologist", "loc-reviewer"],
+  "entry": "task",
+  "roles": ["terminologist", "translator", "loc-reviewer"],
   "independent": [["translator", "loc-reviewer"]],
   "stages": [
-    { "status": "draft",           "do": "conductor",     "out": "brief.md" },
-    { "status": "approved",        "gate": "human" },
-    { "status": "glossary-draft",  "do": "terminologist", "out": "glossary.csv" },
-    { "status": "glossary-approved", "gate": "human", "locks": ["glossary.csv", "specs/<id>/brief.md"] },
-    { "status": "translating",     "do": "translator",    "worktree": true },
-    { "status": "checked",         "gate": "check", "run": ["checks/placeholders.js", "checks/length.js", "checks/glossary.js"] },
-    { "status": "in-review",       "do": "loc-reviewer",  "gate": "rubric", "rubric": "rubrics/style.md" },
-    { "status": "result-approved", "gate": "human" },
+    { "status": "draft",             "do": "conductor",     "out": "specs/<id>/spec.md, specs/<id>/translation.json" },
+    { "status": "approved",          "gate": "human", "locks": ["specs/<id>/translation.json"] },
+    { "status": "glossary-draft",    "do": "terminologist", "out": "specs/<id>/glossary.csv" },
+    { "status": "glossary-approved", "gate": "human", "locks": ["specs/<id>/glossary.csv"] },
+    { "status": "translating",       "do": "translator" },
+    { "status": "checked",           "gate": "check", "run": ["checks/keys.js", "checks/placeholders.js", "checks/length.js", "checks/glossary.js"] },
+    { "status": "in-review",         "do": "loc-reviewer", "gate": "rubric", "rubric": "rubrics/style.md" },
+    { "status": "result-approved",   "gate": "human" },
     { "status": "done" }
   ],
-  "deliverable": "locales/<언어>/*.json"
+  "deliverable": "translation.json 의 target 파일들"
 }
 ```
+
+- 요청서는 개발과 같은 `specs/<id>/spec.md` (머리말 `playbook: translation`). 원문·번역 파일 쌍과 글자 수 제한은 `specs/<id>/translation.json`, 용어집은 `specs/<id>/glossary.csv`.
+- 역할 지침은 플레이북 폴더의 `roles/<역할>.md`. 키트 `roles/` 에 없으면 내장 플레이북 `roles/` 에서 찾는다 (`role-meta.sh` 의 `role_file_of`, `role-meta.js` 의 `fileOf`). 그래서 플레이북 역할 이름은 키트 역할·다른 플레이북 역할과 겹치면 안 된다 (`ak playbook check` 가 거부).
+- 검사 스크립트는 작업 폴더에서 `AK_TASK_ID`(작업 id)를 받아 `specs/<id>/translation.json` 을 읽는다 (`ak playbook run translation checked . '<id>'`).
 
 - `independent`: 같은 엔진이 맡으면 안 되는 역할 짝. 지금 `team.sh` 의 "테스트 작성자 ≠ 구현자" 규칙을 일반화한 것이다.
 - `locks`: 이 관문을 지난 뒤 작업자가 바꾸면 커밋이 막힌다. dev 의 `tests-approved` + `TEST_GLOBS` 와 같은 구조다.
@@ -149,7 +154,8 @@ default_engine: agy
 - **이름 규칙 (2단계 구현)**: 사람 승인 관문의 상태값은 반드시 `approved` 이거나 `-approved` 로 끝난다 (`tests-approved`, `glossary-approved`, `result-approved`). 거꾸로 그런 이름은 반드시 사람 승인 관문이다. `ak playbook check` 가 두 방향을 모두 검사한다.
 - `pre-commit` 은 **플레이북 파일을 읽지 않고** 이 이름만 보고 승인 토큰을 요구한다. 키트를 설치하지 않은 팀원 PC 에서도 같은 검사를 하기 위해서다. 그래서 에이전트가 플레이북을 고쳐 관문을 빼도 훅의 판단은 바뀌지 않는다. 토큰 형식·검증(`approval-verify.js`)은 그대로다.
 - 진행이 시작된 작업(`draft` 를 지난 스펙)은 `playbook:` 을 바꿀 수 없다. 다른 플레이북으로 옮겨 관문을 피하지 못하게 하기 위해서다.
-- 훅이 단계 순서를 모르는 플레이북의 스펙은 상태를 바꾸지 못하게 막는다 (모르는 흐름은 통과시키지 않음). 번역 플레이북을 넣는 4단계에서 훅이 승인 건너뛰기를 그 플레이북 순서로도 검사하게 넓힌다.
+- 훅이 단계 순서를 모르는 플레이북의 스펙은 상태를 바꾸지 못하게 막는다 (모르는 흐름은 통과시키지 않음).
+- **개발이 아닌 내장 플레이북 (4단계 구현)**: 훅에 단계 순서표(`pb_order`)와 잠금표(`pb_locks`)를 박아 둔다 (키트 자체 시험이 `playbook.json` 과 같은지 대조). 앞으로는 한 단계씩만 갈 수 있고(건너뛰기 거부), 뒤로는 자유롭다. 잠금 파일은 상태가 그 승인 단계 이상인 동안 바꿀 수 없고, 상태를 승인 앞으로 되돌리는 커밋에서만 함께 바꿀 수 있다 (그러면 다시 승인받아야 한다).
 - 키트가 강제하는 **최소 규칙** (플레이북 검증에서 거부):
   - 작업자에게 맡기기 전에 `human` 관문이 하나 이상 있다.
   - 마지막 상태(`done`)는 사용자 전용 명령(`command`, dev 의 `/ak:finish`) 관문이거나, 바로 앞(건너뛸 수 있는 단계 제외)이 `human` 관문이다.
@@ -169,10 +175,9 @@ default_engine: agy
 ## 9. 역할 배정 (`/ak:team`)
 
 - `agents.conf` 의 지금 변수(`TEST_WRITER=…`)는 dev 역할용으로 그대로 둔다.
-- 다른 플레이북 역할은 `ROLE_<플레이북>_<역할>=<엔진>` (예: `ROLE_TRANSLATION_TRANSLATOR=agy`)으로 적는다. 없으면 역할 머리말의 `default_engine`, 그것도 없으면 지휘자 엔진.
+- 다른 플레이북 역할도 같은 모양의 대문자 키로 적는다 (예: `TRANSLATOR=agy`, `LOC_REVIEWER=codex`). 4단계에서 처음 안(`ROLE_<플레이북>_<역할>`)을 바꿨다: 역할 이름을 키트 전체에서 겹치지 않게 했으므로 접두사가 필요 없고, `delegate.sh` 의 키 계산·`<엔진>_MODEL_<역할>`·Codex 추론 강도가 그대로 맞는다. 없으면 역할 머리말의 `default_engine` (번역 = `role:implementer`, 용어 정리 = `role:test-writer`, 현지화 검토 = `role:reviewer`), 그것도 없으면 `claude`.
   - 이름에 `KEY`·`SECRET`·`TOKEN` 이 들어가지 않게 한다 (Codex 가 지운다). 역할 이름 검사에서 거부한다.
-- 모델은 지금처럼 `<엔진>_MODEL_<키>`. 키가 `TRANSLATION_TRANSLATOR` 처럼 길어질 뿐 형식은 같다.
-- `team.sh` 의 `ROLES` 고정 배열은 "dev 역할 + 켜진 플레이북의 역할"을 모아 만드는 함수로 바꾼다. `independent` 짝을 보고 지금의 규칙 위반 검사(종료코드 3·4)를 한다.
+- `team.sh` 는 개발 역할 + 내장 플레이북의 역할(`reference/playbooks/*/roles/`)을 알아본다 (`get`·`set`·`model`·`fallback`). 배정표에는 플레이북 역할을 직접 정했을 때만 보인다 (`show --all` 이면 늘). 플레이북의 `independent` 짝이 같은 엔진이면 확인 필요(종료코드 4)다 — 개발의 "리뷰어 = 구현자" 와 같은 무게. 프리셋·자동 배정(`team auto`)은 개발 역할만 다룬다.
 - Claude 지휘자에서 claude 엔진이 맡는 새 역할은 범용 서브에이전트 `ak-worker` 로 처리한다 (3단계 구현). 지금처럼 역할마다 서브에이전트 파일을 늘리지 않는다. 읽기 전용 역할은 도구를 `Read, Glob, Grep` 으로 줄인 `ak-worker-readonly` 를 쓴다. 키트 서브에이전트는 전역 `~/.claude/agents` 에 설치되므로, 사용자 것과 겹치지 않게 `ak-` 를 붙였다. `delegate.sh` 가 종료코드 3 과 함께 `ROLE_FILE: <지침 경로>` 줄을 알려 주고, 지휘자는 그 줄을 프롬프트 첫 줄에 넣는다.
 
 ## 10. 저장 위치
@@ -190,7 +195,7 @@ default_engine: agy
 | 1 | 1.72.0 | 역할 머리말 도입. `delegate.sh`·`delegate-herdr.sh`·`team.sh` 의 이름 분기를 머리말 읽기로 교체 | 없음 |
 | 2 | 1.73.0 | 플레이북 형식·검증(`ak playbook check`), dev 플레이북 작성. `feature-state.js` 가 단계 번호를 dev 플레이북에서 읽음. 승인 훅은 이름 규칙(7절)으로 승인 관문을 알아보고, 모르는 플레이북은 막음. 잠금(`implementation.js`)은 dev 의 `TEST_GLOBS` 그대로 두고 4단계에서 일반화 | 없음 (`[프로젝트]` 훅 갱신) |
 | 3 | 1.74.0 | `check` 관문 실행기(`ak playbook run`: 플레이북 폴더 안 `.js` 만, 시간 제한·출력 가림), `rubric` 관문(`ak playbook rubric`·`verdict`, 리뷰 판정 형식 재사용), 범용 `ak-worker`·`ak-worker-readonly` 서브에이전트 | 없음 |
-| 4 | 1.75.0 | `translation` 플레이북, `/ak:task` 스킬, `/ak:team` 의 플레이북 역할 배정 | 번역 작업 가능 |
+| 4 | 1.75.0 | `translation` 플레이북, `/ak:task` 스킬, `/ak:team` 의 플레이북 역할 배정, 승인 훅의 순서·잠금 검사, 진행 판정(`ak plan`·`resume`·`state`)의 플레이북 작업 처리 (구현) | 번역 작업 가능 (`[프로젝트]` 훅 갱신) |
 | 5 | 1.76.0 | `planning`·`report` 플레이북, `/ak:new-project` 비개발 폴더 | 기획·보고서 작업 가능 |
 | 6 | 1.77.0 | 즉석 편성, 회고에서 플레이북 저장 | 아무 일이나 편성 시도 |
 
@@ -200,7 +205,7 @@ default_engine: agy
 - 1단계: 머리말이 없는 옛 역할 파일, `readonly` 역할이 파일을 바꿨을 때 종료코드 5, `write_scope` 밖 수정 때 종료코드 6.
 - 2단계: `playbook` 이 없는 기존 스펙이 dev 로 동작, 관문 상태로 바꾸는 커밋이 토큰 없이 막힘, 승인 뒤 플레이북 파일 수정이 막힘, 최소 규칙을 어긴 플레이북 거부.
 - 3단계: `check` 스크립트 실패 때 다음 단계로 못 감, `rubric` 판정 역할과 작성 역할이 같은 엔진이면 `/ak:team` 이 거부.
-- 4단계 이후: 가짜 엔진으로 번역 플레이북 처음부터 끝까지.
+- 4단계 (구현): 번역 플레이북 형식 통과, 훅 순서표·잠금표 = `playbook.json`, 훅이 건너뛰기·토큰 없는 승인·잠긴 용어집 변경을 막음, 되돌리는 커밋에서는 허용, 기계 검사가 빠진 키·자리표시자·줄바꿈·글자 수·용어집을 잡음, 상태표·계획·이어 하기가 번역 작업을 읽음, 플레이북 역할 배정·짝 경고·위임(`ROLE_FILE`, 읽기 전용 샌드박스), 맡기기 전부터 바뀌어 있던 파일은 쓰기 범위 위반이 아님.
 
 ## 12. 위험과 대책
 
@@ -217,5 +222,6 @@ default_engine: agy
 
 1. **입구: 새 스킬 `/ak:task`.** `/ak:spec` 은 지금처럼 dev 플레이북으로 바로 시작한다. `/ak:spec` 에는 설계 자동 호출·구현 계획·되읽기 검사처럼 개발 전용 절차가 많아서, 플레이북 고르기까지 넣으면 개발 요청마다 불필요한 판단이 끼어든다. `/ak:task` 는 고르는 일만 하고, 개발 일이면 `/ak:spec` 으로 넘긴다.
 2. **즉석 편성(8절)은 6단계에.** 에이전트가 관문을 정하고 프로젝트 안 스크립트까지 실행하는 가장 위험한 기능이다. 내장 플레이북을 먼저 써 봐야 재사용할 역할과 최소 규칙이 충분한지 알 수 있다. 그 전까지 맞는 플레이북이 없으면 `/ak:task` 가 그렇다고 알리고 가장 가까운 플레이북이나 `/ak:quick` 을 권한다.
-3. **worktree: 개발이 아닌 플레이북은 기본으로 끈다.** 동시에 할 일이 없는 보고서·기획서에는 번거롭기만 하다. 단계마다 `worktree: true` 로 켤 수 있고, 번역은 언어별로 나눠 동시에 맡기는 `translating` 단계만 켠다. 잠금 파일은 worktree 없이도 `pre-commit` 이 커밋마다 검사하므로 보호는 같다.
+3. **worktree: 개발이 아닌 플레이북은 기본으로 끈다.** 동시에 할 일이 없는 보고서·기획서에는 번거롭기만 하다. 잠금 파일은 worktree 없이도 `pre-commit` 이 커밋마다 검사하므로 보호는 같다. 4단계에서 번역도 worktree 없이 가기로 바꿨다: 언어마다 작업을 따로 열면(작업 하나 = 목표 언어 하나) 번역 파일이 서로 겹치지 않아 메인 체크아웃에서 동시에 진행할 수 있다. 메인 체크아웃에 사용자가 고치던 파일이 있어도 쓰기 범위 검사(`delegate.sh` 종료코드 6)는 맡기기 전부터 바뀌어 있던 파일을 빼고 본다. `worktree: true` 는 형식에 남겨 두고 필요한 플레이북이 생기면 그때 쓴다.
+5. **역할 키: 접두사 없는 대문자 (`TRANSLATOR`).** 9절 참고 (4단계에서 바꿈).
 4. **첫 비개발 플레이북: 번역(`translation`).** 기계 검사가 많아 시험하기 가장 쉽다.

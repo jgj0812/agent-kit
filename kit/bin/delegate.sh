@@ -3,7 +3,7 @@
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # 역할(role)에 맞는 외부 에이전트를 비대화형으로 호출한다.
 # 사용법: delegate.sh <role> <workdir> <prompt_file> <out_file>
-#   role: test-writer | implementer | reviewer | doc-writer | design-reviewer
+#   role: 키트 roles/<역할>.md 또는 내장 플레이북 roles/<역할>.md 가 있는 역할 (test-writer, implementer, translator …)
 #
 # 종료코드
 #   0 성공
@@ -12,7 +12,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   3 claude 엔진으로 설정됨 → Claude Code 서브에이전트로 처리할 것
 #   4 완료됐지만 권한 거부 등 경고가 있음 → <out_file>.err 확인 후 결과를 신뢰할지 판단
 #   5 reviewer/design-reviewer 가 작업 폴더를 수정함 → 변경을 되돌리고 리뷰 결과를 의심할 것
-#   6 doc-writer 가 해당 모드의 문서 범위를 벗어남
+#   6 쓰기 범위(지침 머리말 write_scope: 문서 작성자·용어 정리 등)를 벗어남 — 맡기기 전부터 바뀌어 있던 파일은 빼고 본다
 #   7 시간 초과 → <out_file>.log 로 어디까지 했는지 확인
 #   11 기능 예산 소진
 #   8 사용량 기준 초과로 위임하지 않음 (USAGE_BLOCK=yes 일 때만)
@@ -51,7 +51,7 @@ source "$DELEGATE_BIN/role-meta.sh"
 # --- 역할 지침과 성질(머리말) -------------------------------------------------
 # 외부 에이전트는 작업 폴더 밖(~/.agent-kit)을 못 읽을 수 있으므로 지침 내용을 프롬프트에 직접 넣는다.
 # 읽기 전용·쓰기 범위·의존 서비스·기본 엔진 같은 성질은 지침 머리말에서 읽는다 (role-meta.sh)
-ROLE_FILE="$KIT_DIR/roles/$ROLE.md"
+ROLE_FILE="$(role_file_of "$ROLE")"   # 키트 roles/ → 없으면 내장 플레이북 roles/
 # 작업 전 머리말로 범위를 고정한다. 본문에 인용된 모드는 무시한다.
 if [[ "$ROLE" == doc-writer && -f "$PROMPT_FILE" && "$(head -n 2 "$PROMPT_FILE" | tr -d '\r')" == $'ROLE: doc-writer\n모드: dev' ]]; then
   ROLE_FILE="$KIT_DIR/reference/maintenance.md"
@@ -251,6 +251,14 @@ snapshot() { git -C "$WORKDIR" status --porcelain 2>/dev/null; git -C "$WORKDIR"
 # 읽기 전용 역할 (머리말 readonly: 리뷰·설계검토·되읽기·GitHub 정리)
 IS_REVIEWER=$RM_READONLY
 [[ $IS_REVIEWER == 1 ]] && BEFORE="$(snapshot)"
+# 쓰기 범위 검사의 기준: 맡기기 전부터 바뀌어 있던 파일(경로<TAB>내용 해시). 메인 체크아웃에서 일하는 역할(번역 등)이
+# 사용자가 고치던 파일 때문에 범위 위반으로 걸리지 않게, 작업자가 새로 바꾼 것만 본다
+scope_state() {
+  local p
+  git -C "$WORKDIR" -c core.quotePath=false status --porcelain --no-renames --untracked-files=all | cut -c4- |
+    while IFS= read -r p; do printf '%s\t%s\n' "$p" "$(git -C "$WORKDIR" hash-object -- "$p" 2>/dev/null)"; done
+}
+SCOPE_BEFORE=""; [[ -n "$WRITE_SCOPE" ]] && SCOPE_BEFORE="$(scope_state)"
 
 # --- Herdr 패널 준비 ---------------------------------------------------------
 FULL_PROMPT_FILE="$OUT_FILE.prompt"
@@ -349,8 +357,9 @@ fi
 # 쓰기 범위 (머리말 write_scope: 문서 작성자는 docs/manual·CHANGELOG, dev 모드는 docs/maintenance)
 if [[ -n "$WRITE_SCOPE" ]]; then
   # 이동 전 경로도 검사하고 한글 파일명을 그대로 받는다.
-  DOC_STATUS="$(git -C "$WORKDIR" -c core.quotePath=false status --porcelain --no-renames --untracked-files=all)" || exit 6
-  OUTSIDE="$(cut -c4- <<< "$DOC_STATUS" | grep -vE "$WRITE_SCOPE" || true)"
+  git -C "$WORKDIR" rev-parse --git-dir >/dev/null 2>&1 || exit 6
+  SCOPE_AFTER="$(scope_state)"
+  OUTSIDE="$(grep -vxF -f <(printf '%s\n' "$SCOPE_BEFORE") <<< "$SCOPE_AFTER" | cut -f1 | grep -vE "$WRITE_SCOPE" | grep -v '^$' || true)"
   if [[ -n "$OUTSIDE" ]]; then
     echo "WARNING: $ROLE 가 허용 범위 밖의 파일을 변경했습니다 ($WRITE_SCOPE)" >&2
     echo "$OUTSIDE" | sed 's/^/   - /' >&2

@@ -3,7 +3,7 @@
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # 역할 배정(엔진·모델) 보기와 바꾸기. /team 스킬이 쓴다. 설정은 ~/.agent-kit/agents.conf 에 저장된다.
 #
-#   team.sh show [--json]                 배정표 (역할 · 엔진 · 모델 · 추론 강도)
+#   team.sh show [--json|--all]           배정표 (역할 · 엔진 · 모델 · 추론 강도). --all 은 플레이북 역할(번역 등)도
 #   team.sh auto [claude|codex|agy|copilot] [--yes]  실행 환경별 추천 (기본 미리보기)
 #   team.sh get <role>                    "엔진<TAB>모델" 한 줄 (모델이 없으면 비어 있음) — 스킬·스크립트용
 #   team.sh resolve <role> <줄임말>       'neon high' → 그 역할 엔진의 실제 모델 id (이번 한 번만 쓸 때)
@@ -25,6 +25,28 @@ KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
 CONF="$KIT_DIR/agents.conf"
 PRESETS="$KIT_DIR/presets"
 ROLES=(test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier github)
+# 플레이북 역할(번역 등): 내장 플레이북 폴더의 roles/<역할>.md. agents.conf 키는 TRANSLATOR 처럼 대문자.
+# 비워 두면 지침 머리말 default_engine (예: role:implementer = 구현자와 같은 엔진). 프리셋·자동 배정은 개발 역할만 다룬다.
+# (머리말의 label·default_engine 만 내장 read 로 읽는다 — role-meta.sh 는 하위 셸을 띄워 상태줄 경로가 느려짐)
+PB_ROLES=(); declare -A PB_LABEL=() PB_DEFAULT=() PB_OF=()
+for _f in "$KIT_DIR"/reference/playbooks/*/roles/*.md; do
+  [[ -f "$_f" ]] || continue
+  _r="${_f##*/}"; _r="${_r%.md}"; [[ "$_r" =~ ^[a-z0-9][a-z0-9-]*$ && -z "${PB_OF[$_r]+x}" ]] || continue
+  PB_ROLES+=("$_r"); PB_LABEL[$_r]="$_r"; PB_DEFAULT[$_r]=""; _n=0
+  while IFS= read -r _l || [[ -n "$_l" ]]; do
+    _l="${_l%$'\r'}"
+    if (( _n == 0 )); then [[ "${_l#$'\xef\xbb\xbf'}" == --- ]] || break; _n=1; continue; fi
+    [[ "$_l" == --- ]] && break
+    # [[:space:]] 는 C 로캘에서 0xA0(한글 끝 바이트일 수 있음)도 공백으로 본다 → 공백·탭만 직접 다룬다
+    [[ "$_l" =~ ^(label|default_engine):[\ $'\t']*(.*)$ ]] || continue
+    _v="${BASH_REMATCH[2]}"; while [[ "$_v" == *' ' || "$_v" == *$'\t' ]]; do _v="${_v%?}"; done
+    [[ -n "$_v" ]] || continue
+    if [[ ${BASH_REMATCH[1]} == label ]]; then PB_LABEL[$_r]="$_v"; else PB_DEFAULT[$_r]="$_v"; fi
+  done < "$_f"
+  _p="${_f%/roles/*}"; PB_OF[$_r]="${_p##*/}"
+done
+unset _f _r _p _l _n _v
+ALL_ROLES=("${ROLES[@]}" "${PB_ROLES[@]}")
 ENGINES=(claude codex agy copilot custom)
 CLAUDE_MODELS=(inherit opus sonnet haiku)
 
@@ -32,7 +54,11 @@ CLAUDE_MODELS=(inherit opus sonnet haiku)
 # 지휘자별 배정: Codex·Antigravity 가 지휘할 때 agents.codex.conf·agents.agy.conf 가 있으면 역할·모델·추론 강도는 그 파일 값을 쓴다 (나머지 설정은 agents.conf)
 source "$KIT_DIR/bin/conductor.sh"
 OVERLAY="$(ak_overlay_file)"
-is_role_key() { [[ "$1" =~ ^(AK_NEW_SOLO|TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|GITHUB|[A-Z]+_MODEL_[A-Z_]+|(CODEX|COPILOT)_EFFORT_[A-Z_]+)$ ]]; }
+is_role_key() {
+  [[ "$1" =~ ^(AK_NEW_SOLO|TEST_WRITER|IMPLEMENTER|REVIEWER|DOC_WRITER|DESIGN_REVIEWER|SPEC_READER|SIMPLIFIER|GITHUB|[A-Z]+_MODEL_[A-Z_]+|(CODEX|COPILOT)_EFFORT_[A-Z_]+)$ ]] && return 0
+  local _r _k; for _r in "${PB_ROLES[@]}"; do up_var _k "$_r"; [[ "$1" == "$_k" ]] && return 0; done
+  return 1
+}
 # 설정 파일을 읽어 변수로 (CR 제거). tr·process substitution 대신 내장 read 로 — Windows Git Bash 는 프로세스 하나에 ~50ms
 source_conf() {
   local _t=""
@@ -42,6 +68,7 @@ source_conf() {
 load() {
   unset TEST_WRITER IMPLEMENTER REVIEWER DOC_WRITER DESIGN_REVIEWER SPEC_READER SIMPLIFIER GITHUB DISABLED_ENGINES
   local _v _p _n
+  for _p in "${PB_ROLES[@]}"; do _n="${_p//-/_}"; _n="${_n^^}"; unset "$_n"; done
   for _v in ${!_DM_*}; do unset "$_v"; done   # default_model_var 기억 지우기
   for _p in CLAUDE CODEX AGY COPILOT CUSTOM; do   # <엔진>_MODEL_<역할> · <엔진>_EFFORT_<역할> (ENGINES 의 대문자)
     eval "_n=\"\${!${_p}_MODEL_*} \${!${_p}_EFFORT_*}\""
@@ -85,6 +112,15 @@ engine_var() {   # $1 변수 $2 역할
     if installed copilot && ! is_disabled copilot; then printf -v "$1" '%s' copilot; else printf -v "$1" '%s' claude; fi
     return 0
   fi
+  # 플레이북 역할을 비워 두면 지침 머리말의 기본 엔진 (delegate.sh 와 같은 규칙)
+  if [[ -z "${!_k:-}" && -n "${PB_DEFAULT[$2]:-}" ]]; then
+    local _d="${PB_DEFAULT[$2]}" _e
+    case "$_d" in
+      role:*) engine_var "$1" "${_d#role:}"; return 0;;
+      *) for _e in $_d; do if [[ $_e == claude ]] || { installed "$_e" && ! is_disabled "$_e"; }; then printf -v "$1" '%s' "$_e"; return 0; fi; done
+         printf -v "$1" '%s' claude; return 0;;
+    esac
+  fi
   printf -v "$1" '%s' "${!_k:-claude}"
 }
 engine_of(){ local _e; engine_var _e "$1"; echo "$_e"; }
@@ -102,7 +138,7 @@ engines_now() {   # $1 $2 $3 변수 ← 지금 테스트 작성자·구현자·�
 rules_now() { local _tw _im _rv; engines_now _tw _im _rv; check_rules "$_tw" "$_im" "$_rv"; }
 label_var() {
   local _l
-  case "$2" in test-writer) _l=테스트;; implementer) _l=구현;; reviewer) _l=리뷰;; doc-writer) _l=문서;; design-reviewer) _l=설계검토;; spec-reader) _l=되읽기;; simplifier) _l=정리;; github) _l=GitHub;; *) _l="";; esac
+  case "$2" in test-writer) _l=테스트;; implementer) _l=구현;; reviewer) _l=리뷰;; doc-writer) _l=문서;; design-reviewer) _l=설계검토;; spec-reader) _l=되읽기;; simplifier) _l=정리;; github) _l=GitHub;; *) _l="${PB_LABEL[$2]:-}";; esac
   printf -v "$1" '%s' "$_l"
 }
 label_of() { local _l; label_var _l "$1"; echo "$_l"; }
@@ -248,7 +284,7 @@ check_rules() {
 cmd_show() {
   if [[ "${1:-}" == --json ]]; then
     printf '['; local first=1
-    for r in "${ROLES[@]}"; do
+    for r in "${ALL_ROLES[@]}"; do
       local e m l dv; engine_var e "$r"; model_val m "$e" "$r"; label_var l "$r"; default_model_var dv "$e"
       [[ $first == 1 ]] || printf ','; first=0
       printf '{"role":"%s","label":"%s","engine":"%s","model":"%s","default_model":"%s"}' "$r" "$l" "$e" "$m" "$dv"
@@ -262,7 +298,15 @@ cmd_show() {
     if [[ -z "$m" ]]; then default_model_var dv "$e"; m="($dv)"; fi
     printf '%-16s %-8s %-8s %-28s %s\n' "$r" "$l" "$e" "$m" "${ef:--}"
   done
-  local rules_msg line; rules_msg="$(rules_now 2>&1 >/dev/null)" || true
+  local pbr
+  if pb_in_use; then
+    for pbr in "${PB_ROLES[@]}"; do
+      local e m l dv; engine_var e "$pbr"; model_val m "$e" "$pbr"; label_var l "$pbr"
+      if [[ -z "$m" ]]; then default_model_var dv "$e"; m="($dv)"; fi
+      printf '%-16s %-8s %-8s %-28s %s\n' "$pbr" "$l" "$e" "$m" "${PB_OF[$pbr]} 플레이북"
+    done
+  elif (( ${#PB_ROLES[@]} )); then echo "  (플레이북 역할 ${#PB_ROLES[*]}개는 기본 배정 — 보기: team.sh show --all)"; fi
+  local rules_msg line; rules_msg="$( { rules_now; if pb_in_use; then pb_pairs_check; fi; } 2>&1 >/dev/null)" || true
   if [[ -n "$rules_msg" ]]; then while IFS= read -r line; do echo "  $line"; done <<<"$rules_msg"; fi
   echo "  (괄호 안 모델 = 역할별 지정 없음, 엔진 기본값)"
   local cd cl; cd="$(ak_conductor)"; cl="$(ak_conductor_label "$cd")"
@@ -271,7 +315,30 @@ cmd_show() {
   if [[ -n "${DISABLED_ENGINES:-}" ]]; then echo "  꺼진 엔진: ${DISABLED_ENGINES} (다시 쓰려면 team.sh enable <엔진>)"; fi
 }
 
-need_role()   { in_list "${1:-}" "${ROLES[@]}"   || { echo "역할은 ${ROLES[*]} 중 하나입니다: '${1:-}'" >&2; exit 2; }; }
+need_role()   { in_list "${1:-}" "${ALL_ROLES[@]}"   || { echo "역할은 ${ALL_ROLES[*]} 중 하나입니다: '${1:-}'" >&2; exit 2; }; }
+# 플레이북의 independent 짝(만든 역할 ↔ 검토 역할)이 같은 엔진이면 경고 (종료코드 4). 개발 역할 짝은 check_rules 가 본다
+#   인자: 가상 배정 "역할=엔진" (apply_change 가 바꾸기 전에 검사)
+pb_in_use() {   # 플레이북 역할을 직접 배정했거나 --all 로 볼 때만 짝 경고를 낸다 (개발만 하는 사용자에게 소음이 되지 않게)
+  local _r _k; [[ "${AK_TEAM_ALL:-}" == 1 ]] && return 0
+  for _r in "${PB_ROLES[@]}"; do up_var _k "$_r"; [[ -n "${!_k:-}" ]] && return 0; done
+  return 1
+}
+pb_pairs_check() {
+  (( ${#PB_ROLES[@]} )) || return 0
+  local a b ea eb rc=0 over="$*" la lb
+  while read -r a b; do
+    [[ -n "$a" && -n "$b" ]] || continue
+    in_list "$a" "${PB_ROLES[@]}" || in_list "$b" "${PB_ROLES[@]}" || continue
+    engine_var ea "$a"; engine_var eb "$b"
+    [[ " $over " =~ \ $a=([a-z]+)\  ]] && ea="${BASH_REMATCH[1]}"
+    [[ " $over " =~ \ $b=([a-z]+)\  ]] && eb="${BASH_REMATCH[1]}"
+    if [[ "$ea" == "$eb" && "$ea" != custom ]]; then
+      label_var la "$a"; label_var lb "$b"
+      echo "⚠ ${la:-$a}($a)·${lb:-$b}($b) 둘 다 '$ea' 입니다. 같은 엔진이 자기 결과를 검토하면 놓치는 게 생깁니다." >&2; rc=4
+    fi
+  done < <(node "$KIT_DIR/bin/playbook.js" pairs 2>/dev/null)
+  return $rc
+}
 need_engine() { in_list "${1:-}" "${ENGINES[@]}" || { echo "엔진은 ${ENGINES[*]} 중 하나입니다: '${1:-}'" >&2; exit 2; }; }
 
 # 모델 이름 줄임말 풀기: 낱말이 모두 들어간 모델이 하나뿐이면 그 id 를 쓴다
@@ -303,9 +370,12 @@ apply_change() {   # $1 role $2 engine $3 model(빈 값 = 그대로/기본) $4 y
   case "$r" in test-writer) tw="$e";; implementer) im="$e";; reviewer) rv="$e";; esac
   # 모델도 바꾸면 바꾼 뒤의 모델로 검사한다 (예전엔 지금 모델로 검사해, 경고가 권하는 'team.sh model reviewer opus' 가 거부됐음)
   if [[ $mexp == 1 ]]; then local mv; model_var_name mv "$e" "$r"; local "$mv"; if [[ $m == default ]]; then printf -v "$mv" '%s' ""; else printf -v "$mv" '%s' "$m"; fi; fi
-  check_rules "$tw" "$im" "$rv"; rc=$?
-  [[ $rc == 3 ]] && exit 3
-  [[ $rc == 4 ]] && warn=1
+  if in_list "$r" "${PB_ROLES[@]}"; then pb_pairs_check "$r=$e" || warn=1   # 플레이북 역할: 그 역할의 짝만 본다
+  else
+    check_rules "$tw" "$im" "$rv"; rc=$?
+    [[ $rc == 3 ]] && exit 3
+    [[ $rc == 4 ]] && warn=1
+  fi
   installed "$e" || { echo "⚠ '$e' 실행 파일을 찾지 못했습니다. 설치돼 있는지 확인하세요 (bash ~/.agent-kit/bin/herdr-check.sh)." >&2; warn=1; }
   if [[ -n "$m" && "$m" != default ]]; then
     m="$(expand_model "$e" "$m")"
@@ -391,7 +461,8 @@ cmd_disable() {
       for r in "${ROLES[@]}"; do engine_var e2 "$r"; up_var k "$r"; echo "$k=$e2"; done; } > "$SAVED"
   fi
   set_conf DISABLED_ENGINES "$(echo ${DISABLED_ENGINES:-} $e)"; load
-  for r in "${ROLES[@]}"; do
+  for r in "${ROLES[@]}" "${PB_ROLES[@]}"; do
+    if in_list "$r" "${PB_ROLES[@]}"; then up_var k "$r"; [[ -n "${!k:-}" ]] || continue; fi   # 비워 둔 플레이북 역할은 기본(다른 역할)을 따라간다
     engine_var e2 "$r"; [[ "$e2" == "$e" ]] || continue
     label_var l "$r"; engines_now tw im rv
     new="$(pick_for "$r" "$tw" "$im" "$rv")" || { echo "✖ $l 을(를) 맡을 엔진이 없습니다" >&2; continue; }
@@ -423,7 +494,7 @@ cmd_enable() {
 sub="${1:-show}"; shift || true
 YES=0; ARGS=(); for a in "$@"; do [[ "$a" == --yes ]] && YES=1 || ARGS+=("$a"); done
 case "$sub" in
-  show)   cmd_show "${ARGS[@]+"${ARGS[@]}"}";;
+  show)   if [[ "${ARGS[0]:-}" == --all ]]; then AK_TEAM_ALL=1 cmd_show; else cmd_show "${ARGS[@]+"${ARGS[@]}"}"; fi;;
   auto)
     cd_name="${ARGS[0]:-$(ak_conductor)}"
     case "$cd_name" in claude|codex|agy|copilot) ;; *) echo "지휘자 이름을 확인하세요." >&2; exit 2;; esac
@@ -499,7 +570,8 @@ case "$sub" in
          AK_CONDUCTOR=$CD OVERLAY="$OVF"; load; mark_team; rules_now || true
          AK_CONDUCTOR=$CD bash "$0" show;;
     esac;;
-  check)  rules_now && echo "✔ 규칙 위반 없음";;
+  check)  rc=0; rules_now || rc=$?; if pb_in_use; then pb_pairs_check || { (( rc == 3 )) || rc=4; }; fi
+          if (( rc == 0 )); then echo "✔ 규칙 위반 없음"; fi; exit $rc;;
   preset) cmd_preset "${ARGS[@]+"${ARGS[@]}"}" $([[ $YES == 1 ]] && echo --yes);;
   -h|--help|help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//';;
   *) echo "알 수 없는 명령: $sub (help 참고)" >&2; exit 2;;

@@ -50,6 +50,7 @@ argument-hint: "[plan [기능-id ...] [--engine 엔진] | watch | runs [기능 i
 | 설계 문서(아키텍처·화면설계서·ADR) · 승인한 설계 바꾸기 | `/design <id>` · `/design-change <id>` → 사용자가 `/approve <id>` |
 | 버그 | `/bugfix` |
 | 오타·문구·설정값 같은 사소한 수정 | `/quick` |
+| 개발이 아닌 일 (게임·앱 번역 등) | `/task` → 단계마다 사용자가 `/approve <id>` |
 | 스펙 승인 뒤 테스트 만들기 | `/write-tests <id>` → 사용자가 `/approve <id>` |
 | 구현 | `/implement <id>` |
 | 리뷰 · 정리 · 문서 | `/review <id>` · `/review simplify <id>` · `/docs <id>` |

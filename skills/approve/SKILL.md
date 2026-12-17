@@ -1,6 +1,6 @@
 ---
 name: approve
-description: 사용자가 스펙·설계, 테스트, 설계 변경(CHG)을 승인할 때 직접 입력하는 명령. 에이전트는 호출할 수 없다.
+description: 사용자가 스펙·설계, 테스트, 설계 변경(CHG), 작업 유형(번역 등)의 승인 단계를 승인할 때 직접 입력하는 명령. 에이전트는 호출할 수 없다.
 argument-hint: "<기능 id> [메모]"
 disable-model-invocation: true
 ---
@@ -12,11 +12,18 @@ disable-model-invocation: true
 이 명령은 사용자만 입력할 수 있다. 입력되는 순간 프로젝트 훅이 승인 토큰을 만들었고, git 훅은 그 토큰이 있을 때만 승인 상태 변경 커밋을 허용한다.
 
 ## 0. 대상 확인
-- 첫 단어가 기능 id 다. id 가 없으면 승인 대기 중인 항목(`status: draft` 이면서 승인 요청을 보낸 스펙, `tests-draft`, 결정이 비어 있는 CHG)을 표로 보여주고 "`/approve <id>` 로 다시 입력해 주세요"라고 안내한 뒤 멈춘다.
+- 첫 단어가 기능 id 다. id 가 없으면 승인 대기 중인 항목(`status: draft` 이면서 승인 요청을 보낸 스펙, `tests-draft`, 결정이 비어 있는 CHG, 다음 단계가 사람 승인인 플레이북 작업)을 표로 보여주고 "`/approve <id>` 로 다시 입력해 주세요"라고 안내한 뒤 멈춘다.
 - 메인 체크아웃(main 브랜치)에서 작업한다.
 - id 가 `_check` 이면 승인 훅 동작 확인용이다. "승인 훅이 실행되었습니다. 이제 `/ak:approve <id>`(Codex 에서는 `$ak:approve <id>`) 로 승인할 수 있어요."라고만 답하고 끝낸다.
 
 ## 1. 무엇을 승인하는지 판단
+**개발이 아닌 작업**(`spec.md` 머리말에 `playbook:` 이 있고 `dev` 가 아님, 예: `translation`)이면 아래 표 대신 이것을 따른다:
+1. `ak playbook next <플레이북> <지금 상태>` 를 실행한다. 출력은 `다음 상태<TAB>종류<TAB>역할<TAB>안내` 다.
+2. 종류가 `human` 이 아니면 지금은 승인할 단계가 아니다. 안내 칸을 보여 주고 멈춘다 (토큰은 24시간 남아 있다).
+3. `human` 이면 `status` 를 그 다음 상태로만 바꾸고(다른 파일은 고치지 않음) `git add specs/<id>/spec.md && git commit -m "<id>: <다음 상태>"`. 훅이 한 단계씩만 허용하고, 이 커밋부터 그 단계의 잠금(예: 번역 용어집)이 걸린다.
+4. 이어서 `~/.agent-kit/reference/playbooks/<플레이북>/PLAYBOOK.md` 의 다음 절을 따른다. 승인한 단계 다음이 `done` 이면 `status: done` 커밋까지 하고 결과를 요약한다 (`done` 은 승인 단계가 아니라 토큰이 필요 없다).
+
+개발 작업(`playbook:` 이 없거나 `dev`)은 아래 표를 따른다:
 `specs/<id>/spec.md` 의 `status` 와 `specs/<id>/changes.md` 를 보고 하나를 고른다:
 
 | 현재 상태 | 승인 대상 | 할 일 |

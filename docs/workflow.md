@@ -313,7 +313,7 @@ checks:
 
 ## 작업 유형(플레이북)
 
-작업 유형(플레이북)은 한 종류의 일을 하는 방법입니다. 역할, 단계, 단계마다의 확인 방법을 담습니다. 지금은 개발용 `dev` 하나가 있고, 위 파이프라인이 그대로 `dev` 입니다. 번역·기획·보고서용 플레이북은 차례로 더할 예정입니다 (설계안: `docs/proposals/playbooks.md`).
+작업 유형(플레이북)은 한 종류의 일을 하는 방법입니다. 역할, 단계, 단계마다의 확인 방법을 담습니다. 개발용 `dev`(위 파이프라인)와 게임·앱 문자열 번역용 `translation` 이 있습니다. 기획·보고서용은 차례로 더할 예정입니다 (설계안: `docs/proposals/playbooks.md`).
 
 ```bash
 ak playbook list
@@ -321,6 +321,20 @@ ak playbook show dev
 ```
 
 단계마다의 확인 방법(관문)은 네 가지입니다. 사용자 승인(`/ak:approve`), 사용자 전용 명령(`/ak:finish` 등), 기계 검사, 채점입니다. 기계 검사는 플레이북 폴더 안의 검사 스크립트만 실행하고(`ak playbook run <플레이북> <단계>`), 채점은 결과물을 만든 역할과 다른 엔진의 읽기 전용 역할이 기준표로 판정합니다(`ak playbook rubric`, 판정 읽기 `ak playbook verdict <결과 파일>`). 판정 형식은 리뷰와 같은 `PASS`·`PASS_WITH_NOTES`·`CHANGES_REQUIRED` 입니다.
+
+### 번역 (`/ak:task`)
+
+`/ak:task 이 게임 문자열을 일본어로 번역해 줘` 처럼 말하면 시작합니다. 작업 하나가 목표 언어 하나이고, worktree 없이 메인 체크아웃에서 진행합니다.
+
+| 단계 | 누가 | 확인 |
+|---|---|---|
+| 요청서 (`specs/<id>/spec.md`, 원문·번역 파일 쌍 `translation.json`) | 지휘자가 묻고 씀 | **[승인]** `approved` — 이때부터 `translation.json` 잠김 |
+| 용어집 (`specs/<id>/glossary.csv`) | 용어 정리(`terminologist`) | **[승인]** `glossary-approved` — 이때부터 용어집 잠김 |
+| 번역 | 번역(`translator`) | 기계 검사 `checked`: 빠진 키·자리표시자(`{name}`·`%s`·태그)·줄바꿈·글자 수·용어집 |
+| 채점 | 현지화 검토(`loc-reviewer`, 읽기 전용) | 기준표로 뜻·어투·인물 말투·자연스러움 판정. 수정 요구면 번역으로 되돌아감 |
+| 결과 | 지휘자가 보고 | **[승인]** `result-approved` → `done` |
+
+승인 훅이 단계를 한 단계씩만 넘기고, 잠긴 파일을 바꾸는 커밋을 막습니다. 잠긴 파일을 고쳐야 하면 상태를 그 승인 앞으로 되돌리는 커밋에서 함께 고치고 다시 승인받습니다. 역할 엔진은 `/ak:team` 으로 정합니다 (비워 두면 번역 = 구현자, 용어 정리 = 테스트 작성자, 현지화 검토 = 리뷰어 엔진). 진행 중인 작업은 `ak resume`·`ak plan`·`ak state` 에 함께 나옵니다.
 
 사람이 승인해야 넘어가는 단계는 어느 플레이북이든 이름이 `approved` 이거나 `-approved` 로 끝납니다 (`tests-approved` 등). 승인 훅은 이 이름만 보고 `/ak:approve` 토큰을 요구하므로, 키트를 설치하지 않은 팀원 PC 에서도 같은 검사를 합니다. 진행이 시작된 작업은 `spec.md` 의 `playbook:` 을 바꿀 수 없습니다.
 

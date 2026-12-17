@@ -850,10 +850,14 @@ g_delegate() {
   has "머리말 label 이 실행 목록(runs.sh)에" "001-x · 교정 · codex" -
   dl proofreader AK_ENGINE=codex FAKE_CODEX=touch; expect_rc 5 "머리말 readonly 역할이 작업 폴더를 고치면 5"
   rm -f "$PROJ/touched-by-codex.txt"
-  printf -- '---\nrole: translator\nlabel: 번역\nwrite_scope: ^locales/\n---\n\n# ROLE: translator\n' > "$KIT/roles/translator.md"
-  dl translator AK_ENGINE=codex FAKE_CODEX=touch; expect_rc 6 "머리말 write_scope 밖을 고치면 6"
-  has "범위 안내에 역할 이름" "translator 가 허용 범위 밖" -
+  printf -- '---\nrole: subtitler\nlabel: 자막\nwrite_scope: ^locales/\n---\n\n# ROLE: subtitler\n' > "$KIT/roles/subtitler.md"
+  dl subtitler AK_ENGINE=codex FAKE_CODEX=touch; expect_rc 6 "머리말 write_scope 밖을 고치면 6"
+  has "범위 안내에 역할 이름" "subtitler 가 허용 범위 밖" -
   rm -f "$PROJ/touched-by-codex.txt"
+  echo "사용자가 고치던 것" > "$PROJ/notes.txt"
+  dl subtitler AK_ENGINE=codex; expect_rc 0 "맡기기 전부터 바뀌어 있던 범위 밖 파일은 범위 위반이 아님 (메인 체크아웃 작업)"
+  dl subtitler AK_ENGINE=codex FAKE_CODEX=touch; expect_rc 6 "그래도 작업자가 새로 바꾼 범위 밖 파일은 6"
+  rm -f "$PROJ/touched-by-codex.txt" "$PROJ/notes.txt"
   printf '# ROLE: old-reviewer\n머리말 없음\n' > "$KIT/roles/old-reviewer.md"
   dl old-reviewer AK_ENGINE=codex; has "머리말 없는 지침은 예전 이름 규칙(…reviewer → 읽기 전용)" "--sandbox read-only" "$FAKE_LOG"
   printf -- '---\nrole: helper\ndefault_engine: role:implementer\n---\n\n# ROLE: helper\n' > "$KIT/roles/helper.md"
@@ -865,7 +869,7 @@ g_delegate() {
   mkdir -p "$HOME/.claude/agents" && : > "$HOME/.claude/agents/helper.md"
   dl helper CLAUDECODE=1 AK_ENGINE=claude; has "전용 서브에이전트가 있으면 그 이름" "subagent 'helper' instead\.$" -
   rm -f "$HOME/.claude/agents/helper.md"
-  rm -f "$KIT"/roles/{proofreader,translator,old-reviewer,helper}.md
+  rm -f "$KIT"/roles/{proofreader,subtitler,old-reviewer,helper}.md
 
   section "위임 — Codex 지휘자 배정"
   bash "$KIT/bin/team.sh" conductor codex codex-conductor >/dev/null 2>&1
@@ -1912,16 +1916,111 @@ g_playbook() {
   pbspec approved dev; commit_spec "dev 승인 시도"; expect_fail "playbook: dev 도 토큰 없이 승인 거부"
   pbspec glossary-approved; commit_spec "다른 -approved 시도"; expect_fail "-approved 로 끝나는 상태는 이름만으로 토큰 요구"
   has "토큰 요구 안내" "사용자 승인이 필요합니다" -
-  pbspec translating translation; commit_spec "모르는 플레이북"; expect_fail "훅이 모르는 플레이북은 상태 변경 거부 (모르는 흐름 막기)"
+  pbspec writing report; commit_spec "모르는 플레이북"; expect_fail "훅이 모르는 플레이북은 상태 변경 거부 (모르는 흐름 막기)"
   has "갱신 안내" "upgrade-project" -
   git -C "$PROJ" reset -q --hard
-  run bash -c 'cd "$1" && printf -- "---\nid: 001-x\nplaybook: translation\nstatus: draft\n---\n" > specs/001-x/spec.md && node -e "require(process.argv[1]).spec(\"001-x\")" "$2/bin/feature-state.js"' _ "$PROJ" "$KIT"
+  run bash -c 'cd "$1" && printf -- "---\nid: 001-x\nplaybook: report\nstatus: draft\n---\n" > specs/001-x/spec.md && node -e "require(process.argv[1]).spec(\"001-x\")" "$2/bin/feature-state.js"' _ "$PROJ" "$KIT"
   expect_fail "판정기도 아직 다루지 않는 플레이북은 멈춤"; has "판정기 안내" "진행할 수 없습니다" -
   git -C "$PROJ" checkout -q -- specs
   # 승인 이후 플레이북 바꾸기: 훅을 거치지 않고 tests-draft 까지 기록해 둔 뒤 시도
   pbspec tests-draft; git -C "$PROJ" add specs && git -C "$PROJ" commit -qm "준비" --no-verify
   pbspec tests-draft report; commit_spec "플레이북 바꾸기"; expect_fail "진행이 시작된 작업의 플레이북 변경 거부"
   has "플레이북 변경 안내" "플레이북을 바꿀 수 없습니다" -
+
+  section "번역 플레이북 — 형식·훅 순서표 (1.75.0)"
+  fresh_kit
+  run node "$KIT/bin/playbook.js" check translation; expect_rc 0 "내장 translation 플레이북이 형식·최소 규칙 통과"
+  run node "$KIT/bin/playbook.js" next translation glossary-draft; has "다음 할 일: 용어집 승인은 사람" "^glossary-approved	human" -
+  run node "$KIT/bin/playbook.js" next translation approved; has "다음 할 일: 용어 정리 역할" "^glossary-draft	role	terminologist" -
+  run node "$KIT/bin/playbook.js" next translation result-approved; has "결과 승인 다음은 끝" "^done	conductor" -
+  run node "$KIT/bin/playbook.js" roles; has "플레이북 역할 목록" "^translator	translation" -
+  # 훅은 플레이북 파일을 읽지 않는다 → 훅에 박아 둔 순서·잠금이 playbook.json 과 같아야 한다
+  local HK="$KIT/templates/project/.githooks/pre-commit" n
+  for n in $(node "$KIT/bin/playbook.js" list | cut -f1); do
+    [[ $n == dev ]] && continue
+    is "훅 단계 순서표 = $n playbook.json" "$(bash -c 'eval "$(sed -n "/^pb_order() {/,/^}/p" "$1")"; pb_order "$2"' _ "$HK" "$n")" \
+      "$(node -e 'console.log(require(process.argv[1]).order(process.argv[2]).join(" "))' "$KIT/bin/playbook.js" "$n")"
+    is "훅 잠금표 = $n playbook.json" "$(bash -c 'eval "$(sed -n "/^pb_locks() {/,/^}/p" "$1")"; pb_locks "$2"' _ "$HK" "$n")" \
+      "$(node -e 'for (const l of require(process.argv[1]).locks(process.argv[2])) for (const p of l.paths) console.log(l.gate + " " + p)' "$KIT/bin/playbook.js" "$n")"
+  done
+  mkdir -p "$KIT/roles" && printf -- '---\nlabel: 겹침\n---\n' > "$KIT/roles/translator.md"
+  run node "$KIT/bin/playbook.js" check translation; expect_rc 1 "플레이북 역할 이름이 키트 역할과 겹치면 거부"
+  has "이름 겹침 안내" "키트 역할과 이름이 같음" -
+  rm -f "$KIT/roles/translator.md"
+
+  section "번역 플레이북 — 승인 훅 (한 단계씩·승인 토큰·잠금)"
+  new_project
+  local SP="$PROJ/specs/001-x"
+  trspec() { printf -- '---\nid: 001-x\ntitle: 일본어\nplaybook: translation\nstatus: %s          # 주석\n---\n\n# 일본어\n' "$1" > "$SP/spec.md"; }
+  trapprove() { claude_approve slash_command approve 001-x; }
+  printf '{"files":[{"source":"locales/en.json","target":"locales/ja.json"}],"maxLengthRatio":2}\n' > "$SP/translation.json"
+  trspec draft; commit_spec "번역 초안"; expect_rc 0 "draft 에서 translation 플레이북으로 바꾸기 허용"
+  trspec approved; commit_spec "승인 시도"; expect_fail "토큰 없이 approved 거부"
+  trapprove; commit_spec "승인"; expect_rc 0 "토큰이 있으면 approved 허용"
+  trspec glossary-approved; trapprove; commit_spec "건너뛰기"; expect_fail "approved → glossary-approved 건너뛰기 거부 (토큰이 있어도)"
+  has "건너뛰기 안내" "한 단계씩" -
+  rm -rf "$PROJ/.agents/approvals"
+  trspec approved
+  printf '{"files":[]}\n' > "$SP/translation.json"; commit_spec "설정 바꾸기"; expect_fail "approved 뒤 translation.json 변경 거부 (잠금)"
+  has "잠금 안내" "승인된 뒤라 specs/001-x/translation.json" -
+  git -C "$PROJ" reset -q --hard
+  trspec glossary-draft; printf '원문,번역,메모\nSword,剣,\nHero,勇者,\n' > "$SP/glossary.csv"
+  commit_spec "용어집 초안"; expect_rc 0 "glossary-draft 와 용어집 초안 커밋"
+  trspec glossary-approved; trapprove; commit_spec "용어집 승인"; expect_rc 0 "토큰으로 glossary-approved"
+  printf '원문,번역,메모\nSword,刀,\n' > "$SP/glossary.csv"; commit_spec "용어집 몰래 바꾸기"; expect_fail "승인 뒤 용어집 변경 거부"
+  trspec glossary-draft; commit_spec "되돌리며 바꾸기"; expect_rc 0 "상태를 승인 앞으로 되돌리는 커밋에서는 용어집 변경 허용"
+  trspec glossary-approved; trapprove; commit_spec "다시 승인"; expect_rc 0 "다시 승인"
+  trspec translating; commit_spec "번역 시작"; expect_rc 0 "translating 은 토큰 없이"
+  trspec in-review; commit_spec "검사 건너뛰기"; expect_fail "checked 를 건너뛰고 in-review 거부"
+  trspec bogus; commit_spec "없는 상태"; expect_fail "플레이북에 없는 상태 거부"
+  git -C "$PROJ" reset -q --hard
+
+  section "번역 플레이북 — 기계 검사"
+  mkdir -p "$PROJ/locales"
+  printf '{"menu":{"start":"Start","sword":"Take the Sword, {name}!"},"msg":"Line one\\nLine two","count":"%%d items"}\n' > "$PROJ/locales/en.json"
+  printf '{"menu":{"start":"スタート","sword":"剣を取れ！"},"msg":"一行目","extra":"x"}\n' > "$PROJ/locales/ja.json"
+  run node "$KIT/bin/playbook.js" run translation checked "$PROJ" 001-x; expect_rc 1 "문제가 있는 번역은 기계 검사 미달"
+  has "빠진 키" "빠진 키 count" -
+  has "남는 키" "원문에 없는 키 extra" -
+  has "자리표시자 빠짐" "menu.sword 자리표시자 불일치 — 빠짐 \\{name\\}" -
+  has "줄바꿈 수" "msg 줄바꿈 수가 다름" -
+  printf '{"menu":{"start":"スタート","sword":"{name}、剣を取れ！"},"msg":"一行目\\n二行目","count":"%%d 個"}\n' > "$PROJ/locales/ja.json"
+  run node "$KIT/bin/playbook.js" run translation checked "$PROJ" 001-x; expect_rc 1 "용어집 번역어가 없으면 미달"
+  has "용어집 안내" "'Sword' 는 '刀' 로" -
+  printf '{"menu":{"start":"スタート","sword":"{name}、剣を取れ！"},"msg":"一行目\\n二行目","count":"%%d 個のアイテムがここにありますとても長い"}\n' > "$PROJ/locales/ja.json"
+  printf '원문,번역,메모\nSword,剣,\n' > "$SP/glossary.csv"   # (작업 폴더의 파일만 — 커밋하지 않음)
+  run node "$KIT/bin/playbook.js" run translation checked "$PROJ" 001-x; expect_rc 1 "원문 대비 너무 긴 번역은 미달 (maxLengthRatio)"
+  has "글자 수 안내" "count .*원문 .* × 2" -
+  printf '{"menu":{"start":"スタート","sword":"{name}、剣を取れ！"},"msg":"一行目\\n二行目","count":"%%d 個"}\n' > "$PROJ/locales/ja.json"
+  run node "$KIT/bin/playbook.js" run translation checked "$PROJ" 001-x; expect_rc 0 "고친 번역은 기계 검사 통과"
+  run node "$KIT/bin/playbook.js" run translation checked "$PROJ"; expect_rc 1 "작업 id 를 안 주면 미달 (설정을 못 찾음)"
+  git -C "$PROJ" reset -q --hard
+
+  section "번역 플레이북 — 상태표·계획·이어 하기·역할 배정"
+  run bash -c 'cd "$1" && bash "$2/bin/feature-state.sh" state' _ "$PROJ" "$KIT"
+  has "상태표에 종류 = 플레이북" "001-x \\| translation \\| translating" -
+  run bash -c 'cd "$1" && bash "$2/bin/resume.sh" 001-x' _ "$PROJ" "$KIT"; expect_rc 0 "ak resume 이 번역 작업을 읽음"
+  has "이어 하기: 번역 뒤 다음은 기계 검사" "다음 단계  기계 검사 — ak playbook run translation checked \\. 001-x" -
+  has "이어 하기: 절차 파일" "playbooks/translation/PLAYBOOK.md" -
+  run bash -c 'cd "$1" && bash "$2/bin/plan.sh" --json' _ "$PROJ" "$KIT"
+  has "계획: 기계 검사 단계" '"label": "checked .기계 검사."' -
+  has "계획: 채점 역할" '"role": "loc-reviewer"' -
+  hasnt "계획: 번역 작업에 worktree 없음" '"worktree": "생성"' -
+  conf IMPLEMENTER codex; conf REVIEWER agy
+  run bash "$KIT/bin/team.sh" get translator; has "번역 배정을 비우면 구현자 엔진" "^codex" -
+  run bash "$KIT/bin/team.sh" get loc-reviewer; has "현지화 검토를 비우면 리뷰어 엔진" "^agy" -
+  run bash "$KIT/bin/team.sh" set loc-reviewer codex; expect_rc 4 "번역·검토 같은 엔진은 확인 필요 (4)"
+  has "짝 경고" "같은 엔진이 자기 결과를 검토" -
+  run bash "$KIT/bin/team.sh" set loc-reviewer codex --yes; expect_rc 0 "--yes 면 저장"
+  has "플레이북 역할 키는 대문자" '^LOC_REVIEWER="codex"' "$KIT/agents.conf"
+  run bash "$KIT/bin/team.sh" show; has "직접 배정하면 배정표에 플레이북 역할" "^translator .*translation 플레이북" -
+  run bash "$KIT/bin/team.sh" set nosuch codex; expect_rc 2 "모르는 역할은 거부"
+  run env LC_ALL=C bash "$KIT/bin/team.sh" show --json; has "C 로캘에서도 배정표의 한글 이름이 깨지지 않음 (끝 바이트 0xA0)" '"label":"현지화 검토"' -
+  run env LC_ALL=C KIT_DIR="$KIT" bash -c 'source "$KIT_DIR/bin/role-meta.sh"; role_meta_label loc-reviewer'; has "C 로캘에서도 role-meta.sh 의 한글 이름이 그대로" '^현지화 검토$' -
+  dl translator CLAUDECODE=1 AK_ENGINE=claude; expect_rc 3 "번역 역할도 Claude 지휘면 서브에이전트로 (3)"
+  has "플레이북 역할 지침 경로 안내" "ROLE_FILE: .*playbooks/translation/roles/translator.md" -
+  dl loc-reviewer AK_ENGINE=codex; has "현지화 검토는 읽기 전용 샌드박스" "--sandbox read-only" "$FAKE_LOG"
+  has "플레이북 역할 지침 본문이 프롬프트에" "^# ROLE: loc-reviewer" "$FAKE_DIR/codex.prompt"
 }
 
 g_session() {

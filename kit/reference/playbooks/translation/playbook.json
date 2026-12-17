@@ -1,0 +1,21 @@
+{
+  "name": "translation",
+  "version": "1.0.0",
+  "applies": "게임·앱 문자열 번역과 현지화 (JSON 문자열 파일, 작업 하나 = 목표 언어 하나)",
+  "minKitVersion": "1.75.0",
+  "entry": "task",
+  "roles": ["terminologist", "translator", "loc-reviewer"],
+  "independent": [["translator", "loc-reviewer"]],
+  "stages": [
+    { "status": "draft",             "do": "conductor",     "out": "specs/<id>/spec.md, specs/<id>/translation.json" },
+    { "status": "approved",          "gate": "human", "locks": ["specs/<id>/translation.json"] },
+    { "status": "glossary-draft",    "do": "terminologist", "out": "specs/<id>/glossary.csv" },
+    { "status": "glossary-approved", "gate": "human", "locks": ["specs/<id>/glossary.csv"] },
+    { "status": "translating",       "do": "translator" },
+    { "status": "checked",           "gate": "check", "run": ["checks/keys.js", "checks/placeholders.js", "checks/length.js", "checks/glossary.js"] },
+    { "status": "in-review",         "do": "loc-reviewer", "gate": "rubric", "rubric": "rubrics/style.md" },
+    { "status": "result-approved",   "gate": "human" },
+    { "status": "done" }
+  ],
+  "deliverable": "translation.json 의 target 파일들"
+}

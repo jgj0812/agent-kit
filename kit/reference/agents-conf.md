@@ -4,7 +4,7 @@
 바꾸고 싶은 항목만 파일 끝에 `이름="값"` 한 줄로 더하세요. 재설치해도 이 파일은 그대로 남습니다.
 역할·모델·엔진 켜고 끄기는 직접 고치지 말고 `/team` 으로 바꿉니다 (규칙 검사와 모델 이름 확인을 거칩니다).
 
-`<역할>` 자리에는 `TEST_WRITER`, `IMPLEMENTER`, `REVIEWER`, `DOC_WRITER`, `DESIGN_REVIEWER`, `SPEC_READER`, `SIMPLIFIER`, `GITHUB` 가 들어갑니다.
+`<역할>` 자리에는 `TEST_WRITER`, `IMPLEMENTER`, `REVIEWER`, `DOC_WRITER`, `DESIGN_REVIEWER`, `SPEC_READER`, `SIMPLIFIER`, `GITHUB` 가 들어갑니다. 작업 유형(플레이북)의 역할도 같은 모양입니다 (번역: `TRANSLATOR`, `TERMINOLOGIST`, `LOC_REVIEWER`).
 
 ## 역할 배정 (`/team`)
 
@@ -13,6 +13,7 @@
 | `TEST_WRITER` `IMPLEMENTER` `REVIEWER` `DOC_WRITER` `DESIGN_REVIEWER` `SPEC_READER` | `claude` · `codex` · `agy` · `copilot` · `custom` | 역할을 맡을 엔진. 비어 있으면 `claude` |
 | `SIMPLIFIER` | 위와 같음 | 정리(`/review simplify`) 담당. 비우면 구현자와 같은 엔진 |
 | `GITHUB` | 위와 같음 | GitHub 정리(`/push` 의 PR 초안, CI 실패 분석, PR·이슈 정리 — 읽기 전용) 담당. 비우면 Copilot 이 설치돼 있고 꺼져 있지 않으면 `copilot`, 아니면 `claude` |
+| `TRANSLATOR` `TERMINOLOGIST` `LOC_REVIEWER` | 위와 같음 | 번역 플레이북(`/task`) 역할. 비우면 번역 = 구현자, 용어 정리 = 테스트 작성자, 현지화 검토 = 리뷰어와 같은 엔진. 번역과 현지화 검토가 같은 엔진이면 `/team` 이 확인을 묻습니다. 배정표에는 직접 정했을 때만 보입니다 (`team.sh show --all` 이면 늘) |
 | `<엔진>_MODEL_<역할>` | 모델 이름 | 예: `AGY_MODEL_DOC_WRITER="gemini-4-carbon-low"`, `CLAUDE_MODEL_IMPLEMENTER="sonnet"`(opus·sonnet·haiku·inherit). 엔진마다 따로 저장돼서 엔진을 바꿔도 남음. 없으면 엔진 기본 모델. 단, 되읽기(`SPEC_READER`)·GitHub 정리(`GITHUB`)를 Claude 가 맡으면 기본 `sonnet` (지휘자 모델로 돌리려면 `CLAUDE_MODEL_SPEC_READER="opus"` 처럼 지정) |
 | `CODEX_EFFORT_<역할>` | `minimal` · `low` · `medium` · `high` · `xhigh` | Codex 추론 강도. 없으면 되읽기·GitHub 정리는 `low`, 검토 역할(리뷰·설계 검토)은 `medium`, 나머지는 Codex 기본 |
 | `COPILOT_EFFORT_<역할>` | `none` · `minimal` · `low` · `medium` · `high` · `xhigh` · `max` | Copilot 추론 강도 (`--reasoning-effort`). 없으면 되읽기·GitHub 정리는 `low`, 나머지는 모델 기본 |

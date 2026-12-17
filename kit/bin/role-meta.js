@@ -28,12 +28,26 @@ function parse(text, name) {
     longRunning: bool(kv.long_running), defaultEngine: kv.default_engine || '' };
 }
 
+// 역할 지침 경로: 키트 roles/ 가 먼저, 없으면 내장 플레이북의 roles/ (role-meta.sh 의 role_file_of 와 같음)
+function fileOf(role, kit = KIT) {
+  const own = path.join(kit, 'roles', role + '.md');
+  if (fs.existsSync(own)) return own;
+  const base = path.join(kit, 'reference', 'playbooks');
+  let names = [];
+  try { names = fs.readdirSync(base).sort(); } catch (e) { /* 플레이북 없음 */ }
+  for (const n of names) {
+    const f = path.join(base, n, 'roles', role + '.md');
+    if (fs.existsSync(f)) return f;
+  }
+  return own;
+}
+
 function meta(role, kit = KIT) {
   const key = kit + '\0' + role;
   if (!cache.has(key)) {
     let text = '';
     if (/^[a-z0-9][a-z0-9-]*$/.test(role || '')) {
-      try { text = fs.readFileSync(path.join(kit, 'roles', role + '.md'), 'utf8'); } catch (e) { /* 지침이 없으면 이름 규칙 */ }
+      try { text = fs.readFileSync(fileOf(role, kit), 'utf8'); } catch (e) { /* 지침이 없으면 이름 규칙 */ }
     }
     cache.set(key, parse(text, role || ''));
   }
@@ -42,7 +56,7 @@ function meta(role, kit = KIT) {
 
 const label = (role, kit) => (role ? meta(role, kit).label : '');
 
-module.exports = { parse, meta, label };
+module.exports = { parse, meta, label, fileOf };
 
 if (require.main === module) {
   const role = process.argv[2];

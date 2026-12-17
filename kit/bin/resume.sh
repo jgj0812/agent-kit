@@ -60,6 +60,32 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
     continue
   fi
   count=$((count+1)); selected="$id"; role=""
+  if [[ "$ty" != feature && "$ty" != bug ]]; then
+    # 개발이 아닌 작업(종류 칸 = 플레이북 이름): 다음 할 일은 플레이북 단계표에서
+    # 빈 칸(역할 없음)이 있어 탭 그대로 read 하면 칸이 당겨진다 → 탭을 \x1f 로 바꿔 읽는다
+    if pbn="$(node "$bin/playbook.js" next "$ty" "$st" 2>/dev/null)"; then
+      IFS=$'\x1f' read -r _ns kind role next <<< "${pbn//$'\t'/$'\x1f'}"
+    else reason="알 수 없는 상태 — spec.md 확인"; next="상태 확인"; kind=""; role=""; fi
+    next="${next//<id>/$id}"
+    [[ "$kind" == role || "$kind" == rubric ]] || role=""
+    echo
+    echo "$id · ${st:-상태 없음} · $ty 플레이북"
+    if [[ -f .agents/journal.md ]]; then
+      last="$(awk -F ' [|] ' -v id="$id" '$2==id {line=$0} END {print line}' .agents/journal.md)"
+      [[ -z "$last" ]] || echo "  최근 기록  $last"
+    fi
+    if [[ -n "$role" && -z "$reason" ]]; then
+      base=".agents/runs/$id-$role.out.md"; state="$(run_state "$base")"
+      case "$state" in
+        result) next="$role 결과 검증부터 — $base (다시 맡기기 전 현재 작업과 일치하는지 확인)";;
+        "") ;;
+        *) next="$role $state — 로그·변경 확인 후 다시 맡길지 질문";;
+      esac
+    fi
+    if [[ -n "$reason" ]]; then echo "  ⚠ $reason"; hold="$reason"; else echo "  다음 단계  $next"; fi
+    echo "  절차  ~/.agent-kit/reference/playbooks/$ty/PLAYBOOK.md"
+    continue
+  fi
   case "$st" in
     draft) next="스펙 작성·설계 검토 확인 후 사용자 승인 대기"
       if [[ "$ty" == bug ]]; then next="버그 재현 테스트 확인 후 /bugfix"; fi;;

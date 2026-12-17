@@ -63,6 +63,25 @@ playbook_of() {   # spec.md 머리말의 playbook (없으면 빈 값 = dev)
 }
 is_approval_status() { [[ "$1" == approved || "$1" == *-approved ]]; }
 
+# 개발이 아닌 내장 플레이북의 단계 순서와 잠금. 키트의 reference/playbooks/<이름>/playbook.json 과 같아야 한다
+# (키트 자체 시험이 대조한다). 훅이 플레이북 파일을 읽지 않는 것은 키트 없는 팀원 PC 에서도 같은 검사를 하려고.
+pb_order() {
+  case "$1" in
+    translation) echo "draft approved glossary-draft glossary-approved translating checked in-review result-approved done";;
+    *) return 1;;
+  esac
+}
+pb_locks() {   # 줄마다 "<잠그는 단계> <경로>" (<id> 는 작업 id)
+  case "$1" in
+    translation) printf '%s\n' "approved specs/<id>/translation.json" "glossary-approved specs/<id>/glossary.csv";;
+  esac
+}
+pb_pos() {   # $1 순서표 $2 상태 → 0부터 위치 (없으면 -1)
+  local i=0 s
+  for s in $1; do [[ "$s" == "$2" ]] && { echo "$i"; return 0; }; i=$((i+1)); done
+  echo -1
+}
+
 fail() {
   echo "✖ $1" >&2; local first="$1"; shift; for l in "$@"; do echo "  $l" >&2; done
   # 회고(/retro)용 신호: 훅 거부를 작업 기록에 남긴다
@@ -113,10 +132,27 @@ while IFS= read -r f; do
     fail "'$ID' 는 이미 '$OLD' 단계라 플레이북을 바꿀 수 없습니다 ('${OLDPB:-dev}' → '${NEWPB:-dev}')." \
       "다른 방식으로 하려면 새 작업 ID 로 시작하세요."
   fi
-  # 이 훅이 단계 순서를 모르는 플레이북은 상태를 바꾸지 못하게 막는다 (모르는 흐름을 통과시키지 않음)
-  if [[ -n "$NEWPB" && "$NEW" != "$OLD" ]]; then
-    fail "이 프로젝트의 승인 훅은 '$NEWPB' 플레이북의 단계를 모릅니다 ('$ID')." \
-      "키트를 올린 뒤(ak update) 프로젝트를 갱신하세요 — Claude·Antigravity: /ak:upgrade-project   ·   Codex: \$ak:upgrade-project"
+  # 개발이 아닌 플레이북: 순서표대로 앞으로는 한 단계씩만, 뒤로는 자유롭게. -approved 단계는 승인 토큰
+  if [[ -n "$NEWPB" ]]; then
+    if [[ "$NEW" != "$OLD" ]]; then
+      # 이 훅이 단계 순서를 모르는 플레이북은 상태를 바꾸지 못하게 막는다 (모르는 흐름을 통과시키지 않음)
+      PB_ORDER="$(pb_order "$NEWPB")" || fail "이 프로젝트의 승인 훅은 '$NEWPB' 플레이북의 단계를 모릅니다 ('$ID')." \
+        "키트를 올린 뒤(ak update) 프로젝트를 갱신하세요 — Claude·Antigravity: /ak:upgrade-project   ·   Codex: \$ak:upgrade-project"
+      NI="$(pb_pos "$PB_ORDER" "$NEW")"; OI=-1; [[ -n "$OLD" ]] && OI="$(pb_pos "$PB_ORDER" "$OLD")"
+      (( NI >= 0 )) || fail "'$ID' 의 상태 '$NEW' 는 '$NEWPB' 플레이북에 없습니다." "단계: $PB_ORDER"
+      [[ -z "$OLD" ]] || (( OI >= 0 )) || fail "'$ID' 의 지금 상태 '$OLD' 가 '$NEWPB' 플레이북에 없습니다."
+      if (( NI > OI + 1 )); then
+        fail "'$ID' 는 '${OLD:-새 파일}' 에서 '$NEW' 로 건너뛸 수 없습니다 — 한 단계씩 진행합니다." "단계: $PB_ORDER"
+      fi
+      if is_approval_status "$NEW"; then
+        TOKEN_WHY=""
+        has_token "$ID" || fail "'$ID' 를 $NEW 로 바꾸려면 사용자 승인이 필요합니다.${TOKEN_WHY:+ ($TOKEN_WHY)}" \
+          "사용자가 직접 입력해야 합니다 — Claude·Antigravity: /ak:approve $ID   ·   Codex: \$ak:approve $ID" \
+          "(에이전트는 승인 상태를 스스로 바꿀 수 없습니다)"
+        echo "$ID" >> "$CONSUME_FILE"
+      fi
+    fi
+    continue
   fi
   if [[ "$NEW" != "$OLD" ]] && is_approval_status "$NEW"; then
     TOKEN_WHY=""
@@ -146,6 +182,26 @@ while IFS= read -r f; do
     fi
   fi
 done < <(git diff --cached --name-only --diff-filter=AM)
+
+# ---------- 1-1) 개발이 아닌 플레이북의 잠긴 파일 ----------------------------------
+# 승인으로 잠긴 파일(예: 번역 용어집)은 상태가 그 승인 단계 이상인 동안 바꿀 수 없다.
+# 바꾸려면 같은 커밋에서 상태를 승인 앞으로 되돌리고 다시 승인받는다.
+while IFS= read -r f; do
+  [[ "$f" =~ ^specs/([^/]+)/(.+)$ ]] || continue
+  ID="${BASH_REMATCH[1]}"; [[ "${BASH_REMATCH[2]}" == spec.md ]] && continue
+  sp="specs/$ID/spec.md"
+  if git cat-file -e ":$sp" 2>/dev/null; then src=":$sp"; else src="HEAD:$sp"; fi
+  PB="$(playbook_of "$src")"; [[ -n "$PB" && "$PB" != dev ]] || continue
+  PB_ORDER="$(pb_order "$PB")" || continue   # 모르는 플레이북은 상태를 바꿀 수 없어 위에서 이미 막힌다
+  ST="$(status_of "$src")"; SI="$(pb_pos "$PB_ORDER" "$ST")"
+  while read -r gate lp; do
+    [[ -n "$gate" && "$f" == "${lp//<id>/$ID}" ]] || continue
+    if (( SI >= $(pb_pos "$PB_ORDER" "$gate") )); then
+      fail "'$ID' 는 '$gate' 로 승인된 뒤라 $f 를 바꿀 수 없습니다 (지금 '$ST')." \
+        "바꿔야 하면 같은 커밋에서 상태를 '$gate' 앞으로 되돌리고 다시 승인받으세요."
+    fi
+  done <<< "$(pb_locks "$PB")"
+done < <(git diff --cached --name-only --no-renames)
 
 # ---------- 2) 보호 브랜치 ----------------------------------------------------
 PREFIXES="${PROTECTED_BRANCH_PREFIXES:-${IMPL_BRANCH_PREFIX:-impl/} quick/}"

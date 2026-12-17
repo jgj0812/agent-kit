@@ -14,6 +14,16 @@
 
 _rm_bool() { [[ "$1" == true ]] && echo 1 || echo 0; }
 
+# role_file_of <역할> → 역할 지침 경로. 키트 roles/ 가 먼저, 없으면 내장 플레이북의 roles/ (이름은 겹치지 않게 ak playbook check 가 지킴)
+role_file_of() {
+  local kit="${KIT_DIR:-${AGENT_KIT_HOME:-$HOME/.agent-kit}}" f
+  [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { printf '%s/roles/%s.md' "$kit" "$1"; return 0; }
+  if [[ ! -f "$kit/roles/$1.md" ]]; then
+    for f in "$kit"/reference/playbooks/*/roles/"$1".md; do [[ -f "$f" ]] && { printf '%s' "$f"; return 0; }; done
+  fi
+  printf '%s/roles/%s.md' "$kit" "$1"
+}
+
 # role_meta_read <지침 파일> [역할 이름] → RM_HAS RM_LABEL RM_READONLY RM_WRITE_SCOPE RM_NEEDS_SERVICES
 #                                          RM_RUNS_COMMANDS RM_LIGHT RM_LONG_RUNNING RM_DEFAULT_ENGINE
 role_meta_read() {
@@ -25,8 +35,9 @@ role_meta_read() {
       line="${line%$'\r'}"
       if (( n == 0 )); then line="${line#$'\xef\xbb\xbf'}"; [[ "$line" == --- ]] || break; n=1; continue; fi
       [[ "$line" == --- ]] && { closed=1; break; }
-      [[ "$line" =~ ^([a-z_]+):[[:space:]]*(.*)$ ]] || continue
-      k="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"; v="${v%"${v##*[![:space:]]}"}"
+      [[ "$line" =~ ^([a-z_]+):[\ $'\t']*(.*)$ ]] || continue
+      # 끝 공백 지우기: [[:space:]] 는 C 로캘에서 0xA0(한글 끝 바이트일 수 있음)도 공백으로 봐 글자가 깨진다 → 공백·탭만
+      k="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"; while [[ "$v" == *' ' || "$v" == *$'\t' ]]; do v="${v%?}"; done
       kv[$k]="$v"
     done < "$f"
   fi
@@ -70,7 +81,7 @@ role_meta_label() {
   if [[ -z "${_RM_LABELS[$r]+x}" ]]; then
     # 지금 역할의 RM_* 값을 건드리지 않도록 저장했다가 되돌린다
     local -a saved=("${RM_HAS-}" "${RM_LABEL-}" "${RM_READONLY-}" "${RM_WRITE_SCOPE-}" "${RM_NEEDS_SERVICES-}" "${RM_RUNS_COMMANDS-}" "${RM_LIGHT-}" "${RM_LONG_RUNNING-}" "${RM_DEFAULT_ENGINE-}")
-    role_meta_read "${KIT_DIR:-${AGENT_KIT_HOME:-$HOME/.agent-kit}}/roles/$r.md" "$r"
+    role_meta_read "$(role_file_of "$r")" "$r"
     _RM_LABELS[$r]="$RM_LABEL"
     RM_HAS="${saved[0]}" RM_LABEL="${saved[1]}" RM_READONLY="${saved[2]}" RM_WRITE_SCOPE="${saved[3]}" RM_NEEDS_SERVICES="${saved[4]}"
     RM_RUNS_COMMANDS="${saved[5]}" RM_LIGHT="${saved[6]}" RM_LONG_RUNNING="${saved[7]}" RM_DEFAULT_ENGINE="${saved[8]}"

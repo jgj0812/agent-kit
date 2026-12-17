@@ -79,7 +79,16 @@ function problems(ref) {
   if (!roles.length || !roles.every((r) => str(r) && NAME.test(r))) bad('roles 는 역할 이름 목록');
   for (const r of roles) if (NAME.test(r) && !roleInfo(p, r).found) bad(`역할 '${r}' 의 지침 파일이 없음 (roles/${r}.md)`);
   if (new Set(roles).size !== roles.length) bad('roles 에 같은 역할이 두 번');
-  // 역할 이름은 agents.conf 키(ROLE_<플레이북>_<역할>)가 된다. Codex 는 KEY·SECRET·TOKEN 이 든 환경변수를 지운다
+  // 플레이북 자체 역할 이름은 키트 역할·다른 내장 플레이북 역할과 겹치지 않는다 (agents.conf 키와 지침 찾기가 이름 하나로 정해지게)
+  const ownDir = path.join(p.dir, 'roles');
+  for (const f of fs.existsSync(ownDir) ? fs.readdirSync(ownDir).filter((x) => /\.md$/.test(x)) : []) {
+    const r = f.slice(0, -3);
+    if (fs.existsSync(path.join(KIT, 'roles', f))) bad(`역할 '${r}' 이 키트 역할과 이름이 같음`);
+    for (const other of builtinNames()) {
+      if (path.join(BUILTIN, other) !== p.dir && fs.existsSync(path.join(BUILTIN, other, 'roles', f))) bad(`역할 '${r}' 이 '${other}' 플레이북 역할과 이름이 같음`);
+    }
+  }
+  // 역할 이름은 agents.conf 키(TRANSLATOR 처럼 대문자)가 된다. Codex 는 KEY·SECRET·TOKEN 이 든 환경변수를 지운다
   for (const r of roles) if (/key|secret|token/i.test(r)) bad(`역할 이름 '${r}' 에 key·secret·token 을 쓰지 않음 (Codex 가 설정을 지움)`);
   const independent = p.independent === undefined ? [] : p.independent;
   if (!Array.isArray(independent) || !independent.every((x) => Array.isArray(x) && x.length === 2 && x.every((r) => roles.includes(r)) && x[0] !== x[1]))
@@ -157,9 +166,64 @@ function stageOf(ref, status, gate) {
   return { p, s };
 }
 
+// 정해진 순서(alt·optional 제외) — 승인 훅의 단계 순서표와 같아야 한다 (자체 시험이 대조)
+function order(ref) {
+  return load(ref).stages.filter((s) => s && s.alt === undefined && !s.optional).map((s) => s.status);
+}
+
+// 잠금: [{ gate, paths }] (<id> 는 작업 id 로 바꿔 쓴다)
+function locks(ref) {
+  return load(ref).stages.filter((s) => s && Array.isArray(s.locks)).map((s) => ({ gate: s.status, paths: s.locks }));
+}
+
+// 지금 상태 다음에 할 일 → { status, kind: human|command|check|rubric|role|end, role, text }
+function next(ref, status) {
+  const p = load(ref);
+  const seq = order(ref);
+  const at = seq.indexOf(status);
+  if (at < 0) {
+    const s = p.stages.find((x) => x && x.status === status);
+    if (s && s.alt) return next(ref, s.alt);
+    throw Error(`${p.name} 에 '${status}' 단계가 없습니다.`);
+  }
+  if (at === seq.length - 1) return { status: '', kind: 'end', role: '', text: '끝 — 남은 일 없음' };
+  const n = p.stages.find((x) => x.status === seq[at + 1]);
+  const role = n.do && n.do !== 'conductor' ? n.do : '';
+  if (n.gate === 'human') return { status: n.status, kind: 'human', role: '', text: `사용자 승인 대기 — /ak:approve <id> 로 ${n.status}` };
+  if (n.gate === 'command') return { status: n.status, kind: 'command', role: '', text: `사용자가 /ak:${n.command} <id> 입력` };
+  if (n.gate === 'check') return { status: n.status, kind: 'check', role: '', text: `기계 검사 — ak playbook run ${p.name} ${n.status} . <id>` };
+  if (n.gate === 'rubric') return { status: n.status, kind: 'rubric', role, text: `채점 — ${role} 에게 기준표(ak playbook rubric ${p.name} ${n.status})와 함께 맡김` };
+  if (role) return { status: n.status, kind: 'role', role, text: `${n.status} — ${role} 에게 맡김` };
+  return { status: n.status, kind: 'conductor', role: '', text: `${n.status} — 지휘자가 진행` };
+}
+
+// 내장 플레이북 전체의 역할 (자체 roles/ 에 지침이 있는 것) → [{ role, playbook }]
+function playbookRoles() {
+  const out = [];
+  for (const n of builtinNames()) {
+    const dir = path.join(BUILTIN, n, 'roles');
+    for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => /^[a-z0-9][a-z0-9-]*\.md$/.test(x)).sort() : [])
+      out.push({ role: f.slice(0, -3), playbook: n });
+  }
+  return out;
+}
+
+// 내장 플레이북 전체의 independent 짝 (중복 제거)
+function pairs() {
+  const seen = new Set(), out = [];
+  for (const n of builtinNames()) {
+    for (const x of load(n).independent || []) {
+      const k = [...x].sort().join(' ');
+      if (!seen.has(k)) { seen.add(k); out.push(x); }
+    }
+  }
+  return out;
+}
+
 // check 관문: 플레이북 폴더의 검사 스크립트를 작업 폴더에서 차례로 실행한다 (작업자가 고칠 수 있는 프로젝트 파일은 실행하지 않음)
-//   스크립트 약속: 작업 폴더가 현재 폴더, 환경변수 AK_PLAYBOOK·AK_STATUS·AK_WORKDIR. 통과 0, 미달은 0 이 아닌 코드와 이유(표준 출력)
-function runChecks(ref, status, workdir) {
+//   스크립트 약속: 작업 폴더가 현재 폴더, 환경변수 AK_PLAYBOOK·AK_STATUS·AK_WORKDIR·AK_TASK_ID(작업 id). 통과 0, 미달은 0 이 아닌 코드와 이유(표준 출력)
+function runChecks(ref, status, workdir, taskId) {
+  if (taskId !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(taskId)) throw Error("작업 id 형식 확인: " + taskId);
   const { p, s } = stageOf(ref, status, 'check');
   const list = problems(ref);
   if (list.length) throw Error(`${p.name} 플레이북 검사 실패 — ak playbook check ${p.name}`);
@@ -168,7 +232,7 @@ function runChecks(ref, status, workdir) {
   const { redact } = require('./evidence');
   const timeout = Math.max(1, Number(process.env.AK_CHECK_TIMEOUT) || 120) * 1000;
   return s.run.map((rel) => {
-    const env = { ...process.env, AK_PLAYBOOK: p.name, AK_STATUS: status, AK_WORKDIR: path.resolve(workdir) };
+    const env = { ...process.env, AK_PLAYBOOK: p.name, AK_STATUS: status, AK_WORKDIR: path.resolve(workdir), AK_TASK_ID: taskId || "" };
     try {
       const out = execFileSync(process.execPath, [path.join(p.dir, rel)], { cwd: workdir, env, timeout, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
       return { check: rel, ok: true, output: redact(out || '').trim() };
@@ -198,20 +262,25 @@ function verdict(text) {
   return found.size === 1 ? [...found][0] : null;
 }
 
-module.exports = { load, problems, steps, builtinNames, isApprovalStatus, runChecks, rubricText, verdict, inside };
+module.exports = { load, problems, steps, builtinNames, isApprovalStatus, runChecks, rubricText, verdict, inside, order, locks, next, playbookRoles, pairs };
 
 if (require.main === module) {
   const [cmd, ref, status, workdir] = process.argv.slice(2);
   const usage = () => {
     console.error('사용법: ak playbook list | show <이름> | check <이름|폴더>');
-    console.error('        ak playbook run <이름> <상태> [작업 폴더]   기계 검사 관문 실행 (통과 0 / 미달 1)');
+    console.error('        ak playbook run <이름> <상태> [작업 폴더] [작업 id]   기계 검사 관문 실행 (통과 0 / 미달 1)');
     console.error('        ak playbook rubric <이름> <상태>            채점 관문의 기준표·판정 형식');
     console.error('        ak playbook verdict <결과 파일>             판정 읽기 (PASS·PASS_WITH_NOTES 0 / CHANGES_REQUIRED 1 / 없음 3)');
+    console.error('        ak playbook next <이름> <상태>              다음 할 일 (상태<TAB>종류<TAB>역할<TAB>안내)');
+    console.error('        ak playbook roles | pairs                 플레이북 역할 목록 · 다른 엔진이어야 하는 역할 짝');
     process.exit(2);
   };
   try {
+    if (cmd === 'next' && ref && status) { const n = next(ref, status); console.log([n.status, n.kind, n.role, n.text].join('\t')); process.exit(0); }
+    if (cmd === 'roles') { for (const r of playbookRoles()) console.log(r.role + '\t' + r.playbook); process.exit(0); }
+    if (cmd === 'pairs') { for (const x of pairs()) console.log(x.join(' ')); process.exit(0); }
     if (cmd === 'run' && ref && status) {
-      const results = runChecks(ref, status, workdir || process.cwd());
+      const results = runChecks(ref, status, workdir || process.cwd(), process.argv[6]);
       for (const r of results) {
         console.log(`${r.ok ? '✔' : '✖'} ${r.check}${r.ok ? '' : ' — ' + r.why}`);
         if (r.output) console.log(r.output.split('\n').slice(-20).map((l) => '    ' + l).join('\n'));

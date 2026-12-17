@@ -1,0 +1,7 @@
+{
+  "files": [
+    { "source": "locales/en.json", "target": "locales/ja.json" }
+  ],
+  "maxLength": {},
+  "maxLengthRatio": 0
+}

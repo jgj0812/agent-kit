@@ -19,6 +19,13 @@ function build() {
   for (const f of targets) {
     const { id, worktree, blockers } = f;
     if (!requested.length && closed(f.status) && !f.specDirty) continue;
+    if (f.playbook !== 'dev') {   // 개발이 아닌 작업: 플레이북의 남은 단계 (worktree 없음)
+      if (rule === '3') blockers.push('역할 배정 위반');
+      const steps = playbookSteps(f, team);
+      delegations += steps.filter(s => s.role).length;
+      features.push({ ...f, settings: {}, steps });
+      continue;
+    }
     if (worktree === '재사용' && !closed(f.status)) reusedWorktrees++;
     if (worktree === '생성') newWorktrees++;
     const from = f.type === 'bug' && f.status === 'draft' ? 3 : start.get(f.status);
@@ -61,12 +68,29 @@ function build() {
   return { conductor: process.env.AK_CONDUCTOR, features, warnings, groups, delegations, newWorktrees, reusedWorktrees };
 }
 
+function playbookSteps(f, team) {
+  const pb = require('./playbook'), p = pb.load(f.playbook), seq = pb.order(f.playbook);
+  let at = seq.indexOf(f.status);
+  if (at < 0) at = seq.indexOf((p.stages.find(s => s.status === f.status) || {}).alt);
+  const { label } = require('./role-meta');
+  return seq.slice(at + 1).map((status) => {
+    const s = p.stages.find(x => x.status === status);
+    const role = s.do && s.do !== 'conductor' ? s.do : '';
+    if (s.gate === 'human' || s.gate === 'command') return { label: status + ' (사용자 확인)', user: true };
+    if (s.gate === 'check') return { label: status + ' (기계 검사)', mode: 'check' };
+    if (!role) return status === 'done' ? { label: '끝', user: true } : { label: status, mode: 'conductor' };
+    const r = team.get(role);
+    if (!r) throw Error('역할 배정 누락: ' + role);
+    return { label: label(role) + (s.gate === 'rubric' ? ' 채점' : ''), role, engine: r.engine, model: r.model || r.default_model };
+  });
+}
+
 function display(plan) {
   console.log('실행 전 계획 · 지휘자 ' + plan.conductor);
   for (const warning of plan.warnings) console.log(warning);
   if (!plan.features.length) console.log('진행할 기능이 없습니다.');
   for (const f of plan.features) {
-    console.log('\n' + f.id + ' · ' + f.status + ' · worktree ' + f.worktree);
+    console.log('\n' + f.id + ' · ' + f.status + (f.playbook && f.playbook !== 'dev' ? ' · ' + f.playbook + ' 플레이북' : ' · worktree ' + f.worktree));
     if (f.progress) console.log('  '+require('./steps').summary(f.progress));
     if (f.dependencies.length) console.log('  선행 기능  ' + f.dependencies.join(', '));
     for (const reason of f.blockers) console.log('  ⚠ ' + reason);

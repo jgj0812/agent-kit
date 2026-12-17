@@ -2,6 +2,19 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.75.0 (2026-12-17)
+- 기능: 개발이 아닌 일을 맡기는 `/ak:task` 와 첫 작업 유형 **번역**(`translation`)을 더했습니다. "이 게임 문자열을 일본어로 번역해 줘" 처럼 말하면 요청서 → 용어집 → 번역 → 기계 검사 → 채점 → 결과 승인 순서로, 역할마다 다른 엔진에 나눠 맡깁니다. 작업 하나가 목표 언어 하나이고 worktree 없이 진행합니다. 플레이북 4단계입니다 (설계안: `docs/proposals/playbooks.md`).
+  - 역할: 용어 정리(`terminologist`, `specs/<id>/glossary.csv` 만 씀), 번역(`translator`), 현지화 검토(`loc-reviewer`, 읽기 전용 채점).
+  - 기계 검사(`ak playbook run translation checked . '<id>'`): 빠진·남는 키, 자리표시자(`{name}`·`%s`·태그), 줄바꿈 수, 글자 수(`maxLength`·`maxLengthRatio`), 용어집 번역어.
+  - 승인은 개발과 같은 `/ak:approve <id>` (직접 입력). 진행 중인 번역 작업은 `ak resume`·`ak plan`·`ak state` 에 함께 나옵니다. 자리 비움 구현 대기열에는 들어가지 않습니다.
+- 기능: `/ak:team` 이 플레이북 역할도 배정합니다 (`team.sh set translator agy`, 설정 키 `TRANSLATOR`·`TERMINOLOGIST`·`LOC_REVIEWER`). 비워 두면 번역 = 구현자, 용어 정리 = 테스트 작성자, 현지화 검토 = 리뷰어와 같은 엔진입니다. 번역과 현지화 검토가 같은 엔진이면 확인을 묻습니다. 배정표에는 직접 정했을 때만 보입니다 (`team.sh show --all`).
+- 기능: `ak playbook next <플레이북> <상태>`(다음 할 일), `ak playbook roles`·`pairs`. 검사 스크립트가 작업 id 를 받습니다 (`ak playbook run … [작업 폴더] [작업 id]`).
+- 고침: `delegate.sh` 의 쓰기 범위 검사(종료코드 6)가 맡기기 전부터 바뀌어 있던 파일은 빼고 봅니다. 메인 체크아웃에서 일하는 역할이 사용자가 고치던 파일 때문에 걸리지 않습니다.
+- [프로젝트] 승인 훅(`.githooks/pre-commit`)이 번역 작업의 단계를 압니다. `/ak:upgrade-project` 가 교체합니다.
+  - `playbook: translation` 작업은 단계를 한 단계씩만 넘길 수 있고(뒤로는 자유), `-approved` 단계는 `/ak:approve` 토큰이 필요합니다.
+  - 요청서 승인 뒤 `specs/<id>/translation.json`, 용어집 승인 뒤 `specs/<id>/glossary.csv` 를 바꾸는 커밋을 막습니다. 고쳐야 하면 상태를 그 승인 앞으로 되돌리는 커밋에서 함께 고치고 다시 승인받습니다.
+  - 개발 작업의 검사는 그대로입니다.
+
 ## 1.74.0 (2026-12-17)
 - 기능: 플레이북 단계의 관문을 실행하는 도구를 더했습니다. 지금 개발 흐름은 그대로이고, 번역·기획·보고서 플레이북이 쓸 준비입니다. 플레이북 3단계입니다 (설계안: `docs/proposals/playbooks.md`).
   - `ak playbook run <플레이북> <단계> [작업 폴더]`: 기계 검사 관문. 플레이북 폴더 안의 `.js` 검사 스크립트만 작업 폴더에서 실행합니다(작업자가 고칠 수 있는 프로젝트 파일은 실행하지 않음). 검사마다 시간 제한(`AK_CHECK_TIMEOUT`, 기본 120초)이 있고 출력의 인증값은 가립니다. 하나라도 미달이면 종료코드 1.

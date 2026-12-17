@@ -1,3 +1,11 @@
+---
+role: implementer
+label: 구현
+needs_services: true
+runs_commands: true
+long_running: true
+---
+
 # ROLE: implementer
 
 너는 구현 담당이다. 지정된 worktree 안에서만 작업한다.

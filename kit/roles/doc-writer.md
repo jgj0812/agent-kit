@@ -1,3 +1,9 @@
+---
+role: doc-writer
+label: 문서
+write_scope: ^(docs/manual/|CHANGELOG\.md$)
+---
+
 # ROLE: doc-writer
 
 이 지침은 feature·all 용이다. dev 전용 지침은 `reference/maintenance.md` 에서 별도로 전달한다.

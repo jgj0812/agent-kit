@@ -46,20 +46,47 @@ CONF="$KIT_DIR/agents.conf"
 source "$DELEGATE_BIN/delegate-herdr.sh"
 source "$DELEGATE_BIN/delegate-fallback.sh"
 source "$DELEGATE_BIN/delegate-engines.sh"
+source "$DELEGATE_BIN/role-meta.sh"
+
+# --- 역할 지침과 성질(머리말) -------------------------------------------------
+# 외부 에이전트는 작업 폴더 밖(~/.agent-kit)을 못 읽을 수 있으므로 지침 내용을 프롬프트에 직접 넣는다.
+# 읽기 전용·쓰기 범위·의존 서비스·기본 엔진 같은 성질은 지침 머리말에서 읽는다 (role-meta.sh)
+ROLE_FILE="$KIT_DIR/roles/$ROLE.md"
+# 작업 전 머리말로 범위를 고정한다. 본문에 인용된 모드는 무시한다.
+if [[ "$ROLE" == doc-writer && -f "$PROMPT_FILE" && "$(head -n 2 "$PROMPT_FILE" | tr -d '\r')" == $'ROLE: doc-writer\n모드: dev' ]]; then
+  ROLE_FILE="$KIT_DIR/reference/maintenance.md"
+fi
+role_meta_read "$ROLE_FILE" "$ROLE"
+WRITE_SCOPE="$RM_WRITE_SCOPE"
+
+# 쓰는 엔진이 이 PC 에서 쓸 수 있는지 (기본 엔진 고르기용). claude 는 늘 쓸 수 있다
+engine_usable() {
+  local e="$1"
+  [[ " ${DISABLED_ENGINES:-} " == *" $e "* ]] && return 1
+  case "$e" in
+    claude) return 0 ;;
+    copilot) [[ -n "${COPILOT_BIN:-}" ]] || command -v copilot >/dev/null 2>&1 || command -v copilot.cmd >/dev/null 2>&1 || command -v copilot.exe >/dev/null 2>&1 \
+               || ls "${APPDATA:-/nonexistent}/npm/copilot"* >/dev/null 2>&1 || ls "${LOCALAPPDATA:-/nonexistent}/GitHubCopilotCLI/copilot"* >/dev/null 2>&1 ;;
+    codex|agy) local g="$(printf %s "$e" | tr a-z A-Z)_BIN"; [[ -n "${!g:-}" ]] || command -v "$e" >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
 
 KEY="$(echo "$ROLE" | tr 'a-z-' 'A-Z_')"            # test-writer -> TEST_WRITER
-[[ "$KEY" == SIMPLIFIER && -z "${SIMPLIFIER:-}" ]] && SIMPLIFIER="${IMPLEMENTER:-claude}"   # 정리는 기본으로 구현자와 같은 엔진
-# GitHub 역할은 기본으로 Copilot (설치돼 있고 꺼져 있지 않으면), 아니면 claude
-if [[ "$KEY" == GITHUB && -z "${GITHUB:-}" ]]; then
-  GITHUB=claude; [[ " ${DISABLED_ENGINES:-} " != *" copilot "* ]] && { [[ -n "${COPILOT_BIN:-}" ]] || command -v copilot >/dev/null 2>&1 || command -v copilot.cmd >/dev/null 2>&1 || command -v copilot.exe >/dev/null 2>&1 \
-    || ls "${APPDATA:-/nonexistent}/npm/copilot"* >/dev/null 2>&1 || ls "${LOCALAPPDATA:-/nonexistent}/GitHubCopilotCLI/copilot"* >/dev/null 2>&1; } && GITHUB=copilot
+# 배정이 비었으면 지침 머리말의 기본 엔진 (정리: 구현자와 같은 엔진, GitHub: Copilot 이 있으면 copilot 아니면 claude)
+if [[ -n "$RM_DEFAULT_ENGINE" && -z "${!KEY:-}" && "$KEY" =~ ^[A-Z][A-Z0-9_]*$ ]]; then
+  case "$RM_DEFAULT_ENGINE" in
+    role:*) _ref="$(printf %s "${RM_DEFAULT_ENGINE#role:}" | tr 'a-z-' 'A-Z_')"; printf -v "$KEY" '%s' "${!_ref:-claude}" ;;
+    *) printf -v "$KEY" '%s' claude
+       for _e in $RM_DEFAULT_ENGINE; do engine_usable "$_e" && { printf -v "$KEY" '%s' "$_e"; break; }; done ;;
+  esac
 fi
 ENGINE="${AK_ENGINE:-${!KEY:-claude}}"      # AK_ENGINE: 점검(/doctor)처럼 역할 배정과 상관없이 특정 엔진을 시험할 때
 # 역할별 모델: AK_MODEL(이번 한 번만, 예: /implement 003 --model neon xhigh) > <엔진>_MODEL_<역할> (agents.conf, /team 으로 설정)
 MODEL_VAR="$(echo "$ENGINE" | tr 'a-z' 'A-Z')_MODEL_${KEY}"
 MODEL="${AK_MODEL:-${!MODEL_VAR:-}}"
-# 읽고 요약만 하는 역할(되읽기·GitHub 정리)은 설정이 없으면 Claude 를 sonnet 으로 (토큰 절약). 지휘자 모델을 쓰려면 CLAUDE_MODEL_<역할>="inherit"
-if [[ -z "${AK_MODEL:-}" && -z "${!MODEL_VAR+x}" && "$ENGINE" == claude && ( "$KEY" == SPEC_READER || "$KEY" == GITHUB ) ]]; then MODEL="sonnet"; fi
+# 읽고 요약만 하는 역할(머리말 light: 되읽기·GitHub 정리)은 설정이 없으면 Claude 를 sonnet 으로 (토큰 절약). 지휘자 모델을 쓰려면 CLAUDE_MODEL_<역할>="inherit"
+if [[ -z "${AK_MODEL:-}" && -z "${!MODEL_VAR+x}" && "$ENGINE" == claude && $RM_LIGHT == 1 ]]; then MODEL="sonnet"; fi
 ERR_FILE="$OUT_FILE.err"
 LOG_FILE="$OUT_FILE.log"
 JSONL_FILE="$OUT_FILE.jsonl"
@@ -89,15 +116,7 @@ if [[ "$ENGINE" == "claude" ]]; then
   CLAUDE_CLI=1
 fi
 
-# --- 역할 지침을 프롬프트 앞에 붙인다 ---------------------------------------
-# 외부 에이전트는 작업 폴더 밖(~/.agent-kit)을 못 읽을 수 있으므로 내용을 직접 넣는다.
-ROLE_FILE="$KIT_DIR/roles/$ROLE.md"
-# 작업 전 머리말로 범위를 고정한다. 본문에 인용된 모드는 무시한다.
-DOC_ALLOWED='^(docs/manual/|CHANGELOG\.md$)'
-if [[ "$ROLE" == doc-writer && "$(head -n 2 "$PROMPT_FILE" | tr -d '\r')" == $'ROLE: doc-writer\n모드: dev' ]]; then
-  ROLE_FILE="$KIT_DIR/reference/maintenance.md"
-  DOC_ALLOWED='^docs/maintenance/'
-fi
+# --- 역할 지침을 프롬프트 앞에 붙인다 (ROLE_FILE 은 위에서 정함, 머리말은 빼고) ---------
 [[ -f "$ROLE_FILE" || "$ENGINE" == watch ]] || { echo "role file not found: $ROLE_FILE" >&2; exit 2; }
 TASK_TEXT="$(node "$KIT_DIR/bin/evidence.js" < "$PROMPT_FILE")" || exit 2
 FULL_PROMPT="$TASK_TEXT
@@ -106,7 +125,7 @@ FULL_PROMPT="$TASK_TEXT
 너는 지휘자가 맡긴 작업자다. 아래 역할 지침만 따르고, 역할 밖의 일(스펙 변경, 다른 기능 작업, 사용자에게 질문)은 하지 않는다. 질문이 필요하면 멈추고 최종 메시지에 'BLOCKED: <이유>' 로 보고한다.
 아래는 이 역할의 지침이다. 반드시 따른다. 응답·오류·증거에서 인증값과 개인정보를 제거하고 필요한 근거만 남긴다.
 
-$(cat "$ROLE_FILE" 2>/dev/null)"
+$(role_meta_body "$ROLE_FILE" 2>/dev/null)"
 
 # 사용자가 회고로 쌓은 전역 규칙(LOCAL.md)이 있으면 외부 에이전트에게도 전달한다
 if [[ -f "$KIT_DIR/LOCAL.md" ]] && grep -qE '^- ' "$KIT_DIR/LOCAL.md"; then
@@ -120,7 +139,7 @@ fi
 # 의존 서비스(DB 등): 테스트를 돌리는 역할이면 맡기기 전에 지휘자 권한으로 띄우고 접속 정보를 알려 준다
 # (Codex·agy 는 샌드박스 안이라 docker 를 쓸 수 없다). 설정: 프로젝트 .agents/project.conf 의 SERVICES_*
 SERVICES_ON=0
-case "$ROLE" in test-writer|implementer) ;; *) SKIP_SERVICES=1 ;; esac
+[[ $RM_NEEDS_SERVICES == 1 ]] || SKIP_SERVICES=1   # 머리말 needs_services (테스트·구현)
 [[ "$ENGINE" == watch ]] && SKIP_SERVICES=1   # 서브에이전트 지켜보기 칸: 엔진을 실행하지 않는다   # 리뷰·문서는 테스트를 돌리지 않는다
 if [[ -z "${SKIP_SERVICES:-}" && -z "$WHICH" ]]; then
   svc_out="$(cd "$WORKDIR" && bash "$KIT_DIR/bin/services.sh" up 2>&1)"; svc_rc=$?
@@ -222,8 +241,8 @@ fi
 
 # --- reviewer 무결성 검사용 스냅샷 -----------------------------------------
 snapshot() { git -C "$WORKDIR" status --porcelain 2>/dev/null; git -C "$WORKDIR" rev-parse HEAD 2>/dev/null; }
-# 이름이 reviewer 로 끝나는 역할은 읽기 전용이다
-IS_REVIEWER=0; [[ "$ROLE" == *reviewer || "$ROLE" == spec-reader || "$ROLE" == github ]] && IS_REVIEWER=1   # 읽기 전용 역할 (github: 지휘자가 모은 자료를 읽고 초안·분석을 보고로)
+# 읽기 전용 역할 (머리말 readonly: 리뷰·설계검토·되읽기·GitHub 정리)
+IS_REVIEWER=$RM_READONLY
 [[ $IS_REVIEWER == 1 ]] && BEFORE="$(snapshot)"
 
 # --- Herdr 패널 준비 ---------------------------------------------------------
@@ -320,12 +339,13 @@ if [[ $IS_REVIEWER == 1 ]]; then
   fi
 fi
 
-if [[ "$ROLE" == "doc-writer" ]]; then
+# 쓰기 범위 (머리말 write_scope: 문서 작성자는 docs/manual·CHANGELOG, dev 모드는 docs/maintenance)
+if [[ -n "$WRITE_SCOPE" ]]; then
   # 이동 전 경로도 검사하고 한글 파일명을 그대로 받는다.
   DOC_STATUS="$(git -C "$WORKDIR" -c core.quotePath=false status --porcelain --no-renames --untracked-files=all)" || exit 6
-  OUTSIDE="$(cut -c4- <<< "$DOC_STATUS" | grep -vE "$DOC_ALLOWED" || true)"
+  OUTSIDE="$(cut -c4- <<< "$DOC_STATUS" | grep -vE "$WRITE_SCOPE" || true)"
   if [[ -n "$OUTSIDE" ]]; then
-    echo "WARNING: doc-writer 가 허용 범위 밖의 파일을 변경했습니다 ($DOC_ALLOWED)" >&2
+    echo "WARNING: $ROLE 가 허용 범위 밖의 파일을 변경했습니다 ($WRITE_SCOPE)" >&2
     echo "$OUTSIDE" | sed 's/^/   - /' >&2
     exit 6
   fi

@@ -1,3 +1,10 @@
+---
+role: test-writer
+label: 테스트
+needs_services: true
+runs_commands: true
+---
+
 # ROLE: test-writer
 
 너는 테스트 작성 담당이다. 구현 코드는 쓰지 않는다.

@@ -1,5 +1,6 @@
 # delegate.sh 공용 실행 파일 탐색·Herdr 패널/App 배치 모듈 (source 전용)
 # delegate.sh·herdr-check.sh·runs.sh·usage.sh 가 source 한다.
+source "$(dirname "${BASH_SOURCE[0]}")/role-meta.sh"   # role_label 이 지침 머리말을 읽는다
 
 # 실행 파일 찾기: Git Bash 에서 안 보이는 Windows 설치(npm 의 .cmd, 앱 실행 별칭 .exe 등)까지 찾는다
 # 설정에 CODEX_BIN / AGY_BIN / COPILOT_BIN 이 있으면 그 경로를 우선 쓴다
@@ -122,7 +123,7 @@ herdr_pane_ids() {  # 세션의 모든 패널 id
   herdr api snapshot 2>/dev/null | grep -oE "\"($(pane_re)|[A-Za-z0-9_-]+:p[0-9]+)\"" | tr -d '"' | sort -u
 }
 
-role_label() { case "$ROLE" in simplifier) echo 정리;; test-writer) echo 테스트;; implementer) echo 구현;; reviewer) echo 리뷰;; doc-writer) echo 문서;; design-reviewer) echo 설계검토;; spec-reader) echo 되읽기;; github) echo GitHub;; doctor) echo 점검;; *) echo "$ROLE";; esac; }
+role_label() { if [[ -n "${ROLE:-}" ]]; then role_meta_label "$ROLE"; fi; }   # 지침 머리말 label (role-meta.sh)
 
 # 지금 떠 있는 키트 칸 (runner 가 살아 있거나, 끝났지만 결과를 보여 주는 중) — .pane 표시 파일로 센다
 open_splits() {

@@ -34,7 +34,7 @@ function subTranscript(tp, id) {   // ~/.claude/projects/<p>/<session>.jsonl →
   if (!tp || !id) return '';
   return path.join(tp.replace(/\.jsonl$/, ''), 'subagents', `agent-${id}.jsonl`);
 }
-const LABEL = { 'test-writer': '테스트', implementer: '구현', reviewer: '리뷰', 'doc-writer': '문서', 'design-reviewer': '설계검토', 'spec-reader': '되읽기', simplifier: '정리', github: 'GitHub' };
+const roleLabel = require('./role-meta').label;   // 역할 이름표는 지침 머리말 label
 
 function main(input) {
   let h; try { h = JSON.parse(input || '{}'); } catch (e) { return; }
@@ -51,7 +51,7 @@ function main(input) {
   if (ev === 'SubagentStart') {
     // 같은 서브에이전트에 훅이 두 번 불려도(1.25.0 이전 프로젝트 settings.json 의 훅 + ak claude 플러그인 훅) 한 번만 — Herdr 칸이 두 개 뜨지 않게
     try { fs.writeFileSync(path.join(dir, `${id}.started`), '', { flag: 'wx' }); } catch (e) { return; }
-    m = { id, type, label: LABEL[type] || type, start: Date.now(), status: 'running', transcript: subTranscript(h.transcript_path, id), cwd: h.cwd || root, session: h.session_id || '' };
+    m = { id, type, label: roleLabel(type) || type, start: Date.now(), status: 'running', transcript: subTranscript(h.transcript_path, id), cwd: h.cwd || root, session: h.session_id || '' };
     fs.writeFileSync(f, JSON.stringify(m, null, 1));
     // 오래된 기록 정리 (7일)
     try { for (const x of fs.readdirSync(dir)) { const p = path.join(dir, x); if (Date.now() - fs.statSync(p).mtimeMs > 7 * 864e5) fs.unlinkSync(p); } } catch (e) {}
@@ -63,7 +63,7 @@ function main(input) {
       const cmd = `node ${shQ(path.join(KIT, 'bin', 'subwatch.js'))} follow ${shQ(id)} --root ${shQ(root)}`;
       try {
         const p = spawn(require('./gitbash')(), [path.join(KIT, 'bin', 'delegate.sh'), KIT_ROLES.includes(type) ? type : 'reviewer', h.cwd || root, prompt, out],
-          { detached: true, stdio: 'ignore', cwd: root, windowsHide: true, env: { ...process.env, AK_ENGINE: 'watch', AK_WATCH_CMD: cmd, AK_WATCH_LABEL: LABEL[type] || type } });
+          { detached: true, stdio: 'ignore', cwd: root, windowsHide: true, env: { ...process.env, AK_ENGINE: 'watch', AK_WATCH_CMD: cmd, AK_WATCH_LABEL: roleLabel(type) || type } });
         p.unref();
       } catch (e) {}
     }
@@ -71,7 +71,7 @@ function main(input) {
     m.status = 'done'; m.end = Date.now();
     if (h.last_assistant_message) m.last = String(h.last_assistant_message).slice(0, 2000);
     if (!m.transcript) m.transcript = subTranscript(h.transcript_path, id);
-    m.id = id; m.type = m.type || type; m.label = m.label || LABEL[type] || type;
+    m.id = id; m.type = m.type || type; m.label = m.label || roleLabel(type) || type;
     fs.writeFileSync(f, JSON.stringify(m, null, 1));
   }
 }

@@ -9,6 +9,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   runs.sh sub [id|역할] [--follow]       Claude 서브에이전트 — 목록 / 기록 / 실시간 따라가기 (다른 창에서)
 set -u
 KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+source "$(dirname "${BASH_SOURCE[0]}")/role-meta.sh"   # 역할 이름표 (지침 머리말 label)
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 MAIN="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo "$ROOT/.git")")"
 RUNS="$MAIN/.agents/runs"
@@ -23,7 +24,7 @@ fmt_epoch() {
 title_of() { local b="$1" t; t="$(sed -n 's/^title=//p' "$b.pane" 2>/dev/null)"; [[ -n "$t" ]] && { echo "$t"; return; }
   local h; h="$(head -1 "$b.log" 2>/dev/null)"; local role eng; role="$(sed -n 's/.*role=\([^ ]*\).*/\1/p' <<<"$h")"; eng="$(sed -n 's/.*engine=\([^ ]*\).*/\1/p' <<<"$h")"
   local n lb; n="$(basename "$b" .out.md)"
-  case "$role" in test-writer) lb=테스트;; implementer) lb=구현;; reviewer) lb=리뷰;; doc-writer) lb=문서;; design-reviewer) lb=설계검토;; spec-reader) lb=되읽기;; simplifier) lb=정리;; github) lb=GitHub;; doctor) lb=점검;; *) lb="${role:-?}";; esac
+  lb="$(role_meta_label "$role")"
   echo "${n%-$role} · $lb · ${eng:-?}"; }
 state_of() { local b="$1"
   if grep -q '\] 종료 (코드' "$b.log" 2>/dev/null; then grep '\] 종료 (코드' "$b.log" | tail -1 | sed 's/^\[[^]]*\] //'

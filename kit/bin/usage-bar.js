@@ -284,11 +284,7 @@ function readAgySubagents(payload) {
   return { text: `🧩 ${names}${active.length > 1 ? ' ' + active.length + '개' : ''}`, stale: false };
 }
 
-const ROLE_LABEL = {
-  'test-writer': '테스트', implementer: '구현', reviewer: '리뷰',
-  'doc-writer': '문서', 'design-reviewer': '설계검토', 'spec-reader': '되읽기',
-  simplifier: '정리', github: 'GitHub', doctor: '점검',
-};
+const roleLabel = require('./role-meta').label;   // 역할 이름표는 지침 머리말 label
 
 function isPidAlive(pid) {
   const n = Number(pid);
@@ -348,7 +344,7 @@ function readActiveDelegates(cwd) {
         const firstLine = info.head.split(/\r?\n/)[0] || '';
         const role = (firstLine.match(/\brole=([^\s]+)/) || [])[1] || '';
         const eng = (firstLine.match(/\bengine=([^\s]+)/) || [])[1] || '';
-        run.push({ label: ROLE_LABEL[role] || role || '위임', engine: eng, last: info.mtimeMs });
+        run.push({ label: roleLabel(role) || '위임', engine: eng, last: info.mtimeMs });
       }
       if (!run.length) return null;
       const last = Math.max(...run.map((r) => r.last));

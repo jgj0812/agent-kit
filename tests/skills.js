@@ -106,6 +106,9 @@ function checkBody(skill, body) {
     const words = c.rest.trim().split(/ +/).filter(Boolean);
     words.forEach((w, i) => {
       if (/^--[a-z][a-z0-9-]*$/.test(w)) { if (!code.includes(w) && !code.includes(`'${w.slice(2)}'`)) bad(skill, `${c.tool} 에 없는 옵션 ${w}  ← ${c.src}`); }
+      else if (i === 0 && c.tool === 'delegate') {   // delegate 의 첫 인자는 역할 = 지침 파일 roles/<역할>.md (1.72.0)
+        if (/^[a-z][a-z0-9-]*$/.test(w) && !fs.existsSync(path.join(kit, 'roles', w + '.md'))) bad(skill, `역할 지침이 없는 역할 ${w}  ← ${c.src}`);
+      }
       else if (i === 0 && /^[a-z][a-z0-9-]*$/.test(w) && !code.includes(w)) bad(skill, `${c.tool} 에 없는 하위 명령 ${w}  ← ${c.src}`);
     });
   }

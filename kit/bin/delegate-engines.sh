@@ -34,10 +34,10 @@ run_engine_codex() {
   CODEX="$(resolve_bin codex "${CODEX_BIN:-}")" || fail "codex 실행 파일을 찾지 못했습니다. bash ~/.agent-kit/bin/herdr-check.sh 또는 env.sh --check 로 확인하고, 필요하면 ~/.agent-kit/agents.conf 의 CODEX_BIN 을 지정하세요."
   SANDBOX="workspace-write"
   [[ $IS_REVIEWER == 1 ]] && SANDBOX="read-only"
-  # 역할별 추론 강도: CODEX_EFFORT_<ROLE> (설정이 없으면 되읽기·GitHub 정리는 low, 다른 검토 역할은 medium, 나머지는 codex 기본값)
+  # 역할별 추론 강도: CODEX_EFFORT_<ROLE> (설정이 없으면 가벼운 역할(머리말 light: 되읽기·GitHub 정리)은 low, 다른 검토 역할은 medium, 나머지는 codex 기본값)
   EFFORT_VAR="CODEX_EFFORT_${KEY}"
   if [[ -n "${!EFFORT_VAR+x}" ]]; then EFFORT="${!EFFORT_VAR}"
-  elif [[ $KEY == SPEC_READER || $KEY == GITHUB ]]; then EFFORT="low"
+  elif [[ $RM_LIGHT == 1 ]]; then EFFORT="low"
   elif [[ $IS_REVIEWER == 1 ]]; then EFFORT="medium"
   else EFFORT=""; fi
   [[ -n "$EFFORT" ]] && EFFORT_ARGS=(-c "model_reasoning_effort=\"$EFFORT\"")
@@ -79,8 +79,8 @@ run_engine_agy() {
   # 업데이트는 사용자가 직접 여는 ak agy 지휘자 세션에서 받는다. 값은 'true' 여야 한다
   local -x AGY_CLI_DISABLE_AUTO_UPDATE=true
   AGY="$(resolve_bin agy "${AGY_BIN:-}")" || fail "agy 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command agy).Source 로 경로를 확인해 ~/.agent-kit/agents.conf 의 AGY_BIN 에 넣어 주세요."
-  # 역할별 제한시간: AGY_TIMEOUT_<ROLE>, 없으면 AGY_TIMEOUT (구현은 테스트를 여러 번 돌리므로 기본 60m)
-  TO_VAR="AGY_TIMEOUT_${KEY}"; TO_DEF=30m; [[ $KEY == IMPLEMENTER ]] && TO_DEF=60m
+  # 역할별 제한시간: AGY_TIMEOUT_<ROLE>, 없으면 AGY_TIMEOUT (머리말 long_running 인 구현은 테스트를 여러 번 돌리므로 기본 60m)
+  TO_VAR="AGY_TIMEOUT_${KEY}"; TO_DEF=30m; [[ $RM_LONG_RUNNING == 1 ]] && TO_DEF=60m
   agy_to="${!TO_VAR:-${AGY_TIMEOUT:-$TO_DEF}}"
   [[ $IS_REVIEWER == 1 && -n "${AGY_REVIEWER_MODE:-}" ]] && MODE_ARGS=(--mode "$AGY_REVIEWER_MODE")
   AGY_ARGS=(--print-timeout "${agy_to:-30m}" ${MODE_ARGS[@]+"${MODE_ARGS[@]}"})
@@ -125,14 +125,14 @@ run_engine_copilot() {
   COPILOT="$(resolve_bin copilot "${COPILOT_BIN:-}")" || fail "copilot 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command copilot).Source 로 경로를 확인해 ~/.agent-kit/agents.conf 의 COPILOT_BIN 에 넣어 주세요."
   mapfile -t CP_ARGS < <(node "$KIT_DIR/bin/copilot-args.js" "$ROLE" "$WORKDIR" $( (( SERVICES_ON )) && echo --services) | tr -d '\r')
   [[ ${#CP_ARGS[@]} -gt 0 ]] || fail "copilot 권한 인자를 만들지 못했습니다 (node $KIT_DIR/bin/copilot-args.js)"
-  # 역할별 추론 강도: COPILOT_EFFORT_<ROLE> (none|minimal|low|medium|high|xhigh|max, 없으면 되읽기·GitHub 정리는 low, 나머지는 모델 기본)
+  # 역할별 추론 강도: COPILOT_EFFORT_<ROLE> (none|minimal|low|medium|high|xhigh|max, 없으면 가벼운 역할(머리말 light)은 low, 나머지는 모델 기본)
   EFFORT_VAR="COPILOT_EFFORT_${KEY}"
   if [[ -n "${!EFFORT_VAR+x}" ]]; then EFFORT="${!EFFORT_VAR}"
-  elif [[ $KEY == SPEC_READER || $KEY == GITHUB ]]; then EFFORT="low"
+  elif [[ $RM_LIGHT == 1 ]]; then EFFORT="low"
   else EFFORT=""; fi
   [[ -n "$EFFORT" ]] && CP_ARGS+=(--reasoning-effort "$EFFORT")
   [[ -n "$MODEL" ]] && { MODEL_ARGS=(--model "$MODEL"); MODEL_Q="$(printf '%q ' "${MODEL_ARGS[@]}")"; }
-  TO_VAR="COPILOT_TIMEOUT_${KEY}"; TO_DEF=30m; [[ $KEY == IMPLEMENTER ]] && TO_DEF=60m
+  TO_VAR="COPILOT_TIMEOUT_${KEY}"; TO_DEF=30m; [[ $RM_LONG_RUNNING == 1 ]] && TO_DEF=60m
   CTIMEOUT="${!TO_VAR:-${COPILOT_TIMEOUT:-$TO_DEF}}"
   STREAM=0
   [[ "${COPILOT_STREAM:-auto}" != "off" ]] && command -v node >/dev/null 2>&1 && [[ -f "$KIT_DIR/bin/copilot-stream.js" ]] && STREAM=1

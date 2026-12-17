@@ -16,8 +16,9 @@ const [role, workdir] = process.argv.slice(2);
 const services = process.argv.includes('--services');
 if (!role || !workdir) { console.error('사용법: copilot-args.js <role> <workdir> [--services]'); process.exit(2); }
 
-const readOnly = /reviewer$/.test(role) || role === 'spec-reader' || role === 'github';
-const runsCommands = ['test-writer', 'implementer', 'simplifier', 'reviewer'].includes(role);
+// 역할 성질은 지침 머리말에서 (role-meta.js): readonly(리뷰·설계검토·되읽기·GitHub), runs_commands(테스트·구현·정리·리뷰)
+const { meta } = require('./role-meta');
+const { readonly: readOnly, runsCommands } = meta(role);
 
 const allow = new Set(), deny = new Set();
 if (!readOnly) allow.add('write');

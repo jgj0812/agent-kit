@@ -827,6 +827,39 @@ g_delegate() {
   run bash "$KIT/bin/delegate.sh" implementer; expect_rc 2 "인자 부족 2"
   ls "$PROJ/.agents/runs/slots/" 2>/dev/null | grep -q . && bad "동시 실행 자리(slots)가 정리되지 않음" "$(ls "$PROJ/.agents/runs/slots/")" || ok "끝난 실행의 동시 실행 자리 정리"
 
+  section "위임 — 역할 지침 머리말 (1.72.0)"
+  local r_ok=1 r_bad="" rf rn sh js
+  for rf in "$KIT"/roles/*.md "$KIT/reference/maintenance.md"; do
+    rn="$(basename "$rf" .md)"
+    sh="$(KIT_DIR="$KIT" bash -c 'source "$1/bin/role-meta.sh"; role_meta_read "$2" "$3"
+      printf "has=%s\nlabel=%s\nreadonly=%s\nwrite_scope=%s\nneeds_services=%s\nruns_commands=%s\nlight=%s\nlong_running=%s\ndefault_engine=%s\n" \
+        "$RM_HAS" "$RM_LABEL" "$RM_READONLY" "$RM_WRITE_SCOPE" "$RM_NEEDS_SERVICES" "$RM_RUNS_COMMANDS" "$RM_LIGHT" "$RM_LONG_RUNNING" "$RM_DEFAULT_ENGINE"' _ "$KIT" "$rf" "$rn")"
+    js="$(node -e 'const m=require(process.argv[1]).parse(require("fs").readFileSync(process.argv[2],"utf8"),process.argv[3]);const b=v=>v?1:0;
+      console.log(["has="+b(m.has),"label="+m.label,"readonly="+b(m.readonly),"write_scope="+m.writeScope,"needs_services="+b(m.needsServices),
+        "runs_commands="+b(m.runsCommands),"light="+b(m.light),"long_running="+b(m.longRunning),"default_engine="+m.defaultEngine].join("\n"))' "$KIT/bin/role-meta.js" "$rf" "$rn")"
+    [[ "$sh" == "$js" && "$sh" == has=1* ]] || { r_ok=0; r_bad+=" $rn"; }
+  done
+  (( r_ok )) && ok "모든 역할 지침에 머리말이 있고 bash·node 판독이 같음" || bad "역할 머리말 판독 불일치·누락:$r_bad"
+  dl test-writer
+  hasnt "작업자 프롬프트에 머리말이 붙지 않음" "^(role|label|needs_services): " "$FAKE_DIR/codex.prompt"
+  has "머리말을 뺀 지침 본문은 그대로" "^# ROLE: test-writer" "$FAKE_DIR/codex.prompt"
+  printf -- '---\nrole: proofreader\nlabel: 교정\nreadonly: true\n---\n\n# ROLE: proofreader\n교정만 한다.\n' > "$KIT/roles/proofreader.md"
+  dl proofreader AK_ENGINE=codex; expect_rc 0 "새 역할(지침 파일만 추가)도 위임됨"
+  has "머리말 readonly → codex read-only 샌드박스" "--sandbox read-only" "$FAKE_LOG"
+  run bash -c 'cd "$1" && bash "$2/bin/runs.sh"' _ "$PROJ" "$KIT"
+  has "머리말 label 이 실행 목록(runs.sh)에" "001-x · 교정 · codex" -
+  dl proofreader AK_ENGINE=codex FAKE_CODEX=touch; expect_rc 5 "머리말 readonly 역할이 작업 폴더를 고치면 5"
+  rm -f "$PROJ/touched-by-codex.txt"
+  printf -- '---\nrole: translator\nlabel: 번역\nwrite_scope: ^locales/\n---\n\n# ROLE: translator\n' > "$KIT/roles/translator.md"
+  dl translator AK_ENGINE=codex FAKE_CODEX=touch; expect_rc 6 "머리말 write_scope 밖을 고치면 6"
+  has "범위 안내에 역할 이름" "translator 가 허용 범위 밖" -
+  rm -f "$PROJ/touched-by-codex.txt"
+  printf '# ROLE: old-reviewer\n머리말 없음\n' > "$KIT/roles/old-reviewer.md"
+  dl old-reviewer AK_ENGINE=codex; has "머리말 없는 지침은 예전 이름 규칙(…reviewer → 읽기 전용)" "--sandbox read-only" "$FAKE_LOG"
+  printf -- '---\nrole: helper\ndefault_engine: role:implementer\n---\n\n# ROLE: helper\n' > "$KIT/roles/helper.md"
+  dl helper; is "머리말 default_engine role:<역할> → 그 역할의 엔진" "$(engine_used)" "$(grep -E '^IMPLEMENTER=' "$KIT/agents.conf" | tail -1 | cut -d= -f2 | tr -d '"')"
+  rm -f "$KIT"/roles/{proofreader,translator,old-reviewer,helper}.md
+
   section "위임 — Codex 지휘자 배정"
   bash "$KIT/bin/team.sh" conductor codex codex-conductor >/dev/null 2>&1
   dl test-writer AK_CONDUCTOR=codex; expect_rc 0 "Codex 지휘: 테스트 = claude → claude -p"

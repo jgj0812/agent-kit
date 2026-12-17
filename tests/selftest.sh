@@ -456,10 +456,16 @@ g_rules() {
   [[ -z "$bad_list" ]] && ok "/ak:status 스킬 지도에 모든 스킬" || bad "/ak:status 스킬 지도에 빠진 스킬: $bad_list"
   # 1.61.0 dev 매뉴얼: 화면이 있는 앱이면 화면별 API 표·호출 조건·검증 3구분
   bad_list=""; local mnt; mnt="$(cat "$SRC/kit/reference/maintenance.md")"
-  for v in '## 화면별 가이드' '앱 API | 백엔드 API | 화면 동작과 호출 조건 | 호출 코드' '전역 미사용이라고 단정하지 않는다' '실제 환경에서 확인이 필요한 내용'; do
+  # 1.71.0 화면·팝업마다 API 목록·관리 흐름·수정 후 확인, 서버 라우트 기준 API 레퍼런스, 공통 완료 점검표
+  for v in '## 화면 영역' '## 팝업 영역' '## API 레퍼런스' '## 완료 점검표' '앱 API | 백엔드 API | 동작과 호출 조건 | 호출 코드' \
+           '**API 목록**' '**관리 흐름**' '**수정 후 확인**' '앱 API 호출 없음' '사용처 확인 필요' 'UI 가 없는 프로젝트' '프로젝트 개요' \
+           '전역 미사용이라고 단정하지 않는다' '실제 환경에서 확인이 필요한 내용'; do
     grep -qF -- "$v" <<<"$mnt" || bad_list+="'$v' 없음 "
   done
-  [[ -z "$bad_list" ]] && ok "maintenance.md: 화면별 가이드·API 표·검증 구분" || bad "maintenance.md: $bad_list"
+  grep -qiE '라이프마인드|lifemind' <<<"$mnt" && bad_list+="특정 프로젝트명 포함 "
+  grep -qF '완료 점검표' "$SRC/kit/reference/docs-dev.md" || bad_list+="docs-dev.md 가 완료 점검표를 가리키지 않음 "
+  grep -qF '완료 점검표' "$SRC/skills/docs/SKILL.md" || bad_list+="docs 스킬이 완료 점검표를 가리키지 않음 "
+  [[ -z "$bad_list" ]] && ok "maintenance.md: 화면·팝업 영역·API 레퍼런스·완료 점검표(직접·위임 공통)" || bad "maintenance.md: $bad_list"
   # 1.64.0 중단된 /docs dev 이어 하기
   grep -qF '이어 하기: 예' <<<"$mnt" && grep -qF '**이어 하기 확인**' "$SRC/kit/reference/docs-dev.md" && grep -qF 'reference/docs-dev.md' "$SRC/skills/docs/SKILL.md" && grep -qF '**이어 하기**: 남은 `docs/sync-*`' "$SRC/skills/docs/SKILL.md" \
     && grep -qF '남은 `docs/shots-*` 브랜치' "$SRC/skills/shots/SKILL.md" && grep -qF '**기능 밖 중단 작업**' "$SRC/skills/resume/SKILL.md" \

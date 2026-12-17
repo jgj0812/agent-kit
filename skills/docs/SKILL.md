@@ -13,7 +13,7 @@ argument-hint: "<기능 id> | all | dev"
 인자가 정확히 `dev` 이거나 사용자가 개발자(유지보수) 문서를 요청했으면 아래 절만 실행하고 끝낸다. 리뷰·버그 수정·자동 진행 중에는 dev 를 호출하지 않는다.
 
 ## 개발자 유지보수 매뉴얼 (`/docs dev`)
-`~/.agent-kit/reference/docs-dev.md` 를 읽고 그 절차(이어 하기 확인 → 브랜치 → doc-writer 위임 → 검증 → 사용자 승인 뒤 커밋)를 따른다.
+`~/.agent-kit/reference/docs-dev.md` 를 읽고 그 절차(이어 하기 확인 → 브랜치 → doc-writer 위임 → 검증 → 사용자 승인 뒤 커밋)를 따른다. 작성 형식(화면·팝업별 API 목록·관리 흐름·수정 후 확인, 서버 라우트 기준 API 레퍼런스)과 검증 기준은 직접 작성·위임 모두 `~/.agent-kit/reference/maintenance.md` 와 그 완료 점검표 하나를 쓴다.
 
 ## A. 기능 하나 (`/docs <id>`)
 

@@ -466,6 +466,10 @@ g_rules() {
   grep -qF '완료 점검표' "$SRC/kit/reference/docs-dev.md" || bad_list+="docs-dev.md 가 완료 점검표를 가리키지 않음 "
   grep -qF '완료 점검표' "$SRC/skills/docs/SKILL.md" || bad_list+="docs 스킬이 완료 점검표를 가리키지 않음 "
   [[ -z "$bad_list" ]] && ok "maintenance.md: 화면·팝업 영역·API 레퍼런스·완료 점검표(직접·위임 공통)" || bad "maintenance.md: $bad_list"
+  # 1.71.1 이미 문서를 쓴 기능에 /docs <id> 를 다시 할 때 안내
+  grep -qF '**이미 문서를 쓴 기능**' "$SRC/skills/docs/SKILL.md" && grep -qF '`documented`: "<id> 기능 문서는 이미 써 두었어요' "$SRC/skills/docs/SKILL.md" \
+    && grep -qF '`done`: "<id> 기능은 이미 main 에 머지됐어요' "$SRC/skills/docs/SKILL.md" \
+    && ok "docs 스킬: documented 이후 다시 부를 때 안내" || bad "docs 스킬: documented 이후 안내 문구 없음"
   # 1.64.0 중단된 /docs dev 이어 하기
   grep -qF '이어 하기: 예' <<<"$mnt" && grep -qF '**이어 하기 확인**' "$SRC/kit/reference/docs-dev.md" && grep -qF 'reference/docs-dev.md' "$SRC/skills/docs/SKILL.md" && grep -qF '**이어 하기**: 남은 `docs/sync-*`' "$SRC/skills/docs/SKILL.md" \
     && grep -qF '남은 `docs/shots-*` 브랜치' "$SRC/skills/shots/SKILL.md" && grep -qF '**기능 밖 중단 작업**' "$SRC/skills/resume/SKILL.md" \

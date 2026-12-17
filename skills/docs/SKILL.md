@@ -19,6 +19,11 @@ argument-hint: "<기능 id> | all | dev"
 
 ### 0. 사전 확인
 - 메인 체크아웃의 spec 상태가 `review-passed` 또는 `review-skipped`이고 미해결 수정 요구가 없는지 확인.
+- **이미 문서를 쓴 기능**: 상태가 `documented`·`ready`·`pushed`·`done` 이면 다시 맡기지 않는다. 상태도 바꾸지 않는다. 아래처럼 안내하고 끝낸다.
+  - `documented`: "<id> 기능 문서는 이미 써 두었어요 (`git log --oneline -1 -- docs/manual CHANGELOG.md` 로 찾은 문서 커밋을 보여 준다). main 에 머지하려면 **`/finish <id>`** 를 직접 입력해 주세요. 머지 전에 문서를 고치고 싶으면 고칠 곳을 말해 주세요. worktree 에서 `docs/manual/`·`CHANGELOG.md` 만 고쳐 커밋할게요."
+  - `ready`·`pushed`: "<id> 기능은 문서까지 끝나 PR 단계예요. 문서를 고치려면 PR 이 머지된 뒤 **`/docs all`** 로 매뉴얼 전체를 지금 코드에 맞출 수 있어요."
+  - `done`: "<id> 기능은 이미 main 에 머지됐어요. 매뉴얼을 지금 코드에 맞추려면 **`/docs all`** 을 입력해 주세요."
+  - 사용자가 `documented` 에서 고칠 곳을 말하면, 1~3단계의 경로 제한·검증·커밋 절차를 그대로 지켜 고친다. 상태는 `documented` 로 둔다.
 - 스펙의 "사용자 문서 영향"이 `없음`(내부 리팩터링, 개발 도구 등)이면: CHANGELOG 한 줄만 필요한지 판단해 사용자에게 알리고, 매뉴얼 작업 없이 상태를 `documented` 로 바꾼다.
 - worktree(`$REPO/../$NAME.worktrees/$ID`)에 커밋 안 된 변경이 없는지 확인한다 (있으면 먼저 정리·커밋).
 

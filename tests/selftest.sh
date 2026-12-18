@@ -3207,14 +3207,20 @@ g_serve() {
   run bash "$KIT/bin/ak" serve stop; expect_rc 1 "꺼져 있으면 stop 종료코드 1"
   run bash "$KIT/bin/ak" serve autostart bogus; expect_rc 2 "autostart 잘못된 값 거부"
   run env AK_CONDUCTOR=codex bash "$KIT/bin/ak" serve autostart on; expect_rc 3 "에이전트는 자동 시작 등록 불가"
+  run bash "$KIT/bin/ak" attach </dev/null; expect_rc 3 "ak attach: 사람이 보는 터미널이 아니면 거부"
+  run env AK_CONDUCTOR=claude bash "$KIT/bin/ak" attach; expect_rc 3 "ak attach: 에이전트 안에서 거부"
   [[ ! -e "$KIT/state/serve/daemon.json" ]] && ok "거부할 때 서버를 띄우지 않음" || bad "거부했는데 daemon.json 이 생김"
+  run bash "$KIT/bin/ak" claude </dev/null; has "키 입력 창이 아니면 ak claude 는 예전처럼 바로 실행 (ak serve 거치지 않음)" "키트 스킬 플러그인이 없음" -
+  hasnt "ak serve 를 띄우지 않음" "ak serve 를 뒤에서" -
+  has "ak 에 ak serve 우회 조건(AK_SERVE_SESSION·키 입력 창)" 'AK_SERVE_SESSION:-}" && \$_print == 0 && -t 0 && -t 1' "$KIT/bin/ak"
 
   section "ak serve — 엔진별 금지 규칙"
   has "Claude 금지: ak serve" '"Bash\(\*ak serve\*\)"' "$KIT/templates/project/.claude/settings.json"
   has "Claude 금지: serve.js" '"Bash\(\*serve.js\*\)"' "$KIT/templates/project/.claude/settings.json"
   has "Codex 규칙: ak serve 금지" 'pattern = \[\["ak", "ak.cmd"\], "serve"\], decision = "forbidden"' "$KIT/bin/conductor-setup-codex.js"
-  has "agy 권한: ak serve 금지" 'ak\(\\\\.cmd\)\?\\\\s\+serve' "$KIT/bin/conductor-setup-agy.js"
-  has "Claude 금지: ak serve 열쇠 읽기" '"Read\(~/.agent-kit/state/serve/\*\*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "agy 권한: ak serve·attach 금지" '\(serve|attach\)' "$KIT/bin/conductor-setup-agy.js"
+  has "Claude 금지: ak attach·열쇠 읽기" '"Read\(~/.agent-kit/state/serve/\*\*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "Codex 규칙: ak attach 금지" '"attach"\], decision = "forbidden"' "$KIT/bin/conductor-setup-codex.js"
   local hook_in='{"toolName":"powershell","toolArgs":"{\"command\":\"ak serve --https\"}"}'
   run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
   has "Copilot 훅: ak serve 거부" 'deny' -

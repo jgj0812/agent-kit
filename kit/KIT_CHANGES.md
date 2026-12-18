@@ -2,6 +2,17 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.79.2 (2026-12-18)
+- 고침: `ak claude` 를 `ak serve` 아래에서 띄운 터미널에서 `Ctrl+]` 가 여전히 안 먹던 것. Claude Code 가 켜는 kitty 키보드 방식에서는 `Ctrl+]` 가 다른 모양으로 와서 못 알아봤습니다. 창을 뗄 때 그 방식도 끕니다. 진단용 `AK_ATTACH_DEBUG=1`(받은 키 처음 30개를 임시 폴더 `ak-attach-keys.log` 에) 추가.
+
+## 1.79.1 (2026-12-18)
+- 고침: `ak claude` 등을 `ak serve` 아래에서 띄운 터미널에서 `Ctrl+]`(창만 떼기)가 먹지 않던 것. Windows 터미널이 키를 Win32 키 입력 모양으로 보내는 경우도 알아듣고, 창을 떼거나 엔진이 끝날 때 그 입력 모드를 꺼서 셸에 이상한 글자가 찍히지 않게 했습니다.
+
+## 1.79.0 (2026-12-18)
+- 터미널에서 하던 지휘자 작업을 폰·다른 창에서 이어 하기 (Herdr 처럼): 터미널에서 친 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 이 `ak serve` 아래에서 뜹니다. 창을 닫아도 세션이 남고, 폰 웹앱 목록에 보이며, `ak attach` 로 다시 붙습니다. `Ctrl+]` 로 창만 떼기. 예전 방식: `SERVE_ATTACH="off"`.
+- `ak serve` 가 뒤에서 도는 서버가 됐습니다: `ak serve` 창은 주소 안내와 기기 연결 허락만 하고, 닫아도 서버는 계속. `ak serve status`·`ak serve stop`·`ak serve autostart on|off`(Windows 로그인 때 자동 시작) 추가. `SERVE_HTTPS="on"` 설정 추가.
+- [프로젝트] `.claude/settings.json` 금지 목록에 `ak attach`·`serve-attach`·`ak serve` 열쇠 폴더(`~/.agent-kit/state/serve`) 읽기를 더했습니다. Codex·agy·Copilot 금지 규칙도 같이.
+
 ## 1.78.0 (2026-12-17)
 - 기능: **`ak serve`** — 폰·다른 PC 브라우저에서 집 PC 의 지휘자 세션을 보고·치고·승인합니다 (`ak claude`·`ak codex`·`ak agy`·`ak copilot` 모두). 중계 서버 없이 같은 와이파이나 내 VPN(WireGuard·Tailscale)으로 붙습니다. 쓰는 법: `docs/remote.md`.
   - 웹앱에서 엔진과 프로젝트 폴더를 골라 세션을 시작합니다. 여러 기기가 같은 세션을 함께 보고, 터미널 크기는 마지막으로 입력한 기기에 맞춥니다. 폰에는 Esc·Tab·Ctrl·화살표·`/ak:approve`·글 입력(한글용) 버튼 줄이 있고, 홈 화면에 추가할 수 있습니다.

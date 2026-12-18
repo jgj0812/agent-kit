@@ -23,6 +23,17 @@ check('Host: IP·localhost·ts.net 허용', ['192.168.0.5:7317', 'localhost:7317
 check('Host: 다른 이름 거부 (DNS 재바인딩)', !isAllowedHost('evil.example.com:7317') && !isAllowedHost(''));
 check('Host: SERVE_HOSTS 로 더한 이름 허용', isAllowedHost('home-pc.lan:7317', ['home-pc.lan']));
 
+// ---------- 터미널 창 떼기 키 (Ctrl+]) ----------
+{
+  const { findDetach } = require(path.join(APP, 'daemon.js'));
+  check('떼기 키: 0x1d 앞까지 보냄', findDetach('ab\x1dcd') === 'ab');
+  check('떼기 키: Win32 키 입력 모드(ConPTY)의 Ctrl+] 누름', findDetach('x\x1b[221;27;29;1;8;1_\x1b[221;27;29;0;8;1_') === 'x');
+  check('떼기 키: Uc 없이 Vk·Ctrl 로도', findDetach('\x1b[221;27;0;1;4;1_') === '');
+  check('떼기 키: kitty 키보드 방식(Claude Code)의 Ctrl+]', findDetach('a\x1b[93;5u') === 'a' && findDetach('\x1b[93;5:1u') === '' && findDetach('\x1b[93;7u') === '');
+  check('떼기 키: kitty 의 ] 만·Ctrl+] 뗌·다른 Ctrl 키는 무시', [ '\x1b[93;1u', '\x1b[93;5:3u', '\x1b[91;5u', '\x1b[?5u' ].every((x) => findDetach(x) === null));
+  check('떼기 키: Ctrl 없는 ] 와 키 뗌·다른 키는 무시', [ '\x1b[221;27;93;1;0;1_', '\x1b[221;27;29;0;8;1_', '\x1b[65;30;97;1;0;1_q', 'abc' ].every((x) => findDetach(x) === null));
+}
+
 // ---------- 짝짓기·토큰 ----------
 {
   const dir = path.join(TMP, 'auth');

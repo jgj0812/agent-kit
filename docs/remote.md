@@ -1,7 +1,8 @@
 # 폰·다른 PC 에서 이어서 작업하기 (`ak serve`)
 
-`ak serve` 는 지휘자 세션(`ak claude`·`ak codex`·`ak agy`·`ak copilot`)의 터미널을 뒤에서 쥐고 있는 서버입니다.
-폰이나 다른 PC 의 브라우저가 그 세션에 붙어 **보고, 치고, `/ak:approve` 까지** 할 수 있습니다. 여러 기기가 동시에 같은 세션을 볼 수 있습니다.
+`ak serve` 는 지휘자 세션(`ak claude`·`ak codex`·`ak agy`·`ak copilot`)을 뒤에서 쥐고 있는 서버입니다 (Herdr 처럼).
+터미널에서 친 `ak claude` 도 이 서버 아래에서 뜨기 때문에, **터미널에서 하던 작업을 폰·다른 PC 브라우저·다른 터미널 창에서 그대로 이어** 볼 수 있습니다.
+여러 곳이 동시에 같은 세션을 보고, 치고, `/ak:approve` 까지 할 수 있습니다.
 
 - 중계 서버가 없습니다. 브라우저는 집 PC 에 직접 붙습니다 (같은 와이파이, 또는 내 VPN).
 - 네 엔진 모두 같은 방식입니다 (터미널을 그대로 보여 줌).
@@ -18,10 +19,17 @@ ak serve autostart on        # (권장) Windows 로그인 때 서버를 뒤에�
 3. 처음 열면 Windows 방화벽 허용 창이 뜰 수 있습니다. **개인 네트워크만** 허용하세요.
 4. `ak serve` 창은 기기 연결 요청을 묻는 창입니다. 닫거나 `Ctrl+C` 해도 서버는 뒤에서 계속 돕니다.
 
-## 서버 다루기
+## 터미널에서 하던 작업 이어 하기
 
+준비물을 설치한 뒤에는 터미널에서 친 `ak`·`ak claude`·`ak codex`·`ak agy`·`ak copilot` 이 자동으로 `ak serve` 아래에서 뜹니다 (서버가 꺼져 있으면 띄움). 쓰는 느낌은 그대로입니다.
+
+- **창을 닫아도 세션은 계속 돕니다.** 폰 웹앱의 **열린 세션** 목록에 보이고, 누르면 그 화면으로 들어갑니다.
+- **창만 떼기**: `Ctrl+]` → 세션은 계속, 터미널만 돌아옵니다.
+- **다시 붙기**: 아무 터미널에서 `ak attach` (세션이 여러 개면 고르기, 또는 `ak attach <세션 id>`).
+- 엔진을 끝내면(`/exit` 등) 터미널도 끝나고 세션도 목록에서 사라집니다.
 - `ak serve status` — 서버 상태·열린 세션, `ak serve stop` — 서버 끄기 (열린 세션도 끝남).
-- 키트를 업데이트한 뒤에는 열린 세션이 없을 때 `ak serve stop` 한 번 → 다음 `ak serve` 부터 새 버전으로 뜹니다.
+- 예전처럼 터미널에서 바로 실행하려면 `~/.agent-kit/agents.conf` 끝에 `SERVE_ATTACH="off"`.
+- 키트를 업데이트한 뒤에는 열린 세션이 없을 때 `ak serve stop` 한 번 → 다음 `ak claude` 부터 새 버전 서버로 뜹니다.
 
 ## 기기 연결 (폰마다 처음 한 번)
 
@@ -82,8 +90,8 @@ Tailscale 이 깔려 있으면 `~/.agent-kit/agents.conf` 끝에 `SERVE_HTTPS="o
 키트의 승인 잠금은 "사람이 직접 친 `/ak:approve`" 만 믿습니다. `ak serve` 는 이걸 지키려고:
 
 - **폰·브라우저 기기 연결은 PC 의 `ak serve` 창에서 사람이 `y` 를 쳐야만** 됩니다. 기기 토큰은 브라우저 쿠키(HttpOnly)에만 있고, PC 에는 해시만 저장합니다 (`~/.agent-kit/state/serve/devices.json`).
-- `ak serve` 명령(상태·끄기·기기 연결)은 서버를 켤 때마다 새로 만드는 열쇠(`~/.agent-kit/state/serve/local.token`)로 서버와 이야기합니다. 이 PC 에서 온 요청만, 브라우저에서 온 요청은 받지 않습니다.
-- 에이전트 세션 안(`AK_CONDUCTOR`·`CLAUDECODE` 등)이나 키 입력 창이 아닌 곳에서는 `ak serve` 가 거부되고, 네 엔진의 금지 규칙에도 `ak serve`·열쇠 폴더(`state/serve`) 읽기가 들어 있습니다.
+- 이 PC 의 터미널 창(`ak claude`·`ak attach`)은 서버를 켤 때마다 새로 만드는 열쇠(`~/.agent-kit/state/serve/local.token`)로 붙습니다. 이 PC 에서 온 요청만, 브라우저에서 온 요청은 받지 않습니다.
+- 에이전트 세션 안(`AK_CONDUCTOR`·`CLAUDECODE` 등)이나 키 입력 창이 아닌 곳에서는 `ak serve`·`ak attach` 가 거부되고, 네 엔진의 금지 규칙에도 `ak serve`·`ak attach`·열쇠 폴더(`state/serve`) 읽기가 들어 있습니다.
 - **한계**: 같은 PC·같은 Windows 사용자로 도는 프로그램이 작정하고 우회하면(금지 규칙을 피해 열쇠를 읽는 등) 세션에 글을 넣을 수 있습니다. Herdr 처럼 터미널 칸을 관리하는 도구는 모두 같은 한계가 있습니다. 승인 전에 화면의 기능 ID·내용을 꼭 확인하세요.
 - 사설 주소(192.168.x.x·10.x.x.x·172.16~31.x.x·100.64~127.x.x(Tailscale))와 이 PC 에서 온 접속만 받습니다. 다른 사이트에서 보낸 요청(다른 출처)은 거부합니다.
 - 기본 주소는 **HTTP(암호화 없음)** 입니다. VPN 으로 들어오면 VPN 이 암호화하지만, 집 와이파이 안에서는 평문입니다. 공용 와이파이에서는 VPN 이나 HTTPS 로만 쓰세요.
@@ -93,6 +101,7 @@ Tailscale 이 깔려 있으면 `~/.agent-kit/agents.conf` 끝에 `SERVE_HTTPS="o
 
 - PC 가 절전에 들어가면 접속이 끊깁니다. 밖에서 쓸 동안은 절전을 꺼 두세요.
 - `ak serve stop` 하거나 PC 를 다시 켜면 그 안의 세션도 끝납니다. 대화는 엔진에 남아 있으니 새 세션에서 `/resume`(Claude) 이나 `/ak:resume` 으로 이어 하세요.
+- 키보드: 터미널 창은 Windows 콘솔을 거쳐 키를 넘깁니다. 드물게 특수 키 조합(예: Shift+Tab)이나 `Ctrl+]` 가 안 먹으면 `$env:AK_ATTACH_DEBUG = '1'; ak claude` 로 띄워 그 키를 눌러 보세요. 받은 키 처음 30개가 임시 폴더의 `ak-attach-keys.log` 에 남습니다 (조사용, 다른 글은 치지 마세요). 급하면 `SERVE_ATTACH="off"` 로 예전처럼 씁니다.
 - 위임 칸(Herdr)은 웹앱에 보이지 않습니다. `ak serve` 아래 세션의 위임은 백그라운드로 돌고, 지휘자가 결과를 알려 줍니다.
 
 ## 사용하는 준비물과 라이선스

@@ -8,8 +8,10 @@
 //   ak serve devices                 연결된 기기 목록
 //   ak serve revoke <이름>           기기 연결 해제
 //   ak serve --setup                 준비물만 설치 (~/.agent-kit/cache/serve)
+//   ak attach [세션]                  (터미널에서) 열린 세션에 다시 붙기
+// 터미널에서 친 ak claude·ak codex·ak agy·ak copilot 은 이 서버 아래에서 뜬다 (serve-attach.js). Ctrl+] 로 창만 떼기.
 // 설정(agents.conf): SERVE_PORT(기본 7317), SERVE_BIND(예: WireGuard 주소만), SERVE_HOSTS(주소창에 쓸 이름, 쉼표),
-//   SERVE_HTTPS="on"(Tailscale HTTPS 로 띄우기)
+//   SERVE_HTTPS="on"(Tailscale HTTPS 로 띄우기), SERVE_ATTACH="off"(ak <엔진> 을 예전처럼 터미널에서 바로 실행)
 // 종료코드: 0 정상, 1 서버 없음(status·stop), 2 사용법, 3 열 수 없음(에이전트 안·터미널 아님·준비물 없음·Tailscale 없음)
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), crypto = require('crypto');

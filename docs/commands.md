@@ -36,7 +36,7 @@
 | 매뉴얼 스크린샷 / MCP 연결 | `/ak:shots` / `/ak:doctor mcp` |
 | 개발자 유지보수 매뉴얼 전체 생성·갱신 | `/ak:docs dev` (Codex `$ak:docs dev`) → [사용법](workflow.md#개발자-유지보수-매뉴얼) |
 | 닫힌 Herdr 칸 내용 다시 보기 | `/ak:status runs [기능id] [역할]` |
-| [폰·다른 PC 에서 이어서 작업](remote.md) | 집 PC 터미널에서 직접 `ak serve` (Tailscale HTTPS: `ak serve --https`) · 상태·끄기 `ak serve status`·`ak serve stop` · 로그인 때 자동 `ak serve autostart on` · 기기 `ak serve devices`·`ak serve revoke '<이름>'` |
+| [폰·다른 PC 에서 이어서 작업](remote.md) | 집 PC 터미널에서 직접 `ak serve` (Tailscale HTTPS: `ak serve --https`) · 다시 붙기 `ak attach` · 상태·끄기 `ak serve status`·`ak serve stop` · 로그인 때 자동 `ak serve autostart on` · 기기 `ak serve devices`·`ak serve revoke '<이름>'` |
 | 키트 점검 (설치·엔진·권한·실제 실행) | `/ak:doctor` |
 | 누락된 스킬·플러그인·승인 훅 [복구](troubleshooting.md#키트-자동-복구) | 터미널에서 `ak doctor --fix --dry-run`으로 미리 보고 `ak doctor --fix` 실행 |
 | 기존 프로젝트를 새 키트로 올리기 | `/ak:upgrade-project` |

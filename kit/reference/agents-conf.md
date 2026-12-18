@@ -106,6 +106,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 | `SERVE_BIND` | 비어 있음 (모든 주소) | 이 주소에서만 엽니다. 예: WireGuard 주소만 `SERVE_BIND="10.8.0.1"`. 비어 있어도 사설·루프백 주소에서 온 접속만 받습니다. `--https` 이면 늘 `127.0.0.1` |
 | `SERVE_HOSTS` | 비어 있음 | 브라우저 주소창에 IP 대신 쓸 이름 (쉼표로 구분). IP·`localhost`·이 PC 이름·`*.ts.net` 은 늘 허용 |
 | `SERVE_HTTPS` | 비어 있음 | `on` 이면 서버를 Tailscale HTTPS 로 띄웁니다 (로그인 때 자동 시작에도 적용). `ak serve --https` 와 같음 |
+| `SERVE_ATTACH` | `on` | 터미널에서 친 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 을 `ak serve` 아래에서 띄워, 창을 닫아도 세션이 남고 폰·`ak attach` 로 이어 보게 합니다. `off` 면 예전처럼 터미널에서 바로 실행 |
 
 ## 프로젝트별 진행 방식
 

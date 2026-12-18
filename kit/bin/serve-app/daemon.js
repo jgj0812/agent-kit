@@ -63,4 +63,24 @@ const DROP_VARS = [...AGENT_VARS, 'HERDR_PANE_ID', 'HERDR_ENV', 'HC_TERMINAL_ID'
 function cleanEnv(env) { const x = { ...env }; for (const v of DROP_VARS) delete x[v]; return x; }
 function agentVars(env = process.env) { return AGENT_VARS.filter((v) => env[v]); }
 
-module.exports = { paths, request, find, start, readJson, readToken, cleanEnv, agentVars, AGENT_VARS, DROP_VARS };
+// 창 떼기 키(Ctrl+]) 찾기. Windows 의 ConPTY 는 바깥 터미널에 Win32 키 입력 모드(ESC[?9001h)를 켜 달라고 하므로
+// 키가 0x1d 대신 ESC[Vk;Sc;Uc;Kd;Cs;Rc_ 모양으로 올 수 있다 (Vk 221 = ']' 키, Uc 29 = 0x1d, Kd 1 = 누름, Cs 의 4·8 = Ctrl).
+// 돌려줌: 떼기 키 앞까지의 입력 (없으면 null)
+// Claude Code 처럼 kitty 키보드 방식(CSI > … u)을 켜는 엔진 아래에서는 ESC[93;5u 로 온다 (93 = ']', 수식키값-1 의 4 = Ctrl, :3 = 뗌).
+const W32_KEY = /\x1b\[(\d*);(\d*);(\d*);(\d*);(\d*);(\d*)_/g;
+const KITTY_KEY = /\x1b\[93(?::\d*)*;(\d+)(?::(\d+))?u/g;
+function findDetach(s) {
+  const plain = s.indexOf('\x1d');
+  let w = -1;
+  for (const m of s.matchAll(W32_KEY)) {
+    const vk = +m[1], uc = +m[3], down = m[4] === '1', cs = +m[5] || 0;
+    if (down && (uc === 29 || (vk === 221 && (cs & 0x0c)))) { w = m.index; break; }
+  }
+  for (const m of s.matchAll(KITTY_KEY)) {
+    if (((+m[1] - 1) & 4) && (!m[2] || m[2] === '1')) { if (w < 0 || m.index < w) w = m.index; break; }
+  }
+  const i = plain < 0 ? w : w < 0 ? plain : Math.min(plain, w);
+  return i < 0 ? null : s.slice(0, i);
+}
+
+module.exports = { findDetach, paths, request, find, start, readJson, readToken, cleanEnv, agentVars, AGENT_VARS, DROP_VARS };

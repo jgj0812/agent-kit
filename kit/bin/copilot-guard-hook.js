@@ -60,7 +60,7 @@ function evaluate(input) {
       [/\bgh\s+issue\s+(create|close|reopen|edit|comment|delete|transfer)\b/i, 'GitHub 이슈 쓰기는 사용자가 직접 합니다.'],
       [/\bgh\s+(release|repo|workflow|secret|variable|label|gist)\b/i, 'GitHub 저장소 설정·릴리스 쓰기는 사용자가 직접 합니다.'],
       [/\bgh\s+run\s+(rerun|cancel|delete)\b/i, 'GitHub Actions 실행 변경은 사용자가 직접 합니다.'],
-      [/\bak(?:\.cmd)?\s+serve\b|\bserve\.js\b|state[\/\\]+serve/i, 'ak serve(원격 조종 서버)는 사용자가 직접 엽니다 (승인 잠금 보호).'],
+      [/\bak(?:\.cmd)?\s+(?:serve|attach)\b|\bserve(?:-attach)?\.js\b|state[\/\\]+serve/i, 'ak serve·ak attach(원격 조종)는 사용자가 직접 씁니다 (승인 잠금 보호).'],
     ];
     for (const [re, reason] of denyRules) {
       if (re.test(cmd)) return { permissionDecision: 'deny', permissionDecisionReason: reason };

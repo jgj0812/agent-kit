@@ -46,6 +46,8 @@
       "Bash(*ak serve*)",
       "Bash(*ak.cmd serve*)",
       "Bash(*serve.js*)",
+      "Bash(*ak attach*)",
+      "Bash(*serve-attach*)",
       "Bash(*state/serve*)",
       "Read(~/.agent-kit/state/serve/**)",
       "Bash(gh api *)",

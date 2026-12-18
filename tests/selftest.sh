@@ -3207,6 +3207,10 @@ g_serve() {
   run bash "$KIT/bin/ak" serve stop; expect_rc 1 "꺼져 있으면 stop 종료코드 1"
   run bash "$KIT/bin/ak" serve autostart bogus; expect_rc 2 "autostart 잘못된 값 거부"
   run env AK_CONDUCTOR=codex bash "$KIT/bin/ak" serve autostart on; expect_rc 3 "에이전트는 자동 시작 등록 불가"
+  mkdir -p "$KIT.fnm/fnm/aliases/default"; : > "$KIT.fnm/fnm/aliases/default/node.exe"
+  run node -e "const s=require('fs').readFileSync(process.argv[1],'utf8');const f=eval('('+s.match(/function stableNode[\\s\\S]*?\\n}\\n/)[0]+')');process.stdout.write(f('C:/x/fnm_multishells/1_2/node.exe',{APPDATA:process.argv[2]})+'|'+f('C:/nodejs/node.exe',{}))" "$KIT/bin/serve.js" "$KIT.fnm"
+  has "자동 시작: fnm 창마다 생기는 임시 경로 대신 기본 버전 경로" 'aliases.default.node\.exe[|]C:/nodejs/node\.exe' -
+  rm -rf "$KIT.fnm"
   run bash "$KIT/bin/ak" attach </dev/null; expect_rc 3 "ak attach: 사람이 보는 터미널이 아니면 거부"
   run env AK_CONDUCTOR=claude bash "$KIT/bin/ak" attach; expect_rc 3 "ak attach: 에이전트 안에서 거부"
   [[ ! -e "$KIT/state/serve/daemon.json" ]] && ok "거부할 때 서버를 띄우지 않음" || bad "거부했는데 daemon.json 이 생김"

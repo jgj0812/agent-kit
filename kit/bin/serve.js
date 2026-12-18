@@ -130,6 +130,14 @@ async function ensureDeps() {
 // ---- Windows 로그인 때 자동 시작 ----
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', RUN_NAME = 'agent-kit-serve';
 const reg = (args) => cp.spawnSync('reg.exe', args, { encoding: 'utf8', windowsHide: true });
+// 로그인 때 쓸 node 경로. fnm 의 fnm_multishells\<번호>\node.exe 는 터미널 창마다 잠깐 생기는 링크라 재부팅하면 사라진다
+// → fnm 기본 버전 링크(aliases\default)나 실제 설치 경로로 바꾼다.
+function stableNode(exe = process.execPath, env = process.env) {
+  if (!/[\\/]fnm_multishells[\\/]/i.test(exe)) return exe;
+  const roots = [env.FNM_DIR, env.APPDATA && path.join(env.APPDATA, 'fnm'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'fnm')].filter(Boolean);
+  for (const r of roots) { const d = path.join(r, 'aliases', 'default', path.basename(exe)); if (fs.existsSync(d)) return d; }
+  try { return fs.realpathSync(exe); } catch (_) { return exe; }
+}
 function autostart(sub) {
   if (process.platform !== 'win32') stop('자동 시작 등록은 Windows 만 지원합니다. 로그인 때 `node ~/.agent-kit/bin/serve.js --daemon` 을 실행하도록 직접 등록하세요.', 2);
   const vbs = path.join(STATE, 'autostart.vbs');
@@ -146,13 +154,14 @@ function autostart(sub) {
   const qv = (s) => s.replace(/"/g, '""');
   const lines = ['Set sh = CreateObject("WScript.Shell")'];
   if (process.env.AGENT_KIT_HOME) lines.push(`sh.Environment("PROCESS")("AGENT_KIT_HOME") = "${qv(process.env.AGENT_KIT_HOME)}"`);
-  lines.push(`sh.Run """${qv(process.execPath)}"" ""${qv(path.join(KIT, 'bin', 'serve.js'))}"" --daemon", 0, False`);
+  const node = stableNode();
+  lines.push(`sh.Run """${qv(node)}"" ""${qv(path.join(KIT, 'bin', 'serve.js'))}"" --daemon", 0, False`);
   fs.writeFileSync(vbs, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(lines.join('\r\n') + '\r\n', 'utf16le')]));
   const wscript = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
   const r = reg(['add', RUN_KEY, '/v', RUN_NAME, '/t', 'REG_SZ', '/d', `"${wscript}" "${vbs}"`, '/f']);
   if (r.status !== 0) stop(`자동 시작 등록 실패: ${(r.stderr || r.stdout || '').trim()}`);
   console.log('자동 시작을 켰습니다 — 다음 로그인부터 ak serve 가 뒤에서 뜹니다.');
-  console.log(`  (node: ${process.execPath} — Node 를 옮기면 ak serve autostart on 을 다시 하세요)`);
+  console.log(`  (node: ${node} — Node 를 옮기면 ak serve autostart on 을 다시 하세요)`);
   process.exit(0);
 }
 

@@ -2,6 +2,9 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.79.3 (2026-12-18)
+- 고침: fnm 으로 Node 를 쓰면 `ak serve autostart on` 이 터미널 창마다 잠깐 생기는 node 경로(`fnm_multishells`)를 적어, 재부팅 뒤 자동 시작이 실패할 수 있던 것. fnm 기본 버전 경로를 적습니다. 이미 켰다면 `ak serve autostart on` 을 한 번 더 하세요.
+
 ## 1.79.2 (2026-12-18)
 - 고침: `ak claude` 를 `ak serve` 아래에서 띄운 터미널에서 `Ctrl+]` 가 여전히 안 먹던 것. Claude Code 가 켜는 kitty 키보드 방식에서는 `Ctrl+]` 가 다른 모양으로 와서 못 알아봤습니다. 창을 뗄 때 그 방식도 끕니다. 진단용 `AK_ATTACH_DEBUG=1`(받은 키 처음 30개를 임시 폴더 `ak-attach-keys.log` 에) 추가.
 

@@ -312,6 +312,10 @@ async function workerChecks() {
   const wp = ptys[ptys.length - 1];
   check('작업자: runner 를 bash 로 실행', wp.args.join(' ') === '/p/.agents/runs/001-x-implementer.out.md.run.sh' && wp.file === 'bash');
   check('작업자: 열쇠를 받지 않음 (AK_SERVE_WORKER=1)', wp.opts.env.AK_SERVE_SPAWN === undefined && wp.opts.env.AK_SERVE_WORKER === '1' && wp.opts.env.AK_SERVE_SESSION === wk.id);
+  check('agy 상태 알림: 지휘자 칸은 AGY_CLI_OSC7501=on, 작업자는 안 켬', cdPty.opts.env.AGY_CLI_OSC7501 === 'on' && wp.opts.env.AGY_CLI_OSC7501 === undefined);
+  const cdx = S.create({ engine: 'agy', cwd: TMP, baseEnv: { PATH: 'p', AGY_CLI_OSC7501: 'off' } });
+  check('agy 상태 알림: 사용자가 정한 값은 그대로', ptys[ptys.length - 1].opts.env.AGY_CLI_OSC7501 === 'off');
+  ptys[ptys.length - 1].end(0); S.remove && S.remove(cdx.id);
   check('작업자: 제목·부모·엔진 표시', wk.title === '001-x · 구현 · agy' && wk.parent === cd.id && wk.engine === 'agy' && wk.kind === 'worker');
   check('작업자: 기록에 runner·부모', saved.get(wk.id).runner.endsWith('.run.sh') && saved.get(wk.id).parent === cd.id);
   const bad = (o, st) => { try { S.create({ kind: 'worker', cwd: TMP, ...o }); return false; } catch (e) { return e.status === st; } };
@@ -606,6 +610,11 @@ async function screenChecks() {
   check('작업 상태: 시작 대화상자는 사람 필요', dlg.state === 'blocked' && dlg.from === 'kit');
   const back = parseAgent('state=clear:app=codex:id=startup/hooks', dlg);
   check('작업 상태: 대화상자가 끝나면 그 전 상태로 (지우지 않음)', back === root, JSON.stringify(back));
+  const ag = parseAgent('state=blocked:kind=permission:app=antigravity:msg=' + Buffer.from('Trust this folder?').toString('base64'), { state: 'idle', app: 'agy', from: 'kit' });
+  check('작업 상태: agy(app=antigravity) → agy, from 이어받음, 알림 글', ag.app === 'agy' && ag.from === 'kit' && ag.msg === 'Trust this folder?', JSON.stringify(ag));
+  // Copilot 도 스스로 낸다 (실제 copilot 1.0.128 이 낸 모양: ESC ]7501;state=idle:app=copilot ESC \)
+  const cpa = parseAgent('state=blocked:app=copilot:kind=permission', parseAgent('state=idle:app=copilot', { state: 'idle', app: 'copilot', from: 'kit' }));
+  check('작업 상태: Copilot 알림도 from 이어받음, 권한 확인', cpa.app === 'copilot' && cpa.from === 'kit' && cpa.msg === '권한 확인', JSON.stringify(cpa));
   check('작업 상태: 메시지의 제어 문자 제거', !/\x1b/.test(parseAgent(`state=done:app=a:msg=${Buffer.from('a\x1b[31mb').toString('base64')}`).msg));
   off();
   // 키 방식 (Win32 키 입력·kitty 키보드): 붙을 때 info 로 알려 준다 (화면 한 장에는 담기지 않으므로)

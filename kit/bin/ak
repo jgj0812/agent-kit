@@ -248,6 +248,10 @@ case "$tool" in
     export AK_CONDUCTOR=agy
     suggest_team "$@"
     echo "ak: Antigravity 지휘자 · 요청 모드 $mode · 작업 공간 추가: ${wt_note}" >&2
+    # AI공방 칸이면 띄우면서 "키트 지휘자" 로 알린다 (그 뒤 상태는 agy 가 스스로(OSC 7501))
+    if [[ -n "${AK_SERVE_SPAWN:-}" && -z "${AK_SERVE_WORKER:-}" ]]; then
+      (node "$BIN/serve-state.js" idle --from kit --app agy </dev/null >/dev/null 2>&1 &)
+    fi
     exec "$AG" "${A[@]}" "$@";;
   copilot)
     # GitHub Copilot 을 지휘자로 시작: 세션 전용 플러그인(--plugin-dir, /ak: 스킬 · ak:agent-kit · 승인/안전 훅)과 worktree 폴더 추가.
@@ -261,6 +265,10 @@ case "$tool" in
     export AK_CONDUCTOR=copilot
     suggest_team "$@"
     echo "ak: GitHub Copilot 키트 지휘자 시작 (키트 에이전트 ak:agent-kit · /ak: 스킬 · 승인/안전 훅) — 작업 공간 추가: ${wt_note}" >&2
+    # AI공방 칸이면 띄우면서 "키트 지휘자" 로 알린다 (그 뒤 상태는 copilot 이 스스로(OSC 7501))
+    if [[ -n "${AK_SERVE_SPAWN:-}" && -z "${AK_SERVE_WORKER:-}" ]]; then
+      (node "$BIN/serve-state.js" idle --from kit --app copilot </dev/null >/dev/null 2>&1 &)
+    fi
     exec "$CP" "${A[@]}" "$@";;
   bg)
     mkdir -p "$BG"

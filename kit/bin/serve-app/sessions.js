@@ -206,7 +206,11 @@ class Sessions {
     const env = this.env({ ...(s.baseEnv || process.env), AK_SERVE_SESSION: s.id });
     delete env.AK_SERVE_SPAWN; delete env.AK_SERVE_WORKER;
     if (s.kind === 'worker') env.AK_SERVE_WORKER = '1';
-    else { const cap = crypto.randomBytes(24).toString('base64url'); s.capHash = sha(cap); env.AK_SERVE_SPAWN = cap; }
+    else {
+      const cap = crypto.randomBytes(24).toString('base64url'); s.capHash = sha(cap); env.AK_SERVE_SPAWN = cap;
+      // agy 는 터미널이 답할 때만 작업 상태(OSC 7501)를 낸다 → 이 칸은 읽을 줄 아니 켜 둔다 (셸 칸에서 친 agy 도). 사용자가 정했으면 그대로
+      if (!('AGY_CLI_OSC7501' in env)) env.AGY_CLI_OSC7501 = 'on';
+    }
     let pty;
     try {
       if (!file) throw args;
@@ -386,6 +390,7 @@ class Sessions {
 //  - 같은 엔진의 다음 알림은 "누가 띄웠는지(from)" 를 이어받는다 (ak codex 가 띄울 때 serve-state 로 남긴 "키트 지휘자")
 //  - id 가 붙은 것은 시작 때 대화상자(신뢰 묻기 등): 끝나면(clear) 그 전 상태로 돌아간다
 const KIND_MSG = { permission: '권한 확인', question: '질문에 답해 주세요', auth: '로그인 필요' };
+const APP_ALIAS = { antigravity: 'agy' };   // agy 는 app=antigravity 로 알린다
 function parseAgent(body, prev) {
   const f = {};
   for (const part of String(body).split(':')) { const i = part.indexOf('='); if (i > 0) f[part.slice(0, i)] = part.slice(i + 1); }
@@ -394,7 +399,7 @@ function parseAgent(body, prev) {
   let msg = '';
   if (f.msg) { try { msg = Buffer.from(f.msg, 'base64').toString('utf8').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 200); } catch (_) {} }
   if (!msg && f.state === 'blocked' && KIND_MSG[f.kind]) msg = KIND_MSG[f.kind];
-  const app = String(f.app || '').slice(0, 40);
+  const app = APP_ALIAS[f.app] || String(f.app || '').slice(0, 40);
   const a = { state: f.state, app, msg, at: Date.now() };
   const base = prev && prev.dialog ? prev.under : prev;
   if (base && base.from && base.app === app) a.from = base.from;

@@ -2,6 +2,9 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.80.1 (2026-12-18)
+- Windows: `ak codex` 안에서 Codex 자체 업데이트가 "tar: Cannot connect to C: resolve failed" 로 실패하던 것을 고침. Git Bash 에서 뜬 엔진이 PowerShell 로 `tar` 를 부르면 Git 의 GNU tar 가 잡혀 `C:\` 경로를 원격 주소로 읽었다 → 키트가 엔진을 띄울 때 Windows `tar` 를 부르는 `tar.cmd`(`~/.agent-kit/bin/winshim`)를 PATH 맨 앞에 둔다. Git Bash 안의 `tar` 는 그대로.
+
 ## 1.80.0 (2026-12-18)
 - `ak serve` 를 다시 켜도 세션이 이어집니다: 세션마다 작은 지킴이 프로세스가 엔진 터미널을 쥐고 있어, `ak serve stop`·키트 업데이트·서버 오류로 서버가 꺼져도 엔진은 계속 돌고 서버가 다시 뜨면 그대로 다시 붙습니다 (지난 화면 포함). `ak serve stop` 은 이제 서버만 끕니다. 세션까지 끝내려면 `ak serve stop --all`.
 - 재부팅 뒤에는 돌고 있던 세션을 같은 대화로 다시 엽니다 (Claude `--resume`, Codex `codex resume`, agy `--conversation`, Copilot `--session-id`). 이를 위해 `ak serve` 아래에서 뜬 Claude·Copilot 지휘자는 시작할 때 `--session-id` 를 받습니다. 웹앱 목록에 "이어 엶"·"터미널" 표시.

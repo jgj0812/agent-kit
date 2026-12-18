@@ -2387,6 +2387,16 @@ EOF
     if(a[a.length-1]!=="--verbose"||a.includes("@KIT@")) miss.push("뒤 인자·@KIT@ 처리: "+JSON.stringify(a.slice(-2)));
     if(miss.length){console.log(miss.join("\n"));process.exit(1)}' "$(winp "$T/argv.json")" > "$T/chk.out" 2>&1
   [[ $? == 0 ]] && ok "--run: @KIT@ 자리에 키트 인자, 따옴표·공백 든 인자와 순서 그대로" || bad "--run 인자" "$(cat "$T/chk.out")"
+  if [[ -n "${WINDIR:-}" ]]; then
+    # 엔진이 PowerShell 로 부르는 tar 는 Windows tar 여야 한다 (Git 의 GNU tar 는 C:\ 를 원격 주소로 읽음 — Codex 업데이트 실패)
+    printf 'require("fs").writeFileSync(process.argv[2], process.env.PATH || process.env.Path || "")' > "$T/path.js"
+    run node "$KIT/bin/conductor-launch.js" claude --run "$(command -v node)" "$(winp "$T/path.js")" "$(winp "$T/path.txt")" @KIT@
+    is "--run: 엔진 PATH 맨 앞에 tar 대체 폴더" "$(cut -d';' -f1 "$T/path.txt" | tr '\\' / | sed 's#.*/bin/#bin/#')" "bin/winshim"
+    is "--run: tar 대체 폴더는 한 번만" "$(tr ';' '\n' < "$T/path.txt" | grep -ci 'winshim$')" 1
+    run powershell.exe -NoProfile -Command "\$env:Path = '$(winp "$KIT/bin/winshim")' + ';' + \$env:Path; (Get-Command tar).Source"
+    has "PowerShell 은 tar.cmd 를 먼저 잡음" "winshim" -
+    is "tar.cmd 는 CRLF" "$(grep -c $'\r$' "$KIT/bin/winshim/tar.cmd")" "$(wc -l < "$KIT/bin/winshim/tar.cmd" | tr -d ' ')"
+  fi
   rm -rf "$KIT/state"
   has "자리 비움 실행기는 --run 으로 (PowerShell 5.1 따옴표 문제)" "conductor-launch.js" "$SRC/kit/bin/autopilot-run.ps1"
   is "자리 비움 실행기: 네 엔진 모두 @KIT@ 자리" "$(grep -o "'@KIT@'" "$SRC/kit/bin/autopilot-run.ps1" | wc -l | tr -d ' ')" 4

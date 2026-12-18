@@ -60,6 +60,10 @@ Auto의 터미널 샌드박스가 명령 실행이나 Git 쓰기를 제한할 �
 ## 한국어 Windows 에서 Codex 가 한글을 깨뜨려 읽는 문제
 Codex 는 Windows 에서 PowerShell 5.1 로 파일을 읽는데, 5.1 은 UTF-8 파일을 시스템 코드 페이지(CP949)로 읽습니다. 호출 스크립트가 외부 에이전트에게 `-Encoding utf8` 로 읽도록 지시를 붙이지만, 확실히 해결하려면 Windows 설정 → 시간 및 언어 → 언어 및 지역 → 관리 언어 설정 → 시스템 로캘 변경 → **"Beta: 세계 언어 지원을 위해 Unicode UTF-8 사용"** 을 켜고 재부팅하세요 (일부 오래된 한글 프로그램은 글자가 깨질 수 있어요).
 
+## `ak codex` 안에서 Codex 업데이트가 "tar: Cannot connect to C:" 로 실패해요
+
+1.80.1 에서 고쳤습니다. Git Bash 에서 뜬 엔진이 PowerShell 로 `tar` 를 부르면 Git 의 tar 가 잡혀 `C:\` 경로를 원격 주소로 읽었습니다. 이제 키트가 엔진을 띄울 때 Windows `tar` 를 먼저 쓰게 합니다 (`~/.agent-kit/bin/winshim`). 예전 버전이면 일반 PowerShell 창에서 `codex` 를 실행해 업데이트하세요.
+
 ## 작업이 중간에 끊겼어요
 
 PC 가 꺼지거나 세션이 끊겼으면 같은 프로젝트에서 `ak resume` (또는 세션 안에서 `/ak:resume`) 을 실행하세요. 기능 단계뿐 아니라 기능 밖 작업도 찾아서 무엇을 다시 입력하면 되는지 알려 줍니다. 남은 브랜치와 써 둔 파일은 지우지 않습니다.

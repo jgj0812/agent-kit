@@ -126,9 +126,20 @@ const exe = process.argv[ri + 1], rest = process.argv.slice(ri + 2);
 if (!exe) { console.error('--run 뒤에 실행 파일을 주세요'); process.exit(2); }
 const at = rest.indexOf('@KIT@');
 const argv = at < 0 ? [...out, ...rest] : [...rest.slice(0, at), ...out, ...rest.slice(at + 1)];
+// Windows: Git Bash 에서 뜬 엔진은 PATH 앞쪽이 Git 의 usr\bin 이라, 엔진이 PowerShell 로 부르는 tar 가 GNU tar 가 된다
+// (C:\ 경로를 원격 주소로 읽어 Codex 자체 업데이트 등이 실패) → Windows tar 를 부르는 tar.cmd 폴더를 맨 앞에 둔다
+function engineEnv() {
+  const env = { ...process.env };
+  const shim = path.join(__dirname, 'winshim');
+  if (process.platform !== 'win32' || !fs.existsSync(path.join(shim, 'tar.cmd'))) return env;
+  const pk = Object.keys(env).find((k) => /^path$/i.test(k)) || 'PATH';
+  const parts = String(env[pk] || '').split(';').filter((p) => p && path.resolve(p).toLowerCase() !== shim.toLowerCase());
+  env[pk] = [shim, ...parts].join(';');
+  return env;
+}
 function runChild(exePath, args) {
   const cp = require('child_process');
-  const opts = { stdio: 'inherit', windowsHide: true };
+  const opts = { stdio: 'inherit', windowsHide: true, env: engineEnv() };
   if (process.platform !== 'win32') return cp.spawnSync(exePath, args, opts);
   let target = exePath;
   if (/\.(ps1|cmd|bat)$/i.test(target)) {

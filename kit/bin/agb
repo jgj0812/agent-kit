@@ -2,7 +2,7 @@
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # agb — AI공방(aigongbang). 집 PC 에서 AI 엔진·키트 지휘자 세션을 쥐고, 터미널·폰·다른 PC 에서 이어 보는 "대문".
-#   agb                              지금 폴더의 작업 공간 열기 (칸이 없으면 셸 칸 — 마지막 작업 공간이 남아 있으면 고르기)
+#   agb                              지금 폴더의 작업 공간 화면 열기 (칸이 없으면 빈 작업 공간 — 마지막 작업 공간이 남아 있으면 고르기)
 #   agb claude|codex|agy|copilot [인자]   지금 폴더에서 그 엔진을 키트 없이 (AI공방 칸으로). 같은 명령이 이미 돌면 열지 않음
 #   agb ak claude|codex|agy|copilot [인자]   같은 흐름, 키트 지휘자로 (ak claude)
 #   agb ak <키트 명령>                ak <키트 명령> 을 이 터미널에서 (예: agb ak status)
@@ -11,7 +11,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   agb attach [세션]                 열린 세션에 다시 붙기 (창을 닫았거나 Ctrl+] d 로 뗀 뒤)
 #   agb update [--check|--rollback]  AI공방 업데이트 (지금은 키트와 함께 설치되어 ak update 와 같다)
 #   agb version                      버전
-#   곧: 왼쪽 작업 공간 목록·Ctrl+] c 셸 칸 (docs/plans/workspace.md 1-B)
+#   작업 공간 화면: Ctrl+] 다음 c 셸 칸 · w 작업 공간 고르기 · ( ) 이전·다음 · x 닫기 · d 창 떼기 · ? 도움말
 # Windows PowerShell 에서는 같은 폴더의 agb.cmd 가 Git Bash 로 이 파일을 실행한다.
 set -u
 KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"

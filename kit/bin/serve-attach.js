@@ -57,54 +57,61 @@ function conf(name) {
     say('완료');
   }
   const mine = (() => { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (_) { return ''; } })();
-  if (gate && !(d.status.protocol >= 4)) {
-    say(`AI공방 서버가 예전 버전(${d.status.version})이라 이 명령을 쓸 수 없습니다 — agb serve stop 뒤 다시 하세요 (열린 세션은 그대로 이어집니다).`);
-    process.exit(3);
+  // 작업 공간 화면은 통신 버전 5(세션의 작업 공간 4 · 이 PC 터미널 창 수 5) 가 필요하다
+  if (!(d.status.protocol >= 5)) {
+    say(`AI공방 서버가 예전 버전(${d.status.version})입니다 — agb serve stop 뒤 다시 하세요 (열린 세션은 그대로 이어집니다)${gate || noDirect ? '' : '. 이번에는 이 터미널에서 바로 시작합니다'}.`);
+    process.exit(gate || noDirect ? 3 : FALLBACK);
   }
-  if (d.status.version !== mine) say(`ak: ⚠ agb serve 가 예전 버전(${d.status.version})입니다 — agb serve stop 하면 다음부터 새 버전 서버로 뜹니다 (열린 세션은 그대로).`);
+  if (d.status.version !== mine) say(`agb: ⚠ agb serve 가 예전 버전(${d.status.version})입니다 — agb serve stop 하면 다음부터 새 버전 서버로 뜹니다 (열린 세션은 그대로).`);
 
-  let session;
-  if (openMode) session = await openHere(d);
-  else if (runMode !== null) {
-    const [engine, ...args] = argv.slice(2);
+  const W = require(path.join(APP, 'workspace.js'));
+  const all = d.status.sessions || [];
+  // 그 작업 공간을 다른 터미널 창이 보고 있나 (세션마다 이 PC 터미널 창 수 terms) — 한 작업 공간 = 터미널 창 하나
+  const busy = (ws) => !!ws && all.some((s) => s.status === 'running' && s.ws && W.wsKey(s.ws) === W.wsKey(ws) && s.terms > 0);
+  const wsLabel = (s) => s.wsName || path.basename(s.ws || s.cwd || '');
+  let target;   // { ws, wsName, focus: 처음 고를 세션 | null }
+  if (openMode) target = await openHere(d, W, all, busy);
+  else if (attachMode) {
+    const running = all.filter((s) => s.status === 'running');
+    const list = running.filter((s) => !busy(s.ws));
+    const want = argv[1];
+    let session;
+    if (want) {
+      session = all.find((s) => s.id === want || s.id.startsWith(want));
+      if (session && busy(session.ws)) { say(`agb: ${wsLabel(session)} 작업 공간은 이미 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요 (창을 닫은 뒤에 agb attach).`); process.exit(1); }
+    }
+    else if (!list.length && running.length) { say('agb: 열린 작업 공간은 모두 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요.'); process.exit(0); }
+    else if (list.length === 1) session = list[0];
+    else if (list.length > 1) session = list.find((s) => s.id === menu('어느 칸에 붙을까요? (그 작업 공간이 열립니다)', list[0].id, list.map((s) => ({ id: s.id, name: `${wsLabel(s)} · ${label(s)}` }))));
+    if (!session) { say(want ? `그런 세션이 없습니다: ${want} (agb serve status)` : '열린 세션이 없습니다. 새로 시작: agb (작업 공간) · agb claude · ak claude'); process.exit(want ? 2 : 0); }
+    target = { ws: session.ws, wsName: session.wsName, focus: session };
+  } else {
+    // agb <엔진>·agb ak <엔진> (--run) 또는 터미널의 ak <엔진>
+    const akPath = runMode === null;
+    const run = akPath ? 'kit' : runMode;
+    const [engine, ...args] = akPath ? argv : argv.slice(2);
+    const who = akPath ? 'ak' : 'agb';
     const r = await D.request(d.port, 'POST', '/local/sessions', { token: d.token, timeout: 10000, body: {
-      run: runMode, engine: runMode === 'shell' ? 'shell' : engine, args: runMode === 'shell' ? [] : args, reuse: runMode !== 'shell',
+      run, engine: run === 'shell' ? 'shell' : engine, args: run === 'shell' ? [] : args, reuse: !akPath && run !== 'shell',
       cwd: process.cwd(), env: D.cleanEnv(process.env), cols: process.stdout.columns, rows: process.stdout.rows } });
-    if (r.status !== 200) fallback(`agb: AI공방에서 시작하지 못했습니다 (${(r.json && r.json.error) || r.error || r.status})${noDirect ? '' : ' — 이 터미널에서 바로 시작합니다'}`);
-    session = r.json.session;
+    if (r.status !== 200) fallback(`${who}: AI공방에서 시작하지 못했습니다 (${(r.json && r.json.error) || r.error || r.status})${noDirect ? '' : ' — 이 터미널에서 바로 시작합니다'}`);
+    const session = r.json.session;
     if (r.json.existing) {   // 같은 폴더·같은 명령이 이미 돎 → 이 창으로 끌고 오지 않고 알리기만
-      const what = runMode === 'kit' ? `ak ${session.engine}` : `${session.engine} (키트 없음)`;
+      const what = run === 'kit' ? `ak ${session.engine}` : `${session.engine} (키트 없음)`;
       say(`agb: 이 폴더에서 같은 명령(${what})이 이미 다른 창에서 돌고 있어 새로 열지 않았습니다.\n     그 창을 닫았다면 다시 붙기: agb attach ${session.id}`);
       process.exit(1);
     }
-  } else if (attachMode) {
-    const running = (d.status.sessions || []).filter((s) => s.status === 'running');
-    const list = running.filter(free);
-    const want = argv[1];
-    if (want) {
-      session = (d.status.sessions || []).find((s) => s.id === want || s.id.startsWith(want));
-      if (session && !free(session)) { say(`agb: ${label(session)} 는 이미 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요 (창을 닫은 뒤에 agb attach).`); process.exit(1); }
+    // 그 작업 공간이 다른 터미널 창에 떠 있으면 새 칸은 그 창에 생긴다 → 이 터미널은 알리고 끝
+    if (busy(session.ws)) {
+      say(`${who}: ${wsLabel(session)} 작업 공간이 다른 터미널 창에 떠 있어 그 창에 칸을 열었습니다 (${label(session)}).`);
+      process.exit(0);
     }
-    else if (!list.length && running.length) { say('agb: 열린 세션은 모두 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요.'); process.exit(0); }
-    else if (list.length === 1) session = list[0];
-    else if (list.length > 1) {
-      const items = list.map((s) => `${s.id}|${s.engine} · ${path.basename(s.cwd)}${s.title ? ' · ' + s.title.slice(0, 40) : ''}|`);
-      const r = cp.spawnSync(process.execPath, [path.join(KIT, 'bin', 'ak-menu.js'), '어느 세션에 붙을까요?', list[0].id, ...items],
-        { stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8', windowsHide: true, env: { ...process.env, AK_TEAM_START: '1' } });
-      if (r.status !== 0) process.exit(r.status === 1 ? 0 : 2);
-      session = list.find((s) => s.id === String(r.stdout).trim());
-    }
-    if (!session) { say(want ? `그런 세션이 없습니다: ${want} (agb serve status)` : '열린 세션이 없습니다. 새로 시작: ak claude (또는 ak codex·ak agy·ak copilot)'); process.exit(want ? 2 : 0); }
-  } else {
-    const [engine, ...args] = argv;
-    const r = await D.request(d.port, 'POST', '/local/sessions', { token: d.token, timeout: 10000, body: {
-      engine, args, cwd: process.cwd(), env: D.cleanEnv(process.env), cols: process.stdout.columns, rows: process.stdout.rows } });
-    if (r.status !== 200) fallback(`ak: agb serve 에서 시작하지 못해 이 터미널에서 바로 시작합니다 (${(r.json && r.json.error) || r.error || r.status})`);
-    session = r.json.session;
+    target = { ws: session.ws, wsName: session.wsName, focus: session };
   }
-  try { if (session.ws) { fs.mkdirSync(P.state, { recursive: true }); fs.writeFileSync(LAST, JSON.stringify({ ws: session.ws, at: Date.now() }) + '\n'); } } catch (_) {}
+  writeLast(target.ws);
   const M = loadMux();
-  if (M) runMux(WS, d, session, M); else run(WS, d, session, attachMode || openMode);
+  if (M) runMux(WS, d, target, M);
+  else run(WS, d, target.focus || await newShell(d, target.ws), attachMode || openMode);   // 준비물이 예전 것: 한 칸 창
 })().catch((e) => fallback(`ak: ${e.message} — 이 터미널에서 바로 시작합니다`));
 
 // 고르기 창 (ak-menu.js). items: [{ id, name }] → 고른 id. 그만두면 종료
@@ -114,32 +121,33 @@ function menu(title, def, items) {
   if (r.status !== 0) process.exit(r.status === 1 ? 0 : 2);
   return String(r.stdout).trim();
 }
-// 이 PC 터미널 창이 붙어 있지 않은 세션 (폰·웹으로 보는 것은 상관없음). 예전 서버는 terms 가 없음 = 셀 수 없음
-const free = (s) => !(s.terms > 0);
+const writeLast = (ws) => { try { if (ws) { fs.mkdirSync(P.state, { recursive: true }); fs.writeFileSync(LAST, JSON.stringify({ ws, at: Date.now() }) + '\n'); } } catch (_) {} };
 const label = (s) => `${s.run === 'shell' ? '셸' : s.run === 'plain' ? s.engine + ' (키트 없음)' : s.engine + ' (키트)'} · ${path.basename(s.cwd)}${s.title ? ' · ' + String(s.title).slice(0, 40) : ''}`;
-async function newShell(d) {
+// 셸 칸 만들기. 실패하면 Error (칸 화면 안에서는 알림, 밖에서는 끝냄)
+async function shellSession(d, cwd) {
   const r = await D.request(d.port, 'POST', '/local/sessions', { token: d.token, timeout: 10000, body: {
-    run: 'shell', engine: 'shell', cwd: process.cwd(), env: D.cleanEnv(process.env), cols: process.stdout.columns, rows: process.stdout.rows } });
-  if (r.status !== 200) fallback(`agb: 셸 칸을 열지 못했습니다 (${(r.json && r.json.error) || r.error || r.status})`);
+    run: 'shell', engine: 'shell', cwd: cwd || process.cwd(), env: D.cleanEnv(process.env), cols: process.stdout.columns, rows: process.stdout.rows } });
+  if (r.status !== 200) throw new Error((r.json && r.json.error) || r.error || String(r.status));
   return r.json.session;
 }
-// agb 만 쳤을 때: 이 폴더의 작업 공간에 칸이 있으면 그것, 없으면 마지막 작업 공간이 남아 있을 때만 고르기, 아니면 여기서 셸 칸
-async function openHere(d) {
-  const W = require(path.join(APP, 'workspace.js'));
+async function newShell(d, cwd) {
+  try { return await shellSession(d, cwd); } catch (e) { return fallback(`agb: 셸 칸을 열지 못했습니다 (${e.message})`); }
+}
+// agb 만 쳤을 때: 이 폴더의 작업 공간을 연다 (칸이 없으면 빈 작업 공간 — Ctrl+] c 로 셸).
+// 이 폴더에 칸이 없고 마지막에 보던 작업 공간이 남아 있으면 "여기서 작업 / 마지막 작업 공간 열기" 를 고른다
+async function openHere(d, W, all, busy) {
   const here = W.workspaceOf(process.cwd()), hk = W.wsKey(here);
-  const top = (d.status.sessions || []).filter((s) => s.status === 'running' && s.kind !== 'worker' && s.ws);
-  const pick = (list, title) => list.length === 1 ? list[0] : list.find((s) => s.id === menu(title, list[0].id, list.map((s) => ({ id: s.id, name: label(s) }))));
-  const mine = top.filter((s) => W.wsKey(s.ws) === hk);
-  const mineFree = mine.filter(free);
-  if (mineFree.length) return pick(mineFree, `${path.basename(here)} — 어느 칸을 볼까요?`);
-  if (mine.length) { say(`agb: ${path.basename(here)} 작업 공간은 이미 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요.`); process.exit(1); }
+  const running = all.filter((s) => s.status === 'running' && s.ws);
+  if (busy(here)) { say(`agb: ${path.basename(here)} 작업 공간은 이미 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요.`); process.exit(1); }
+  const mine = running.filter((s) => W.wsKey(s.ws) === hk);
+  if (mine.length) return { ws: here, wsName: mine[0].wsName, focus: null };
   const last = D.readJson(LAST);
-  const prev = last && last.ws && W.wsKey(last.ws) !== hk ? top.filter((s) => W.wsKey(s.ws) === W.wsKey(last.ws) && free(s)) : [];
+  const prev = last && last.ws && W.wsKey(last.ws) !== hk && !busy(last.ws) ? running.filter((s) => W.wsKey(s.ws) === W.wsKey(last.ws)) : [];
   if (prev.length) {
-    const c = menu('어디서 작업할까요?', 'here', [{ id: 'here', name: `여기(${path.basename(process.cwd()) || process.cwd()})서 작업 — 셸 칸` }, { id: 'last', name: `마지막 작업 공간(${prev[0].wsName || path.basename(last.ws)}) 열기` }]);
-    if (c === 'last') return pick(prev, '어느 칸을 볼까요?');
+    const c = menu('어디서 작업할까요?', 'here', [{ id: 'here', name: `여기(${path.basename(here) || here})서 작업 — 빈 작업 공간` }, { id: 'last', name: `마지막 작업 공간(${prev[0].wsName || path.basename(last.ws)}) 열기` }]);
+    if (c === 'last') return { ws: prev[0].ws, wsName: prev[0].wsName, focus: null };
   }
-  return newShell(d);
+  return { ws: here, wsName: '', focus: null };
 }
 
 // 칸 나누기 화면 준비물 (agb serve 준비물의 @xterm/headless). 없거나 SERVE_MUX="off" 면 null → 예전 한 칸 창
@@ -155,12 +163,13 @@ function loadMux() {
 // 엔진·ConPTY·칸 나누기 화면이 켜 둔 터미널 모드를 되돌린다 (kitty 키보드·Win32 키 입력·보조 화면·마우스·붙여넣기·포커스·커서)
 const RESTORE = '\x1b[=0;1u\x1b[<99u\x1b[?9001l\x1b[?1l\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[0m\r\n';
 
-// 칸 나누기 화면: 지휘자 칸 + 위임 작업자 칸 (mux.js). 세션마다 웹소켓 하나, 작업자가 생기는 것은 이벤트 통로로 안다
-function runMux(WS, d, session, M) {
+// 작업 공간 화면 (mux.js): 작업 공간 하나의 칸들. 칸마다 웹소켓 하나, 칸이 생기고 끝나는 것·다른 작업 공간은 이벤트 통로로 안다.
+// 창은 Ctrl+] d 로 뗄 때까지 남는다 (칸이 모두 끝나도)
+function runMux(WS, d, target, M) {
   const out = process.stdout, inp = process.stdin;
   const headers = { 'x-ak-local': d.token };
   const socks = new Map();
-  let done = false, exiting = false, mux = null, ev = null;
+  let done = false, mux = null, ev = null;
   const finish = (code, msg) => {
     if (done) return; done = true;
     if (mux) mux.close();
@@ -189,32 +198,27 @@ function runMux(WS, d, session, M) {
       socks.set(id, w);
       w.on('open', () => { if (w.wantSize) w.send(JSON.stringify(w.wantSize)); });
       w.on('message', (raw) => { let m; try { m = JSON.parse(String(raw)); } catch (_) { return; } if (mux) mux.message(id, m); });
-      w.on('close', () => {
-        if (socks.get(id) !== w) return;
-        socks.delete(id);
-        // 서버가 꺼져도 세션(지킴이)은 계속 돈다 → 서버가 다시 뜨면 agb attach 로 다시 붙는다
-        if (id === session.id && !exiting) finish(1, `ak: agb serve 와 연결이 끊겼습니다. 세션(${session.id})은 계속 돌고 있을 수 있습니다 — 다시 붙기: agb attach ${session.id}`);
-      });
-      w.on('error', (e) => { if (id === session.id && !exiting) finish(1, `ak: agb serve 에 붙지 못했습니다: ${e.message}`); });
+      w.on('close', () => { if (socks.get(id) === w) socks.delete(id); });   // 칸이 지워지면 이벤트 통로가 알려 준다
+      w.on('error', () => {});
     },
     disconnect: (id) => { const w = socks.get(id); socks.delete(id); try { w && w.close(); } catch (_) {} },
     remove: (id) => D.request(d.port, 'DELETE', `/local/sessions/${id}`, { token: d.token }),
-    detach: () => finish(0, `ak: 창만 뗐습니다 — 세션(${session.id})은 계속 돕니다. 다시 붙기: agb attach ${session.id}  (폰: agb serve 웹앱)`),
-    mainExit: (c) => {
-      exiting = true;   // 아래 정리(DELETE)로 연결이 닫혀도 '끊겼습니다' 로 끝내지 않게
-      let code = typeof c === 'number' && c >= 0 ? c : 1;
-      if (code === FALLBACK) code = FALLBACK + 1;   // 90 은 "바로 실행으로 넘김" 신호라 엔진의 90 은 91 로
-      // 터미널에서 시작한 세션은 끝나면 목록에서도 지운다
-      const cleanup = session.from === 'terminal' ? D.request(d.port, 'DELETE', `/local/sessions/${session.id}`, { token: d.token }) : Promise.resolve();
-      cleanup.then(() => finish(code));
+    spawnShell: (cwd) => shellSession(d, cwd),
+    switched: (ws) => writeLast(ws),
+    detach: () => {
+      // 이 터미널에서 시작해 끝난 칸은 목록에서 지우고 뗀다 (도는 칸은 그대로)
+      const gone = [...mux.panes.values()].filter((p) => p.exited && p.info.from === 'terminal' && p.info.kind !== 'worker');
+      Promise.all(gone.map((p) => D.request(d.port, 'DELETE', `/local/sessions/${p.id}`, { token: d.token }).catch(() => {})))
+        .then(() => finish(0, `agb: 창만 뗐습니다 — 칸들은 계속 돕니다. 다시 붙기: agb attach (또는 그 폴더에서 agb)  (폰: agb serve 웹앱)`));
     },
   };
   out.write('\x1b[?1049h\x1b[H\x1b[2J');
   inp.setRawMode(true); inp.setEncoding('utf8'); inp.resume();
   const mouse = !/^(off|0|false|no)$/i.test(conf('SERVE_MUX_MOUSE'));
-  mux = new M.Mux({ Terminal: M.Terminal, Unicode11Addon: M.U11, cols: out.columns || 100, rows: out.rows || 30, main: session, actions, mouse });
+  mux = new M.Mux({ Terminal: M.Terminal, Unicode11Addon: M.U11, cols: out.columns || 100, rows: out.rows || 30,
+    ws: target.ws, wsName: target.wsName, focus: target.focus, list: d.status.sessions || [], actions, mouse });
   mux.relayout();
-  mux.flash(`칸 나누기 화면 — Ctrl+] ? 도움말 · Ctrl+] d 창 떼기${mouse ? ' · 끌기 = 복사, 오른쪽 클릭 = 붙여넣기' : ''}`, 8000);
+  mux.flash(`작업 공간 ${mux.wsName} — Ctrl+] ? 도움말 · c 셸 칸 · w 작업 공간 · d 창 떼기${mouse ? ' · 끌기 = 복사, 오른쪽 클릭 = 붙여넣기' : ''}`, 8000);
   // 진단: AK_ATTACH_DEBUG=1 이면 받은 키 처음 30개를 임시 폴더 ak-attach-keys.log 에 남긴다 (키 문제 조사용)
   let dbg = process.env.AK_ATTACH_DEBUG ? 30 : 0;
   const dlog = path.join(require('os').tmpdir(), 'ak-attach-keys.log');
@@ -224,14 +228,12 @@ function runMux(WS, d, session, M) {
     mux.key(s);
   });
   out.on('resize', () => mux.resize(out.columns, out.rows));
-  // 이벤트 통로: 지휘자 아래 작업자가 생기고 끝나는 것·제목·작업 상태
-  const events = () => {
-    if (done) return;
-    ev = new WS(`ws://127.0.0.1:${d.port}/local/events`, { headers });
-    ev.on('message', (raw) => { let m; try { m = JSON.parse(String(raw)); } catch (_) { return; } if (m.t === 'sessions') mux.sessions(m.sessions); });
-    ev.on('error', () => {});
-  };
-  events();
+  // 이벤트 통로: 칸이 생기고 끝나는 것·제목·작업 상태·다른 작업 공간. 끊기면(서버가 꺼짐) 창도 끝 — 칸(지킴이)은 계속 돈다
+  ev = new WS(`ws://127.0.0.1:${d.port}/local/events`, { headers });
+  ev.on('message', (raw) => { let m; try { m = JSON.parse(String(raw)); } catch (_) { return; } if (m.t === 'sessions') mux.sessions(m.sessions); });
+  const lost = (why) => finish(1, `agb: agb serve 와 연결이 ${why}. 칸들은 계속 돌고 있을 수 있습니다 — 서버가 다시 뜨면: agb attach`);
+  ev.on('close', () => lost('끊겼습니다'));
+  ev.on('error', (e) => lost(`안 됩니다 (${e.message})`));
 }
 
 function run(WS, d, session, reattach) {

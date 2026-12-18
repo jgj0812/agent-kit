@@ -1,18 +1,27 @@
 'use strict';
-// 칸 나누기 화면 (ak claude·agb attach). 지휘자 칸과 그 아래 위임 작업자 칸들을 터미널 하나에 나눠 그린다 (Herdr 처럼).
-// 네트워크는 모른다: serve-attach.js 가 세션마다 웹소켓을 열고 받은 메시지를 message() 로 넘겨 준다 (시험에서는 가짜로).
+// AI공방 작업 공간 화면 (agb·agb attach·ak claude). 작업 공간(프로젝트) 하나의 칸들(키트 지휘자·키트 없는 엔진·셸·작업자)을
+// 터미널 하나에 나눠 그리고, 왼쪽 목록으로 다른 작업 공간으로 바꿔 본다 (Herdr 처럼).
+// 네트워크는 모른다: serve-attach.js 가 세션마다 웹소켓을 열고 받은 메시지를 message() 로, 세션 목록을 sessions() 로 넘겨 준다 (시험에서는 가짜로).
 //   칸마다 @xterm/headless 로 화면 상태를 들고, 바뀐 줄만 진짜 터미널에 다시 그린다.
-//   배치: 폭이 넉넉하면 지휘자 왼쪽·작업자 오른쪽(위에서 아래로), 좁으면 위·아래, 아주 작으면 지휘자만. 넘치는 작업자는 숨김(맨 아래 줄에 번호).
-//   키: Ctrl+] 다음 ←↑↓→(hjkl) 칸 이동 · Tab 다음 칸 · 1-9 칸 고르기 · z 크게 보기 · x 닫기 · [ 스크롤 · d 떼기 · ? 도움말 · Ctrl+] 글자 보내기
-//   마우스(mouse: true): 휠 = 커서 아래 칸 스크롤, 클릭 = 그 칸 고르기, 끌기 = 그 칸 글자 선택 → 복사, 오른쪽 클릭 = 붙여넣기.
+//   배치: 큰 칸(가장 오래된 키트 지휘자, 없으면 가장 오래된 칸) 왼쪽, 나머지 오른쪽(위에서 아래로). 좁으면 위·아래, 아주 작으면 큰 칸만. 넘치면 숨김(맨 아래 줄에 번호).
+//   창 수명: 칸이 모두 끝나도 창은 남는다 ("Ctrl+] c 셸 열기"). Ctrl+] d 로만 뗀다.
+//   왼쪽 작업 공간 목록: 작업 공간이 둘 이상이고 창이 넉넉하면 저절로 보임, Ctrl+] b 로 펴기·접기.
+//     다른 터미널 창에 떠 있는 작업 공간은 "창" 표시 — 그리로는 바꾸지 않는다 (한 작업 공간 = 터미널 창 하나).
+//   키: Ctrl+] 다음 ←↑↓→(hjkl) 칸 이동 · Tab 다음 칸 · 1-9 칸 고르기 · z 크게 보기 · x 닫기 · c 셸 칸 · w 작업 공간 고르기 · ( ) 이전·다음 작업 공간
+//       · b 목록 펴기·접기 · [ 스크롤 · d 떼기 · ? 도움말 · Ctrl+] 글자 보내기
+//   마우스(mouse: true): 휠 = 커서 아래 칸 스크롤, 클릭 = 그 칸 고르기(목록 줄 = 그 작업 공간), 끌기 = 그 칸 글자 선택 → 복사, 오른쪽 클릭 = 붙여넣기.
 //   칸의 프로그램이 마우스를 켰으면 그 칸 좌표로 넘긴다
-// actions 의 copy(text)·readClipboard() → Promise<string> 은 serve-attach.js 가 채운다 (OSC 52·OS 클립보드)
-// actions: connect(id) disconnect(id) input(id, data) size(id, cols, rows) remove(id) detach() mainExit(code) write(str) — 모두 serve-attach.js 가 채운다
+// actions (모두 serve-attach.js 가 채운다): write(str) connect(id) disconnect(id) input(id, data) size(id, cols, rows) remove(id) detach()
+//   copy(text)·readClipboard() → Promise<string> (OSC 52·OS 클립보드), spawnShell(cwd) → Promise<세션 info>, switched(wsPath) (마지막 작업 공간 기록)
 const { tokenize, newModes, trackModes, kittyFlags } = require('./keys');
+const { wsKey } = require('./workspace');
 
 const WHEEL = 3;        // 휠 한 칸에 움직이는 줄 수
-const MIN_ROWS = 8;     // 작업자 칸 최소 높이 (제목 줄 포함)
-const WIDE = 100;       // 이 폭 이상이면 좌우로 나눔
+const MIN_ROWS = 8;     // 오른쪽 칸 최소 높이 (제목 줄 포함)
+const WIDE = 90;        // 칸 자리 폭이 이 이상이면 좌우로 나눔
+const SIDE = 22;        // 왼쪽 작업 공간 목록 폭
+const SIDE_MIN_W = 100; // 창이 이보다 좁으면 목록을 저절로 접음
+const MINE_MS = 3000;   // 방금 뗀 칸은 서버가 셈을 고치기 전까지 이 창 것으로 본다
 const SCROLLBACK = 3000;
 const STATES = { working: ['작업 중', '30;43'], blocked: ['사람 필요', '97;41'], done: ['끝냄', '30;42'], error: ['실패', '97;41'], idle: ['쉼', '30;47'] };
 
@@ -30,7 +39,7 @@ function fit(s, w) {   // 정확히 w 칸 (넘치면 자르고 모자라면 빈�
 const clean = (s) => String(s || '').replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim();
 
 // ---- 배치 (순수 함수: 시험 가능) ----
-// panes: [{ id, running, startedAt, hidden }] — 첫째가 지휘자(main), 나머지는 작업자 (번호 순)
+// panes: [{ id, running, startedAt, hidden }] — 첫째가 큰 칸, 나머지는 오른쪽 칸 (번호 순)
 // 돌려줌: { rects: Map(id → {x,y,w,h}), hidden: [id], sep: null | {x, h} (좌우 나눔 세로줄) }
 function layoutPanes(W, H, panes, { zoom = null } = {}) {
   const areaH = Math.max(1, H - 1);   // 맨 아래 줄 = 상태 줄
@@ -81,12 +90,25 @@ function cellSgr(cell) {
   return a.join(';');
 }
 
+// 칸 종류 이름 (제목 줄·목록): 작업자 · 지휘자(키트) · 엔진(키트 없음) · 셸. run 이 없으면 예전 서버 = 지휘자
+const kindOf = (s) => s.kind === 'worker' ? '작업자' : s.run === 'plain' ? '엔진(키트 없음)' : s.run === 'shell' ? '셸' : '지휘자';
+const baseName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(p || '');
+// 상태 급한 순서 (목록 표시): 사람 필요·실패 > 작업 중 > 끝냄
+const URGENT = { blocked: 3, error: 3, working: 2, done: 1 };
+const SIDE_BADGE = { 3: [' 사람', '97;41'], 2: [' 작업', '30;43'], 1: [' 끝냄', '30;42'] };
+
 class Mux {
-  constructor({ Terminal, Unicode11Addon = null, cols = 100, rows = 30, main, actions, schedule = null, mouse = false }) {
+  // ws: 처음 볼 작업 공간 경로, focus: 처음 고를 세션 info (없으면 빈 작업 공간), list: 지금 세션 목록(있으면)
+  constructor({ Terminal, Unicode11Addon = null, cols = 100, rows = 30, ws, wsName = '', focus = null, list = null, actions, schedule = null, mouse = false }) {
     this.Terminal = Terminal; this.U11 = Unicode11Addon; this.a = actions; this.mouse = mouse;
     this.W = cols; this.H = rows;
     this.panes = new Map(); this.nextNum = 1;
-    this.mainId = main.id; this.focus = main.id; this.zoom = null;
+    this.wsPath = ws || (focus && (focus.ws || focus.cwd)) || ''; this.ws = wsKey(this.wsPath); this.wsName = wsName || baseName(this.wsPath);
+    this.all = []; this.mine = new Map();   // 세션 목록, 방금 뗀 칸 id → 시각
+    this.side = null;                      // 목록: null = 저절로, true·false = Ctrl+] b 로 정함
+    this.pick = null;                      // Ctrl+] w 고르기 중인 목록 자리
+    this.confirm = null;                   // 도는 셸 닫기 확인 { id }
+    this.focus = null; this.zoom = null;
     this.prefix = false; this.help = false; this.scrollMode = false;
     this.sel = null; this.drag = null;   // 마우스 선택 { id, a:{row,col}, b:{row,col} }, 끄는 중
     this.flashMsg = ''; this.flashUntil = 0;
@@ -95,48 +117,126 @@ class Mux {
     this.sched = schedule || ((fn) => setTimeout(fn, 16));
     this.pending = false; this.closed = false;
     this.stats = { frames: 0, ms: 0 };
-    this._add(main, true);
+    this.scratch = new Terminal({ cols: 10, rows: 2, allowProposedApi: true });   // 칸이 없을 때 빈 글자칸용
+    if (focus) { this._add(focus); this.focus = focus.id; }
+    if (list) { this.sessions(list, { quiet: true }); if (!focus) { const b = this._big(); this.focus = b ? b.id : null; } }
   }
 
   // ---- 칸 ----
-  _add(info, isMain = false) {
+  _add(info) {
     const term = new this.Terminal({ cols: Math.max(10, info.cols || 80), rows: Math.max(4, info.rows || 24), scrollback: SCROLLBACK, allowProposedApi: true });
     if (this.U11) { try { term.loadAddon(new this.U11()); term.unicode.activeVersion = '11'; } catch (_) {} }
-    const p = { id: info.id, num: this.nextNum++, main: isMain, info, term, modes: newModes(info.modes), exited: info.status === 'exited', code: info.exitCode,
-      scroll: 0, hidden: false, sent: '' };
+    const p = { id: info.id, num: this.nextNum++, info, term, modes: newModes(info.modes), exited: info.status === 'exited', code: info.exitCode,
+      scroll: 0, hidden: false, sent: '', at: Date.now(), listed: false };
     // 엔진이 묻는 것(커서 위치·장치 정보)에 이 칸의 화면 상태가 답한다 — 바깥 터미널은 칸의 글자를 그대로 받지 않으므로
     term.onData((d) => { if (!p.exited) this.a.input(p.id, d); });
     this.panes.set(p.id, p);
     this.a.connect(p.id);
     return p;
   }
-  _drop(id) {
-    const p = this.panes.get(id); if (!p || p.main) return;
-    this.panes.delete(id); this.a.disconnect(id);
+  _drop(id, { layout = true } = {}) {
+    const p = this.panes.get(id); if (!p) return;
+    this.panes.delete(id); this.a.disconnect(id); this.mine.set(id, Date.now());
     try { p.term.dispose(); } catch (_) {}
-    if (this.focus === id) this.focus = this.mainId;
+    if (this.focus === id) this.focus = null;
     if (this.zoom === id) this.zoom = null;
-    this.relayout();
+    if (this.sel && this.sel.id === id) this.sel = null;
+    if (layout) this.relayout();
   }
   ordered() { return [...this.panes.values()].sort((a, b) => a.num - b.num); }
+  _inWs(s) { return !!s.ws && wsKey(s.ws) === this.ws; }
+  // 큰 칸: 가장 먼저 연 도는 키트 지휘자, 없으면 도는 칸, 없으면 첫 칸
+  _big() {
+    const o = this.ordered().filter((p) => !p.hidden), top = o.filter((p) => p.info.kind !== 'worker');
+    return (top.find((p) => !p.exited && (p.info.run || 'kit') === 'kit') || top.find((p) => !p.exited) || o.find((p) => !p.exited) || o[0] || null);
+  }
+  // 다른 터미널 창이 붙어 있는 세션 (이 창이 붙은 것·방금 뗀 것은 빼고 센다)
+  _elsewhere(s) {
+    const t = s.terms || 0; if (!t) return false;
+    const recent = this.mine.get(s.id);
+    if (recent && Date.now() - recent < MINE_MS) return false;
+    return t > (this.panes.has(s.id) ? 1 : 0);
+  }
 
-  // 이벤트 통로의 세션 목록: 지휘자 아래 작업자 칸을 열고 닫는다
-  sessions(list) {
+  // 이벤트 통로의 세션 목록: 이 작업 공간의 도는 세션을 칸으로 열고, 목록에서 사라진 칸은 닫는다
+  sessions(list, { quiet = false } = {}) {
     if (this.closed) return;
+    this.all = list || [];
     let changed = false;
     const seen = new Set();
-    for (const s of list || []) {
-      if (s.id === this.mainId) { this.panes.get(s.id).info = s; continue; }
-      if (s.parent !== this.mainId) continue;
-      seen.add(s.id);
+    // 새 칸 번호: 지휘자·셸 먼저, 작업자 나중, 각각 먼저 연 것부터
+    const order = this.all.slice().sort((a, b) => (a.kind === 'worker') - (b.kind === 'worker') || (a.startedAt || 0) - (b.startedAt || 0));
+    for (const s of order) {
       const p = this.panes.get(s.id);
-      if (p) { p.info = s; continue; }
-      if (s.status !== 'running') continue;   // 이 창을 열기 전에 끝난 작업자는 열지 않는다 (웹·agb attach 로 볼 수 있음)
-      const np = this._add(s); changed = true;
-      this.flash(`작업자 칸 열림: ${np.num} ${clean(s.title) || s.engine} (Ctrl+] ${np.num <= 9 ? np.num : 'Tab'})`);
+      if (p) { seen.add(s.id); p.listed = true; p.info = { ...p.info, ...s }; continue; }
+      if (!this._inWs(s) || s.status !== 'running') continue;   // 이 창을 열기 전에 끝난 것은 열지 않는다 (웹·agb attach 로 볼 수 있음)
+      if (this._elsewhere(s)) continue;                          // 다른 터미널 창이 보고 있는 칸은 가로채지 않는다
+      seen.add(s.id);
+      const np = this._add(s); np.listed = true; changed = true;
+      if (!this.focus) this.focus = np.id;
+      if (!quiet) this.flash(`칸 열림: ${np.num} ${kindOf(s)}${s.kind === 'worker' ? ' ' + (clean(s.title) || s.engine) : s.run === 'shell' ? '' : ' · ' + s.engine} (Ctrl+] ${np.num <= 9 ? np.num : 'Tab'})`);
     }
-    for (const p of [...this.panes.values()]) if (!p.main && !seen.has(p.id)) { this._drop(p.id); changed = true; }
-    if (changed) this.relayout(); else this.schedule();
+    // 목록에서 사라진 칸은 닫는다 — 방금 연 칸은 목록에 아직 없을 수 있으니 한 번은 목록에 나온 뒤에만 (또는 5초 지나서)
+    for (const p of [...this.panes.values()]) if (!seen.has(p.id) && (p.listed || Date.now() - p.at > 5000)) { this._drop(p.id, { layout: false }); changed = true; }
+    for (const [id, t] of this.mine) if (Date.now() - t > MINE_MS) this.mine.delete(id);
+    if (changed) this.relayout(); else { this.prev = []; this.schedule(); }
+  }
+
+  // ---- 작업 공간 ----
+  // 목록: 도는 세션이 있는 작업 공간 + 지금 것. { key, path, name, n, urgent, elsewhere }
+  workspaces() {
+    const m = new Map();
+    const get = (key, p, name) => { if (!m.has(key)) m.set(key, { key, path: p, name: name || baseName(p), n: 0, urgent: 0, elsewhere: false }); return m.get(key); };
+    get(this.ws, this.wsPath, this.wsName);
+    for (const s of this.all) {
+      if (!s.ws || s.status !== 'running') continue;
+      const w = get(wsKey(s.ws), s.ws, s.wsName);
+      if (s.wsName) w.name = s.wsName;
+      w.n++;
+      const u = (s.agent && URGENT[s.agent.state]) || 0;
+      if (u > w.urgent) w.urgent = u;
+      if (w.key !== this.ws && this._elsewhere(s)) w.elsewhere = true;
+    }
+    const cur = m.get(this.ws); cur.n = [...this.panes.values()].filter((p) => !p.exited).length; cur.name = this.wsName || cur.name;
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+  }
+  switchTo(key) {
+    if (key === this.ws) return;
+    const w = this.workspaces().find((x) => x.key === key); if (!w) return;
+    if (w.elsewhere) return this.flash(`${w.name} 는 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요`);
+    for (const id of [...this.panes.keys()]) this._drop(id, { layout: false });
+    this.ws = key; this.wsPath = w.path; this.wsName = w.name;
+    this.nextNum = 1; this.focus = null; this.zoom = null; this.sel = null; this.drag = null;
+    const mine = this.all.filter((s) => this._inWs(s) && s.status === 'running' && !this._elsewhere(s))
+      .sort((a, b) => (a.kind === 'worker') - (b.kind === 'worker') || (a.startedAt || 0) - (b.startedAt || 0));
+    for (const s of mine) this._add(s);
+    const big = this._big(); this.focus = big ? big.id : null;
+    if (this.a.switched) this.a.switched(this.wsPath);
+    this.flash(`작업 공간: ${w.name}${mine.length ? '' : ' — 칸이 없습니다 (Ctrl+] c 셸 열기)'}`);
+    this.relayout();
+  }
+  _sideShown() {
+    if (this.pick !== null) return true;
+    if (this.side !== null) return this.side && this.W >= SIDE + 20;
+    return this.W >= SIDE_MIN_W && this.workspaces().length > 1;
+  }
+  _cycle(d) {
+    const list = this.workspaces().filter((w) => !w.elsewhere || w.key === this.ws);
+    if (list.length < 2) return this.flash('바꿀 다른 작업 공간이 없습니다 — 다른 폴더에서 agb·agb claude 로 여세요');
+    const i = list.findIndex((w) => w.key === this.ws);
+    this.switchTo(list[(i + d + list.length) % list.length].key);
+  }
+  async _spawnShell() {
+    if (!this.a.spawnShell) return;
+    try {
+      const s = await this.a.spawnShell(this.wsPath);
+      if (this.closed || !s) return;
+      if (!this.panes.has(s.id)) this._add(s);
+      const p = this.panes.get(s.id); p.hidden = false;
+      this.focus = s.id; if (this.zoom) this.zoom = s.id;
+      this.flash(`셸 칸 열림: ${p.num} (닫기: exit 또는 Ctrl+] x)`);
+      this.relayout();
+    } catch (e) { this.flash(`셸 칸을 열지 못했습니다: ${e && e.message || e}`); }
   }
 
   // 세션 웹소켓 메시지
@@ -156,17 +256,29 @@ class Mux {
     } else if (m.t === 'size') {
       if (p.term.cols !== m.cols || p.term.rows !== m.rows) { p.term.resize(Math.max(10, m.cols), Math.max(4, m.rows)); this.prev = []; this.schedule(); }
     } else if (m.t === 'exit') {
-      p.exited = true; p.code = m.code; this.schedule();
-      if (p.main) this.a.mainExit(m.code);
+      if (p.exited) return;
+      p.exited = true; p.code = m.code;
+      // 셸은 exit 로 닫는 것 = 칸 닫기. 엔진은 끝난 화면을 남겨 둔다 (Ctrl+] x 로 닫기)
+      if (p.info.run === 'shell') { this.a.remove(p.id); this._drop(p.id); this.flash(`${p.num}번 셸 칸을 닫았습니다`); return; }
+      this.flash(`${p.num}번 칸이 끝났습니다 (종료코드 ${m.code == null ? '?' : m.code}) — 닫기: Ctrl+] ${p.num <= 9 ? p.num + ' 다음 ' : ''}x`);
+      this.relayout();
     } else if (m.t === 'reset') { p.term.reset(); p.exited = false; this.schedule(); }
   }
 
   // ---- 배치 ----
   resize(cols, rows) { this.W = cols; this.H = rows; this.relayout(); }
+  _off() { return this._sideShown() ? SIDE + 1 : 0; }   // 칸 자리가 시작하는 x (목록 + 세로줄)
   relayout() {
-    const order = this.ordered().map((p) => ({ id: p.id, running: !p.exited, startedAt: p.info.startedAt || 0, hidden: p.hidden }));
-    this.lay = layoutPanes(this.W, this.H, order, { zoom: this.zoom });
-    if (!this.lay.rects.has(this.focus)) this.focus = this.lay.rects.has(this.mainId) ? this.mainId : [...this.lay.rects.keys()][0];
+    const big = this._big();
+    const o = this.ordered();
+    const order = (big ? [big, ...o.filter((p) => p !== big)] : o).map((p) => ({ id: p.id, running: !p.exited, startedAt: p.info.startedAt || 0, hidden: p.hidden }));
+    const off = this._off();
+    this.lay = layoutPanes(Math.max(10, this.W - off), this.H, order, { zoom: this.zoom });
+    if (off) {   // 목록 자리만큼 오른쪽으로
+      for (const r of this.lay.rects.values()) r.x += off;
+      if (this.lay.sep) this.lay.sep.x += off;
+    }
+    if (!this.lay.rects.has(this.focus)) this.focus = big && this.lay.rects.has(big.id) ? big.id : ([...this.lay.rects.keys()][0] || null);
     for (const [id, r] of this.lay.rects) {
       const p = this.panes.get(id);
       const key = `${r.w}x${r.h - 1}`;
@@ -185,6 +297,8 @@ class Mux {
       if (t.up) { if (this.swallow.has(t.id)) this.swallow.delete(t.id); else fwd += t.raw; continue; }
       if (this.help) { if (t.key !== null) { this.help = false; this.swallow.add(t.id); this.prev = []; this.schedule(); } continue; }
       if (this.scrollMode) { if (t.key !== null) { this.swallow.add(t.id); this._scrollKey(t.key); } continue; }
+      if (this.confirm) { if (t.key !== null) { this.swallow.add(t.id); this._confirmKey(t.key); } continue; }
+      if (this.pick !== null) { if (t.key !== null) { this.swallow.add(t.id); this._pickKey(t.key); } continue; }
       if (this.prefix) {
         if (t.key === null) continue;           // Shift 같은 수식키만 누름
         this.prefix = false; this.swallow.add(t.id);
@@ -231,13 +345,22 @@ class Mux {
       if (!this.lay.rects.has(p.id)) this.zoom = p.id;     // 숨은 칸은 크게 보기로 연다
       else if (this.zoom) this.zoom = p.id;
       this.relayout();
-    } else if (k === 'z') { this.zoom = this.zoom ? null : this.focus; this.relayout(); }
+    } else if (k === 'z') { if (this.focus) { this.zoom = this.zoom ? null : this.focus; this.relayout(); } }
     else if (k === 'x') {
       const p = this.panes.get(this.focus);
-      if (p.main) return this.flash('지휘자 칸은 닫을 수 없습니다 — 창을 떼려면 Ctrl+] d');
+      if (!p) return this.flash('닫을 칸이 없습니다 — 창을 떼려면 Ctrl+] d');
       if (p.exited) { this.a.remove(p.id); this._drop(p.id); this.flash(`${p.num}번 칸을 닫았습니다`); }
-      else { p.hidden = true; if (this.zoom === p.id) this.zoom = null; this.focus = this.mainId; this.relayout(); this.flash(`${p.num}번 칸을 숨겼습니다 (작업은 계속 — 다시 보기: Ctrl+] ${p.num})`); }
-    } else if (k === '[') {
+      else if (p.info.run === 'shell') { this.confirm = { id: p.id }; }
+      else if ([...this.panes.values()].filter((q) => !q.hidden).length === 1) this.flash('보이는 칸이 하나뿐이라 숨기지 않습니다 — 창을 떼려면 Ctrl+] d');
+      else { p.hidden = true; if (this.zoom === p.id) this.zoom = null; this.focus = null; this.relayout(); this.flash(`${p.num}번 칸을 숨겼습니다 (작업은 계속 — 다시 보기: Ctrl+] ${p.num})`); }
+    } else if (k === 'c') { this._spawnShell(); }
+    else if (k === 'w') {
+      const list = this.workspaces();
+      this.pick = Math.max(0, list.findIndex((w) => w.key === this.ws)); this.prev = []; this.relayout();
+    } else if (k === '(') { this._cycle(-1); }
+    else if (k === ')') { this._cycle(1); }
+    else if (k === 'b') { this.side = !this._sideShown(); this.relayout(); }
+    else if (k === '[') {
       const p = this.panes.get(this.focus);
       if (!p || this._maxScroll(p) === 0) return this.flash('스크롤할 기록이 없습니다');
       this.scrollMode = true;
@@ -246,6 +369,24 @@ class Mux {
     else if (k === 'esc') { /* 그만두기 */ }
     else this.flash(`모르는 키입니다 — Ctrl+] ? 도움말`);
   }
+
+  // 도는 셸 닫기 확인: y = 끝내기, 다른 키 = 그대로
+  _confirmKey(k) {
+    const p = this.panes.get(this.confirm.id); this.confirm = null;
+    if (p && (k === 'y' || k === 'Y')) { this.a.remove(p.id); this._drop(p.id); this.flash(`${p.num}번 셸 칸을 끝냈습니다`); }
+    else this.flash('그대로 둡니다');
+  }
+  // Ctrl+] w: ↑↓(jk) 고르기 · Enter 바꾸기 · Esc·q 그만
+  _pickKey(k) {
+    const list = this.workspaces();
+    if (k === 'up' || k === 'k') this.pick = (this.pick + list.length - 1) % list.length;
+    else if (k === 'down' || k === 'j' || k === '\t') this.pick = (this.pick + 1) % list.length;
+    else if (k === '\r') { const w = list[this.pick]; this.pick = null; if (w) this.switchTo(w.key); }
+    else { this.pick = null; }
+    this.prev = []; this.relayout();
+  }
+  // 목록 줄 → 작업 공간 (첫 줄은 머리)
+  _sideAt(py) { const list = this.workspaces(), i = py - 1; return i >= 0 && i < list.length ? list[i] : null; }
 
   // 마우스: 칸 찾기 → 칸의 프로그램이 마우스를 켰으면 넘기고, 아니면
   //   휠 = 스크롤 · 왼쪽 누름 = 칸 고르기, 끌기 = 그 칸 안에서만 글자 선택 → 놓으면 클립보드로 복사 · 오른쪽 누름 = 그 칸에 붙여넣기
@@ -260,6 +401,10 @@ class Mux {
       if (!p || !r) { this.drag = null; return; }
       if (motion || release) this._dragTo(p, r, px, py);
       if (release) this._dragEnd(p);
+      return;
+    }
+    if (this._sideShown() && px < SIDE + 1) {   // 왼쪽 목록: 누르면 그 작업 공간으로
+      if (!release && !motion && !wheel && btn === 0) { const w = this._sideAt(py); if (w) { this.pick = null; this.switchTo(w.key); } }
       return;
     }
     let hit = null;
@@ -376,8 +521,7 @@ class Mux {
 
   _titleBar(p, w) {
     const focused = p.id === this.focus;
-    // 칸 종류: 작업자 · 키트 지휘자 · 키트 없는 엔진 · 셸 (info.run — 예전 서버는 없음 = 지휘자)
-    const kind = p.info.kind === 'worker' || !p.main && p.info.parent ? '작업자' : p.info.run === 'plain' ? '엔진(키트 없음)' : p.info.run === 'shell' ? '셸' : '지휘자';
+    const kind = kindOf(p.info);
     const name = p.info.run === 'shell' ? '' : (p.info.engine || '');
     const title = clean(p.info.title);
     let badge = '', bs = '';
@@ -419,33 +563,63 @@ class Mux {
 
   _status() {
     const W = this.W;
-    let s;
-    if (this.prefix) s = ' Ctrl+] → ←↑↓→ 칸 이동 · Tab 다음 · 1-9 칸 · z 크게 · x 닫기 · [ 스크롤 · d 떼기 · ? 도움말';
+    let s, hot = true;
+    if (this.prefix) s = ' Ctrl+] → ←↑↓→ 칸 이동 · Tab 다음 · 1-9 칸 · c 셸 · w 작업 공간 · ( ) 이전·다음 · z 크게 · x 닫기 · b 목록 · [ 스크롤 · d 떼기 · ? 도움말';
     else if (this.scrollMode) s = ' 스크롤: ↑↓ 한 줄 · PgUp/PgDn 한 쪽 · g 맨 위 · G 맨 아래 · q 끝';
+    else if (this.confirm) { const p = this.panes.get(this.confirm.id); s = ` ${p ? p.num : '?'}번 셸 칸을 끝낼까요? y = 끝내기 · 다른 키 = 그대로`; }
+    else if (this.pick !== null) s = ' 작업 공간 고르기: ↑↓ 고르기 · Enter 바꾸기 · Esc 그만 ("창" = 다른 터미널 창에 떠 있음)';
     else {
+      hot = false;
       const hid = this.lay ? this.lay.hidden.map((id) => this.panes.get(id)).filter(Boolean) : [];
-      const hs = hid.length ? ' · 숨김: ' + hid.map((p) => `${p.num} ${p.info.engine}${p.exited ? '(끝남)' : p.info.agent && STATES[p.info.agent.state] ? '(' + STATES[p.info.agent.state][0] + ')' : ''}`).join(' ') : '';
+      const hs = hid.length ? ' · 숨김: ' + hid.map((p) => `${p.num} ${p.info.run === 'shell' ? '셸' : p.info.engine}${p.exited ? '(끝남)' : p.info.agent && STATES[p.info.agent.state] ? '(' + STATES[p.info.agent.state][0] + ')' : ''}`).join(' ') : '';
+      // 다른 작업 공간이 사람을 기다리면 알림
+      const wait = this.workspaces().filter((w) => w.key !== this.ws && w.urgent === 3).map((w) => w.name);
+      const ws = wait.length ? ` · ${wait.slice(0, 2).join('·')}${wait.length > 2 ? ' 외' : ''} 가 사람을 기다립니다 — Ctrl+] w` : '';
       const fl = this.flashMsg && Date.now() < this.flashUntil ? ' · ' + this.flashMsg : '';
-      s = ` AI공방 · Ctrl+] ? 도움말${hs}${fl}`;
+      s = ` AI공방 · ${this.wsName} · Ctrl+] ? 도움말${ws}${hs}${fl}`;
     }
-    return (this.prefix || this.scrollMode ? '\x1b[0;30;43m' : '\x1b[0;37;40m') + fit(s, W) + '\x1b[0m';
+    return (hot ? '\x1b[0;30;43m' : '\x1b[0;37;40m') + fit(s, W) + '\x1b[0m';
+  }
+
+  // 왼쪽 목록의 y 번째 줄 (SIDE 칸 + 세로줄)
+  _sideLine(y, list) {
+    let body;
+    if (y === 0) body = '\x1b[0;1;37;100m' + fit(' 작업 공간', SIDE) + '\x1b[0m';
+    else if (y - 1 < list.length) {
+      const w = list[y - 1], cur = w.key === this.ws, picked = this.pick === y - 1;
+      const [bt, bs] = w.elsewhere ? [' 창', '30;47'] : SIDE_BADGE[w.urgent] || ['', ''];
+      const bw = textWidth(bt), cnt = w.n ? ` ${w.n}` : '';
+      const name = fit(`${cur ? '▶' : ' '} ${w.name}`, Math.max(0, SIDE - bw - textWidth(cnt)));
+      const style = picked ? '\x1b[0;30;46m' : cur ? '\x1b[0;1;97m' : w.elsewhere ? '\x1b[0;90m' : '\x1b[0;37m';
+      body = style + name + cnt + (bt ? `\x1b[0;${bs}m` + bt : '') + '\x1b[0m';
+    } else if (y === this.H - 2) body = '\x1b[0;90m' + fit(' Ctrl+] w 바꾸기', SIDE) + '\x1b[0m';
+    else body = ' '.repeat(SIDE);
+    return body + '\x1b[0;90m│\x1b[0m';
+  }
+  // 칸이 하나도 없을 때 가운데 안내
+  _emptyLines() {
+    return ['빈 작업 공간', this.wsPath, '', 'Ctrl+] c   셸 칸 열기 (거기서 claude·ak claude 등)', 'Ctrl+] w   다른 작업 공간', 'Ctrl+] d   창 떼기'];
   }
 
   _helpBox() {
     return [
-      '칸 나누기 화면 — Ctrl+] 를 누른 다음:',
+      'AI공방 작업 공간 화면 — Ctrl+] 를 누른 다음:',
       '',
       '  ← ↑ ↓ →  (h j k l)   칸 이동',
       '  Tab                  다음 칸',
       '  1 ~ 9                그 번호 칸 (숨은 칸은 크게 보기로)',
       '  z                    고른 칸 크게 보기 / 되돌리기',
-      '  x                    끝난 작업자 칸 닫기 · 도는 칸은 숨기기',
+      '  x                    끝난 칸 닫기 · 도는 셸은 물어보고 끝내기 · 도는 엔진은 숨기기',
+      '  c                    이 작업 공간 폴더에서 셸 칸 열기',
+      '  w                    작업 공간 고르기 (↑↓ Enter)   ( )  이전·다음 작업 공간',
+      '  b                    왼쪽 작업 공간 목록 펴기·접기',
       '  [                    스크롤 (↑↓ PgUp PgDn g G, q 끝)',
       '  d                    창 떼기 (세션은 계속 돎 → agb attach)',
       '  Ctrl+]               Ctrl+] 글자를 그대로 보냄',
       '',
       ...(this.mouse ? ['마우스: 휠 = 스크롤 · 클릭 = 칸 고르기 · 끌기 = 복사 · 오른쪽 클릭 = 붙여넣기', ''] : []),
-      '위임하면 작업자 칸이 저절로 열립니다. 아무 키나 누르면 닫힘.',
+      '위임하면 작업자 칸이, 이 폴더에서 agb claude 등을 치면 그 칸이 저절로 열립니다.',
+      '셸 칸에서 exit 하면 칸이 닫힙니다. 아무 키나 누르면 이 안내가 닫힘.',
     ];
   }
 
@@ -454,8 +628,11 @@ class Mux {
     const t0 = Date.now();
     const { W, H } = this;
     const any = this.panes.values().next().value;
-    const cell = any.term.buffer.active.getNullCell();
+    const cell = (any ? any.term : this.scratch).buffer.active.getNullCell();
     const areaH = Math.max(1, H - 1);
+    const off = this._off(), wl = off ? this.workspaces() : null;
+    const empty = !vis0(this) ? this._emptyLines() : null;
+    const ey = empty ? Math.max(0, Math.floor((areaH - empty.length) / 2)) : 0;
     const vis = this._visible();
     const starts = new Map(vis.map((p) => [p.id, this._startRow(p)]));
     const help = this.help ? this._helpBox() : null;
@@ -465,6 +642,11 @@ class Mux {
     for (let y = 0; y < H; y++) {
       let row;
       if (y === H - 1) row = this._status();
+      else if (empty && !help) {
+        const i = y - ey, text = i >= 0 && i < empty.length ? empty[i] : '';
+        const aw = W - off, tw = textWidth(text), pad = Math.max(0, Math.floor((aw - tw) / 2));
+        row = (off ? this._sideLine(y, wl) : '') + (i === 0 ? '\x1b[0;1m' : '\x1b[0;37m') + fit(' '.repeat(pad) + text, aw) + '\x1b[0m';
+      }
       else if (help && y >= hy && y < hy + help.length + 2) {
         const i = y - hy - 1;
         const text = i < 0 || i >= help.length ? '' : help[i];
@@ -472,7 +654,7 @@ class Mux {
       } else {
         // 한 줄을 왼쪽에서 오른쪽으로: 이 줄에 걸친 칸들을 x 순서로
         const segs = vis.map((p) => [p, this.lay.rects.get(p.id)]).filter(([, r]) => y >= r.y && y < r.y + r.h).sort((a, b) => a[1].x - b[1].x);
-        row = ''; let x = 0;
+        row = off ? this._sideLine(y, wl) : ''; let x = off;
         for (const [p, r] of segs) {
           if (r.x > x) { row += (this.lay.sep && this.lay.sep.x === x ? '\x1b[0;90m│\x1b[0m' + ' '.repeat(r.x - x - 1) : ' '.repeat(r.x - x)); x = r.x; }
           row += y === r.y ? this._titleBar(p, r.w) : this._paneLine(p, y - r.y - 1, r.w, cell, starts.get(p.id));
@@ -519,4 +701,6 @@ class Mux {
   }
 }
 
-module.exports = { Mux, layoutPanes, textWidth, fit };
+function vis0(m) { return m.lay && m.lay.rects.size > 0; }
+
+module.exports = { Mux, layoutPanes, textWidth, fit, kindOf, SIDE };

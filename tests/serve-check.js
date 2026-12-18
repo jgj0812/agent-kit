@@ -274,7 +274,7 @@ async function httpChecks() {
   c = await open({ 'x-ak-local': 'X'.repeat(43) }, '/local/events');
   check('이벤트: 열쇠가 틀리면 거부 (이 PC)', !c.ok && c.status === 403);
   c = await open({ Origin: origin.Origin, Cookie: cookie }, '/ws/events');
-  check('이벤트: 연결하면 버전과 목록', c.ok && (await new Promise((r) => setTimeout(r, 150)), c.got[0] && c.got[0].t === 'hello' && c.got[0].protocol === 4 && c.got[1].t === 'sessions' && c.got[1].sessions.some((x) => x.id === s2.id)), JSON.stringify(c.got).slice(0, 200));
+  check('이벤트: 연결하면 버전과 목록', c.ok && (await new Promise((r) => setTimeout(r, 150)), c.got[0] && c.got[0].t === 'hello' && c.got[0].protocol === 5 && c.got[1].t === 'sessions' && c.got[1].sessions.some((x) => x.id === s2.id)), JSON.stringify(c.got).slice(0, 200));
   if (c.ok) {
     const n0 = c.got.length;
     p2.emit('\x1b]7501;state=blocked:app=codex\x07');
@@ -287,7 +287,7 @@ async function httpChecks() {
   check('이벤트: 이 PC 터미널(열쇠)로 연결', lc.ok);
   if (lc.ok) lc.w.close();
   r = await request(port, 'GET', '/api/me');
-  check('HTTP: /api/me 에 통신 버전', r.status === 200 && JSON.parse(r.body).protocol === 4);
+  check('HTTP: /api/me 에 통신 버전', r.status === 200 && JSON.parse(r.body).protocol === 5);
   server.close();
 }
 
@@ -549,7 +549,7 @@ async function persistChecks() {
 async function screenChecks() {
   const { PROTOCOL, parseAgent } = require(path.join(APP, 'sessions.js'));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  check('통신 버전 4', PROTOCOL === 4);
+  check('통신 버전 5', PROTOCOL === 5);
   // 가짜 화면: 스냅숏은 "요청한 때까지 쓴 것"만 (진짜 xterm 처럼), 답은 조금 뒤에
   const screens = [];
   const fakeScreen = (c, r) => { const sc = { data: '', size: [c, r], write(d) { sc.data += d; }, resize(c2, r2) { sc.size = [c2, r2]; },
@@ -567,7 +567,7 @@ async function screenChecks() {
   await wait(60);
   const outs = A.got.filter((m) => m.t === 'out');
   check('붙기: info(버전) → 지금 화면 한 장 → 그 뒤 출력, 겹침·빠짐 없음',
-    A.got[0].t === 'info' && A.got[0].protocol === 4 && outs.length === 2 && outs[0].snap === true && outs[0].d === '[SNAP]앞 출력 ' && outs[1].d === '붙는 중 출력' && !outs[1].snap,
+    A.got[0].t === 'info' && A.got[0].protocol === 5 && outs.length === 2 && outs[0].snap === true && outs[0].d === '[SNAP]앞 출력 ' && outs[1].d === '붙는 중 출력' && !outs[1].snap,
     JSON.stringify(A.got));
   p.emit('나중');
   check('붙은 뒤: 바로 보냄', A.got[A.got.length - 1].d === '나중');

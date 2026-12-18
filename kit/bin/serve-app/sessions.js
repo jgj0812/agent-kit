@@ -35,7 +35,8 @@ const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
 //   1: 1.78~1.80  2: 1.81 — 붙을 때 스냅숏(out.snap), 세션 kind·parent·agent, 이벤트 통로
 // 3: info.modes(키 방식), size.take(배치를 바꾼 창이 크기를 가져감)
 // 4: info.run(kit|plain|shell)·ws·wsName, /local/sessions 의 run·reuse(→ existing)
-const PROTOCOL = 4;
+// 5: info.terms(이 PC 터미널 창 수 — 한 작업 공간 = 창 하나), 작업 공간 화면(agb)
+const PROTOCOL = 5;
 const { trackModes, newModes } = require('./keys');
 
 class Ring {   // 최근 출력만 남기는 글 버퍼 (글자 수 기준)

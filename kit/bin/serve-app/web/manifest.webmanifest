@@ -1,0 +1,13 @@
+{
+  "name": "agent-kit — ak serve",
+  "short_name": "ak",
+  "description": "집 PC 의 ak 지휘자 세션을 보고·치고·승인한다",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#16181d",
+  "theme_color": "#16181d",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

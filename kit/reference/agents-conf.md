@@ -96,6 +96,17 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 
 예전 설정 `HC_PLACEMENT`, `HC_KEEP_OPEN_SECONDS` 는 쓰지 않습니다 (`HERDR_PLACEMENT`, `HERDR_KEEP_OPEN_*` 로 바뀜). 파일에 남아 있으면 지워도 됩니다.
 
+## 원격 조종 (`ak serve`)
+
+폰·다른 PC 브라우저에서 지휘자 세션을 보고·치고·승인합니다. 쓰는 법: `docs/remote.md`.
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `SERVE_PORT` | `7317` | 웹앱 포트. `ak serve --port N` 이 우선 |
+| `SERVE_BIND` | 비어 있음 (모든 주소) | 이 주소에서만 엽니다. 예: WireGuard 주소만 `SERVE_BIND="10.8.0.1"`. 비어 있어도 사설·루프백 주소에서 온 접속만 받습니다. `--https` 이면 늘 `127.0.0.1` |
+| `SERVE_HOSTS` | 비어 있음 | 브라우저 주소창에 IP 대신 쓸 이름 (쉼표로 구분). IP·`localhost`·이 PC 이름·`*.ts.net` 은 늘 허용 |
+| `SERVE_HTTPS` | 비어 있음 | `on` 이면 서버를 Tailscale HTTPS 로 띄웁니다 (로그인 때 자동 시작에도 적용). `ak serve --https` 와 같음 |
+
 ## 프로젝트별 진행 방식
 
 `ak workflow`는 메인 체크아웃의 `.agents/project.conf`를 사용합니다. `ak team`의 역할 배정과 독립적입니다. 우선순위는 작업에 귀속된 일회 설정 → 프로젝트 → 전역 agents.conf → 기본값 순입니다.

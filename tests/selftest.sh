@@ -31,6 +31,8 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   hooks     커밋 훅의 보호 브랜치: impl/·quick/ 에서 테스트·설계 변경 거부, 승인 토큰이 있으면 테스트 변경 허용
 #   upgrade   /upgrade-project: 기준점, 갱신·병합·충돌·합침 완료, settings.json·project.conf 병합, 안전 확인
 #   herdr     Herdr 칸 실행: 칸 나누기·실행·결과 수신, 바뀐 패널 id 맞춤, 못 맞추면 백그라운드
+#   serve     ak serve: 에이전트 안·비대화형 거부, 짝짓기·기기 토큰·출처 검사, 세션(가짜 터미널)·HTTP, 가짜 Tailscale, 엔진별 금지 규칙
+#             (실제 ~/.agent-kit/cache/serve 가 있으면 WebSocket·실제 터미널 왕복도)
 #   github    GitHub 연동 (github.sh): 모드, 작업 전 동기화(fast-forward·갈라짐·offline), 키트 밖 변경 골라내기, ak codex 네트워크,
 #             /push·/merge 토큰(세션 기록 대조·30분·한 번), pre-push 훅(에이전트만·push/ 브랜치·강제·삭제 거부), push·merge 흐름(가짜 gh), github 역할, gh 쓰기 금지
 #
@@ -51,7 +53,7 @@ while (( $# )); do
   shift
 done
 [[ -z "$JOBS" || "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "-j 뒤에는 1 이상의 숫자: '$JOBS'" >&2; exit 2; }
-ALL_GROUPS=(rules eval browser design steps workflow update install repair resume plan stats auto roles delegate fallback approval playbook session hooks upgrade herdr github)
+ALL_GROUPS=(rules eval browser design steps workflow update install repair resume plan stats auto roles delegate fallback approval playbook session hooks upgrade herdr github serve)
 [[ ${#GROUPS_WANTED[@]} -eq 0 ]] && GROUPS_WANTED=("${ALL_GROUPS[@]}")
 for g in "${GROUPS_WANTED[@]}"; do [[ " ${ALL_GROUPS[*]} " == *" $g "* ]] || { echo "모르는 묶음: $g (${ALL_GROUPS[*]})" >&2; exit 2; }; done
 command -v node >/dev/null 2>&1 || { echo "node 가 필요합니다" >&2; exit 2; }
@@ -60,7 +62,7 @@ command -v git  >/dev/null 2>&1 || { echo "git 이 필요합니다" >&2; exit 2;
 # ---- 묶음 병렬 실행 ------------------------------------------------------------------------
 # 묶음마다 이 스크립트를 자식으로 따로 띄운다 (자식은 각자 임시 폴더·HOME 을 만들어 서로 간섭하지 않는다).
 # 오래 걸리는 묶음부터 띄워 마지막에 긴 묶음 하나만 남는 것을 막는다 (측정 순서, 없는 묶음은 뒤에).
-SLOW_FIRST=(delegate github fallback session stats roles plan approval install steps workflow resume herdr update repair upgrade hooks rules browser auto eval design)
+SLOW_FIRST=(delegate github fallback session stats roles plan approval install steps workflow resume herdr update repair upgrade hooks rules browser auto eval design serve)
 if [[ -z "$JOBS" ]]; then
   JOBS="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
 fi
@@ -120,6 +122,7 @@ trap cleanup EXIT
 
 # ---- 격리된 환경 ------------------------------------------------------------------------
 REAL_PATH="$PATH"
+REAL_SERVE_DEPS="${AGENT_KIT_HOME:-$HOME/.agent-kit}/cache/serve"   # ak serve 준비물 (있으면 serve 묶음이 실제 터미널까지 시험, 읽기만)
 # 실제로 설치된 copilot 은 빼 둔다: 다른 묶음은 엔진 셋(codex·agy·claude) 기준이고, Copilot 시험은 가짜를 따로 PATH 에 넣는다
 # 실제 agy 도 뺀다: 가짜 agy 는 확장자 없는 bash 스크립트라 node·cmd 는 못 보고 PATH 뒤의 진짜 agy.exe 를 실행한다
 #   (상태줄 → usage.js → agy usage). 진짜 agy 는 자체 업데이트 점검으로 Windows 에 터미널 창을 띄운다 (1.69.14)
@@ -402,10 +405,10 @@ g_rules() {
   done
   [[ -z "$bad_list" ]] && ok "bash 문법 검사" || bad "bash 문법 검사: $bad_list" "$(cat "$T/syntax.err")"
   bad_list=""
-  for f in "$SRC"/kit/bin/*.js; do node --check "$f" 2>>"$T/syntax.err" || bad_list+="$(basename "$f") "; done
+  for f in "$SRC"/kit/bin/*.js "$SRC"/kit/bin/serve-app/*.js "$SRC"/kit/bin/serve-app/web/*.js; do node --check "$f" 2>>"$T/syntax.err" || bad_list+="$(basename "$f") "; done
   [[ -z "$bad_list" ]] && ok "node 문법 검사" || bad "node 문법 검사: $bad_list" "$(cat "$T/syntax.err")"
-  bad_list="$(node "$SRC/tests/no-window-check.js" "$SRC/kit/bin" | tr -d '\r' | tr '\n' ' ')"
-  [[ -z "$bad_list" ]] && ok "bin/*.js 의 자식 프로세스 호출에 windowsHide (터미널 창 안 뜨게)" || bad "windowsHide 없음: $bad_list"
+  bad_list="$(node "$SRC/tests/no-window-check.js" "$SRC/kit/bin" | tr -d '\r' | tr '\n' ' ')$(node "$SRC/tests/no-window-check.js" "$SRC/kit/bin/serve-app" | tr -d '\r' | tr '\n' ' ')"
+  [[ -z "$bad_list" ]] && ok "bin/*.js·bin/serve-app/*.js 의 자식 프로세스 호출에 windowsHide (터미널 창 안 뜨게)" || bad "windowsHide 없음: $bad_list"
   bad_list=""
   for f in "$SRC"/kit/bin/*.sh "$SRC"/kit/templates/project/.githooks/* "$SRC"/kit/templates/project/.agents/hooks/*.sh; do
     head -1 "$f" | grep -q '^#!' || continue   # source 전용(conductor.sh 등)은 제외
@@ -3169,6 +3172,59 @@ EOF
   has "agy 권한: gh 쓰기 금지" 'gh pr \(create\|merge' "$KIT/bin/conductor-setup-agy.js"
   export PATH="$OLDPATH"; unset FAKE_GH_ORIGIN
   unset CODEX_HOME; cd "$SRC" || return
+}
+
+# ==========================================================================================
+g_serve() {
+  section "ak serve — 원격 조종 (docs/remote.md)"
+  fresh_kit
+  local deps="" line n=0
+  [[ -d "$REAL_SERVE_DEPS/node_modules/ws" ]] && deps="$(cygpath -m "$REAL_SERVE_DEPS" 2>/dev/null || echo "$REAL_SERVE_DEPS")"
+  run node "$SRC/tests/serve-check.js" "$(cygpath -m "$KIT" 2>/dev/null || echo "$KIT")" $deps
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    case "$line" in
+      "ok "*) ok "${line#ok }"; n=$((n+1));;
+      "fail "*) bad "${line#fail }"; n=$((n+1));;
+      "skip "*) echo "  · 건너뜀: ${line#skip }";;
+    esac
+  done < "$LAST_OUT"
+  (( n > 40 )) || bad "serve-check.js 가 끝까지 돌지 않음 (항목 $n개, 종료코드 $RC)" "$(lastlog)"
+
+  section "ak serve — 열 수 없는 곳"
+  run env AK_CONDUCTOR=claude bash "$KIT/bin/ak" serve; expect_rc 3 "지휘자 세션 안에서 거부"
+  has "거부 이유 안내" "에이전트 세션 안에서 쓸 수 없습니다" -
+  run env CLAUDECODE=1 bash "$KIT/bin/ak" serve --https; expect_rc 3 "Claude Code 안에서 거부 (--https 도)"
+  run env AK_SERVE_SESSION=abc bash "$KIT/bin/ak" serve; expect_rc 3 "ak serve 세션 안에서 다시 열기 거부"
+  run bash "$KIT/bin/ak" serve </dev/null; expect_rc 3 "사람이 보는 터미널이 아니면 거부"
+  has "터미널 안내" "직접 보는 터미널" -
+  [[ ! -d "$KIT/cache/serve" ]] && ok "거부할 때는 준비물을 설치하지 않음" || bad "거부했는데 cache/serve 가 생김"
+  run bash "$KIT/bin/ak" serve devices; expect_rc 0 "기기 목록"; has "기기 없음 안내" "연결된 기기가 없습니다" -
+  run bash "$KIT/bin/ak" serve revoke '없는 기기'; expect_rc 2 "없는 기기 해제는 종료코드 2"
+  run bash "$KIT/bin/ak" serve --bogus; expect_rc 2 "모르는 인자 거부"
+  run bash "$KIT/bin/ak" serve --help; expect_rc 0 "도움말"; has "도움말에 --https" "--https" -
+  run bash "$KIT/bin/ak" serve status; expect_rc 1 "꺼져 있으면 status 종료코드 1"; has "꺼짐 안내" "꺼져 있습니다" -
+  run bash "$KIT/bin/ak" serve stop; expect_rc 1 "꺼져 있으면 stop 종료코드 1"
+  run bash "$KIT/bin/ak" serve autostart bogus; expect_rc 2 "autostart 잘못된 값 거부"
+  run env AK_CONDUCTOR=codex bash "$KIT/bin/ak" serve autostart on; expect_rc 3 "에이전트는 자동 시작 등록 불가"
+  [[ ! -e "$KIT/state/serve/daemon.json" ]] && ok "거부할 때 서버를 띄우지 않음" || bad "거부했는데 daemon.json 이 생김"
+
+  section "ak serve — 엔진별 금지 규칙"
+  has "Claude 금지: ak serve" '"Bash\(\*ak serve\*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "Claude 금지: serve.js" '"Bash\(\*serve.js\*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "Codex 규칙: ak serve 금지" 'pattern = \[\["ak", "ak.cmd"\], "serve"\], decision = "forbidden"' "$KIT/bin/conductor-setup-codex.js"
+  has "agy 권한: ak serve 금지" 'ak\(\\\\.cmd\)\?\\\\s\+serve' "$KIT/bin/conductor-setup-agy.js"
+  has "Claude 금지: ak serve 열쇠 읽기" '"Read\(~/.agent-kit/state/serve/\*\*\)"' "$KIT/templates/project/.claude/settings.json"
+  local hook_in='{"toolName":"powershell","toolArgs":"{\"command\":\"ak serve --https\"}"}'
+  run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
+  has "Copilot 훅: ak serve 거부" 'deny' -
+  hook_in='{"toolName":"powershell","toolArgs":"{\"command\":\"ak services up\"}"}'
+  run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
+  hasnt "Copilot 훅: ak services 는 막지 않음" 'deny' -
+  hook_in='{"toolName":"powershell","toolArgs":"{\"command\":\"type ~/.agent-kit/state/serve/local.token\"}"}'
+  run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
+  has "Copilot 훅: ak serve 열쇠 읽기 거부" 'deny' -
+  rm -rf "$KIT"
 }
 
 # ==========================================================================================

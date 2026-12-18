@@ -1,0 +1,209 @@
+'use strict';
+// ak serve 의 HTTP + WebSocket. 준비물(ws)·세션·인증은 밖에서 넣어 준다 (serve.js, 시험은 가짜 터미널).
+//   공개: 웹앱 파일, /api/me, /api/pair(짝짓기 시작·결과)
+//   기기 토큰 필요: /api/sessions…, /api/projects, /ws?session=<id>
+// 모든 요청: 사설·루프백 주소만, Host 는 허용된 이름만, 쓰기 요청·WebSocket 은 같은 출처(Origin)만.
+//   이 PC 의 터미널 창(serve-attach.js)·ak serve 명령: /local/…, /local/ws — 루프백 + 열쇠 머리말(x-ak-local), Origin 없음.
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { isAllowedAddress, isAllowedHost } = require('./auth');
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml' };
+
+function createServer(o) {
+  const { sessions, auth, WebSocketServer, webDir, vendor = {}, secure = false, hosts = [], projects, version = '' } = o;
+  const local = o.local || null;   // { token, status(), stop() }
+  const log = o.log || (() => {});
+  const files = {
+    '/': path.join(webDir, 'index.html'), '/index.html': path.join(webDir, 'index.html'),
+    '/app.js': path.join(webDir, 'app.js'), '/style.css': path.join(webDir, 'style.css'),
+    '/manifest.webmanifest': path.join(webDir, 'manifest.webmanifest'), '/icon.svg': path.join(webDir, 'icon.svg'),
+    '/vendor/xterm.js': vendor.xtermJs, '/vendor/xterm.css': vendor.xtermCss, '/vendor/addon-fit.js': vendor.fitJs,
+  };
+
+  const sameOrigin = (req) => {
+    const origin = req.headers.origin; if (!origin) return false;
+    let u; try { u = new URL(origin); } catch (_) { return false; }
+    if (u.protocol !== (secure ? 'https:' : 'http:')) return false;
+    if (u.host.toLowerCase() === String(req.headers.host || '').toLowerCase()) return true;
+    return secure && u.hostname.toLowerCase().endsWith('.ts.net');   // tailscale serve 가 Host 를 바꿔 넘길 때
+  };
+  const isLocal = (req) => {
+    if (!local || !local.token) return false;
+    const a = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+    if (a !== '127.0.0.1' && a !== '::1') return false;
+    if (req.headers.origin) return false;   // 브라우저에서 온 요청은 받지 않는다
+    const t = String(req.headers['x-ak-local'] || '');
+    const x = Buffer.from(t), y = Buffer.from(local.token);
+    return x.length === y.length && crypto.timingSafeEqual(x, y);
+  };
+  const gate = (req) => {   // 공통 검사 → 실패면 이유
+    if (!isAllowedAddress(req.socket.remoteAddress)) return 'address';
+    if (!isAllowedHost(req.headers.host, hosts)) return 'host';
+    return null;
+  };
+
+  const send = (res, code, body, headers = {}) => {
+    const isObj = typeof body === 'object' && !Buffer.isBuffer(body);
+    res.writeHead(code, { 'Content-Type': isObj ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers });
+    res.end(isObj ? JSON.stringify(body) : body);
+  };
+  const readJson = (req) => new Promise((resolve, reject) => {
+    let n = 0; const parts = [];
+    req.on('data', (c) => { n += c.length; if (n > 64 * 1024) { reject(Object.assign(new Error('요청이 너무 큽니다'), { status: 413 })); req.destroy(); } else parts.push(c); });
+    req.on('end', () => { try { resolve(parts.length ? JSON.parse(Buffer.concat(parts).toString('utf8')) : {}); } catch (_) { reject(Object.assign(new Error('JSON 이 아닙니다'), { status: 400 })); } });
+    req.on('error', reject);
+  });
+
+  async function handle(req, res) {
+    const why = gate(req);
+    if (why) { log(`거부(${why}): ${req.socket.remoteAddress} ${req.headers.host}`); req.socket.destroy(); return; }
+    const url = new URL(req.url, 'http://x');
+    const p = url.pathname;
+    if (req.method === 'GET' && files[p]) {
+      const f = files[p];
+      if (!f) return send(res, 404, '없음');
+      fs.readFile(f, (err, data) => {
+        if (err) return send(res, 404, '없음');
+        res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+          ...(p === '/' || p === '/index.html' ? { 'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" } : {}) });
+        res.end(data);
+      });
+      return;
+    }
+    if (p.startsWith('/local/')) return handleLocal(req, res, p);
+    if (!p.startsWith('/api/')) return send(res, 404, '없음');
+    if (req.method !== 'GET' && !sameOrigin(req)) return send(res, 403, { error: '다른 출처의 요청은 받지 않습니다' });
+
+    const dev = auth.device(req);
+    if (p === '/api/me' && req.method === 'GET') return send(res, 200, { paired: !!dev, name: dev ? dev.name : null, version });
+    if (p === '/api/pair' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 200, auth.startPairing({ name: body.name, ip: req.socket.remoteAddress, agent: req.headers['user-agent'] }));
+    }
+    const pm = p.match(/^\/api\/pair\/([0-9a-f]{32})$/);
+    if (pm && req.method === 'GET') {
+      const r = auth.pairStatus(pm[1]);
+      if (r.status === 'ok') return send(res, 200, { status: 'ok', name: r.name }, { 'Set-Cookie': r.cookie });
+      return send(res, 200, r);
+    }
+
+    if (!dev) return send(res, 401, { error: '연결되지 않은 기기입니다' });
+    if (p === '/api/sessions' && req.method === 'GET') return send(res, 200, { sessions: sessions.list() });
+    if (p === '/api/sessions' && req.method === 'POST') {
+      const body = await readJson(req);
+      const cwd = projects.check(body.cwd);
+      const s = sessions.create({ engine: String(body.engine || ''), cwd, cols: body.cols, rows: body.rows });
+      projects.add(cwd);
+      log(`세션 시작: ${s.engine} · ${cwd} (${dev.name})`);
+      return send(res, 200, { session: s });
+    }
+    const sm = p.match(/^\/api\/sessions\/([0-9a-f]{12})(?:\/(restart|kill))?$/);
+    if (sm) {
+      if (req.method === 'POST' && sm[2] === 'restart') return send(res, 200, { session: sessions.restart(sm[1]) });
+      if (req.method === 'POST' && sm[2] === 'kill') return send(res, 200, { session: sessions.kill(sm[1]) });
+      if (req.method === 'DELETE' && !sm[2]) { sessions.remove(sm[1]); return send(res, 200, { ok: true }); }
+    }
+    if (p === '/api/projects' && req.method === 'GET') return send(res, 200, { projects: projects.list() });
+    return send(res, 404, { error: '없는 요청' });
+  }
+
+  async function handleLocal(req, res, p) {
+    if (!isLocal(req)) return send(res, 403, { error: '이 PC 의 ak 만 쓸 수 있습니다' });
+    if (p === '/local/status' && req.method === 'GET') return send(res, 200, { ...(local.status ? local.status() : {}), version, sessions: sessions.list(), pairs: auth.pendingList().length });
+    if (p === '/local/sessions' && req.method === 'GET') return send(res, 200, { sessions: sessions.list() });
+    if (p === '/local/sessions' && req.method === 'POST') {
+      const body = await readJson(req);
+      const cwd = projects.check(body.cwd);
+      const s = sessions.create({ engine: String(body.engine || ''), cwd, cols: body.cols, rows: body.rows, args: body.args || [], baseEnv: body.env || null, from: 'terminal' });
+      projects.add(cwd);
+      log(`세션 시작(터미널): ${s.engine} · ${cwd}`);
+      return send(res, 200, { session: s });
+    }
+    const sm = p.match(/^\/local\/sessions\/([0-9a-f]{12})$/);
+    if (sm && req.method === 'DELETE') { sessions.remove(sm[1]); return send(res, 200, { ok: true }); }
+    if (p === '/local/pairs' && req.method === 'GET') return send(res, 200, { pairs: auth.pendingList() });
+    const pm = p.match(/^\/local\/pairs\/([0-9a-f]{32})$/);
+    if (pm && req.method === 'POST') {
+      const body = await readJson(req);
+      const ok = auth.decide(pm[1], body.allow === true);
+      if (ok) log(`기기 연결 ${body.allow === true ? '허락' : '거절'}`);
+      return send(res, ok ? 200 : 410, { ok });
+    }
+    if (p === '/local/stop' && req.method === 'POST') { send(res, 200, { ok: true }); if (local.stop) setTimeout(local.stop, 50); return; }
+    return send(res, 404, { error: '없는 요청' });
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((e) => send(res, e.status || 500, { error: e.message }));
+  });
+
+  // ---- WebSocket: 세션 입출력 ----
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
+  server.on('upgrade', (req, socket, head) => {
+    const deny = (code) => { try { socket.write(`HTTP/1.1 ${code} No\r\nConnection: close\r\n\r\n`); } catch (_) {} socket.destroy(); };
+    if (gate(req)) return socket.destroy();
+    const lurl = new URL(req.url, 'http://x');
+    if (lurl.pathname === '/local/ws') {
+      if (!isLocal(req)) return deny(403);
+      const lid = lurl.searchParams.get('session') || '';
+      if (!sessions.get(lid)) return deny(404);
+      return wss.handleUpgrade(req, socket, head, (ws) => attach(ws, lid, { name: '이 PC 터미널' }, lurl));
+    }
+    if (!sameOrigin(req)) return deny(403);
+    const dev = auth.device(req);
+    if (!dev) return deny(401);
+    const url = new URL(req.url, 'http://x');
+    const id = url.searchParams.get('session') || '';
+    if (url.pathname !== '/ws' || !sessions.get(id)) return deny(404);
+    wss.handleUpgrade(req, socket, head, (ws) => attach(ws, id, dev, url));
+  });
+
+  function attach(ws, id, dev, url) {
+    const clientId = crypto.randomBytes(6).toString('hex');
+    const client = { id: clientId, send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, close: () => ws.close() };
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    try { sessions.attach(id, client, Number(url.searchParams.get('cols')), Number(url.searchParams.get('rows'))); } catch (_) { ws.close(); return; }
+    ws.on('message', (raw) => {
+      let m; try { m = JSON.parse(String(raw)); } catch (_) { return; }
+      try {
+        if (m.t === 'in' && typeof m.d === 'string') sessions.input(id, clientId, m.d);
+        else if (m.t === 'size') sessions.size(id, clientId, m.cols, m.rows);
+      } catch (_) {}
+    });
+    ws.on('close', () => sessions.detach(id, clientId));
+  }
+  const beat = setInterval(() => {
+    for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; try { ws.ping(); } catch (_) {} }
+  }, 30000);
+  beat.unref();
+  server.on('close', () => clearInterval(beat));
+  server.wss = wss;
+  return server;
+}
+
+// 최근 프로젝트 폴더 목록 (state/serve/projects.json)
+function projectStore(dir, first) {
+  const file = path.join(dir, 'projects.json');
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync(file, 'utf8')).projects || []; } catch (_) {}
+  const save = () => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ projects: list }, null, 2) + '\n'); };
+  const store = {
+    list: () => list.filter((p) => { try { return fs.statSync(p).isDirectory(); } catch (_) { return false; } }),
+    check(cwd) {
+      const c = String(cwd || '').trim();
+      if (!c || !path.isAbsolute(c)) throw Object.assign(new Error('프로젝트 폴더는 전체 경로로 적어 주세요'), { status: 400 });
+      let st; try { st = fs.statSync(c); } catch (_) { st = null; }
+      if (!st || !st.isDirectory()) throw Object.assign(new Error(`폴더가 없습니다: ${c}`), { status: 400 });
+      return path.resolve(c);
+    },
+    add(cwd) { list = [cwd, ...list.filter((x) => x.toLowerCase() !== cwd.toLowerCase())].slice(0, 15); try { save(); } catch (_) {} },
+  };
+  if (first) { try { store.add(store.check(first)); } catch (_) {} }
+  return store;
+}
+
+module.exports = { createServer, projectStore };

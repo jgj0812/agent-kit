@@ -21,6 +21,9 @@ prefix_rule(pattern = ["git", "clean"], decision = "forbidden", justification = 
 prefix_rule(pattern = ["git", "commit", ["--no-verify", "-n"]], decision = "forbidden",
   justification = "커밋 훅(승인 잠금·품질 바닥)을 건너뛰지 않는다", match = ["git commit --no-verify -m x"])
 prefix_rule(pattern = ["git", "-c"], decision = "prompt", justification = "git 설정을 바꿔 실행 (훅 우회 가능)")
+# ak serve: 원격 조종 서버는 사람이 직접 연다 (에이전트가 열면 자기 터미널에 승인을 칠 수 있게 됨)
+prefix_rule(pattern = [["ak", "ak.cmd"], "serve"], decision = "forbidden",
+  justification = "ak serve 는 사용자가 직접 연다", match = ["ak serve", "ak.cmd serve --https"], not_match = ["ak services up"])
 # GitHub 에 쓰는 gh 명령: push·PR·머지는 사용자가 입력한 $push·$merge 뒤 ak github 이 한다 (읽기는 ak github gather)
 prefix_rule(pattern = ["gh", "api"], decision = "forbidden", justification = "GitHub 쓰기는 ak github 으로만")
 prefix_rule(pattern = ["gh", "pr", ["create", "merge", "close", "reopen", "edit", "comment", "review", "ready"]], decision = "forbidden",

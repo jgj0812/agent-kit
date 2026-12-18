@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#16181d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ak">
+<title>ak serve</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="bar">
+  <button id="back" class="icon" hidden aria-label="세션 목록">☰</button>
+  <div id="heading">ak serve</div>
+  <div id="tools" hidden>
+    <button id="font-down" class="icon" aria-label="글자 작게">A−</button>
+    <button id="font-up" class="icon" aria-label="글자 크게">A+</button>
+  </div>
+</header>
+
+<main>
+  <!-- 짝짓기 -->
+  <section id="view-pair" class="view" hidden>
+    <h1>이 기기 연결</h1>
+    <p>집 PC 의 <code>ak serve</code> 터미널에서 허락하면 연결됩니다. 한 번만 하면 됩니다.</p>
+    <label>기기 이름 <input id="pair-name" maxlength="40" placeholder="예: 내 폰"></label>
+    <button id="pair-start" class="primary">연결 요청</button>
+    <div id="pair-wait" hidden>
+      <p>PC 터미널에 같은 코드가 보이면 <b>y</b> 를 누르세요.</p>
+      <div id="pair-code" class="code"></div>
+      <p id="pair-msg" class="muted"></p>
+    </div>
+  </section>
+
+  <!-- 세션 목록 -->
+  <section id="view-home" class="view" hidden>
+    <h2>열린 세션</h2>
+    <ul id="session-list"></ul>
+    <p id="no-sessions" class="muted" hidden>열린 세션이 없습니다.</p>
+    <h2>새 세션</h2>
+    <form id="new-session">
+      <label>엔진
+        <select id="ns-engine">
+          <option value="claude">Claude Code</option>
+          <option value="codex">Codex</option>
+          <option value="agy">Antigravity</option>
+          <option value="copilot">GitHub Copilot</option>
+        </select>
+      </label>
+      <label>프로젝트 폴더
+        <select id="ns-project"></select>
+      </label>
+      <label id="ns-path-row" hidden>폴더 경로 <input id="ns-path" placeholder="C:\Users\...\my-project" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <button class="primary" type="submit">시작</button>
+      <p id="ns-msg" class="error"></p>
+    </form>
+    <p class="muted small" id="device-name"></p>
+  </section>
+
+  <!-- 터미널 -->
+  <section id="view-term" class="view" hidden>
+    <div id="term-wrap"><div id="term"></div></div>
+    <div id="ended" hidden>
+      <span id="ended-msg">끝남</span>
+      <button id="restart" class="primary">다시 시작</button>
+    </div>
+    <div id="status" hidden></div>
+    <nav id="keys" aria-label="특수 키">
+      <button data-key="esc">Esc</button>
+      <button data-key="tab">Tab</button>
+      <button data-key="ctrl" id="ctrl">Ctrl</button>
+      <button data-key="up">↑</button>
+      <button data-key="down">↓</button>
+      <button data-key="left">←</button>
+      <button data-key="right">→</button>
+      <button data-key="enter">⏎</button>
+      <button data-key="approve" id="approve-key">/ak:approve</button>
+      <button data-key="text">글 입력</button>
+    </nav>
+    <div id="composer" hidden>
+      <textarea id="composer-text" rows="3" placeholder="여기에 쓰고 보내기 (한글 입력이 편합니다)"></textarea>
+      <div class="row">
+        <button id="composer-cancel">닫기</button>
+        <button id="composer-send">넣기</button>
+        <button id="composer-enter" class="primary">넣고 Enter</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

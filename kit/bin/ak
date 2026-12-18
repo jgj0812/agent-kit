@@ -32,6 +32,8 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   ak resume [id] [--engine claude|codex|agy|copilot]   중단 지점 확인, 엔진을 지정하면 새 세션에서 이어 하기
 #   ak plan [id ...] [--engine claude|codex|agy|copilot] [--json]   역할·승인·병렬 구현 후보 미리보기
 #   ak statusline [status|on|off] [claude|codex|agy|copilot|all]    지휘자 상태줄 켜기·끄기·확인
+#   ak serve [--port N] [--https]   폰·다른 PC 브라우저에서 지휘자 세션을 보고·치고·승인 (사람이 터미널에서 직접, 기기 연결 허락)
+#   ak serve status | stop | autostart on|off | devices | revoke <이름>
 #   ak claude [--print]          Claude Code 를 키트 지휘자로 시작 (키트 규칙·스킬을 이 세션에만 싣는다)
 #   ak codex [--print]           Codex 를 키트 지휘자로 시작 (+ worktree 폴더 쓰기 허용, 필요하면 네트워크)
 #   ak agy [--print] [--mode auto|accept-edits|plan]   Antigravity 지휘자 (기본 accept-edits)

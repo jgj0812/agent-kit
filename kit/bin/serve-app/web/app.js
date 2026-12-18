@@ -1,0 +1,218 @@
+'use strict';
+// ak serve 웹앱: 짝짓기 → 세션 목록 → 터미널(xterm.js) + 키 버튼 줄.
+// 터미널 크기는 서버가 정한다 (마지막으로 입력한 기기 기준). 이 화면은 서버가 알려 준 크기를 따르고,
+// 자기 화면에 맞는 크기는 서버에 알려만 둔다 → 여기서 치기 시작하면 서버가 이 크기로 바꾼다.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const views = ['view-pair', 'view-home', 'view-term'];
+  const show = (v) => { for (const x of views) $(x).hidden = x !== v; $('back').hidden = v !== 'view-term'; $('tools').hidden = v !== 'view-term'; };
+
+  async function api(method, url, body) {
+    const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    let j = {}; try { j = await r.json(); } catch (_) {}
+    if (r.status === 401) { route('pair'); throw new Error(j.error || '연결되지 않은 기기'); }
+    if (!r.ok) throw new Error(j.error || `오류 ${r.status}`);
+    return j;
+  }
+
+  // ---------------- 짝짓기 ----------------
+  let pollTimer = null;
+  function guessName() {
+    const ua = navigator.userAgent;
+    const kind = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows PC' : /Mac/.test(ua) ? 'Mac' : '기기';
+    const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox\//.test(ua) ? 'Firefox' : '';
+    return `${kind}${br ? ' ' + br : ''}`;
+  }
+  $('pair-start').onclick = async () => {
+    clearInterval(pollTimer);
+    $('pair-msg').textContent = '';
+    try {
+      const { pairId, code } = await api('POST', '/api/pair', { name: $('pair-name').value || guessName() });
+      $('pair-code').textContent = code; $('pair-wait').hidden = false;
+      $('pair-msg').textContent = 'PC 에서 허락하기를 기다리는 중… (2분 안에)';
+      pollTimer = setInterval(async () => {
+        try {
+          const r = await api('GET', `/api/pair/${pairId}`);
+          if (r.status === 'pending') return;
+          clearInterval(pollTimer);
+          if (r.status === 'ok') { $('pair-wait').hidden = true; route(''); }
+          else $('pair-msg').textContent = r.status === 'denied' ? 'PC 에서 거절했습니다.' : '요청이 만료됐습니다. 다시 연결 요청을 누르세요.';
+        } catch (e) { clearInterval(pollTimer); $('pair-msg').textContent = e.message; }
+      }, 1500);
+    } catch (e) { $('pair-msg').textContent = e.message; $('pair-wait').hidden = false; }
+  };
+
+  // ---------------- 세션 목록 ----------------
+  const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || p;
+  const NAMES = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', copilot: 'Copilot' };
+  async function loadHome() {
+    const [{ sessions }, { projects }, me] = await Promise.all([api('GET', '/api/sessions'), api('GET', '/api/projects'), api('GET', '/api/me')]);
+    $('device-name').textContent = me.name ? `이 기기: ${me.name} · agent-kit ${me.version}` : '';
+    const ul = $('session-list'); ul.textContent = '';
+    $('no-sessions').hidden = sessions.length > 0;
+    for (const s of sessions.sort((a, b) => b.startedAt - a.startedAt)) {
+      const li = document.createElement('li');
+      const dot = document.createElement('span'); dot.className = 'dot' + (s.status === 'exited' ? ' exited' : '');
+      const main = document.createElement('div'); main.className = 'main';
+      const t = document.createElement('div'); t.className = 't'; t.textContent = s.title || NAMES[s.engine] || s.engine;
+      const d = document.createElement('div'); d.className = 'd';
+      d.textContent = `${NAMES[s.engine] || s.engine} · ${base(s.cwd)}${s.status === 'exited' ? ' · 끝남' : ''}${s.clients ? ` · 보는 기기 ${s.clients}` : ''}`;
+      main.append(t, d); main.onclick = () => route('s=' + s.id);
+      const del = document.createElement('button');
+      del.textContent = s.status === 'exited' ? '지우기' : '끝내기';
+      del.onclick = async () => {
+        if (s.status !== 'exited' && !confirm(`${NAMES[s.engine]} 세션을 끝낼까요? 진행 중인 작업이 멈춥니다.`)) return;
+        try { if (s.status === 'exited') await api('DELETE', `/api/sessions/${s.id}`); else await api('POST', `/api/sessions/${s.id}/kill`); } catch (e) { alert(e.message); }
+        loadHome();
+      };
+      li.append(dot, main, del); ul.append(li);
+    }
+    const sel = $('ns-project'); sel.textContent = '';
+    for (const p of projects) { const o = document.createElement('option'); o.value = p; o.textContent = `${base(p)} — ${p}`; sel.append(o); }
+    const other = document.createElement('option'); other.value = ''; other.textContent = '직접 입력…'; sel.append(other);
+    const last = localStorage.getItem('ak-last-project'); if (last && projects.includes(last)) sel.value = last;
+    $('ns-path-row').hidden = sel.value !== '';
+    const eng = localStorage.getItem('ak-last-engine'); if (eng) $('ns-engine').value = eng;
+  }
+  $('ns-project').onchange = () => { $('ns-path-row').hidden = $('ns-project').value !== ''; };
+  $('new-session').onsubmit = async (ev) => {
+    ev.preventDefault(); $('ns-msg').textContent = '';
+    const cwd = $('ns-project').value || $('ns-path').value.trim();
+    const engine = $('ns-engine').value;
+    try {
+      const { session } = await api('POST', '/api/sessions', { engine, cwd, ...fitDims() });
+      localStorage.setItem('ak-last-engine', engine); localStorage.setItem('ak-last-project', cwd);
+      route('s=' + session.id);
+    } catch (e) { $('ns-msg').textContent = e.message; }
+  };
+
+  // ---------------- 터미널 ----------------
+  let fontSize = Number(localStorage.getItem('ak-font')) || (innerWidth < 600 ? 12 : 14);
+  const term = new Terminal({ fontSize, scrollback: 5000, cursorBlink: true, allowProposedApi: false,
+    fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, "D2Coding", "Malgun Gothic", monospace',
+    theme: { background: '#000000' } });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  let opened = false, ws = null, sid = null, engine = '', retry = 0, retryTimer = null, ctrl = false, exited = false;
+
+  function fitDims() {
+    if (!opened) return { cols: 100, rows: 30 };
+    const d = fit.proposeDimensions();
+    return d && d.cols && d.rows ? { cols: Math.max(20, d.cols), rows: Math.max(5, d.rows) } : { cols: 100, rows: 30 };
+  }
+  function sendRaw(d) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'in', d })); else status('연결이 끊겼습니다 — 다시 연결 중…'); }
+  function sendSize() { if (ws && ws.readyState === 1) { const d = fitDims(); ws.send(JSON.stringify({ t: 'size', cols: d.cols, rows: d.rows })); } }
+  function status(m) { $('status').hidden = !m; $('status').textContent = m || ''; }
+  function setEnded(e, code) {
+    exited = e; $('ended').hidden = !e;
+    $('ended-msg').textContent = e ? `끝남 (종료코드 ${code == null ? '?' : code})` : '';
+  }
+
+  term.onData((d) => {
+    if (ctrl && d.length === 1) {
+      const c = d.toLowerCase();
+      if (c >= 'a' && c <= 'z') d = String.fromCharCode(c.charCodeAt(0) - 96);
+      else if (c === '[') d = '\x1b';
+      setCtrl(false);
+    }
+    sendRaw(d);
+  });
+  function setCtrl(on) { ctrl = on; $('ctrl').classList.toggle('on', on); }
+
+  function openTerm(id) {
+    sid = id; setEnded(false); status('연결 중…');
+    show('view-term');
+    if (!opened) { term.open($('term')); opened = true; new ResizeObserver(() => sendSize()).observe($('term-wrap')); }
+    term.reset();
+    connect();
+    setTimeout(() => term.focus(), 50);
+  }
+
+  function connect() {
+    clearTimeout(retryTimer);
+    if (ws) { ws.onclose = null; try { ws.close(); } catch (_) {} }
+    const d = fitDims();
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const sock = new WebSocket(`${proto}//${location.host}/ws?session=${sid}&cols=${d.cols}&rows=${d.rows}`);
+    ws = sock;
+    sock.onopen = () => { retry = 0; status(''); sendSize(); };
+    sock.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
+      if (m.t === 'info') {
+        term.reset();
+        engine = m.session.engine;
+        $('heading').textContent = m.session.title || NAMES[engine] || engine;
+        $('approve-key').textContent = engine === 'codex' ? '$ak:approve' : '/ak:approve';
+        if (m.session.cols && m.session.rows) term.resize(m.session.cols, m.session.rows);
+        setEnded(m.session.status === 'exited', m.session.exitCode);
+      } else if (m.t === 'out') term.write(m.d);
+      else if (m.t === 'size') { if (term.cols !== m.cols || term.rows !== m.rows) term.resize(m.cols, m.rows); }
+      else if (m.t === 'exit') setEnded(true, m.code);
+      else if (m.t === 'reset') { term.reset(); setEnded(false); }
+    };
+    sock.onclose = (ev) => {
+      if (ws !== sock || location.hash !== '#s=' + sid) return;
+      // 세션이 없어졌거나 인증이 풀렸는지 확인하고, 아니면 다시 잇는다
+      api('GET', '/api/sessions').then(({ sessions }) => {
+        if (!sessions.some((s) => s.id === sid)) { route(''); return; }
+        retry = Math.min(retry + 1, 5);
+        status('연결이 끊겼습니다 — 다시 연결 중…');
+        retryTimer = setTimeout(connect, 500 * 2 ** retry);
+      }).catch(() => { retryTimer = setTimeout(connect, 5000); });
+    };
+  }
+
+  function closeTerm() { clearTimeout(retryTimer); if (ws) { ws.onclose = null; try { ws.close(); } catch (_) {} ws = null; } sid = null; }
+
+  // 키 버튼 줄
+  const appCursor = () => term.modes && term.modes.applicationCursorKeysMode;
+  const KEYS = {
+    esc: () => '\x1b', tab: () => '\t', enter: () => '\r',
+    up: () => (appCursor() ? '\x1bOA' : '\x1b[A'), down: () => (appCursor() ? '\x1bOB' : '\x1b[B'),
+    right: () => (appCursor() ? '\x1bOC' : '\x1b[C'), left: () => (appCursor() ? '\x1bOD' : '\x1b[D'),
+  };
+  $('keys').addEventListener('pointerdown', (ev) => { if (ev.target.closest('button')) ev.preventDefault(); });   // 화면 키보드가 닫히지 않게
+  $('keys').onclick = (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const k = b.dataset.key;
+    if (k === 'ctrl') { setCtrl(!ctrl); return; }
+    if (k === 'text') { $('composer').hidden = !$('composer').hidden; if (!$('composer').hidden) $('composer-text').focus(); return; }
+    if (k === 'approve') { sendRaw(engine === 'codex' ? '$ak:approve ' : '/ak:approve '); term.focus(); return; }
+    if (KEYS[k]) { sendRaw(KEYS[k]()); setCtrl(false); }
+  };
+  const compose = (enter) => {
+    const t = $('composer-text').value; if (!t && !enter) return;
+    // 여러 줄은 붙여넣기(bracketed paste)로 넣어 줄마다 실행되지 않게 한다
+    const body = t.includes('\n') && term.modes && term.modes.bracketedPasteMode ? `\x1b[200~${t.replace(/\r?\n/g, '\r')}\x1b[201~` : t.replace(/\r?\n/g, '\r');
+    sendRaw(body + (enter ? '\r' : ''));
+    $('composer-text').value = '';
+    if (enter) $('composer').hidden = true;
+  };
+  $('composer-send').onclick = () => compose(false);
+  $('composer-enter').onclick = () => compose(true);
+  $('composer-cancel').onclick = () => { $('composer').hidden = true; term.focus(); };
+  $('restart').onclick = async () => { try { await api('POST', `/api/sessions/${sid}/restart`); setEnded(false); } catch (e) { alert(e.message); } };
+  const setFont = (n) => { fontSize = Math.max(8, Math.min(28, n)); term.options.fontSize = fontSize; localStorage.setItem('ak-font', fontSize); sendSize(); };
+  $('font-up').onclick = () => setFont(fontSize + 1);
+  $('font-down').onclick = () => setFont(fontSize - 1);
+  $('back').onclick = () => route('');
+
+  // ---------------- 화면 전환 ----------------
+  function route(h) { if (location.hash.slice(1) === h) onHash(); else location.hash = h; }
+  async function onHash() {
+    const h = location.hash.slice(1);
+    if (h === 'pair') { closeTerm(); show('view-pair'); $('heading').textContent = 'ak serve — 기기 연결'; if (!$('pair-name').value) $('pair-name').value = guessName(); return; }
+    let me;
+    try { me = await (await fetch('/api/me', { cache: 'no-store' })).json(); } catch (_) { $('heading').textContent = 'ak serve 에 연결할 수 없습니다'; return; }
+    if (!me.paired) { route('pair'); return; }
+    const m = h.match(/^s=([0-9a-f]{12})$/);
+    if (m) { if (sid !== m[1]) { closeTerm(); openTerm(m[1]); } return; }
+    closeTerm(); show('view-home'); $('heading').textContent = 'ak serve';
+    try { await loadHome(); } catch (e) { $('ns-msg').textContent = e.message; }
+  }
+  addEventListener('hashchange', onHash);
+  document.addEventListener('visibilitychange', () => {   // 폰에서 앱으로 돌아오면 끊긴 연결을 바로 다시 잇는다
+    if (document.visibilityState === 'visible' && sid && (!ws || ws.readyState > 1)) connect();
+  });
+  onHash();
+})();

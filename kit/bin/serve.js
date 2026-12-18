@@ -1,0 +1,311 @@
+#!/usr/bin/env node
+// ak serve — 지휘자 세션을 뒤에서 쥐고 있는 서버. 터미널(ak claude 등)·폰·다른 PC 브라우저가 같은 세션에 붙는다 (Herdr 처럼).
+//   ak serve [--port N] [--https]   (터미널에서) 서버가 없으면 뒤에서 띄우고, 접속 주소를 보여 주고, 기기 연결 요청을 묻는다
+//                                    Ctrl+C 로 이 창을 닫아도 서버는 뒤에서 계속 돈다
+//   ak serve status                  서버 상태·열린 세션
+//   ak serve stop                    서버 끝내기 (열린 세션도 끝남)
+//   ak serve autostart on|off|status Windows 로그인 때 서버를 뒤에서 자동으로 띄우기
+//   ak serve devices                 연결된 기기 목록
+//   ak serve revoke <이름>           기기 연결 해제
+//   ak serve --setup                 준비물만 설치 (~/.agent-kit/cache/serve)
+// 설정(agents.conf): SERVE_PORT(기본 7317), SERVE_BIND(예: WireGuard 주소만), SERVE_HOSTS(주소창에 쓸 이름, 쉼표),
+//   SERVE_HTTPS="on"(Tailscale HTTPS 로 띄우기)
+// 종료코드: 0 정상, 1 서버 없음(status·stop), 2 사용법, 3 열 수 없음(에이전트 안·터미널 아님·준비물 없음·Tailscale 없음)
+'use strict';
+const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), crypto = require('crypto');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const APP = path.join(KIT, 'bin', 'serve-app');   // 웹앱·서버 (bin 아래: 예전 ak update 가 아는 설치 경로)
+const D = require(path.join(APP, 'daemon.js'));
+const P = D.paths(KIT);
+const STATE = P.state, CACHE = P.cache;
+const say = (m) => process.stderr.write(m + '\n');
+const stop = (m, code = 3) => { say(m); process.exit(code); };
+
+// ---- 인자 ----
+const argv = process.argv.slice(2);
+const opt = { port: null, https: false, setup: false, daemon: false, cmd: null, rest: [] };
+const CMDS = ['devices', 'revoke', 'status', 'stop', 'autostart', 'pair'];
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === '--port') opt.port = argv[++i] || '';
+  else if (a.startsWith('--port=')) opt.port = a.slice(7);
+  else if (a === '--https') opt.https = true;
+  else if (a === '--setup') opt.setup = true;
+  else if (a === '--daemon') opt.daemon = true;
+  else if (a === '-h' || a === '--help' || a === 'help') opt.cmd = 'help';
+  else if (!opt.cmd && CMDS.includes(a)) opt.cmd = a;
+  else opt.rest.push(a);
+}
+if (opt.cmd === 'help') {
+  const src = fs.readFileSync(__filename, 'utf8').split('\n');
+  console.log(src.slice(1, src.findIndex((l) => l.startsWith("'use strict'"))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  process.exit(0);
+}
+
+// ---- 설정 ----
+function readConf() {
+  const out = {};
+  try {
+    for (const line of fs.readFileSync(path.join(KIT, 'agents.conf'), 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*(SERVE_[A-Z_]+)=["']?([^"'#]*?)["']?\s*(?:#.*)?$/);
+      if (m) out[m[1]] = m[2].trim();
+    }
+  } catch (_) {}
+  return out;
+}
+const conf = readConf();
+const port = Number(opt.port || conf.SERVE_PORT || 7317);
+if (!Number.isInteger(port) || port < 1 || port > 65535) stop(`포트가 올바르지 않습니다: ${opt.port || conf.SERVE_PORT}`, 2);
+const wantHttps = opt.https || /^(on|1|true|yes)$/i.test(conf.SERVE_HTTPS || '');
+
+// ---- 기기 목록·해제 (준비물·서버 없이) ----
+const { Auth } = require(path.join(APP, 'auth.js'));
+if (opt.cmd === 'devices') {
+  const list = new Auth({ dir: STATE }).list();
+  if (!list.length) { console.log('연결된 기기가 없습니다.'); process.exit(0); }
+  const t = (ms) => (ms ? new Date(ms).toLocaleString() : '-');
+  for (const d of list) console.log(`${d.name}\t연결 ${t(d.created)}\t마지막 접속 ${t(d.lastSeen)}\t${d.ip || ''}`);
+  process.exit(0);
+}
+if (opt.cmd === 'revoke') {
+  const name = opt.rest.join(' ').trim();
+  if (!name) stop('사용법: ak serve revoke <기기 이름>   (이름은 ak serve devices 로 확인)', 2);
+  if (new Auth({ dir: STATE }).revoke(name)) { console.log(`연결 해제: ${name} — 그 기기는 다시 짝지어야 쓸 수 있습니다.`); process.exit(0); }
+  stop(`그런 기기가 없습니다: ${name}`, 2);
+}
+if (opt.cmd === 'autostart') {
+  const sub = opt.rest[0] || 'status';
+  if (!['on', 'off', 'status'].includes(sub) || opt.rest.length > 1) stop('사용법: ak serve autostart on|off|status', 2);
+  opt.rest = [];
+}
+if (opt.rest.length) stop(`모르는 인자: ${opt.rest.join(' ')}  (ak serve --help)`, 2);
+
+// ---- 에이전트 안에서는 열지 않는다 (승인 잠금 보호) ----
+const inside = D.agentVars();
+if (inside.length && opt.cmd !== 'status') {
+  stop(`ak serve 는 에이전트 세션 안에서 쓸 수 없습니다 (${inside.join(', ')}).\n` +
+    '  기기 연결과 /ak:approve 를 사람만 할 수 있게 하려는 것입니다. 새 터미널(PowerShell·Windows Terminal)에서 직접 실행하세요.');
+}
+const tty = process.stdin.isTTY && process.stdout.isTTY;
+const needTty = () => {
+  if (!tty) stop('이 명령은 사람이 직접 보는 터미널에서만 쓸 수 있습니다 (기기 연결을 그 터미널에서 허락합니다).\n' +
+    '  PowerShell 이나 Windows Terminal 에서 실행하세요. (mintty 창이면 Windows Terminal 의 Git Bash 를 쓰세요)');
+};
+
+// ---- 묻기 ----
+let onInterrupt = () => process.exit(130);
+const ask = (q) => new Promise((resolve) => {
+  const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
+  rl.on('SIGINT', () => { rl.close(); onInterrupt(); });   // 질문 중 Ctrl+C
+  rl.question(q, (a) => { rl.close(); resolve(String(a || '').trim()); });
+});
+const yes = (a) => /^y(es)?$/i.test(a);
+
+// ---- 준비물 (node-pty·ws·xterm) ----
+const stampOf = () => crypto.createHash('sha256').update(fs.readFileSync(path.join(APP, 'package-lock.json'))).digest('hex');
+function depsReady() {
+  try { return fs.readFileSync(path.join(CACHE, '.stamp'), 'utf8').trim() === stampOf() && fs.existsSync(path.join(CACHE, 'node_modules', 'node-pty')); } catch (_) { return false; }
+}
+function installDeps() {
+  fs.mkdirSync(CACHE, { recursive: true });
+  for (const f of ['package.json', 'package-lock.json']) fs.copyFileSync(path.join(APP, f), path.join(CACHE, f));
+  say('준비물 설치 중 (npm ci) …');
+  // 설치 스크립트는 돌리지 않는다: node-pty 는 미리 빌드된 파일(prebuilds)을 바로 쓴다 (빌드 도구 불필요)
+  const r = cp.spawnSync('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
+    { cwd: CACHE, stdio: 'inherit', shell: process.platform === 'win32', windowsHide: true });
+  if (r.status !== 0) stop('준비물 설치에 실패했습니다. 인터넷 연결을 확인하고 다시 실행하세요.');
+  fs.writeFileSync(path.join(CACHE, '.stamp'), stampOf() + '\n');
+  say('준비물 설치 끝.');
+}
+async function ensureDeps() {
+  if (depsReady()) return;
+  say('ak serve 는 준비물(node-pty·ws·xterm, 모두 MIT, 약 70MB)이 필요합니다.');
+  say(`  설치 위치: ${CACHE}`);
+  if (!opt.setup && !yes(await ask('지금 설치할까요? [y/N] '))) stop('설치하지 않았습니다. 나중에: ak serve --setup', 3);
+  installDeps();
+}
+
+// ---- Windows 로그인 때 자동 시작 ----
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', RUN_NAME = 'agent-kit-serve';
+const reg = (args) => cp.spawnSync('reg.exe', args, { encoding: 'utf8', windowsHide: true });
+function autostart(sub) {
+  if (process.platform !== 'win32') stop('자동 시작 등록은 Windows 만 지원합니다. 로그인 때 `node ~/.agent-kit/bin/serve.js --daemon` 을 실행하도록 직접 등록하세요.', 2);
+  const vbs = path.join(STATE, 'autostart.vbs');
+  const q = reg(['query', RUN_KEY, '/v', RUN_NAME]);
+  const on = q.status === 0;
+  if (sub === 'status') { console.log(on ? `켜짐 — 로그인 때 ak serve 를 뒤에서 띄웁니다 (${vbs})` : '꺼짐'); process.exit(0); }
+  if (sub === 'off') {
+    if (on) reg(['delete', RUN_KEY, '/v', RUN_NAME, '/f']);
+    try { fs.rmSync(vbs, { force: true }); } catch (_) {}
+    console.log('자동 시작을 껐습니다. (지금 도는 서버는 그대로 — 끄려면 ak serve stop)'); process.exit(0);
+  }
+  // 창 없이 node 를 띄우는 VBScript (유니코드 경로도 되게 UTF-16 으로 저장)
+  fs.mkdirSync(STATE, { recursive: true });
+  const qv = (s) => s.replace(/"/g, '""');
+  const lines = ['Set sh = CreateObject("WScript.Shell")'];
+  if (process.env.AGENT_KIT_HOME) lines.push(`sh.Environment("PROCESS")("AGENT_KIT_HOME") = "${qv(process.env.AGENT_KIT_HOME)}"`);
+  lines.push(`sh.Run """${qv(process.execPath)}"" ""${qv(path.join(KIT, 'bin', 'serve.js'))}"" --daemon", 0, False`);
+  fs.writeFileSync(vbs, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(lines.join('\r\n') + '\r\n', 'utf16le')]));
+  const wscript = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
+  const r = reg(['add', RUN_KEY, '/v', RUN_NAME, '/t', 'REG_SZ', '/d', `"${wscript}" "${vbs}"`, '/f']);
+  if (r.status !== 0) stop(`자동 시작 등록 실패: ${(r.stderr || r.stdout || '').trim()}`);
+  console.log('자동 시작을 켰습니다 — 다음 로그인부터 ak serve 가 뒤에서 뜹니다.');
+  console.log(`  (node: ${process.execPath} — Node 를 옮기면 ak serve autostart on 을 다시 하세요)`);
+  process.exit(0);
+}
+
+// ---- 상태·끝내기 ----
+async function printStatus(d) {
+  const s = d.status;
+  say(`agent-kit ${s.version} — ak serve 실행 중 (pid ${s.pid}, 포트 ${d.port}${s.https ? ', Tailscale HTTPS' : ''})`);
+  if (s.url) say(`  주소: ${s.url}   (Tailscale HTTPS — 내 Tailscale 기기에서만)`);
+  else {
+    say(`  이 PC: http://localhost:${d.port}`);
+    for (const a of s.addresses || []) say(`  ${a.name}: http://${a.address}:${d.port}`);
+  }
+  const list = s.sessions || [];
+  say(list.length ? `  열린 세션 ${list.length}개:` : '  열린 세션 없음');
+  for (const x of list) say(`    ${x.id}  ${x.engine.padEnd(7)} ${x.status === 'exited' ? '끝남' : '실행 중'}  ${path.basename(x.cwd)}  ${x.title || ''}  (보는 곳 ${x.clients})`);
+  const mine = fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim();
+  if (s.version !== mine) say(`  ⚠ 서버가 예전 버전(${s.version})입니다. 열린 세션이 없을 때 ak serve stop 뒤 다시 ak serve (설치 ${mine}).`);
+}
+
+async function stopDaemon(d) {
+  const running = (d.status.sessions || []).filter((x) => x.status === 'running');
+  if (running.length && tty) {
+    if (!yes(await ask(`열린 세션 ${running.length}개도 함께 끝납니다. 끌까요? [y/N] `))) stop('그대로 둡니다.', 0);
+  }
+  await D.request(d.port, 'POST', '/local/stop', { token: d.token });
+  for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r, 200)); if (!(await D.find(KIT))) { say('ak serve 를 껐습니다.'); return; } }
+  stop('ak serve 가 끝나지 않습니다. 작업 관리자에서 node(serve.js) 를 끝내세요.', 1);
+}
+
+// ---- 기기 연결 묻기 (터미널) ----
+async function pairLoop(d) {
+  say('  처음 접속한 기기는 여기서 허락합니다. 이 창을 닫거나 Ctrl+C 해도 서버는 뒤에서 계속 돕니다 (끄기: ak serve stop).');
+  let closing = false;
+  onInterrupt = () => { closing = true; say('\n이 창만 닫습니다 — ak serve 는 계속 돕니다.'); process.exit(0); };
+  process.on('SIGINT', onInterrupt);
+  const seen = new Set();
+  while (!closing) {
+    const r = await D.request(d.port, 'GET', '/local/pairs', { token: d.token });
+    if (r.status !== 200) { say('ak serve 가 끝났습니다.'); process.exit(1); }
+    for (const p of r.json.pairs) {
+      if (seen.has(p.pairId)) continue;
+      seen.add(p.pairId);
+      say(`\n[연결 요청] '${p.name}' (${String(p.ip).replace(/^::ffff:/, '')})  브라우저에 보이는 코드: ${p.code}`);
+      const a = await ask('  이 기기를 허락할까요? 브라우저의 코드와 같은지 확인하세요 [y/N] ');
+      const x = await D.request(d.port, 'POST', `/local/pairs/${p.pairId}`, { token: d.token, body: { allow: yes(a) } });
+      say(x.status === 200 ? (yes(a) ? '  → 허락했습니다.' : '  → 거절했습니다.') : '  → 요청이 만료됐습니다 (2분). 브라우저에서 다시 시도하세요.');
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+// ---- 서버 본체 (--daemon) ----
+async function runDaemon() {
+  if (await D.find(KIT)) process.exit(0);   // 이미 돌고 있으면 하나만
+  if (!depsReady()) stop(`준비물이 없습니다 — 터미널에서 ak serve --setup (${CACHE})`);
+  const logLine = (m) => { try { fs.appendFileSync(P.log, `[${new Date().toISOString()}] ${m}\n`); } catch (_) {} };
+  fs.mkdirSync(STATE, { recursive: true });
+  try { if (fs.statSync(P.log).size > 2 * 1024 * 1024) fs.renameSync(P.log, P.log + '.old'); } catch (_) {}
+  const req = require('module').createRequire(path.join(CACHE, 'package.json'));
+  let nodePty; try { nodePty = req('node-pty'); } catch (e) { logLine(`node-pty 불러오기 실패: ${e.message}`); stop(`node-pty 를 불러오지 못했습니다: ${e.message.split('\n')[0]}`); }
+  const ws = req('ws');
+  const nm = path.join(CACHE, 'node_modules');
+  const vendor = { xtermJs: path.join(nm, '@xterm', 'xterm', 'lib', 'xterm.js'), xtermCss: path.join(nm, '@xterm', 'xterm', 'css', 'xterm.css'),
+    fitJs: path.join(nm, '@xterm', 'addon-fit', 'lib', 'addon-fit.js') };
+  const { createServer, projectStore } = require(path.join(APP, 'server.js'));
+  const { Sessions } = require(path.join(APP, 'sessions.js'));
+  const { nodePtySpawner } = require(path.join(APP, 'pty.js'));
+  const { isAllowedAddress } = require(path.join(APP, 'auth.js'));
+  const { findTailscale, startTailscale } = require(path.join(APP, 'tailscale.js'));
+  const bash = require('./gitbash')();
+  const akScript = path.join(KIT, 'bin', 'ak').replace(/\\/g, '/');
+  const version = fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim();
+  const hosts = String(conf.SERVE_HOSTS || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+  const auth = new Auth({ dir: STATE, secure: wantHttps, onPair: (p) => logLine(`연결 요청: ${p.name} (${p.ip})`) });
+  const drop = D.DROP_VARS.filter((v) => v !== 'AK_SERVE_SESSION');
+  const sessions = new Sessions({
+    startPty: nodePtySpawner(nodePty),
+    command: (engine, args) => ({ file: bash, args: [akScript, engine, ...(args || [])] }),
+    env: (e) => { const x = { ...e, TERM: 'xterm-256color', COLORTERM: 'truecolor' }; for (const v of drop) delete x[v]; return x; },
+  });
+  const projects = projectStore(STATE, null);
+  const token = crypto.randomBytes(32).toString('base64url');
+  let tsInfo = null, closing = false;
+  const addresses = () => {
+    const out = [];
+    if (conf.SERVE_BIND) return [{ name: 'SERVE_BIND', address: conf.SERVE_BIND }];
+    for (const [name, list] of Object.entries(os.networkInterfaces())) for (const a of list || []) if (a.family === 'IPv4' && !a.internal && isAllowedAddress(a.address)) out.push({ name, address: a.address });
+    return out;
+  };
+  const shutdown = (why) => {
+    if (closing) return; closing = true;
+    logLine(`끝냄: ${why}`);
+    sessions.killAll();
+    if (tsInfo) { try { tsInfo.child.kill(); } catch (_) {} }
+    for (const c of server.wss.clients) { try { c.terminate(); } catch (_) {} }
+    server.close();
+    try { const i = D.readJson(P.info); if (i && i.pid === process.pid) { fs.rmSync(P.info, { force: true }); fs.rmSync(P.token, { force: true }); } } catch (_) {}
+    setTimeout(() => process.exit(0), 800).unref();
+  };
+  const server = createServer({ sessions, auth, WebSocketServer: ws.WebSocketServer, webDir: path.join(APP, 'web'), vendor,
+    secure: wantHttps, hosts, projects, version, log: logLine,
+    local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses() }), stop: () => shutdown('ak serve stop') } });
+
+  const bind = wantHttps ? '127.0.0.1' : (conf.SERVE_BIND || '');
+  await new Promise((resolve) => {
+    server.once('error', (e) => { logLine(`열기 실패: ${e.message}`); stop(e.code === 'EADDRINUSE' ? `포트 ${port} 를 이미 쓰고 있습니다 (다른 ak serve?)` : `서버를 열지 못했습니다: ${e.message}`); });
+    if (bind) server.listen(port, bind, resolve); else server.listen(port, resolve);
+  });
+  if (wantHttps) {
+    const bin = findTailscale();
+    if (!bin) { logLine('Tailscale 없음'); server.close(); stop('Tailscale 을 찾지 못했습니다 (https://tailscale.com/download). HTTPS 없이: SERVE_HTTPS 를 지우고 ak serve'); }
+    try { tsInfo = await startTailscale([bin], port); } catch (e) {
+      logLine(`Tailscale 실패: ${e.message}`); server.close();
+      stop(`Tailscale HTTPS 를 켜지 못했습니다: ${e.message}\n  Tailscale 관리 화면(DNS)에서 MagicDNS 와 HTTPS Certificates 를 켰는지 확인하세요.`);
+    }
+    tsInfo.child.on('exit', () => { if (!closing) { logLine('Tailscale serve 가 끝남'); shutdown('tailscale 끝남'); } });
+  }
+  // 열쇠는 이 사용자만 읽게 (Windows 는 사용자 폴더 권한을 따른다)
+  fs.writeFileSync(P.token, token + '\n', { mode: 0o600 });
+  fs.writeFileSync(P.info, JSON.stringify({ pid: process.pid, port, version, https: wantHttps, startedAt: Date.now() }, null, 2) + '\n');
+  logLine(`시작: 포트 ${port}${tsInfo ? ' · ' + tsInfo.url : ''} (pid ${process.pid})`);
+  process.on('SIGTERM', () => shutdown('SIGTERM')); process.on('SIGINT', () => shutdown('SIGINT')); process.on('SIGHUP', () => shutdown('SIGHUP'));
+}
+
+// ---- 실행 ----
+(async () => {
+  if (opt.cmd === 'autostart') return autostart(argv[argv.indexOf('autostart') + 1] || 'status');
+  if (opt.daemon) return runDaemon();
+  if (opt.cmd === 'status') {
+    const d = await D.find(KIT);
+    if (!d) { say('ak serve 가 꺼져 있습니다. 켜기: ak serve'); process.exit(1); }
+    await printStatus(d); process.exit(0);
+  }
+  if (opt.cmd === 'stop') {
+    const d = await D.find(KIT);
+    if (!d) { say('ak serve 가 꺼져 있습니다.'); process.exit(1); }
+    return stopDaemon(d);
+  }
+  // ak serve / ak serve pair / --setup: 사람이 보는 터미널에서
+  needTty();
+  await ensureDeps();
+  if (opt.setup) { say('준비 끝. 이제 ak serve 로 시작하세요.'); process.exit(0); }
+  let d = await D.find(KIT);
+  if (d && wantHttps && !d.status.https) say('⚠ 서버가 HTTPS 없이 돌고 있습니다. HTTPS 로 바꾸려면 ak serve stop 뒤 ak serve --https');
+  if (!d) {
+    say('ak serve 를 뒤에서 띄웁니다 …');
+    d = await D.start(KIT, [...(opt.port ? ['--port', String(port)] : []), ...(opt.https ? ['--https'] : [])]);
+    if (!d) {
+      let tail = ''; try { tail = fs.readFileSync(P.log, 'utf8').trim().split('\n').slice(-5).join('\n'); } catch (_) {}
+      stop(`ak serve 를 띄우지 못했습니다. 기록: ${P.log}\n${tail}`);
+    }
+  }
+  say('');
+  await printStatus(d);
+  if (!d.status.url) say('  밖에서는 VPN(WireGuard·Tailscale)을 켠 기기로 위 주소에 접속하세요. 처음 열면 Windows 방화벽 허용 창이 뜰 수 있습니다 (개인 네트워크만 허용).');
+  await pairLoop(d);
+})().catch((e) => stop(`ak serve 오류: ${e.message}`));

@@ -29,6 +29,9 @@ const AGY_PERMS = {
     'command(regex:git commit .*\\s(--no-verify|-[a-zA-Z]*n)(\\s.*)?)',
     'command(regex:.*\\.agents[/\\\\]approvals.*)',                                            // 승인 토큰은 사용자 입력(/ak:approve·$approve)으로만
     'write_file(.agents/approvals)',                                                           // agy 권한 규칙은 write_file 이 쓰기·수정 모두 막음
+    'command(regex:.*\\bak(\\.cmd)?\\s+serve\\b.*)',                                             // ak serve 는 사용자가 직접 연다 (승인 잠금 보호)
+    'command(regex:.*serve\\.js.*)',
+    'command(regex:.*state[/\\\\]serve.*)',                                                   // ak serve 열쇠(local.token)
     // GitHub 에 쓰는 gh 명령 (push·PR·머지는 사용자가 입력한 /push·/merge 뒤 ak github 이, 읽기는 ak github gather)
     'command(regex:gh api(\\s.*)?)',
     'command(regex:gh pr (create|merge|close|reopen|edit|comment|review|ready)(\\s.*)?)',

@@ -2,6 +2,15 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.78.0 (2026-12-17)
+- 기능: **`ak serve`** — 폰·다른 PC 브라우저에서 집 PC 의 지휘자 세션을 보고·치고·승인합니다 (`ak claude`·`ak codex`·`ak agy`·`ak copilot` 모두). 중계 서버 없이 같은 와이파이나 내 VPN(WireGuard·Tailscale)으로 붙습니다. 쓰는 법: `docs/remote.md`.
+  - 웹앱에서 엔진과 프로젝트 폴더를 골라 세션을 시작합니다. 여러 기기가 같은 세션을 함께 보고, 터미널 크기는 마지막으로 입력한 기기에 맞춥니다. 폰에는 Esc·Tab·Ctrl·화살표·`/ak:approve`·글 입력(한글용) 버튼 줄이 있고, 홈 화면에 추가할 수 있습니다.
+  - 기기 연결은 `ak serve` 터미널에서 사람이 코드를 보고 `y` 를 쳐야만 됩니다. 기기 토큰은 해시만 저장하고, 사설·루프백 주소와 같은 출처의 요청만 받습니다. `ak serve devices`·`ak serve revoke <이름>`.
+  - `ak serve --https`: Tailscale 이 있으면 `https://<PC>.<tailnet>.ts.net` 으로 엽니다 (끝내면 공유도 멈춤).
+  - 처음 실행 때 준비물(node-pty·ws·xterm, 모두 MIT)을 `~/.agent-kit/cache/serve` 에 설치할지 묻습니다. 설정: `SERVE_PORT`·`SERVE_BIND`·`SERVE_HOSTS`.
+  - 에이전트 세션 안에서는 열리지 않고, Codex·agy·Copilot 지휘자 금지 규칙에도 `ak serve` 를 더했습니다 (Codex·agy 는 `conductor-setup.js` 를 다시 실행하거나 재설치하면 적용).
+- [프로젝트] `.claude/settings.json` 의 금지 목록에 `ak serve`·`serve.js` 실행을 더합니다 (에이전트가 원격 조종 서버를 열지 못하게).
+
 ## 1.77.0 (2026-12-17)
 - 기능: **즉석 편성**(`custom`). 번역·기획서·보고서에 맞지 않는 일은 `/ak:task` 가 그 일에 맞는 팀을 짭니다 — 단계마다 역할·할 일·만들 파일을 적은 편성(`specs/<id>/team.json`)과, 필요하면 그 작업 전용 역할 지침(`specs/<id>/roles/`). 사용자가 편성째 승인하면 그대로 나눠 맡기고, 결과 검토(`task-reviewer`)와 결과 승인으로 끝냅니다. 플레이북 6단계입니다 (설계안: `docs/proposals/playbooks.md`).
   - `ak playbook team '<id>'`: 편성 검사와 승인 화면용 표. 개발 역할, 키트·git 설정 폴더나 요청서·편성 파일에 쓰는 단계, 지침 없는 역할, 키트 역할과 같은 이름을 거부합니다.

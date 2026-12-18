@@ -39,12 +39,21 @@ async function find(kit) {
   return { port: info.port, token, info, status: r.json };
 }
 
+// 오래 살아 있을 node 경로. fnm 의 fnm_multishells\<번호>\node.exe 는 터미널 창마다 잠깐 생기는 링크라
+// 그 창을 닫거나 재부팅하면 사라진다 → fnm 기본 버전 링크(aliases\default)나 실제 설치 경로로 바꾼다.
+function stableNode(exe = process.execPath, env = process.env) {
+  if (!/[\\/]fnm_multishells[\\/]/i.test(exe)) return exe;
+  const roots = [env.FNM_DIR, env.APPDATA && path.join(env.APPDATA, 'fnm'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'fnm')].filter(Boolean);
+  for (const r of roots) { const d = path.join(r, 'aliases', 'default', path.basename(exe)); if (fs.existsSync(d)) return d; }
+  try { return fs.realpathSync(exe); } catch (_) { return exe; }
+}
+
 // 데몬을 뒤에서 띄우고(창 없이) 준비될 때까지 기다린다
 async function start(kit, extraArgs = [], waitMs = 15000) {
   const p = paths(kit);
   fs.mkdirSync(p.state, { recursive: true });
   const fd = fs.openSync(p.log, 'a');
-  const child = cp.spawn(process.execPath, [p.script, '--daemon', ...extraArgs], {
+  const child = cp.spawn(stableNode(), [p.script, '--daemon', ...extraArgs], {
     detached: true, windowsHide: true, stdio: ['ignore', fd, fd], cwd: os.homedir(), env: cleanEnv(process.env) });
   child.unref(); fs.closeSync(fd);
   const t0 = Date.now();
@@ -91,4 +100,4 @@ function hintDue(kit, name, now = Date.now(), everyMs = 24 * 3600 * 1000) {
   return true;
 }
 
-module.exports = { hintDue, findDetach, paths, request, find, start, readJson, readToken, cleanEnv, agentVars, AGENT_VARS, DROP_VARS };
+module.exports = { stableNode, hintDue, findDetach, paths, request, find, start, readJson, readToken, cleanEnv, agentVars, AGENT_VARS, DROP_VARS };

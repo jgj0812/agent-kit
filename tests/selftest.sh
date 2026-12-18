@@ -3208,7 +3208,7 @@ g_serve() {
   run bash "$KIT/bin/ak" serve autostart bogus; expect_rc 2 "autostart 잘못된 값 거부"
   run env AK_CONDUCTOR=codex bash "$KIT/bin/ak" serve autostart on; expect_rc 3 "에이전트는 자동 시작 등록 불가"
   mkdir -p "$KIT.fnm/fnm/aliases/default"; : > "$KIT.fnm/fnm/aliases/default/node.exe"
-  run node -e "const s=require('fs').readFileSync(process.argv[1],'utf8');const f=eval('('+s.match(/function stableNode[\\s\\S]*?\\n}\\n/)[0]+')');process.stdout.write(f('C:/x/fnm_multishells/1_2/node.exe',{APPDATA:process.argv[2]})+'|'+f('C:/nodejs/node.exe',{}))" "$KIT/bin/serve.js" "$KIT.fnm"
+  run node -e "const f=require(process.argv[1]).stableNode;process.stdout.write(f('C:/x/fnm_multishells/1_2/node.exe',{APPDATA:process.argv[2]})+'|'+f('C:/nodejs/node.exe',{}))" "$KIT/bin/serve-app/daemon.js" "$KIT.fnm"
   has "자동 시작: fnm 창마다 생기는 임시 경로 대신 기본 버전 경로" 'aliases.default.node\.exe[|]C:/nodejs/node\.exe' -
   rm -rf "$KIT.fnm"
   run bash "$KIT/bin/ak" attach </dev/null; expect_rc 3 "ak attach: 사람이 보는 터미널이 아니면 거부"
@@ -3220,7 +3220,10 @@ g_serve() {
 
   section "ak serve — 엔진별 금지 규칙"
   has "Claude 금지: ak serve" '"Bash\(\*ak serve\*\)"' "$KIT/templates/project/.claude/settings.json"
-  has "Claude 금지: serve.js" '"Bash\(\*serve.js\*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "Claude 금지: 키트의 serve 프로그램" '"Bash\(\*.agent-kit/bin/serve\*\)"' "$KIT/templates/project/.claude/settings.json"
+  hasnt "Claude 금지가 프로젝트의 serve.js·state/server 까지 막지 않음" '"Bash\(\*serve.js\*\)"|"Bash\(\*state/serve\*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "ak: Herdr 칸 안에서는 바로 실행" 'HERDR_ENV \|\| process.env.HERDR_PANE_ID\)\) fallback' "$KIT/bin/serve-attach.js"
+  has "ak: 엔진의 종료코드 90 은 91 로 (바로 실행 신호와 겹치지 않게)" 'code === FALLBACK\) code = FALLBACK \+ 1' "$KIT/bin/serve-attach.js"
   has "Codex 규칙: ak serve 금지" 'pattern = \[\["ak", "ak.cmd"\], "serve"\], decision = "forbidden"' "$KIT/bin/conductor-setup-codex.js"
   has "agy 권한: ak serve·attach 금지" '\(serve|attach\)' "$KIT/bin/conductor-setup-agy.js"
   has "Claude 금지: ak attach·열쇠 읽기" '"Read\(~/.agent-kit/state/serve/\*\*\)"' "$KIT/templates/project/.claude/settings.json"
@@ -3234,6 +3237,14 @@ g_serve() {
   hook_in='{"toolName":"powershell","toolArgs":"{\"command\":\"type ~/.agent-kit/state/serve/local.token\"}"}'
   run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
   has "Copilot 훅: ak serve 열쇠 읽기 거부" 'deny' -
+  for cmd in 'node scripts/serve.js' 'cat src/state/server.ts' 'git add src/state/serverSlice.ts'; do
+    hook_in="{\"toolName\":\"powershell\",\"toolArgs\":\"{\\\"command\\\":\\\"$cmd\\\"}\"}"
+    run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
+    hasnt "Copilot 훅: 프로젝트 명령은 막지 않음 ($cmd)" 'deny' -
+  done
+  hook_in='{"toolName":"powershell","toolArgs":"{\"command\":\"type C:\\\\Users\\\\u\\\\.agent-kit\\\\state\\\\serve\\\\local.token\"}"}'
+  run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
+  has "Copilot 훅: 역슬래시 경로로 열쇠 읽기도 거부" 'deny' -
   rm -rf "$KIT"
 }
 

@@ -41,7 +41,7 @@ h1 { font-size: 22px; } h2 { font-size: 17px; margin: 18px 0 8px; }
 #term-wrap { flex: 1; min-height: 0; overflow: auto; background: #000; }
 #term { height: 100%; padding: 2px 0 0 4px; }
 #ended, #status { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--line); }
-#ended[hidden], #status[hidden] { display: none; }
+[hidden] { display: none !important; }   /* #tools·#view-term 처럼 display 를 정한 요소도 숨김이 먹게 */
 #status { color: var(--muted); font-size: 13px; }
 #keys { display: flex; gap: 6px; padding: 6px; overflow-x: auto; background: var(--panel); border-top: 1px solid var(--line); scrollbar-width: none; }
 #keys::-webkit-scrollbar { display: none; }

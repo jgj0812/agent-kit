@@ -132,6 +132,14 @@ function createServer(o) {
       if (ok) log(`기기 연결 ${body.allow === true ? '허락' : '거절'}`);
       return send(res, ok ? 200 : 410, { ok });
     }
+    if (p === '/local/devices/revoke' && req.method === 'POST') {
+      const body = await readJson(req);
+      const gone = auth.revoke(String(body.name || ''));
+      if (!gone) return send(res, 404, { error: '그런 기기가 없습니다' });
+      for (const ws of wss.clients) if (ws.devHash && gone.includes(ws.devHash)) { try { ws.terminate(); } catch (_) {} }
+      log(`기기 연결 해제: ${body.name}`);
+      return send(res, 200, { ok: true });
+    }
     if (p === '/local/stop' && req.method === 'POST') { send(res, 200, { ok: true }); if (local.stop) setTimeout(local.stop, 50); return; }
     return send(res, 404, { error: '없는 요청' });
   }
@@ -143,6 +151,10 @@ function createServer(o) {
   // ---- WebSocket: 세션 입출력 ----
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   server.on('upgrade', (req, socket, head) => {
+    // 이상한 요청 하나로 서버(와 모든 세션)가 죽지 않게 통째로 감싼다
+    try { upgrade(req, socket, head); } catch (_) { try { socket.destroy(); } catch (__) {} }
+  });
+  function upgrade(req, socket, head) {
     const deny = (code) => { try { socket.write(`HTTP/1.1 ${code} No\r\nConnection: close\r\n\r\n`); } catch (_) {} socket.destroy(); };
     if (gate(req)) return socket.destroy();
     const lurl = new URL(req.url, 'http://x');
@@ -159,12 +171,12 @@ function createServer(o) {
     const id = url.searchParams.get('session') || '';
     if (url.pathname !== '/ws' || !sessions.get(id)) return deny(404);
     wss.handleUpgrade(req, socket, head, (ws) => attach(ws, id, dev, url));
-  });
+  }
 
   function attach(ws, id, dev, url) {
     const clientId = crypto.randomBytes(6).toString('hex');
     const client = { id: clientId, send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, close: () => ws.close() };
-    ws.isAlive = true;
+    ws.isAlive = true; ws.devHash = dev.hash || null;
     ws.on('pong', () => { ws.isAlive = true; });
     try { sessions.attach(id, client, Number(url.searchParams.get('cols')), Number(url.searchParams.get('rows'))); } catch (_) { ws.close(); return; }
     ws.on('message', (raw) => {

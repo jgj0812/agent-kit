@@ -29,6 +29,7 @@ ak serve autostart on        # (권장) Windows 로그인 때 서버를 뒤에�
 - 엔진을 끝내면(`/exit` 등) 터미널도 끝나고 세션도 목록에서 사라집니다.
 - `ak serve status` — 서버 상태·열린 세션, `ak serve stop` — 서버 끄기 (열린 세션도 끝남).
 - 예전처럼 터미널에서 바로 실행하려면 `~/.agent-kit/agents.conf` 끝에 `SERVE_ATTACH="off"`.
+- Herdr 칸 안에서 친 `ak claude` 는 예전처럼 그 칸에서 바로 실행됩니다 (위임 칸을 Herdr 가 나누도록).
 - 준비물을 설치하지 않은 PC 에서는 `ak claude` 가 예전처럼 바로 실행되고, "준비물이 없어 바로 시작합니다" 안내는 하루 한 번만 나옵니다.
 - 키트를 업데이트한 뒤에는 열린 세션이 없을 때 `ak serve stop` 한 번 → 다음 `ak claude` 부터 새 버전 서버로 뜹니다.
 
@@ -41,7 +42,7 @@ ak serve autostart on        # (권장) Windows 로그인 때 서버를 뒤에�
 
 ```powershell
 ak serve devices            # 연결된 기기 목록
-ak serve revoke '내 폰'      # 연결 해제 (폰을 잃어버렸을 때)
+ak serve revoke '내 폰'      # 연결 해제 (폰을 잃어버렸을 때) — 지금 붙어 있는 연결도 바로 끊김
 ```
 
 ## 세션 쓰기
@@ -92,7 +93,7 @@ Tailscale 이 깔려 있으면 `~/.agent-kit/agents.conf` 끝에 `SERVE_HTTPS="o
 
 - **폰·브라우저 기기 연결은 PC 의 `ak serve` 창에서 사람이 `y` 를 쳐야만** 됩니다. 기기 토큰은 브라우저 쿠키(HttpOnly)에만 있고, PC 에는 해시만 저장합니다 (`~/.agent-kit/state/serve/devices.json`).
 - 이 PC 의 터미널 창(`ak claude`·`ak attach`)은 서버를 켤 때마다 새로 만드는 열쇠(`~/.agent-kit/state/serve/local.token`)로 붙습니다. 이 PC 에서 온 요청만, 브라우저에서 온 요청은 받지 않습니다.
-- 에이전트 세션 안(`AK_CONDUCTOR`·`CLAUDECODE` 등)이나 키 입력 창이 아닌 곳에서는 `ak serve`·`ak attach` 가 거부되고, 네 엔진의 금지 규칙에도 `ak serve`·`ak attach`·열쇠 폴더(`state/serve`) 읽기가 들어 있습니다.
+- 에이전트 세션 안(`AK_CONDUCTOR`·`CLAUDECODE` 등)이나 키 입력 창이 아닌 곳에서는 `ak serve`·`ak attach` 가 거부되고, 네 엔진의 금지 규칙에도 `ak serve`·`ak attach`·열쇠 폴더(`~/.agent-kit/state/serve`) 읽기가 들어 있습니다 (Codex 는 명령 이름만 막을 수 있어 열쇠 읽기는 못 막습니다).
 - **한계**: 같은 PC·같은 Windows 사용자로 도는 프로그램이 작정하고 우회하면(금지 규칙을 피해 열쇠를 읽는 등) 세션에 글을 넣을 수 있습니다. Herdr 처럼 터미널 칸을 관리하는 도구는 모두 같은 한계가 있습니다. 승인 전에 화면의 기능 ID·내용을 꼭 확인하세요.
 - 사설 주소(192.168.x.x·10.x.x.x·172.16~31.x.x·100.64~127.x.x(Tailscale))와 이 PC 에서 온 접속만 받습니다. 다른 사이트에서 보낸 요청(다른 출처)은 거부합니다.
 - 기본 주소는 **HTTP(암호화 없음)** 입니다. VPN 으로 들어오면 VPN 이 암호화하지만, 집 와이파이 안에서는 평문입니다. 공용 와이파이에서는 VPN 이나 HTTPS 로만 쓰세요.

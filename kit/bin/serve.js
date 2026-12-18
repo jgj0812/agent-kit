@@ -70,10 +70,8 @@ if (opt.cmd === 'devices') {
   process.exit(0);
 }
 if (opt.cmd === 'revoke') {
-  const name = opt.rest.join(' ').trim();
-  if (!name) stop('사용법: ak serve revoke <기기 이름>   (이름은 ak serve devices 로 확인)', 2);
-  if (new Auth({ dir: STATE }).revoke(name)) { console.log(`연결 해제: ${name} — 그 기기는 다시 짝지어야 쓸 수 있습니다.`); process.exit(0); }
-  stop(`그런 기기가 없습니다: ${name}`, 2);
+  opt.name = opt.rest.join(' ').trim(); opt.rest = [];
+  if (!opt.name) stop('사용법: ak serve revoke <기기 이름>   (이름은 ak serve devices 로 확인)', 2);
 }
 if (opt.cmd === 'autostart') {
   const sub = opt.rest[0] || 'status';
@@ -130,14 +128,6 @@ async function ensureDeps() {
 // ---- Windows 로그인 때 자동 시작 ----
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', RUN_NAME = 'agent-kit-serve';
 const reg = (args) => cp.spawnSync('reg.exe', args, { encoding: 'utf8', windowsHide: true });
-// 로그인 때 쓸 node 경로. fnm 의 fnm_multishells\<번호>\node.exe 는 터미널 창마다 잠깐 생기는 링크라 재부팅하면 사라진다
-// → fnm 기본 버전 링크(aliases\default)나 실제 설치 경로로 바꾼다.
-function stableNode(exe = process.execPath, env = process.env) {
-  if (!/[\\/]fnm_multishells[\\/]/i.test(exe)) return exe;
-  const roots = [env.FNM_DIR, env.APPDATA && path.join(env.APPDATA, 'fnm'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'fnm')].filter(Boolean);
-  for (const r of roots) { const d = path.join(r, 'aliases', 'default', path.basename(exe)); if (fs.existsSync(d)) return d; }
-  try { return fs.realpathSync(exe); } catch (_) { return exe; }
-}
 function autostart(sub) {
   if (process.platform !== 'win32') stop('자동 시작 등록은 Windows 만 지원합니다. 로그인 때 `node ~/.agent-kit/bin/serve.js --daemon` 을 실행하도록 직접 등록하세요.', 2);
   const vbs = path.join(STATE, 'autostart.vbs');
@@ -154,7 +144,7 @@ function autostart(sub) {
   const qv = (s) => s.replace(/"/g, '""');
   const lines = ['Set sh = CreateObject("WScript.Shell")'];
   if (process.env.AGENT_KIT_HOME) lines.push(`sh.Environment("PROCESS")("AGENT_KIT_HOME") = "${qv(process.env.AGENT_KIT_HOME)}"`);
-  const node = stableNode();
+  const node = D.stableNode();
   lines.push(`sh.Run """${qv(node)}"" ""${qv(path.join(KIT, 'bin', 'serve.js'))}"" --daemon", 0, False`);
   fs.writeFileSync(vbs, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(lines.join('\r\n') + '\r\n', 'utf16le')]));
   const wscript = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
@@ -216,6 +206,10 @@ async function pairLoop(d) {
 // ---- 서버 본체 (--daemon) ----
 async function runDaemon() {
   if (await D.find(KIT)) process.exit(0);   // 이미 돌고 있으면 하나만
+  // 웹에서 연 세션은 이 서버의 환경을 물려받는다. 로그인 때 자동으로 뜬 서버엔 fnm 의 node·npm 전역 폴더가 PATH 에 없으니 더한다
+  const nodeDir = path.dirname(D.stableNode(process.execPath));
+  const pk = Object.keys(process.env).find((k) => /^path$/i.test(k)) || 'PATH';
+  if (!String(process.env[pk] || '').split(path.delimiter).some((x) => x.toLowerCase() === nodeDir.toLowerCase())) process.env[pk] = nodeDir + path.delimiter + (process.env[pk] || '');
   if (!depsReady()) stop(`준비물이 없습니다 — 터미널에서 ak serve --setup (${CACHE})`);
   const logLine = (m) => { try { fs.appendFileSync(P.log, `[${new Date().toISOString()}] ${m}\n`); } catch (_) {} };
   fs.mkdirSync(STATE, { recursive: true });
@@ -252,13 +246,14 @@ async function runDaemon() {
     for (const [name, list] of Object.entries(os.networkInterfaces())) for (const a of list || []) if (a.family === 'IPv4' && !a.internal && isAllowedAddress(a.address)) out.push({ name, address: a.address });
     return out;
   };
+  let loop = null;
   const shutdown = (why) => {
     if (closing) return; closing = true;
     logLine(`끝냄: ${why}`);
     sessions.killAll();
     if (tsInfo) { try { tsInfo.child.kill(); } catch (_) {} }
     for (const c of server.wss.clients) { try { c.terminate(); } catch (_) {} }
-    server.close();
+    server.close(); if (loop) loop.close();
     try { const i = D.readJson(P.info); if (i && i.pid === process.pid) { fs.rmSync(P.info, { force: true }); fs.rmSync(P.token, { force: true }); } } catch (_) {}
     setTimeout(() => process.exit(0), 800).unref();
   };
@@ -271,6 +266,14 @@ async function runDaemon() {
     server.once('error', (e) => { logLine(`열기 실패: ${e.message}`); stop(e.code === 'EADDRINUSE' ? `포트 ${port} 를 이미 쓰고 있습니다 (다른 ak serve?)` : `서버를 열지 못했습니다: ${e.message}`); });
     if (bind) server.listen(port, bind, resolve); else server.listen(port, resolve);
   });
+  // SERVE_BIND 로 한 주소에만 열면 이 PC 의 ak 명령(127.0.0.1)이 못 붙는다 → 127.0.0.1 에도 같은 서버를 연다
+  if (bind && !/^(127\.0\.0\.1|localhost|0\.0\.0\.0|::|::1)$/i.test(bind)) {
+    loop = require('http').createServer();
+    for (const ev of ['request', 'upgrade']) for (const l of server.listeners(ev)) loop.on(ev, l);
+    loop.on('error', (e) => logLine(`127.0.0.1 열기 실패: ${e.message}`));
+    loop.listen(port, '127.0.0.1');
+  }
+  process.on('uncaughtException', (e) => logLine(`예외(계속 돎): ${e && e.stack || e}`));
   if (wantHttps) {
     const bin = findTailscale();
     if (!bin) { logLine('Tailscale 없음'); server.close(); stop('Tailscale 을 찾지 못했습니다 (https://tailscale.com/download). HTTPS 없이: SERVE_HTTPS 를 지우고 ak serve'); }
@@ -288,7 +291,21 @@ async function runDaemon() {
 }
 
 // ---- 실행 ----
+// 기기 연결 해제: 서버가 돌면 서버에게 (서버는 기기 목록을 메모리에 들고 있어 파일만 고치면 되살아난다), 아니면 파일에서
+async function revoke(name) {
+  const d = await D.find(KIT);
+  let ok;
+  if (d) {
+    const r = await D.request(d.port, 'POST', '/local/devices/revoke', { token: d.token, body: { name } });
+    if (r.status !== 200 && r.status !== 404) stop(`연결 해제 실패: ${(r.json && r.json.error) || r.error || r.status}`, 1);
+    ok = r.status === 200;
+  } else ok = !!new Auth({ dir: STATE }).revoke(name);
+  if (!ok) stop(`그런 기기가 없습니다: ${name}`, 2);
+  console.log(`연결 해제: ${name} — 그 기기는 바로 끊기고, 다시 짝지어야 쓸 수 있습니다.`); process.exit(0);
+}
+
 (async () => {
+  if (opt.cmd === 'revoke') return revoke(opt.name);
   if (opt.cmd === 'autostart') return autostart(argv[argv.indexOf('autostart') + 1] || 'status');
   if (opt.daemon) return runDaemon();
   if (opt.cmd === 'status') {

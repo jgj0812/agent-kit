@@ -167,6 +167,14 @@ async function httpChecks() {
   const cookie = String((r.headers['set-cookie'] || [''])[0]).split(';')[0];
   check('HTTP: 허락 뒤 쿠키', r.status === 200 && /^ak_dev=/.test(cookie));
   const authed = { ...origin, Cookie: cookie };
+  r = await request(port, 'GET', '/api/sessions', { headers: { Cookie: 'pref=%E0%A4%A; ' + cookie } });
+  check('HTTP: 같은 주소 다른 앱의 이상한 쿠키가 있어도 그대로 씀', r.status === 200);
+  await new Promise((res) => {   // 이상한 주소의 웹소켓 요청 하나로 서버가 죽지 않음
+    const sock = require('net').connect(port, '127.0.0.1', () => sock.write(`GET //a:99999 HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nCookie: pref=%E0%A4%A\r\n\r\n`));
+    sock.on('close', res); sock.on('error', res); setTimeout(() => { sock.destroy(); res(); }, 1000);
+  });
+  r = await request(port, 'GET', '/api/sessions', { headers: { Cookie: cookie } });
+  check('HTTP: 이상한 웹소켓 요청 뒤에도 서버가 살아 있음', r.status === 200);
   r = await request(port, 'POST', '/api/sessions', { headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: { engine: 'claude', cwd: TMP } });
   check('HTTP: 쿠키가 있어도 Origin 없는 쓰기는 거부', r.status === 403);
   r = await request(port, 'POST', '/api/sessions', { headers: authed, body: { engine: 'claude', cwd: 'relative/dir' } });
@@ -208,6 +216,22 @@ async function httpChecks() {
   check('local: 끝난 요청은 다시 허락 못 함', r.status === 410);
   r = await request(port, 'DELETE', `/local/sessions/${lsid}`, { headers: L });
   check('local: 세션 지우기', r.status === 200 && !S.get(lsid) && !lp.alive);
+  // 연결 해제는 돌고 있는 서버에서 바로 먹어야 한다
+  r = await request(port, 'POST', '/api/pair', { headers: origin, body: { name: '버릴 기기' } });
+  auth.decide(r.json.pairId, true);
+  r = await request(port, 'GET', `/api/pair/${r.json.pairId}`);
+  const lostCookie = String((r.headers['set-cookie'] || [''])[0]).split(';')[0];
+  r = await request(port, 'GET', '/api/sessions', { headers: { Cookie: lostCookie } });
+  const before = r.status;
+  r = await request(port, 'POST', '/local/devices/revoke', { headers: L, body: { name: '버릴 기기' } });
+  const rv = r.status;
+  r = await request(port, 'GET', '/api/sessions', { headers: { Cookie: lostCookie } });
+  check('local: 연결 해제하면 그 기기는 바로 못 씀', before === 200 && rv === 200 && r.status === 401, `${before} ${rv} ${r.status}`);
+  check('local: 해제한 기기가 파일에서도 빠짐', !new Auth({ dir: path.join(TMP, 'http') }).list().some((d) => d.name === '버릴 기기'));
+  r = await request(port, 'POST', '/local/devices/revoke', { headers: L, body: { name: '없는 기기' } });
+  check('local: 없는 기기 해제는 404', r.status === 404);
+  r = await request(port, 'POST', '/local/devices/revoke', { headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: { name: '시험 기기' } });
+  check('local: 웹 기기 쿠키로 해제 못 함', r.status === 403);
   r = await request(port, 'POST', '/local/stop', { headers: L });
   await new Promise((res) => setTimeout(res, 100));
   check('local: 서버 끄기 요청', r.status === 200 && stopped);

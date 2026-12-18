@@ -43,7 +43,9 @@ function parseCookies(header) {
   const out = {};
   for (const part of String(header || '').split(';')) {
     const i = part.indexOf('='); if (i < 0) continue;
-    out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    // 같은 주소의 다른 앱이 남긴 이상한 쿠키(%E0%A4 등)로 전체가 멈추지 않게
+    let v = part.slice(i + 1).trim(); try { v = decodeURIComponent(v); } catch (_) {}
+    out[part.slice(0, i).trim()] = v;
   }
   return out;
 }
@@ -137,11 +139,12 @@ class Auth {
 
   list() { return this.devices.map(({ name, created, lastSeen, ip }) => ({ name, created, lastSeen, ip })); }
 
+  // 연결 해제 → 끊은 기기들의 해시 (없으면 false)
   revoke(name) {
-    const before = this.devices.length;
+    const gone = this.devices.filter((d) => d.name === name).map((d) => d.hash);
+    if (!gone.length) return false;
     this.devices = this.devices.filter((d) => d.name !== name);
-    if (this.devices.length === before) return false;
-    this._save(); return true;
+    this._save(); return gone;
   }
 }
 

@@ -30,6 +30,8 @@ function conf(name) {
   // 사람이 보는 터미널이 아니거나 에이전트 안이면 예전처럼
   if (D.agentVars().length || !process.stdin.isTTY || !process.stdout.isTTY) fallback(attachMode ? 'ak attach 는 사람이 보는 터미널에서만 쓸 수 있습니다.' : '');
   if (!attachMode && /^(off|0|false|no)$/i.test(conf('SERVE_ATTACH'))) fallback('');
+  // Herdr 칸 안: 칸이 이미 세션을 붙잡고 있고, 위임이 그 칸을 나눠야 하니(HERDR_PANE_ID) 예전처럼 바로 실행
+  if (!attachMode && (process.env.HERDR_ENV || process.env.HERDR_PANE_ID)) fallback('');
   let WS;
   try { WS = require('module').createRequire(path.join(P.cache, 'package.json'))('ws'); } catch (_) {
     // 준비물을 안 깐 PC 에서 ak claude 마다 같은 말을 하지 않게 하루 한 번만 알린다
@@ -76,7 +78,7 @@ function run(WS, d, session, reattach) {
   const out = process.stdout, inp = process.stdin;
   const cols = out.columns || 100, rows = out.rows || 30;
   const ws = new WS(`ws://127.0.0.1:${d.port}/local/ws?session=${session.id}&cols=${cols}&rows=${rows}`, { headers: { 'x-ak-local': d.token } });
-  let done = false;
+  let done = false, exiting = false;
   const restore = () => {
     try { inp.setRawMode(false); } catch (_) {}
     inp.pause();
@@ -115,12 +117,14 @@ function run(WS, d, session, reattach) {
     if (m.t === 'info' && first) { first = false; if (reattach) out.write('\x1b[H\x1b[2J'); }
     else if (m.t === 'out') out.write(m.d);
     else if (m.t === 'exit') {
-      const code = typeof m.code === 'number' && m.code >= 0 ? m.code : 1;
+      exiting = true;   // 아래 정리(DELETE)로 연결이 닫혀도 '끊겼습니다' 로 끝내지 않게
+      let code = typeof m.code === 'number' && m.code >= 0 ? m.code : 1;
+      if (code === FALLBACK) code = FALLBACK + 1;   // 90 은 "바로 실행으로 넘김" 신호라 엔진의 90 은 91 로
       // 터미널에서 시작한 세션은 끝나면 목록에서도 지운다
       const cleanup = session.from === 'terminal' ? D.request(d.port, 'DELETE', `/local/sessions/${session.id}`, { token: d.token }) : Promise.resolve();
       cleanup.then(() => finish(code));
     } else if (m.t === 'reset') out.write('\x1bc');
   });
-  ws.on('close', () => finish(1, 'ak: ak serve 와 연결이 끊겼습니다 (ak serve status 로 확인).'));
+  ws.on('close', () => exiting || finish(1, 'ak: ak serve 와 연결이 끊겼습니다 (ak serve status 로 확인).'));
   ws.on('error', (e) => finish(1, `ak: ak serve 에 붙지 못했습니다: ${e.message}`));
 }

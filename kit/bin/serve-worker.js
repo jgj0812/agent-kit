@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 위임 작업자를 ak serve 세션으로 띄운다 (Herdr 칸 대신). delegate.sh 가 부른다 — 사람이 직접 쓰는 명령이 아니다.
+// 위임 작업자를 agb serve 세션으로 띄운다 (Herdr 칸 대신). delegate.sh 가 부른다 — 사람이 직접 쓰는 명령이 아니다.
 //   serve-worker.js start --runner <runner.sh> --cwd <작업 폴더> --engine <이름> [--title <제목>]   → 작업자 세션 id 출력
 //   serve-worker.js status <id>                                                                    → {"status","exitCode","agent"} 출력
 // 열쇠: 지휘자 세션이 받은 환경변수 AK_SERVE_SPAWN (이 열쇠로는 자기 아래 작업자 띄우기·상태 보기만 된다)
@@ -40,9 +40,9 @@ function request(port, method, url, cap, body) {
   const id = String(opt._ || '');
   if (cmd === 'status' && !/^[0-9a-f]{12}$/.test(id)) fail('작업자 id 가 필요합니다', 2);
   if (cmd === 'start' && (!opt.runner || !opt.cwd || !opt.engine)) fail('--runner·--cwd·--engine 이 필요합니다', 2);
-  if (!cap) fail('ak serve 지휘자 세션이 아닙니다 (AK_SERVE_SPAWN 없음)', cmd === 'start' ? 99 : 3);
+  if (!cap) fail('agb serve 지휘자 세션이 아닙니다 (AK_SERVE_SPAWN 없음)', cmd === 'start' ? 99 : 3);
   let info = null; try { info = JSON.parse(fs.readFileSync(INFO, 'utf8')); } catch (_) {}
-  if (!info || !info.port) fail('ak serve 가 꺼져 있습니다', cmd === 'start' ? 99 : 3);
+  if (!info || !info.port) fail('agb serve 가 꺼져 있습니다', cmd === 'start' ? 99 : 3);
 
   if (cmd === 'start') {
     // 작업자는 지휘자와 같은 환경으로 (엔진 로그인 정보 위치 등). 요청 본문으로만 보낸다 — 디스크에 쓰지 않는다

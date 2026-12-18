@@ -1,8 +1,8 @@
 'use strict';
-// ak serve 인증: 기기 짝짓기 + 기기 토큰 + 접속 출처 검사.
+// agb serve 인증: 기기 짝짓기 + 기기 토큰 + 접속 출처 검사.
 //
-// 지켜야 하는 것: 승인 잠금. 같은 PC 의 에이전트가 ak serve 에 붙어 자기 터미널에 /ak:approve 를 치면 안 된다.
-//   - 짝짓기는 ak serve 를 띄운 터미널에서 사람이 코드를 보고 y 를 쳐야만 끝난다 (serve.js 의 질문).
+// 지켜야 하는 것: 승인 잠금. 같은 PC 의 에이전트가 agb serve 에 붙어 자기 터미널에 /ak:approve 를 치면 안 된다.
+//   - 짝짓기는 agb serve 를 띄운 터미널에서 사람이 코드를 보고 y 를 쳐야만 끝난다 (serve.js 의 질문).
 //   - 서버는 기기 토큰의 sha256 만 저장한다 (state/serve/devices.json 을 읽어도 토큰을 만들 수 없음).
 //   - localhost 접속도 예외 없이 토큰이 필요하다.
 const crypto = require('crypto'), fs = require('fs'), path = require('path'), net = require('net');
@@ -97,7 +97,7 @@ class Auth {
     return { pairId, code };
   }
 
-  // 사람이 ak serve 터미널에서 답한 결과 (serve.js 만 부른다)
+  // 사람이 agb serve 터미널에서 답한 결과 (serve.js 만 부른다)
   decide(pairId, allow) {
     const p = this.pending.get(pairId);
     if (!p || p.status !== 'pending') return false;
@@ -130,7 +130,7 @@ class Auth {
     return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${this.secure ? '; Secure' : ''}`;
   }
 
-  // 사람이 허락할 요청 (ak serve 터미널이 묻는다)
+  // 사람이 허락할 요청 (agb serve 터미널이 묻는다)
   pendingList() {
     const now = Date.now();
     return [...this.pending.values()].filter((p) => p.status === 'pending' && now - p.created <= PAIR_TTL)

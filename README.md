@@ -66,7 +66,7 @@ Claude Code, Codex, Antigravity, GitHub Copilot 중 하나로 개발을 지휘�
 | [docs/engines.md](docs/engines.md) | `/team` 과 프리셋, 못 쓰는 엔진, 설정 파일, 사용량, Codex·Antigravity·Copilot 지휘자, agy 주의, 의존 서비스(DB), MCP |
 | [docs/autopilot.md](docs/autopilot.md) | 자리 비움 실행과 예약, 중단했다가 이어 하기 |
 | [docs/watching.md](docs/watching.md) | 진행 화면 보기: 로그, Herdr 칸과 배치, `/status runs`, 서브에이전트 |
-| [docs/remote.md](docs/remote.md) | `ak serve`: 터미널에서 하던 지휘자 세션을 폰·다른 PC 브라우저·다른 창(`ak attach`)에서 이어 하기, 기기 연결, WireGuard·Tailscale HTTPS |
+| [docs/remote.md](docs/remote.md) | AI공방(`agb`) — `agb serve`: 터미널에서 하던 지휘자 세션을 폰·다른 PC 브라우저·다른 창(`agb attach`)에서 이어 하기, 기기 연결, WireGuard·Tailscale HTTPS |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 처음 써볼 때 확인할 것, fnm·nvm, 한글 깨짐 |
 | [kit/reference/agents-conf.md](kit/reference/agents-conf.md) | `agents.conf` 의 모든 설정과 기본값 |
 

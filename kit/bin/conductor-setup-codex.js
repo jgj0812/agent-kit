@@ -26,6 +26,9 @@ prefix_rule(pattern = [["ak", "ak.cmd"], "serve"], decision = "forbidden",
   justification = "ak serve 는 사용자가 직접 연다", match = ["ak serve", "ak.cmd serve --https"], not_match = ["ak services up"])
 prefix_rule(pattern = [["ak", "ak.cmd"], "attach"], decision = "forbidden",
   justification = "ak attach 는 사용자가 터미널에서 직접", match = ["ak attach", "ak attach abc"])
+# agb (AI공방): 세션을 쥔 대문 — 서버·다시 붙기·세션 띄우기 모두 사용자가 직접 (하위 명령 가리지 않음)
+prefix_rule(pattern = [["agb", "agb.cmd"]], decision = "forbidden",
+  justification = "agb(AI공방)는 사용자가 터미널에서 직접 쓴다", match = ["agb", "agb serve", "agb.cmd attach x", "agb claude"])
 # GitHub 에 쓰는 gh 명령: push·PR·머지는 사용자가 입력한 $push·$merge 뒤 ak github 이 한다 (읽기는 ak github gather)
 prefix_rule(pattern = ["gh", "api"], decision = "forbidden", justification = "GitHub 쓰기는 ak github 으로만")
 prefix_rule(pattern = ["gh", "pr", ["create", "merge", "close", "reopen", "edit", "comment", "review", "ready"]], decision = "forbidden",

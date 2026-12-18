@@ -1,9 +1,9 @@
 'use strict';
-// ak serve 의 HTTP + WebSocket. 준비물(ws)·세션·인증은 밖에서 넣어 준다 (serve.js, 시험은 가짜 터미널).
+// agb serve 의 HTTP + WebSocket. 준비물(ws)·세션·인증은 밖에서 넣어 준다 (serve.js, 시험은 가짜 터미널).
 //   공개: 웹앱 파일, /api/me, /api/pair(짝짓기 시작·결과)
 //   기기 토큰 필요: /api/sessions…, /api/projects, /ws?session=<id>, /ws/events (목록·상태가 바뀔 때마다 알림)
 // 모든 요청: 사설·루프백 주소만, Host 는 허용된 이름만, 쓰기 요청·WebSocket 은 같은 출처(Origin)만.
-//   이 PC 의 터미널 창(serve-attach.js)·ak serve 명령: /local/…, /local/ws, /local/events — 루프백 + 열쇠 머리말(x-ak-local), Origin 없음.
+//   이 PC 의 터미널 창(serve-attach.js)·agb serve 명령: /local/…, /local/ws, /local/events — 루프백 + 열쇠 머리말(x-ak-local), Origin 없음.
 //   위임 작업자(delegate.sh → serve-worker.js): /local/workers — 루프백 + 지휘자 세션의 작업자 띄우기 열쇠(x-ak-spawn), Origin 없음.
 //     이 열쇠로는 그 지휘자 아래 작업자 띄우기·그 작업자 상태 보기, 그 지휘자 자기 작업 상태 알리기(/local/self/state)만 된다
 //     (입력·화면·다른 /local 요청은 안 됨).

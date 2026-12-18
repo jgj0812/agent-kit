@@ -20,7 +20,7 @@
 1. `kit/VERSION` 을 올린다 (기능 추가 = 둘째 자리, 고침 = 셋째 자리).
 2. `kit/KIT_CHANGES.md` 맨 위에 항목을 쓴다. **프로젝트 파일**(`kit/templates/project/` 아래)을 바꿨으면 `[프로젝트]` 를 붙여 무엇이 바뀌는지 적는다 — `/upgrade-project` 가 사용자에게 보여 준다.
 3. 사용자에게 보이는 동작이 바뀌면 `README.md`·`docs/`(설정은 `kit/reference/agents-conf.md`) 와 해당 스킬·`WORKFLOW.md`·`CONDUCTOR-codex.md`·`CONDUCTOR-agy.md`·`CONDUCTOR-copilot.md` 를 같이 고친다.
-4. 문법 검사: `for f in kit/bin/*.sh kit/bin/ak; do bash -n "$f"; done; for f in kit/bin/*.js; do node --check "$f"; done`
+4. 문법 검사: `for f in kit/bin/*.sh kit/bin/ak kit/bin/agb; do bash -n "$f"; done; for f in kit/bin/*.js; do node --check "$f"; done`
 5. 자체 시험: `bash tests/selftest.sh` (묶음만: `bash tests/selftest.sh roles upgrade`, 실패 조사: `--keep`, 동시 실행 수: `-j N` — 기본은 CPU 수만큼 묶음을 동시에, `-j 1` 은 차례로). 가짜 `codex`·`agy`·`copilot`·`claude`·`herdr` 를 `PATH` 앞에 두고 `AGENT_KIT_HOME=<임시 복사본>`, `HOME=<임시 폴더>` 로 실제 설정을 건드리지 않고 역할 배정·위임·엔진 대체·승인 잠금·커밋 훅·업그레이드·Herdr 칸과 위 "꼭 지킬 규칙" 일부를 확인한다. 동작을 바꾸면 그 동작을 확인하는 항목도 `tests/selftest.sh` 에 더한다. 키트 폴더(`kit/`) 안에 `state/`·`cache/` 가 생기면 지운다.
 
 ## 꼭 지킬 규칙 (깨지면 사용자 PC 에서만 드러나는 것들)

@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// ak serve — 지휘자 세션을 뒤에서 쥐고 있는 서버. 터미널(ak claude 등)·폰·다른 PC 브라우저가 같은 세션에 붙는다 (Herdr 처럼).
-//   ak serve [--port N] [--https]   (터미널에서) 서버가 없으면 뒤에서 띄우고, 접속 주소를 보여 주고, 기기 연결 요청을 묻는다
+// agb serve — 지휘자 세션을 뒤에서 쥐고 있는 서버. 터미널(ak claude 등)·폰·다른 PC 브라우저가 같은 세션에 붙는다 (Herdr 처럼).
+//   agb serve [--port N] [--https]   (터미널에서) 서버가 없으면 뒤에서 띄우고, 접속 주소를 보여 주고, 기기 연결 요청을 묻는다
 //                                    Ctrl+C 로 이 창을 닫아도 서버는 뒤에서 계속 돈다
-//   ak serve status                  서버 상태·열린 세션
-//   ak serve stop [--all]            서버만 끄기 (세션은 계속 돌고 다음 서버가 다시 붙음). --all: 열린 세션도 모두 끝냄
+//   agb serve status                  서버 상태·열린 세션
+//   agb serve stop [--all]            서버만 끄기 (세션은 계속 돌고 다음 서버가 다시 붙음). --all: 열린 세션도 모두 끝냄
 // 세션은 세션마다 지킴이(serve-app/host.js)가 쥐고 있어 서버를 다시 켜도 계속 돈다. 재부팅 뒤에는 같은 대화로 다시 연다.
-//   ak serve autostart on|off|status Windows 로그인 때 서버를 뒤에서 자동으로 띄우기
-//   ak serve devices                 연결된 기기 목록
-//   ak serve revoke <이름>           기기 연결 해제
-//   ak serve --setup                 준비물만 설치 (~/.agent-kit/cache/serve)
-//   ak attach [세션]                  (터미널에서) 열린 세션에 다시 붙기
+//   agb serve autostart on|off|status Windows 로그인 때 서버를 뒤에서 자동으로 띄우기
+//   agb serve devices                 연결된 기기 목록
+//   agb serve revoke <이름>           기기 연결 해제
+//   agb serve --setup                 준비물만 설치 (~/.agent-kit/cache/serve)
+//   agb attach [세션]                  (터미널에서) 열린 세션에 다시 붙기
 // 터미널에서 친 ak claude·ak codex·ak agy·ak copilot 은 이 서버 아래에서 뜬다 (serve-attach.js). Ctrl+] 로 창만 떼기.
 // 설정(agents.conf): SERVE_PORT(기본 7317), SERVE_BIND(예: WireGuard 주소만), SERVE_HOSTS(주소창에 쓸 이름, 쉼표),
 //   SERVE_HTTPS="on"(Tailscale HTTPS 로 띄우기), SERVE_ATTACH="off"(ak <엔진> 을 예전처럼 터미널에서 바로 실행)
@@ -73,19 +73,19 @@ if (opt.cmd === 'devices') {
 }
 if (opt.cmd === 'revoke') {
   opt.name = opt.rest.join(' ').trim(); opt.rest = [];
-  if (!opt.name) stop('사용법: ak serve revoke <기기 이름>   (이름은 ak serve devices 로 확인)', 2);
+  if (!opt.name) stop('사용법: agb serve revoke <기기 이름>   (이름은 agb serve devices 로 확인)', 2);
 }
 if (opt.cmd === 'autostart') {
   const sub = opt.rest[0] || 'status';
-  if (!['on', 'off', 'status'].includes(sub) || opt.rest.length > 1) stop('사용법: ak serve autostart on|off|status', 2);
+  if (!['on', 'off', 'status'].includes(sub) || opt.rest.length > 1) stop('사용법: agb serve autostart on|off|status', 2);
   opt.rest = [];
 }
-if (opt.rest.length) stop(`모르는 인자: ${opt.rest.join(' ')}  (ak serve --help)`, 2);
+if (opt.rest.length) stop(`모르는 인자: ${opt.rest.join(' ')}  (agb serve --help)`, 2);
 
 // ---- 에이전트 안에서는 열지 않는다 (승인 잠금 보호) ----
 const inside = D.agentVars();
 if (inside.length && opt.cmd !== 'status') {
-  stop(`ak serve 는 에이전트 세션 안에서 쓸 수 없습니다 (${inside.join(', ')}).\n` +
+  stop(`agb serve 는 에이전트 세션 안에서 쓸 수 없습니다 (${inside.join(', ')}).\n` +
     '  기기 연결과 /ak:approve 를 사람만 할 수 있게 하려는 것입니다. 새 터미널(PowerShell·Windows Terminal)에서 직접 실행하세요.');
 }
 const tty = process.stdin.isTTY && process.stdout.isTTY;
@@ -108,7 +108,7 @@ const stampOf = () => crypto.createHash('sha256').update(fs.readFileSync(path.jo
 function depsReady() {
   try { return fs.readFileSync(path.join(CACHE, '.stamp'), 'utf8').trim() === stampOf() && fs.existsSync(path.join(CACHE, 'node_modules', 'node-pty')); } catch (_) { return false; }
 }
-// 서버를 띄우는 데 꼭 필요한 것. 키트를 올려 준비물 목록이 바뀌어도 이것만 있으면 뜬다 (새 준비물이 필요한 기능만 꺼짐 — ak serve --setup 뒤 켜짐)
+// 서버를 띄우는 데 꼭 필요한 것. 키트를 올려 준비물 목록이 바뀌어도 이것만 있으면 뜬다 (새 준비물이 필요한 기능만 꺼짐 — agb serve --setup 뒤 켜짐)
 function coreReady() { return ['node-pty', 'ws', '@xterm/xterm'].every((m) => fs.existsSync(path.join(CACHE, 'node_modules', ...m.split('/')))); }
 function installDeps() {
   fs.mkdirSync(CACHE, { recursive: true });
@@ -126,10 +126,10 @@ function installDeps() {
 }
 async function ensureDeps() {
   if (depsReady()) return;
-  if (coreReady()) say('키트가 새 버전이라 ak serve 준비물을 다시 받아야 합니다 (서버 쪽 화면 상태 등 새 기능용, 모두 MIT).');
-  else say('ak serve 는 준비물(node-pty·ws·xterm, 모두 MIT, 약 70MB)이 필요합니다.');
+  if (coreReady()) say('키트가 새 버전이라 agb serve 준비물을 다시 받아야 합니다 (서버 쪽 화면 상태 등 새 기능용, 모두 MIT).');
+  else say('agb serve 는 준비물(node-pty·ws·xterm, 모두 MIT, 약 70MB)이 필요합니다.');
   say(`  설치 위치: ${CACHE}`);
-  if (!opt.setup && !yes(await ask('지금 설치할까요? [y/N] '))) stop('설치하지 않았습니다. 나중에: ak serve --setup', 3);
+  if (!opt.setup && !yes(await ask('지금 설치할까요? [y/N] '))) stop('설치하지 않았습니다. 나중에: agb serve --setup', 3);
   installDeps();
 }
 
@@ -141,11 +141,11 @@ function autostart(sub) {
   const vbs = path.join(STATE, 'autostart.vbs');
   const q = reg(['query', RUN_KEY, '/v', RUN_NAME]);
   const on = q.status === 0;
-  if (sub === 'status') { console.log(on ? `켜짐 — 로그인 때 ak serve 를 뒤에서 띄웁니다 (${vbs})` : '꺼짐'); process.exit(0); }
+  if (sub === 'status') { console.log(on ? `켜짐 — 로그인 때 agb serve 를 뒤에서 띄웁니다 (${vbs})` : '꺼짐'); process.exit(0); }
   if (sub === 'off') {
     if (on) reg(['delete', RUN_KEY, '/v', RUN_NAME, '/f']);
     try { fs.rmSync(vbs, { force: true }); } catch (_) {}
-    console.log('자동 시작을 껐습니다. (지금 도는 서버는 그대로 — 끄려면 ak serve stop)'); process.exit(0);
+    console.log('자동 시작을 껐습니다. (지금 도는 서버는 그대로 — 끄려면 agb serve stop)'); process.exit(0);
   }
   // 창 없이 node 를 띄우는 VBScript (유니코드 경로도 되게 UTF-16 으로 저장)
   fs.mkdirSync(STATE, { recursive: true });
@@ -158,15 +158,15 @@ function autostart(sub) {
   const wscript = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
   const r = reg(['add', RUN_KEY, '/v', RUN_NAME, '/t', 'REG_SZ', '/d', `"${wscript}" "${vbs}"`, '/f']);
   if (r.status !== 0) stop(`자동 시작 등록 실패: ${(r.stderr || r.stdout || '').trim()}`);
-  console.log('자동 시작을 켰습니다 — 다음 로그인부터 ak serve 가 뒤에서 뜹니다.');
-  console.log(`  (node: ${node} — Node 를 옮기면 ak serve autostart on 을 다시 하세요)`);
+  console.log('자동 시작을 켰습니다 — 다음 로그인부터 agb serve 가 뒤에서 뜹니다.');
+  console.log(`  (node: ${node} — Node 를 옮기면 agb serve autostart on 을 다시 하세요)`);
   process.exit(0);
 }
 
 // ---- 상태·끝내기 ----
 async function printStatus(d) {
   const s = d.status;
-  say(`agent-kit ${s.version} — ak serve 실행 중 (pid ${s.pid}, 포트 ${d.port}${s.https ? ', Tailscale HTTPS' : ''})`);
+  say(`agent-kit ${s.version} — agb serve 실행 중 (pid ${s.pid}, 포트 ${d.port}${s.https ? ', Tailscale HTTPS' : ''})`);
   if (s.url) say(`  주소: ${s.url}   (Tailscale HTTPS — 내 Tailscale 기기에서만)`);
   else {
     say(`  이 PC: http://localhost:${d.port}`);
@@ -178,8 +178,8 @@ async function printStatus(d) {
   for (const x of [...order]) order.splice(order.indexOf(x) + 1, 0, ...list.filter((w) => w.kind === 'worker' && w.parent === x.id));
   for (const x of order) say(`    ${x.kind === 'worker' ? '└ ' : ''}${x.id}  ${x.engine.padEnd(7)} ${x.status === 'exited' ? '끝남' : '실행 중'}  ${path.basename(x.cwd)}  ${x.title || ''}  (보는 곳 ${x.clients})`);
   const mine = fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim();
-  if (s.needSetup) say('  ⚠ 준비물이 예전 것입니다 — ak serve --setup 뒤 ak serve stop → ak serve 하면 새 기능(서버 쪽 화면 상태)이 켜집니다.');
-  if (s.version !== mine) say(`  ⚠ 서버가 예전 버전(${s.version})입니다. ak serve stop 뒤 다시 ak serve (설치 ${mine}). 열린 세션은 그대로 이어집니다.`);
+  if (s.needSetup) say('  ⚠ 준비물이 예전 것입니다 — agb serve --setup 뒤 agb serve stop → agb serve 하면 새 기능(서버 쪽 화면 상태)이 켜집니다.');
+  if (s.version !== mine) say(`  ⚠ 서버가 예전 버전(${s.version})입니다. agb serve stop 뒤 다시 agb serve (설치 ${mine}). 열린 세션은 그대로 이어집니다.`);
 }
 
 async function stopDaemon(d) {
@@ -191,23 +191,23 @@ async function stopDaemon(d) {
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 200));
     if (!(await D.find(KIT))) {
-      say(opt.all || !running.length ? 'ak serve 를 껐습니다.' : `ak serve 를 껐습니다. 열린 세션 ${running.length}개는 계속 돌고, 다음에 ak serve(또는 ak claude)로 서버가 뜨면 다시 붙습니다. 세션까지 끄려면: ak serve stop --all`);
+      say(opt.all || !running.length ? 'agb serve 를 껐습니다.' : `agb serve 를 껐습니다. 열린 세션 ${running.length}개는 계속 돌고, 다음에 agb serve(또는 ak claude)로 서버가 뜨면 다시 붙습니다. 세션까지 끄려면: agb serve stop --all`);
       return;
     }
   }
-  stop('ak serve 가 끝나지 않습니다. 작업 관리자에서 node(serve.js) 를 끝내세요.', 1);
+  stop('agb serve 가 끝나지 않습니다. 작업 관리자에서 node(serve.js) 를 끝내세요.', 1);
 }
 
 // ---- 기기 연결 묻기 (터미널) ----
 async function pairLoop(d) {
-  say('  처음 접속한 기기는 여기서 허락합니다. 이 창을 닫거나 Ctrl+C 해도 서버는 뒤에서 계속 돕니다 (끄기: ak serve stop).');
+  say('  처음 접속한 기기는 여기서 허락합니다. 이 창을 닫거나 Ctrl+C 해도 서버는 뒤에서 계속 돕니다 (끄기: agb serve stop).');
   let closing = false;
-  onInterrupt = () => { closing = true; say('\n이 창만 닫습니다 — ak serve 는 계속 돕니다.'); process.exit(0); };
+  onInterrupt = () => { closing = true; say('\n이 창만 닫습니다 — agb serve 는 계속 돕니다.'); process.exit(0); };
   process.on('SIGINT', onInterrupt);
   const seen = new Set();
   while (!closing) {
     const r = await D.request(d.port, 'GET', '/local/pairs', { token: d.token });
-    if (r.status !== 200) { say('ak serve 가 끝났습니다.'); process.exit(1); }
+    if (r.status !== 200) { say('agb serve 가 끝났습니다.'); process.exit(1); }
     for (const p of r.json.pairs) {
       if (seen.has(p.pairId)) continue;
       seen.add(p.pairId);
@@ -227,7 +227,7 @@ async function runDaemon() {
   const nodeDir = path.dirname(D.stableNode(process.execPath));
   const pk = Object.keys(process.env).find((k) => /^path$/i.test(k)) || 'PATH';
   if (!String(process.env[pk] || '').split(path.delimiter).some((x) => x.toLowerCase() === nodeDir.toLowerCase())) process.env[pk] = nodeDir + path.delimiter + (process.env[pk] || '');
-  if (!coreReady()) stop(`준비물이 없습니다 — 터미널에서 ak serve --setup (${CACHE})`);
+  if (!coreReady()) stop(`준비물이 없습니다 — 터미널에서 agb serve --setup (${CACHE})`);
   const needSetup = !depsReady();
   const logLine = (m) => { try { fs.appendFileSync(P.log, `[${new Date().toISOString()}] ${m}\n`); } catch (_) {} };
   fs.mkdirSync(STATE, { recursive: true });
@@ -240,7 +240,7 @@ async function runDaemon() {
     fitJs: path.join(nm, '@xterm', 'addon-fit', 'lib', 'addon-fit.js'), unicode11Js: path.join(nm, '@xterm', 'addon-unicode11', 'lib', 'addon-unicode11.js') };
   // 세션 화면 상태 (없으면 예전처럼 출력 기록을 다시 보냄)
   const scr = require(path.join(APP, 'screen.js')).loadScreen(req);
-  if (needSetup || !scr.make) logLine(`준비물이 예전 것 — ak serve --setup 하면 새 기능이 켜짐${scr.make ? '' : ` (화면 상태 없음: ${scr.why})`}`);
+  if (needSetup || !scr.make) logLine(`준비물이 예전 것 — agb serve --setup 하면 새 기능이 켜짐${scr.make ? '' : ` (화면 상태 없음: ${scr.why})`}`);
   const { createServer, projectStore } = require(path.join(APP, 'server.js'));
   const { Sessions } = require(path.join(APP, 'sessions.js'));
   const { hostSpawner } = require(path.join(APP, 'pty.js'));
@@ -282,7 +282,7 @@ async function runDaemon() {
     return out;
   };
   let loop = null;
-  // all: 세션도 끝낸다 (ak serve stop --all). 아니면 세션(지킴이)은 두고 서버만 끝낸다
+  // all: 세션도 끝낸다 (agb serve stop --all). 아니면 세션(지킴이)은 두고 서버만 끝낸다
   const shutdown = (why, all = false) => {
     if (closing) return; closing = true;
     logLine(`끝냄: ${why}${all ? ' (세션도)' : ''}`);
@@ -295,11 +295,11 @@ async function runDaemon() {
   };
   const server = createServer({ sessions, auth, WebSocketServer: ws.WebSocketServer, webDir: path.join(APP, 'web'), vendor,
     secure: wantHttps, hosts, projects, version, log: logLine,
-    local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses(), needSetup: needSetup || !scr.make }), stop: (all) => shutdown(all ? 'ak serve stop --all' : 'ak serve stop', all) } });
+    local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses(), needSetup: needSetup || !scr.make }), stop: (all) => shutdown(all ? 'agb serve stop --all' : 'agb serve stop', all) } });
 
   const bind = wantHttps ? '127.0.0.1' : (conf.SERVE_BIND || '');
   await new Promise((resolve) => {
-    server.once('error', (e) => { logLine(`열기 실패: ${e.message}`); stop(e.code === 'EADDRINUSE' ? `포트 ${port} 를 이미 쓰고 있습니다 (다른 ak serve?)` : `서버를 열지 못했습니다: ${e.message}`); });
+    server.once('error', (e) => { logLine(`열기 실패: ${e.message}`); stop(e.code === 'EADDRINUSE' ? `포트 ${port} 를 이미 쓰고 있습니다 (다른 agb serve?)` : `서버를 열지 못했습니다: ${e.message}`); });
     if (bind) server.listen(port, bind, resolve); else server.listen(port, resolve);
   });
   // SERVE_BIND 로 한 주소에만 열면 이 PC 의 ak 명령(127.0.0.1)이 못 붙는다 → 127.0.0.1 에도 같은 서버를 연다
@@ -312,7 +312,7 @@ async function runDaemon() {
   process.on('uncaughtException', (e) => logLine(`예외(계속 돎): ${e && e.stack || e}`));
   if (wantHttps) {
     const bin = findTailscale();
-    if (!bin) { logLine('Tailscale 없음'); server.close(); stop('Tailscale 을 찾지 못했습니다 (https://tailscale.com/download). HTTPS 없이: SERVE_HTTPS 를 지우고 ak serve'); }
+    if (!bin) { logLine('Tailscale 없음'); server.close(); stop('Tailscale 을 찾지 못했습니다 (https://tailscale.com/download). HTTPS 없이: SERVE_HTTPS 를 지우고 agb serve'); }
     try { tsInfo = await startTailscale([bin], port); } catch (e) {
       logLine(`Tailscale 실패: ${e.message}`); server.close();
       stop(`Tailscale HTTPS 를 켜지 못했습니다: ${e.message}\n  Tailscale 관리 화면(DNS)에서 MagicDNS 와 HTTPS Certificates 를 켰는지 확인하세요.`);
@@ -356,30 +356,30 @@ async function revoke(name) {
   if (opt.daemon) return runDaemon();
   if (opt.cmd === 'status') {
     const d = await D.find(KIT);
-    if (!d) { say('ak serve 가 꺼져 있습니다. 켜기: ak serve'); process.exit(1); }
+    if (!d) { say('agb serve 가 꺼져 있습니다. 켜기: agb serve'); process.exit(1); }
     await printStatus(d); process.exit(0);
   }
   if (opt.cmd === 'stop') {
     const d = await D.find(KIT);
-    if (!d) { say('ak serve 가 꺼져 있습니다.'); process.exit(1); }
+    if (!d) { say('agb serve 가 꺼져 있습니다.'); process.exit(1); }
     return stopDaemon(d);
   }
-  // ak serve / ak serve pair / --setup: 사람이 보는 터미널에서
+  // agb serve / agb serve pair / --setup: 사람이 보는 터미널에서
   needTty();
   await ensureDeps();
-  if (opt.setup) { say('준비 끝. 이제 ak serve 로 시작하세요.'); process.exit(0); }
+  if (opt.setup) { say('준비 끝. 이제 agb serve 로 시작하세요.'); process.exit(0); }
   let d = await D.find(KIT);
-  if (d && wantHttps && !d.status.https) say('⚠ 서버가 HTTPS 없이 돌고 있습니다. HTTPS 로 바꾸려면 ak serve stop 뒤 ak serve --https');
+  if (d && wantHttps && !d.status.https) say('⚠ 서버가 HTTPS 없이 돌고 있습니다. HTTPS 로 바꾸려면 agb serve stop 뒤 agb serve --https');
   if (!d) {
-    say('ak serve 를 뒤에서 띄웁니다 …');
+    say('agb serve 를 뒤에서 띄웁니다 …');
     d = await D.start(KIT, [...(opt.port ? ['--port', String(port)] : []), ...(opt.https ? ['--https'] : [])]);
     if (!d) {
       let tail = ''; try { tail = fs.readFileSync(P.log, 'utf8').trim().split('\n').slice(-5).join('\n'); } catch (_) {}
-      stop(`ak serve 를 띄우지 못했습니다. 기록: ${P.log}\n${tail}`);
+      stop(`agb serve 를 띄우지 못했습니다. 기록: ${P.log}\n${tail}`);
     }
   }
   say('');
   await printStatus(d);
   if (!d.status.url) say('  밖에서는 VPN(WireGuard·Tailscale)을 켠 기기로 위 주소에 접속하세요. 처음 열면 Windows 방화벽 허용 창이 뜰 수 있습니다 (개인 네트워크만 허용).');
   await pairLoop(d);
-})().catch((e) => stop(`ak serve 오류: ${e.message}`));
+})().catch((e) => stop(`agb serve 오류: ${e.message}`));

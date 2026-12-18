@@ -32,7 +32,7 @@ if (engine === 'claude') {
   const dir = path.join(KIT, 'state'); fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'conductor-claude.md'); fs.writeFileSync(f, instructions() + '\n');
   out.push('--plugin-dir', plugin, '--append-system-prompt-file', f);
-  // ak serve 아래 지휘자면(AK_SERVE_SPAWN) 작업 상태 훅도 건다 → 칸 제목·폰·웹 목록에 "작업 중·사람 필요·끝냄" (serve-state.js).
+  // agb serve 아래 지휘자면(AK_SERVE_SPAWN) 작업 상태 훅도 건다 → 칸 제목·폰·웹 목록에 "작업 중·사람 필요·끝냄" (serve-state.js).
   // 훅은 뒤에서(async) 돌아 Claude 를 붙잡지 않는다. 다른 세션이 같은 파일을 덮지 않게 파일을 따로 둔다
   const serve = !!process.env.AK_SERVE_SPAWN && !process.env.AK_SERVE_WORKER;
   if (showUsage || serve) {

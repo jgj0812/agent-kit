@@ -1,5 +1,5 @@
 'use strict';
-// ak serve 의 세션(칸) 관리. 세션 하나 = 터미널 하나 (`ak <엔진>` 지휘자, 나중엔 위임 작업자도).
+// agb serve 의 세션(칸) 관리. 세션 하나 = 터미널 하나 (`ak <엔진>` 지휘자, 나중엔 위임 작업자도).
 // 터미널을 어떻게 만드는지는 모른다: 만들 때 startPty(file, args, opts) 를 받는다 (pty.js, 시험에서는 가짜).
 //
 // 세션 종류(kind): conductor(지휘자) | worker(작업자, parent = 지휘자 세션 id).
@@ -85,7 +85,7 @@ class Sessions {
       startedAt: s.startedAt, clients: s.clients.size, cols: s.cols, rows: s.rows, restored: !!s.restored, modes: s.modes };
   }
 
-  // args: 엔진 뒤에 붙일 인자 (터미널에서 친 ak claude --resume 등), baseEnv: 터미널 창의 환경 (없으면 ak serve 의 환경)
+  // args: 엔진 뒤에 붙일 인자 (터미널에서 친 ak claude --resume 등), baseEnv: 터미널 창의 환경 (없으면 agb serve 의 환경)
   // from: 'web' | 'terminal' | 'delegate', kind: 'conductor' | 'worker' (worker 는 parent·runner 필요, engine 은 표시용 이름)
   create({ engine, cwd, cols, rows, args = [], baseEnv = null, from = 'web', kind = 'conductor', parent = null, runner = null, title = '' }) {
     if (kind === 'worker') {
@@ -166,7 +166,7 @@ class Sessions {
     const args = this.conv ? this.conv.resumeArgs(meta.engine, meta.convId, meta.args || [], meta.cwd) : (meta.args || []);
     const s = this._new({ ...meta, args, restored: true });
     this._start(s);
-    const note = `\r\n[ak serve] 서버가 다시 떠서 ${meta.convId ? '지난 대화를' : '가장 최근 대화를'} 이어 엽니다 (${meta.engine}${meta.convId ? ' ' + meta.convId : ''})\r\n`;
+    const note = `\r\n[agb serve] 서버가 다시 떠서 ${meta.convId ? '지난 대화를' : '가장 최근 대화를'} 이어 엽니다 (${meta.engine}${meta.convId ? ' ' + meta.convId : ''})\r\n`;
     this._push(s, note); this._send(s, { t: 'out', d: note });
     return this.info(s);
   }
@@ -184,7 +184,7 @@ class Sessions {
       pty = this.startPty(file, args, { id: s.id, cwd: s.cwd, env, cols: s.cols, rows: s.rows });
     } catch (e) {
       s.status = 'exited'; s.exitCode = -1;
-      const msg = `\r\n[ak serve] 시작하지 못했습니다: ${e.message}\r\n`;
+      const msg = `\r\n[agb serve] 시작하지 못했습니다: ${e.message}\r\n`;
       this._push(s, msg); this._send(s, { t: 'out', d: msg }); this._send(s, { t: 'exit', code: -1 });
       this._changed(); return;
     }
@@ -226,7 +226,7 @@ class Sessions {
       this._drop(s);   // 끝난 세션은 서버를 다시 켜도 되살리지 않는다
       // 끝난 작업자는 잠시 목록에 두었다가 정리한다 (화면은 그동안 다시 볼 수 있다)
       if (s.kind === 'worker') s.timers.push(setTimeout(() => { if (this.map.get(s.id) === s && s.status === 'exited') this.remove(s.id); }, this.workerKeepMs));
-      const msg = `\r\n[ak serve] 끝남 (종료코드 ${s.exitCode})\r\n`;
+      const msg = `\r\n[agb serve] 끝남 (종료코드 ${s.exitCode})\r\n`;
       this._push(s, msg); this._send(s, { t: 'out', d: msg }); this._send(s, { t: 'exit', code: s.exitCode });
       this._changed();
     });

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
+case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
+# agb — AI공방(aigongbang). 집 PC 에서 AI 엔진·키트 지휘자 세션을 쥐고, 터미널·폰·다른 PC 에서 이어 보는 "대문".
+#   agb serve [--port N] [--https]   서버를 띄우고 접속 주소를 보여 주고, 기기 연결 요청을 묻는다 (사람이 터미널에서 직접)
+#   agb serve status | stop [--all] | autostart on|off|status | devices | revoke <이름> | --setup
+#   agb attach [세션]                 열린 세션에 다시 붙기 (창을 닫았거나 Ctrl+] d 로 뗀 뒤)
+#   agb update [--check|--rollback]  AI공방 업데이트 (지금은 키트와 함께 설치되어 ak update 와 같다)
+#   agb version                      버전
+#   곧: agb claude·codex·agy·copilot = 작업 공간 화면에서 엔진 실행, agb ak claude = 키트 지휘자 (지금은 ak claude)
+# Windows PowerShell 에서는 같은 폴더의 agb.cmd 가 Git Bash 로 이 파일을 실행한다.
+set -u
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+BIN="$KIT_DIR/bin"
+cmd="${1:-}"; shift || true
+
+show_help() {
+  sed -n '4,/^# Windows PowerShell/{ /^# Windows PowerShell/!p; }' "$0" | sed 's/^# \{0,1\}//'
+}
+
+case "$cmd" in
+  serve) exec node "$BIN/serve.js" "$@";;
+  attach) exec node "$BIN/serve-attach.js" --attach "$@";;
+  update) exec bash "$BIN/ak" update "$@";;
+  version) echo "AI공방 $(cat "$KIT_DIR/VERSION" 2>/dev/null || echo ?) (agent-kit 과 함께 설치)";;
+  ""|-h|--help|help) show_help;;
+  claude|codex|agy|copilot|ak)
+    echo "agb: 작업 공간 화면은 아직 준비 중입니다. 지금은 ak claude 처럼 ak 로 시작하세요 (AI공방 칸 나누기 화면으로 뜹니다)." >&2
+    exit 2;;
+  *) echo "agb: 모르는 명령입니다: $cmd  (agb --help)" >&2; exit 2;;
+esac

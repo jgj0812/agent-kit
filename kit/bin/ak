@@ -32,10 +32,8 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   ak resume [id] [--engine claude|codex|agy|copilot]   중단 지점 확인, 엔진을 지정하면 새 세션에서 이어 하기
 #   ak plan [id ...] [--engine claude|codex|agy|copilot] [--json]   역할·승인·병렬 구현 후보 미리보기
 #   ak statusline [status|on|off] [claude|codex|agy|copilot|all]    지휘자 상태줄 켜기·끄기·확인
-#   ak serve [--port N] [--https]   폰·다른 PC 브라우저에서 지휘자 세션을 보고·치고·승인 (사람이 터미널에서 직접, 기기 연결 허락)
-#   ak serve status | stop [--all] | autostart on|off | devices | revoke <이름>   (stop 은 서버만, 세션은 계속)
-#   ak attach [세션]              터미널에서 연 지휘자 세션에 다시 붙기 (창을 닫았거나 Ctrl+] d 로 뗀 뒤)
-#   터미널에서 친 ak claude·ak codex·ak agy·ak copilot 은 ak serve 아래 칸 나누기 화면으로 뜬다
+#   폰·다른 PC 에서 이어 보기·다시 붙기는 AI공방 명령으로: agb serve · agb attach (agb --help). 예전 ak serve·ak attach 도 당분간 됨
+#   터미널에서 친 ak claude·ak codex·ak agy·ak copilot 은 AI공방(agb serve) 아래 칸 나누기 화면으로 뜬다
 #     (위임하면 작업자 칸이 열림, Ctrl+] ? 도움말, Ctrl+] d 창만 떼기, SERVE_MUX="off" 한 칸 창, SERVE_ATTACH="off" 로 끄기)
 #   ak claude [--print]          Claude Code 를 키트 지휘자로 시작 (키트 규칙·스킬을 이 세션에만 싣는다)
 #   ak codex [--print]           Codex 를 키트 지휘자로 시작 (+ worktree 폴더 쓰기 허용, 필요하면 네트워크)
@@ -123,9 +121,9 @@ if [[ $tool == doctor && ${1:-} == --prerequisites ]]; then
   [[ $# == 0 || ( $# == 1 && $1 == --json ) ]] || exit 2
   exec bash "$BIN/prerequisites.sh" install "$@"
 fi
-# 사람이 터미널에서 친 지휘자 시작은 ak serve 아래에서 띄운다 → 창을 닫아도 세션이 남고 폰·ak attach 로 이어 본다 (Herdr 처럼).
+# 사람이 터미널에서 친 지휘자 시작은 AI공방(agb serve) 아래에서 띄운다 → 창을 닫아도 세션이 남고 폰·agb attach 로 이어 본다 (Herdr 처럼).
 # serve-attach.js 가 90 으로 끝나면(준비물 없음·SERVE_ATTACH=off·서버 실패) 예전처럼 이 터미널에서 바로 실행한다.
-# ak serve 세션 안(AK_SERVE_SESSION)·--print·키 입력 창이 아닐 때(자동화·시험)는 늘 바로 실행.
+# AI공방 세션 안(AK_SERVE_SESSION)·--print·키 입력 창이 아닐 때(자동화·시험)는 늘 바로 실행.
 case "$tool" in
   claude|codex|agy|copilot)
     _print=0; for _a in "$@"; do [[ "$_a" == --print ]] && _print=1; [[ "$_a" == -- ]] && break; done
@@ -133,6 +131,10 @@ case "$tool" in
       node "$BIN/serve-attach.js" "$tool" "$@"; _rc=$?
       (( _rc == 90 )) || exit $_rc
     fi;;
+esac
+# 예전 이름: ak serve·ak attach → AI공방(agb) 으로 옮김. 당분간 그대로 동작하고 새 이름을 알린다
+case "$tool" in
+  serve|attach) echo "ak: 이제 agb $tool 입니다 (AI공방). ak $tool 도 당분간 그대로 됩니다." >&2;;
 esac
 case "$tool" in
   attach) exec node "$BIN/serve-attach.js" --attach "$@";;

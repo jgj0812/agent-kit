@@ -1,5 +1,5 @@
 'use strict';
-// 칸 나누기 화면 (ak claude·ak attach). 지휘자 칸과 그 아래 위임 작업자 칸들을 터미널 하나에 나눠 그린다 (Herdr 처럼).
+// 칸 나누기 화면 (ak claude·agb attach). 지휘자 칸과 그 아래 위임 작업자 칸들을 터미널 하나에 나눠 그린다 (Herdr 처럼).
 // 네트워크는 모른다: serve-attach.js 가 세션마다 웹소켓을 열고 받은 메시지를 message() 로 넘겨 준다 (시험에서는 가짜로).
 //   칸마다 @xterm/headless 로 화면 상태를 들고, 바뀐 줄만 진짜 터미널에 다시 그린다.
 //   배치: 폭이 넉넉하면 지휘자 왼쪽·작업자 오른쪽(위에서 아래로), 좁으면 위·아래, 아주 작으면 지휘자만. 넘치는 작업자는 숨김(맨 아래 줄에 번호).
@@ -131,7 +131,7 @@ class Mux {
       seen.add(s.id);
       const p = this.panes.get(s.id);
       if (p) { p.info = s; continue; }
-      if (s.status !== 'running') continue;   // 이 창을 열기 전에 끝난 작업자는 열지 않는다 (웹·ak attach 로 볼 수 있음)
+      if (s.status !== 'running') continue;   // 이 창을 열기 전에 끝난 작업자는 열지 않는다 (웹·agb attach 로 볼 수 있음)
       const np = this._add(s); changed = true;
       this.flash(`작업자 칸 열림: ${np.num} ${clean(s.title) || s.engine} (Ctrl+] ${np.num <= 9 ? np.num : 'Tab'})`);
     }
@@ -424,7 +424,7 @@ class Mux {
       const hid = this.lay ? this.lay.hidden.map((id) => this.panes.get(id)).filter(Boolean) : [];
       const hs = hid.length ? ' · 숨김: ' + hid.map((p) => `${p.num} ${p.info.engine}${p.exited ? '(끝남)' : p.info.agent && STATES[p.info.agent.state] ? '(' + STATES[p.info.agent.state][0] + ')' : ''}`).join(' ') : '';
       const fl = this.flashMsg && Date.now() < this.flashUntil ? ' · ' + this.flashMsg : '';
-      s = ` ak · Ctrl+] ? 도움말${hs}${fl}`;
+      s = ` AI공방 · Ctrl+] ? 도움말${hs}${fl}`;
     }
     return (this.prefix || this.scrollMode ? '\x1b[0;30;43m' : '\x1b[0;37;40m') + fit(s, W) + '\x1b[0m';
   }
@@ -439,7 +439,7 @@ class Mux {
       '  z                    고른 칸 크게 보기 / 되돌리기',
       '  x                    끝난 작업자 칸 닫기 · 도는 칸은 숨기기',
       '  [                    스크롤 (↑↓ PgUp PgDn g G, q 끝)',
-      '  d                    창 떼기 (세션은 계속 돎 → ak attach)',
+      '  d                    창 떼기 (세션은 계속 돎 → agb attach)',
       '  Ctrl+]               Ctrl+] 글자를 그대로 보냄',
       '',
       ...(this.mouse ? ['마우스: 휠 = 스크롤 · 클릭 = 칸 고르기 · 끌기 = 복사 · 오른쪽 클릭 = 붙여넣기', ''] : []),

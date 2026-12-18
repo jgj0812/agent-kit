@@ -1,5 +1,5 @@
 'use strict';
-// 뒤에서 도는 ak serve(데몬)와 이야기하는 도구. serve.js(시작·상태·끝내기·기기 허락)와 serve-attach.js(터미널 창)가 쓴다.
+// 뒤에서 도는 agb serve(데몬)와 이야기하는 도구. serve.js(시작·상태·끝내기·기기 허락)와 serve-attach.js(터미널 창)가 쓴다.
 //   state/serve/daemon.json   { pid, port, version, https, startedAt }
 //   state/serve/local.token   이 PC 의 터미널 창이 쓰는 열쇠 (데몬을 켤 때마다 새로 만듦)
 // /local/* 요청은 루프백 + 열쇠 머리말(x-ak-local)이 있어야 한다. 브라우저는 이 머리말을 다른 사이트에서 붙일 수 없다.

@@ -1,5 +1,5 @@
 'use strict';
-// ak serve 웹앱: 짝짓기 → 세션 목록 → 터미널(xterm.js) + 키 버튼 줄.
+// agb serve 웹앱: 짝짓기 → 세션 목록 → 터미널(xterm.js) + 키 버튼 줄.
 // 터미널 크기는 서버가 정한다 (마지막으로 입력한 기기 기준). 이 화면은 서버가 알려 준 크기를 따르고,
 // 자기 화면에 맞는 크기는 서버에 알려만 둔다 → 여기서 치기 시작하면 서버가 이 크기로 바꾼다.
 (() => {
@@ -246,14 +246,14 @@
   function route(h) { if (location.hash.slice(1) === h) onHash(); else location.hash = h; }
   async function onHash() {
     const h = location.hash.slice(1);
-    if (h === 'pair') { closeTerm(); show('view-pair'); $('heading').textContent = 'ak serve — 기기 연결'; if (!$('pair-name').value) $('pair-name').value = guessName(); return; }
+    if (h === 'pair') { closeTerm(); show('view-pair'); $('heading').textContent = 'AI공방 — 기기 연결'; if (!$('pair-name').value) $('pair-name').value = guessName(); return; }
     let me;
-    try { me = await (await fetch('/api/me', { cache: 'no-store' })).json(); } catch (_) { $('heading').textContent = 'ak serve 에 연결할 수 없습니다'; return; }
+    try { me = await (await fetch('/api/me', { cache: 'no-store' })).json(); } catch (_) { $('heading').textContent = 'AI공방(agb serve)에 연결할 수 없습니다'; return; }
     if (!me.paired) { route('pair'); return; }
     events();
     const m = h.match(/^s=([0-9a-f]{12})$/);
     if (m) { if (sid !== m[1]) { closeTerm(); openTerm(m[1]); } return; }
-    closeTerm(); show('view-home'); $('heading').textContent = 'ak serve';
+    closeTerm(); show('view-home'); $('heading').textContent = 'AI공방';
     try { await loadHome(); } catch (e) { $('ns-msg').textContent = e.message; }
   }
   addEventListener('hashchange', onHash);

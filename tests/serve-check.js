@@ -150,7 +150,7 @@ async function httpChecks() {
   const port = server.address().port;
   const origin = { Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json' };
   let r = await request(port, 'GET', '/');
-  check('HTTP: 웹앱은 열림·CSP', r.status === 200 && /ak serve/.test(r.body) && /default-src 'self'/.test(r.headers['content-security-policy'] || ''));
+  check('HTTP: 웹앱은 열림·CSP', r.status === 200 && /AI공방/.test(r.body) && /default-src 'self'/.test(r.headers['content-security-policy'] || ''));
   r = await request(port, 'GET', '/api/sessions');
   check('HTTP: 짝짓기 없으면 401', r.status === 401);
   r = await request(port, 'POST', '/api/sessions', { headers: origin, body: { engine: 'claude', cwd: TMP } });

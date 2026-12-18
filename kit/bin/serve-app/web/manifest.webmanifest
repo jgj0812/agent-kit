@@ -1,7 +1,7 @@
 {
-  "name": "agent-kit — ak serve",
-  "short_name": "ak",
-  "description": "집 PC 의 ak 지휘자 세션을 보고·치고·승인한다",
+  "name": "AI공방",
+  "short_name": "AI공방",
+  "description": "집 PC 의 AI 엔진·키트 지휘자 세션을 보고·치고·승인한다",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

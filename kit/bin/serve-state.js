@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// ak serve 아래 지휘자 세션의 작업 상태를 서버에 알린다 → 칸 제목·폰·웹 목록에 "작업 중·사람 필요·끝냄".
-// Claude 지휘자 훅이 부른다 (conductor-launch.js 가 ak serve 아래일 때만 건다). 사람이 직접 쓰는 명령이 아니다.
+// agb serve 아래 지휘자 세션의 작업 상태를 서버에 알린다 → 칸 제목·폰·웹 목록에 "작업 중·사람 필요·끝냄".
+// Claude 지휘자 훅이 부른다 (conductor-launch.js 가 agb serve 아래일 때만 건다). 사람이 직접 쓰는 명령이 아니다.
 //   serve-state.js <working|blocked|done|idle|clear> [메시지]
 //   stdin 의 훅 JSON 을 보고 메시지를 정한다: Notification → 알림 글, PermissionRequest → "권한 확인: <도구>", AskUserQuestion → 질문
 // 열쇠: 지휘자 세션의 AK_SERVE_SPAWN (자기 작업 상태 알리기·자기 작업자 띄우기만 됨). 없거나 서버가 꺼져 있으면 조용히 끝.

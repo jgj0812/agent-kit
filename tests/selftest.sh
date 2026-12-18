@@ -400,7 +400,7 @@ g_rules() {
       ok "$f 실행 권한"
     fi
   done
-  for f in "$SRC"/kit/bin/*.sh "$SRC/kit/bin/ak" "$SRC"/kit/templates/project/.githooks/* "$SRC"/kit/templates/project/.agents/hooks/*.sh "$SRC/install.sh" "$0"; do
+  for f in "$SRC"/kit/bin/*.sh "$SRC/kit/bin/ak" "$SRC/kit/bin/agb" "$SRC"/kit/templates/project/.githooks/* "$SRC"/kit/templates/project/.agents/hooks/*.sh "$SRC/install.sh" "$0"; do
     bash -n "$f" 2>>"$T/syntax.err" || bad_list+="$f "
   done
   [[ -z "$bad_list" ]] && ok "bash 문법 검사" || bad "bash 문법 검사: $bad_list" "$(cat "$T/syntax.err")"
@@ -2868,7 +2868,7 @@ JS
   is "결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-AGY-RESULT
   has "serve-worker 로 띄움 (runner·작업 폴더·엔진·제목)" "serve-worker start --runner .*001-x-implementer.out.md.run.sh --cwd .* --engine agy --title 001-x · .* · agy" "$FAKE_LOG"
   hasnt "Herdr 안이어도 serve 가 먼저 (Herdr 는 안 부름)" "herdr pane" "$FAKE_LOG"
-  has "어디서 보는지 안내 (목록·ak attach)" "ak serve 작업자 세션 0123456789ab" -
+  has "어디서 보는지 안내 (목록·agb attach)" "AI공방 작업자 세션 0123456789ab.*agb attach 0123456789ab" -
   has "칸 화면 기록(.screen)" "FAKE-AGY-RESULT" "$OUTF.screen"
   has "runner: serve 작업자면 닫기 전 기다리지 않음" 'AK_SERVE_WORKER:-' "$OUTF.run.sh"
   [[ ! -f "$OUTF.pane" ]] && ok "끝난 작업자 표시 파일 정리" || bad ".pane 파일이 남음"
@@ -3310,10 +3310,40 @@ g_serve() {
   run env AK_CONDUCTOR=claude bash "$KIT/bin/ak" attach; expect_rc 3 "ak attach: 에이전트 안에서 거부"
   [[ ! -e "$KIT/state/serve/daemon.json" ]] && ok "거부할 때 서버를 띄우지 않음" || bad "거부했는데 daemon.json 이 생김"
   run bash "$KIT/bin/ak" claude </dev/null; has "키 입력 창이 아니면 ak claude 는 예전처럼 바로 실행 (ak serve 거치지 않음)" "키트 스킬 플러그인이 없음" -
-  hasnt "ak serve 를 띄우지 않음" "ak serve 를 뒤에서" -
+  hasnt "ak serve 를 띄우지 않음" "serve 를 뒤에서" -
   has "ak 에 ak serve 우회 조건(AK_SERVE_SESSION·키 입력 창)" 'AK_SERVE_SESSION:-}" && \$_print == 0 && -t 0 && -t 1' "$KIT/bin/ak"
 
+  section "AI공방(agb) — 대문 명령"
+  run bash "$KIT/bin/agb" --help; expect_rc 0 "agb 도움말"; has "agb 도움말: serve·attach·update" "agb serve.*" -; has "agb 도움말에 attach" "agb attach" -
+  run bash "$KIT/bin/agb" version; expect_rc 0 "agb version"; has "agb version: AI공방 + 키트 버전" "AI공방 $(cat "$KIT/VERSION")" -
+  run bash "$KIT/bin/agb" serve devices; expect_rc 0 "agb serve devices (serve.js 로 넘김)"; has "agb serve: 기기 없음 안내" "연결된 기기가 없습니다" -
+  run env AK_CONDUCTOR=claude bash "$KIT/bin/agb" serve; expect_rc 3 "agb serve: 에이전트 안에서 거부"
+  run env AK_CONDUCTOR=claude bash "$KIT/bin/agb" attach; expect_rc 3 "agb attach: 에이전트 안에서 거부"
+  run bash "$KIT/bin/agb" attach </dev/null; expect_rc 3 "agb attach: 사람이 보는 터미널이 아니면 거부"
+  run bash "$KIT/bin/agb" claude; expect_rc 2 "agb claude: 아직 준비 중 (종료코드 2)"; has "agb claude: 지금은 ak 로 안내" "지금은 ak claude 처럼" -
+  run bash "$KIT/bin/agb" bogus; expect_rc 2 "agb: 모르는 명령 거부"
+  run bash "$KIT/bin/ak" serve devices; expect_rc 0 "예전 ak serve 도 동작"; has "예전 ak serve: 새 이름 안내" "이제 agb serve 입니다" -
+  has "agb.cmd: update 는 ak.cmd 로 (준비물 확인)" 'call "%~dp0ak.cmd" %\*' "$KIT/bin/agb.cmd"
+  has "agb: PATH 보충 줄" 'case ":\$PATH:" in \*:/usr/bin:\*' "$KIT/bin/agb"
+  has "웹앱 제목 AI공방" '<title>AI공방</title>' "$KIT/bin/serve-app/web/index.html"
+  has "칸 화면 상태 줄 AI공방" ' AI공방 · Ctrl\+\] \? 도움말' "$KIT/bin/serve-app/mux.js"
+
   section "ak serve — 엔진별 금지 규칙"
+  has "Claude 금지: agb (대문 통째로)" '"Bash\(agb \*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "Claude 금지: agb.cmd·키트의 agb" '"Bash\(\*agb.cmd\*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "Codex 규칙: agb 금지 (하위 명령 가리지 않음)" 'pattern = \[\["agb", "agb.cmd"\]\], decision = "forbidden"' "$KIT/bin/conductor-setup-codex.js"
+  has "agy 권한: agb 금지" 'bagb\(' "$KIT/bin/conductor-setup-agy.js"
+  local hook_in
+  for cmd in 'agb' 'agb serve --https' 'agb.cmd attach x' 'cd x && agb claude'; do
+    hook_in="{\"toolName\":\"powershell\",\"toolArgs\":\"{\\\"command\\\":\\\"$cmd\\\"}\"}"
+    run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
+    has "Copilot 훅: agb 거부 ($cmd)" 'deny' -
+  done
+  for cmd in 'ls agbox' 'npm run magb'; do
+    hook_in="{\"toolName\":\"powershell\",\"toolArgs\":\"{\\\"command\\\":\\\"$cmd\\\"}\"}"
+    run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
+    hasnt "Copilot 훅: 이름만 비슷한 명령은 막지 않음 ($cmd)" 'deny' -
+  done
   has "Claude 금지: ak serve" '"Bash\(\*ak serve\*\)"' "$KIT/templates/project/.claude/settings.json"
   has "Claude 금지: 키트의 serve 프로그램" '"Bash\(\*.agent-kit/bin/serve\*\)"' "$KIT/templates/project/.claude/settings.json"
   hasnt "Claude 금지가 프로젝트의 serve.js·state/server 까지 막지 않음" '"Bash\(\*serve.js\*\)"|"Bash\(\*state/serve\*\)"' "$KIT/templates/project/.claude/settings.json"

@@ -1,6 +1,6 @@
 'use strict';
 // 세션 지킴이 — 세션 하나의 터미널(PTY)과 화면 기록을 쥐고 있는 작은 프로세스.
-// ak serve(서버)가 꺼지거나 새 버전으로 다시 떠도 이 프로세스는 살아 있어 엔진이 하던 일을 계속한다 (tmux 의 서버 쪽과 같은 역할).
+// agb serve(서버)가 꺼지거나 새 버전으로 다시 떠도 이 프로세스는 살아 있어 엔진이 하던 일을 계속한다 (tmux 의 서버 쪽과 같은 역할).
 //
 // 시작: 서버가 detached + IPC 로 띄우고 설정을 IPC 로 한 번 보낸다 (환경변수를 디스크에 쓰지 않으려고)
 //   { id, stateDir, ptyModule, file, args, cwd, env, cols, rows, bufferChars }

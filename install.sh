@@ -46,7 +46,7 @@ info "Installed subagents to $CLAUDE_DIR/agents"
 skills_src="$SRC/skills"
 [[ -d "$skills_src" ]] || skills_src="$SRC/claude/skills"
 node "$KIT_DIR/bin/skill-sync.js" "$skills_src" "$KIT_DIR/skills"
-chmod +x "$KIT_DIR/bin/ak" 2>/dev/null
+chmod +x "$KIT_DIR/bin/ak" "$KIT_DIR/bin/agb" 2>/dev/null
 
 # 4. ak claude 용 키트 스킬 플러그인 + 1.23 까지의 전역 설치 정리 (~/.claude/CLAUDE.md 줄, 전역 스킬, ~/.codex/AGENTS.md 블록 등)
 node "$KIT_DIR/bin/conductor-setup.js" claude

@@ -1,6 +1,6 @@
 'use strict';
-// ak serve --https: Tailscale Serve 로 https://<PC>.<tailnet>.ts.net → http://127.0.0.1:<포트> 를 잇는다.
-// 포그라운드 모드(--bg 없이)로 자식 프로세스를 띄운다 → ak serve 가 끝나 이 자식이 끝나면 Tailscale 도 공유를 멈춘다.
+// agb serve --https: Tailscale Serve 로 https://<PC>.<tailnet>.ts.net → http://127.0.0.1:<포트> 를 잇는다.
+// 포그라운드 모드(--bg 없이)로 자식 프로세스를 띄운다 → agb serve 가 끝나 이 자식이 끝나면 Tailscale 도 공유를 멈춘다.
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 
 function findTailscale(env = process.env) {

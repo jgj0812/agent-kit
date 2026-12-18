@@ -48,7 +48,7 @@ function conf(name) {
     say('완료');
   }
   const mine = (() => { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (_) { return ''; } })();
-  if (d.status.version !== mine) say(`ak: ⚠ ak serve 가 예전 버전(${d.status.version})입니다 — 열린 세션이 없을 때 ak serve stop 하면 다음부터 새 버전으로 뜹니다.`);
+  if (d.status.version !== mine) say(`ak: ⚠ ak serve 가 예전 버전(${d.status.version})입니다 — ak serve stop 하면 다음부터 새 버전 서버로 뜹니다 (열린 세션은 그대로).`);
 
   let session;
   if (attachMode) {
@@ -125,6 +125,7 @@ function run(WS, d, session, reattach) {
       cleanup.then(() => finish(code));
     } else if (m.t === 'reset') out.write('\x1bc');
   });
-  ws.on('close', () => exiting || finish(1, 'ak: ak serve 와 연결이 끊겼습니다 (ak serve status 로 확인).'));
+  // 서버가 꺼져도 세션(지킴이)은 계속 돈다 → 서버가 다시 뜨면 ak attach 로 다시 붙는다
+  ws.on('close', () => exiting || finish(1, `ak: ak serve 와 연결이 끊겼습니다. 세션(${session.id})은 계속 돌고 있을 수 있습니다 — 다시 붙기: ak attach ${session.id}`));
   ws.on('error', (e) => finish(1, `ak: ak serve 에 붙지 못했습니다: ${e.message}`));
 }

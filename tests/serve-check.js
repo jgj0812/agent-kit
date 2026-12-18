@@ -314,8 +314,123 @@ setInterval(() => {}, 1000);`);
   check('Tailscale: 없으면 null', findTailscale({ PATH: TMP, ProgramFiles: TMP }) === null);
 }
 
+// ---------- 서버를 다시 켜도 세션 유지: 대화 번호(conv)·지킴이(host)·세션 기록 ----------
+async function persistChecks() {
+  const conv = require(path.join(APP, 'conv.js'));
+  const UU = /^[0-9a-f]{8}-[0-9a-f]{4}-/;
+  let r = conv.prepare('claude', []);
+  check('대화 번호: Claude 는 --session-id 로 정함', r.args[0] === '--session-id' && UU.test(r.convId) && r.args[1] === r.convId);
+  r = conv.prepare('copilot', ['--model', 'x']);
+  check('대화 번호: Copilot 도 --session-id', r.args.join(' ') === `--model x --session-id ${r.convId}`);
+  r = conv.prepare('claude', ['--resume', 'abc-1']);
+  check('대화 번호: 사용자가 --resume <번호> 로 열면 그 번호', r.convId === 'abc-1' && r.args.join(' ') === '--resume abc-1');
+  r = conv.prepare('claude', ['--continue']);
+  check('대화 번호: --continue 면 시작 뒤 찾음', r.convId === null && r.args.join(' ') === '--continue');
+  check('대화 번호: Codex·agy 는 시작 뒤 찾음', conv.prepare('codex', []).convId === null && conv.prepare('agy', ['--mode', 'plan']).convId === null);
+  check('대화 번호: codex resume <번호>', conv.prepare('codex', ['resume', 'r1']).convId === 'r1');
+  check('이어 열기: Claude', conv.resumeArgs('claude', 'u1', ['--model', 'x', '--session-id', 'u0', '-c']).join(' ') === '--model x --resume u1');
+  check('이어 열기: Copilot', conv.resumeArgs('copilot', 'u1', ['--resume=u0']).join(' ') === '--session-id u1');
+  check('이어 열기: Codex', conv.resumeArgs('codex', 'c1', ['--foo']).join(' ') === 'resume c1' && conv.resumeArgs('codex', null, []).join(' ') === 'resume --last');
+  check('이어 열기: agy', conv.resumeArgs('agy', 'a1', ['--mode', 'plan', '-r', 'a0']).join(' ') === '--mode plan --conversation a1');
+  check('이어 열기: 한 마디도 안 한 Claude 대화는 같은 번호로 새로', conv.resumeArgs('claude', 'u2', [], TMP, path.join(TMP, 'nohome')).join(' ') === '--session-id u2');
+  check('이어 열기: 번호를 모르면 가장 최근 대화', conv.resumeArgs('claude', null, []).join(' ') === '--continue' && conv.resumeArgs('agy', null, []).join(' ') === '--continue');
+
+  // 엔진 기록에서 찾기 (가짜 홈)
+  const home = path.join(TMP, 'home'), proj = path.join(TMP, 'proj'), other = path.join(TMP, 'other');
+  fs.mkdirSync(proj, { recursive: true }); fs.mkdirSync(other, { recursive: true });
+  const since = Date.now() - 1000, d = new Date();
+  const cdir = path.join(home, '.codex', 'sessions', String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
+  fs.mkdirSync(cdir, { recursive: true });
+  const meta = (id, cwd, at) => JSON.stringify({ timestamp: new Date(at).toISOString(), type: 'session_meta', payload: { id, cwd, timestamp: new Date(at).toISOString() } }) + '\n{}\n';
+  fs.writeFileSync(path.join(cdir, 'rollout-a-old.jsonl'), meta('old', proj, since - 3600e3));
+  fs.writeFileSync(path.join(cdir, 'rollout-b-other.jsonl'), meta('otherdir', other, since + 100));
+  fs.writeFileSync(path.join(cdir, 'rollout-c-mine.jsonl'), meta('mine', proj, since + 200));
+  fs.writeFileSync(path.join(cdir, 'rollout-d-later.jsonl'), meta('later', proj, since + 900));
+  check('찾기: Codex — 같은 폴더·시작 뒤 가장 이른 기록', conv.discover('codex', proj, since, home) === 'mine');
+  check('찾기: Codex — 없으면 null', conv.discover('codex', path.join(TMP, 'none'), since, home) === null);
+  const adir = path.join(home, '.gemini', 'antigravity-cli', 'conversations'); fs.mkdirSync(adir, { recursive: true });
+  fs.writeFileSync(path.join(adir, '11111111-1111-1111-1111-111111111111.db'), '');
+  check('찾기: agy — 시작 뒤 생긴 대화', conv.discover('agy', proj, since, home) === '11111111-1111-1111-1111-111111111111' && conv.discover('agy', proj, Date.now() + 60e3, home) === null);
+  const cl = path.join(home, '.claude', 'projects', conv.claudeSlug(proj)); fs.mkdirSync(cl, { recursive: true });
+  fs.writeFileSync(path.join(cl, '22222222-2222-2222-2222-222222222222.jsonl'), '{}\n');
+  check('찾기: Claude — 그 폴더의 최근 대화', conv.discover('claude', proj, since, home) === '22222222-2222-2222-2222-222222222222');
+  const cp2 = path.join(home, '.copilot', 'session-state', '33333333-3333-3333-3333-333333333333'); fs.mkdirSync(cp2, { recursive: true });
+  fs.writeFileSync(path.join(cp2, 'workspace.yaml'), `id: x\ncwd: ${proj}\nupdated_at: ${new Date().toISOString()}\n`);
+  check('찾기: Copilot — 같은 폴더의 최근 세션', conv.discover('copilot', proj, since, home) === '33333333-3333-3333-3333-333333333333');
+
+  // 세션 기록: 만들 때 남기고, 끝나면 지운다. 이어 열기·다시 붙기
+  const ptys = [], saved = new Map(), forgot = [];
+  const store = { save: (m) => saved.set(m.id, JSON.parse(JSON.stringify(m))), remove: (id) => saved.delete(id), list: () => [...saved.values()] };
+  const S = new Sessions({ startPty: fakeSpawner(ptys), command: (e, a = []) => ({ file: 'bash', args: ['ak', e, ...a] }), store, conv, forget: (id) => forgot.push(id), discoverAfter: [] });
+  const s1 = S.create({ engine: 'claude', cwd: proj, baseEnv: { SECRET_X: 'v', PATH: 'p' } });
+  const m1 = saved.get(s1.id);
+  check('기록: 시작하면 남김 (대화 번호 포함, 환경변수는 안 씀)', m1 && m1.engine === 'claude' && UU.test(m1.convId) && m1.args.includes('--session-id') && !JSON.stringify(m1).includes('SECRET_X'));
+  check('기록: 엔진에 --session-id 를 넘김', ptys[0].args.join(' ') === `ak claude --session-id ${m1.convId}`);
+  check('기록: 지킴이에게 세션 id 를 넘김', ptys[0].opts.id === s1.id);
+  ptys[0].end(0);
+  check('기록: 엔진이 끝나면 지움 (다시 켜도 되살리지 않음)', !saved.has(s1.id) && forgot.includes(s1.id));
+  const s2 = S.create({ engine: 'codex', cwd: proj });
+  S.remove(s2.id);
+  check('기록: 지우면 같이 지움', !saved.has(s2.id));
+  // 재부팅 뒤: 같은 대화로 다시 열기
+  const convHome = { ...conv, resumeArgs: (e, c, a, cwd) => conv.resumeArgs(e, c, a, cwd, home) };   // 실제 홈은 건드리지 않게 가짜 홈으로
+  const S2 = new Sessions({ startPty: fakeSpawner(ptys), command: (e, a = []) => ({ file: 'bash', args: ['ak', e, ...a] }), store, conv: convHome, discoverAfter: [] });
+  fs.writeFileSync(path.join(cl, 'u9.jsonl'), '{}\n');   // 가짜 홈의 Claude 대화 기록
+  const re = S2.restore({ id: 'aaaaaaaaaaaa', engine: 'claude', cwd: proj, args: ['--model', 'x', '--session-id', 'u9'], from: 'terminal', convId: 'u9' });
+  const rp = ptys[ptys.length - 1];
+  check('이어 열기: --resume <번호> 로 다시 열고 표시', rp.args.join(' ') === 'ak claude --model x --resume u9' && re.restored === true && re.id === 'aaaaaaaaaaaa' && re.from === 'terminal');
+  check('이어 열기: 화면에 안내', S2.get(re.id).buf.text().includes('이어 엽니다'));
+  check('이어 열기: 다시 기록 (또 재부팅돼도 이어 열 수 있게)', saved.has(re.id) && saved.get(re.id).convId === 'u9');
+  // 서버만 다시 켰을 때: 살아 있는 지킴이에 다시 붙기
+  const h = { pid: 1, written: '', detached: false, dataCb: null, exitCb: null, write(d) { h.written += d; }, resize() {}, kill() {}, onData(cb) { h.dataCb = cb; }, onExit(cb) { h.exitCb = cb; }, detach() { h.detached = true; } };
+  const ad = S2.adopt({ id: 'bbbbbbbbbbbb', engine: 'codex', cwd: proj, args: [], from: 'web', convId: 'c1', startedAt: 123 }, { handle: h, buffer: '\x1b]0;예전 제목\x07지난 화면' });
+  check('다시 붙기: 지난 화면·제목·시작 시각 그대로', S2.get(ad.id).buf.text().includes('지난 화면') && ad.title === '예전 제목' && ad.startedAt === 123 && ad.status === 'running');
+  h.dataCb('새 출력'); S2.input(ad.id, 'x', 'ls\r');
+  check('다시 붙기: 출력·입력이 지킴이로', S2.get(ad.id).buf.text().endsWith('새 출력') && h.written === 'ls\r');
+  S2.detachAll();
+  check('서버만 끝낼 때: 세션은 두고 연결만 뗌', h.detached && S2.get(ad.id).status === 'running');
+
+  // 진짜 지킴이 프로세스 (가짜 PTY 모듈): 서버가 떠나도 살아 있고 다시 붙으면 지난 화면이 온다
+  const { hostSpawner } = require(path.join(APP, 'pty.js'));
+  const fakePty = path.join(TMP, 'fake-pty.js');
+  fs.writeFileSync(fakePty, `exports.spawn = (file, args, o) => { const d = [], e = []; let alive = true;
+    setTimeout(() => d.forEach((cb) => cb('시작:' + args.join(' ') + ':' + o.env.AK_X + '\\n')), 50);
+    return { pid: 4242, onData: (cb) => d.push(cb), onExit: (cb) => e.push(cb), resize() {},
+      write: (s) => { if (s === 'quit') { alive = false; e.forEach((cb) => cb({ exitCode: 7 })); } else d.forEach((cb) => cb('받음:' + s + '\\n')); },
+      kill: () => { if (alive) { alive = false; e.forEach((cb) => cb({ exitCode: 1 })); } } }; };\n`);
+  const sdir = path.join(TMP, 'hoststate');
+  const hs = hostSpawner({ stateDir: sdir, ptyModule: fakePty });
+  const out = [];
+  const hh = hs.startPty('eng', ['a', 'b'], { cwd: TMP, env: { AK_X: '환경' }, id: 'cccccccccccc' });
+  hh.onData((d) => out.push(d));
+  const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+  for (let i = 0; i < 50 && !out.join('').includes('시작'); i++) await wait(100);
+  hh.write('하나');
+  for (let i = 0; i < 30 && !out.join('').includes('받음:하나'); i++) await wait(100);
+  check('지킴이: 엔진을 띄우고 환경·인자를 넘김 (IPC 로, 디스크에 안 씀)', out.join('').includes('시작:a b:환경') && !fs.readFileSync(path.join(sdir, 'sessions', 'cccccccccccc.host.json'), 'utf8').includes('환경'), out.join(''));
+  check('지킴이: 입력·출력', out.join('').includes('받음:하나'));
+  hh.detach();
+  await wait(300);
+  const again = await hs.attach('cccccccccccc');
+  check('지킴이: 서버가 떠나도 살아 있고 다시 붙으면 지난 화면', again && again.handle && again.buffer.includes('받음:하나') && again.status === 'running');
+  let code = 'none';
+  if (again && again.handle) {
+    again.handle.onExit((e) => { code = e.exitCode; });
+    again.handle.write('quit');
+    for (let i = 0; i < 30 && code === 'none'; i++) await wait(100);
+  }
+  check('지킴이: 엔진이 끝나면 종료코드를 알리고 기록에 남김', code === 7 && hs.record('cccccccccccc').status === 'exited');
+  await wait(800);
+  const gone = await hs.attach('cccccccccccc');
+  check('지킴이: 끝난 뒤 다시 붙으면 끝남으로', gone && gone.handle === null && gone.status === 'exited' && gone.exitCode === 7);
+  hs.forget('cccccccccccc');
+  check('지킴이: 기록 지우기', hs.record('cccccccccccc') === null);
+  const bad = await hs.attach('dddddddddddd');
+  check('지킴이: 없는 세션은 null', bad === null);
+}
+
 (async () => {
-  try { await httpChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
+  try { await httpChecks(); await persistChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}
   process.exit(failed ? 1 : 0);
 })();

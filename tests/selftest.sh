@@ -3205,6 +3205,9 @@ g_serve() {
   run bash "$KIT/bin/ak" serve --help; expect_rc 0 "도움말"; has "도움말에 --https" "--https" -
   run bash "$KIT/bin/ak" serve status; expect_rc 1 "꺼져 있으면 status 종료코드 1"; has "꺼짐 안내" "꺼져 있습니다" -
   run bash "$KIT/bin/ak" serve stop; expect_rc 1 "꺼져 있으면 stop 종료코드 1"
+  run bash "$KIT/bin/ak" serve stop --all; expect_rc 1 "꺼져 있으면 stop --all 도 종료코드 1"
+  run bash "$KIT/bin/ak" serve --all; expect_rc 2 "--all 은 stop 에만"
+  has "도움말: stop 은 서버만" "stop \[--all\]" "$KIT/bin/serve.js"
   run bash "$KIT/bin/ak" serve autostart bogus; expect_rc 2 "autostart 잘못된 값 거부"
   run env AK_CONDUCTOR=codex bash "$KIT/bin/ak" serve autostart on; expect_rc 3 "에이전트는 자동 시작 등록 불가"
   mkdir -p "$KIT.fnm/fnm/aliases/default"; : > "$KIT.fnm/fnm/aliases/default/node.exe"

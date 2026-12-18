@@ -3,7 +3,8 @@
 //   ak serve [--port N] [--https]   (터미널에서) 서버가 없으면 뒤에서 띄우고, 접속 주소를 보여 주고, 기기 연결 요청을 묻는다
 //                                    Ctrl+C 로 이 창을 닫아도 서버는 뒤에서 계속 돈다
 //   ak serve status                  서버 상태·열린 세션
-//   ak serve stop                    서버 끝내기 (열린 세션도 끝남)
+//   ak serve stop [--all]            서버만 끄기 (세션은 계속 돌고 다음 서버가 다시 붙음). --all: 열린 세션도 모두 끝냄
+// 세션은 세션마다 지킴이(serve-app/host.js)가 쥐고 있어 서버를 다시 켜도 계속 돈다. 재부팅 뒤에는 같은 대화로 다시 연다.
 //   ak serve autostart on|off|status Windows 로그인 때 서버를 뒤에서 자동으로 띄우기
 //   ak serve devices                 연결된 기기 목록
 //   ak serve revoke <이름>           기기 연결 해제
@@ -25,7 +26,7 @@ const stop = (m, code = 3) => { say(m); process.exit(code); };
 
 // ---- 인자 ----
 const argv = process.argv.slice(2);
-const opt = { port: null, https: false, setup: false, daemon: false, cmd: null, rest: [] };
+const opt = { port: null, https: false, setup: false, daemon: false, all: false, cmd: null, rest: [] };
 const CMDS = ['devices', 'revoke', 'status', 'stop', 'autostart', 'pair'];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
@@ -34,6 +35,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--https') opt.https = true;
   else if (a === '--setup') opt.setup = true;
   else if (a === '--daemon') opt.daemon = true;
+  else if (a === '--all' && opt.cmd === 'stop') opt.all = true;
   else if (a === '-h' || a === '--help' || a === 'help') opt.cmd = 'help';
   else if (!opt.cmd && CMDS.includes(a)) opt.cmd = a;
   else opt.rest.push(a);
@@ -168,16 +170,22 @@ async function printStatus(d) {
   say(list.length ? `  열린 세션 ${list.length}개:` : '  열린 세션 없음');
   for (const x of list) say(`    ${x.id}  ${x.engine.padEnd(7)} ${x.status === 'exited' ? '끝남' : '실행 중'}  ${path.basename(x.cwd)}  ${x.title || ''}  (보는 곳 ${x.clients})`);
   const mine = fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim();
-  if (s.version !== mine) say(`  ⚠ 서버가 예전 버전(${s.version})입니다. 열린 세션이 없을 때 ak serve stop 뒤 다시 ak serve (설치 ${mine}).`);
+  if (s.version !== mine) say(`  ⚠ 서버가 예전 버전(${s.version})입니다. ak serve stop 뒤 다시 ak serve (설치 ${mine}). 열린 세션은 그대로 이어집니다.`);
 }
 
 async function stopDaemon(d) {
   const running = (d.status.sessions || []).filter((x) => x.status === 'running');
-  if (running.length && tty) {
-    if (!yes(await ask(`열린 세션 ${running.length}개도 함께 끝납니다. 끌까요? [y/N] `))) stop('그대로 둡니다.', 0);
+  if (opt.all && running.length && tty) {
+    if (!yes(await ask(`열린 세션 ${running.length}개를 모두 끝냅니다. 끌까요? [y/N] `))) stop('그대로 둡니다.', 0);
   }
-  await D.request(d.port, 'POST', '/local/stop', { token: d.token });
-  for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r, 200)); if (!(await D.find(KIT))) { say('ak serve 를 껐습니다.'); return; } }
+  await D.request(d.port, 'POST', '/local/stop', { token: d.token, body: { all: opt.all } });
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 200));
+    if (!(await D.find(KIT))) {
+      say(opt.all || !running.length ? 'ak serve 를 껐습니다.' : `ak serve 를 껐습니다. 열린 세션 ${running.length}개는 계속 돌고, 다음에 ak serve(또는 ak claude)로 서버가 뜨면 다시 붙습니다. 세션까지 끄려면: ak serve stop --all`);
+      return;
+    }
+  }
   stop('ak serve 가 끝나지 않습니다. 작업 관리자에서 node(serve.js) 를 끝내세요.', 1);
 }
 
@@ -222,7 +230,8 @@ async function runDaemon() {
     fitJs: path.join(nm, '@xterm', 'addon-fit', 'lib', 'addon-fit.js') };
   const { createServer, projectStore } = require(path.join(APP, 'server.js'));
   const { Sessions } = require(path.join(APP, 'sessions.js'));
-  const { nodePtySpawner } = require(path.join(APP, 'pty.js'));
+  const { hostSpawner } = require(path.join(APP, 'pty.js'));
+  const conv = require(path.join(APP, 'conv.js'));
   const { isAllowedAddress } = require(path.join(APP, 'auth.js'));
   const { findTailscale, startTailscale } = require(path.join(APP, 'tailscale.js'));
   const bash = require('./gitbash')();
@@ -232,8 +241,20 @@ async function runDaemon() {
 
   const auth = new Auth({ dir: STATE, secure: wantHttps, onPair: (p) => logLine(`연결 요청: ${p.name} (${p.ip})`) });
   const drop = D.DROP_VARS.filter((v) => v !== 'AK_SERVE_SESSION');
+  // 세션 기록: state/serve/sessions/<id>.json (엔진·폴더·인자·대화 번호. 환경변수는 비밀이 있을 수 있어 쓰지 않는다)
+  const SDIR = path.join(STATE, 'sessions');
+  const store = {
+    save(m) { fs.mkdirSync(SDIR, { recursive: true }); const f = path.join(SDIR, `${m.id}.json`); fs.writeFileSync(f + '.tmp', JSON.stringify(m) + '\n', { mode: 0o600 }); fs.renameSync(f + '.tmp', f); },
+    remove(id) { try { fs.rmSync(path.join(SDIR, `${id}.json`), { force: true }); } catch (_) {} },
+    list() {
+      let names = []; try { names = fs.readdirSync(SDIR); } catch (_) {}
+      return names.filter((n) => /^[0-9a-f]{12}\.json$/.test(n)).map((n) => D.readJson(path.join(SDIR, n))).filter((m) => m && m.id && m.engine && m.cwd);
+    },
+  };
+  void nodePty;   // 준비물 확인용 (터미널은 지킴이가 만든다)
+  const hs = hostSpawner({ stateDir: STATE, ptyModule: path.join(CACHE, 'node_modules', 'node-pty'), node: process.execPath, log: logLine });
   const sessions = new Sessions({
-    startPty: nodePtySpawner(nodePty),
+    startPty: hs.startPty, forget: hs.forget, store, conv, log: logLine,
     command: (engine, args) => ({ file: bash, args: [akScript, engine, ...(args || [])] }),
     env: (e) => { const x = { ...e, TERM: 'xterm-256color', COLORTERM: 'truecolor' }; for (const v of drop) delete x[v]; return x; },
   });
@@ -247,10 +268,11 @@ async function runDaemon() {
     return out;
   };
   let loop = null;
-  const shutdown = (why) => {
+  // all: 세션도 끝낸다 (ak serve stop --all). 아니면 세션(지킴이)은 두고 서버만 끝낸다
+  const shutdown = (why, all = false) => {
     if (closing) return; closing = true;
-    logLine(`끝냄: ${why}`);
-    sessions.killAll();
+    logLine(`끝냄: ${why}${all ? ' (세션도)' : ''}`);
+    if (all) sessions.killAll(); else sessions.detachAll();
     if (tsInfo) { try { tsInfo.child.kill(); } catch (_) {} }
     for (const c of server.wss.clients) { try { c.terminate(); } catch (_) {} }
     server.close(); if (loop) loop.close();
@@ -259,7 +281,7 @@ async function runDaemon() {
   };
   const server = createServer({ sessions, auth, WebSocketServer: ws.WebSocketServer, webDir: path.join(APP, 'web'), vendor,
     secure: wantHttps, hosts, projects, version, log: logLine,
-    local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses() }), stop: () => shutdown('ak serve stop') } });
+    local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses() }), stop: (all) => shutdown(all ? 'ak serve stop --all' : 'ak serve stop', all) } });
 
   const bind = wantHttps ? '127.0.0.1' : (conf.SERVE_BIND || '');
   await new Promise((resolve) => {
@@ -287,6 +309,15 @@ async function runDaemon() {
   fs.writeFileSync(P.token, token + '\n', { mode: 0o600 });
   fs.writeFileSync(P.info, JSON.stringify({ pid: process.pid, port, version, https: wantHttps, startedAt: Date.now() }, null, 2) + '\n');
   logLine(`시작: 포트 ${port}${tsInfo ? ' · ' + tsInfo.url : ''} (pid ${process.pid})`);
+  // 지난 세션: 살아 있는 지킴이에는 다시 붙고, 없으면(재부팅) 같은 대화로 다시 연다
+  for (const m of store.list()) {
+    try {
+      const got = await hs.attach(m.id);
+      if (got && got.handle) { sessions.adopt(m, got); logLine(`세션 다시 붙음: ${m.engine} ${m.id}`); }
+      else if (got && got.status === 'exited') { store.remove(m.id); hs.forget(m.id); }
+      else { hs.forget(m.id); store.remove(m.id); sessions.restore(m); logLine(`세션 이어 엶: ${m.engine} ${m.id}${m.convId ? ' 대화 ' + m.convId : ' (가장 최근 대화)'}`); }
+    } catch (e) { logLine(`세션 되살리기 실패 ${m.id}: ${e.message}`); }
+  }
   process.on('SIGTERM', () => shutdown('SIGTERM')); process.on('SIGINT', () => shutdown('SIGINT')); process.on('SIGHUP', () => shutdown('SIGHUP'));
 }
 

@@ -140,7 +140,10 @@ function createServer(o) {
       log(`기기 연결 해제: ${body.name}`);
       return send(res, 200, { ok: true });
     }
-    if (p === '/local/stop' && req.method === 'POST') { send(res, 200, { ok: true }); if (local.stop) setTimeout(local.stop, 50); return; }
+    if (p === '/local/stop' && req.method === 'POST') {
+      const body = await readJson(req).catch(() => ({}));
+      send(res, 200, { ok: true }); if (local.stop) setTimeout(() => local.stop(body.all === true), 50); return;
+    }
     return send(res, 404, { error: '없는 요청' });
   }
 

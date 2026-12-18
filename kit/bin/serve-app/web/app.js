@@ -56,7 +56,7 @@
       const main = document.createElement('div'); main.className = 'main';
       const t = document.createElement('div'); t.className = 't'; t.textContent = s.title || NAMES[s.engine] || s.engine;
       const d = document.createElement('div'); d.className = 'd';
-      d.textContent = `${NAMES[s.engine] || s.engine} · ${base(s.cwd)}${s.status === 'exited' ? ' · 끝남' : ''}${s.clients ? ` · 보는 기기 ${s.clients}` : ''}`;
+      d.textContent = `${NAMES[s.engine] || s.engine} · ${base(s.cwd)}${s.from === 'terminal' ? ' · 터미널' : ''}${s.restored ? ' · 이어 엶' : ''}${s.status === 'exited' ? ' · 끝남' : ''}${s.clients ? ` · 보는 기기 ${s.clients}` : ''}`;
       main.append(t, d); main.onclick = () => route('s=' + s.id);
       const del = document.createElement('button');
       del.textContent = s.status === 'exited' ? '지우기' : '끝내기';

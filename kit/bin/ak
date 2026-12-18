@@ -33,7 +33,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   ak plan [id ...] [--engine claude|codex|agy|copilot] [--json]   역할·승인·병렬 구현 후보 미리보기
 #   ak statusline [status|on|off] [claude|codex|agy|copilot|all]    지휘자 상태줄 켜기·끄기·확인
 #   ak serve [--port N] [--https]   폰·다른 PC 브라우저에서 지휘자 세션을 보고·치고·승인 (사람이 터미널에서 직접, 기기 연결 허락)
-#   ak serve status | stop | autostart on|off | devices | revoke <이름>
+#   ak serve status | stop [--all] | autostart on|off | devices | revoke <이름>   (stop 은 서버만, 세션은 계속)
 #   ak attach [세션]              터미널에서 연 지휘자 세션에 다시 붙기 (창을 닫았거나 Ctrl+] 로 뗀 뒤)
 #   터미널에서 친 ak claude·ak codex·ak agy·ak copilot 은 ak serve 아래에서 뜬다 (Ctrl+] 창만 떼기, SERVE_ATTACH="off" 로 끄기)
 #   ak claude [--print]          Claude Code 를 키트 지휘자로 시작 (키트 규칙·스킬을 이 세션에만 싣는다)

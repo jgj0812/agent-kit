@@ -4,7 +4,7 @@
 //   serve-attach.js <claude|codex|agy|copilot> [엔진 인자...]   ak 가 부른다
 //   serve-attach.js --attach [세션 id]                         agb attach
 //   serve-attach.js --run kit|plain|shell [엔진 인자...]       agb ak <엔진> · agb <엔진> · (셸 칸)
-//                   같은 폴더·같은 명령이 이미 돌면 새로 열지 않고 그 칸으로 간다
+//                   같은 폴더·같은 명령이 이미 돌면 열지 않고 알리기만 한다 (종료코드 1)
 //   serve-attach.js --open                                     agb (지금 폴더의 작업 공간)
 // 종료코드: 90 = 이 방식으로 못 함 → ak·agb 가 예전처럼 터미널에서 바로 실행한다. 3 = 열 수 없음(--attach·--open·셸). 그 밖에는 엔진의 종료코드.
 'use strict';
@@ -63,8 +63,8 @@ function conf(name) {
   }
   if (d.status.version !== mine) say(`ak: ⚠ agb serve 가 예전 버전(${d.status.version})입니다 — agb serve stop 하면 다음부터 새 버전 서버로 뜹니다 (열린 세션은 그대로).`);
 
-  let session, note = '';
-  if (openMode) ({ session, note } = await openHere(d));
+  let session;
+  if (openMode) session = await openHere(d);
   else if (runMode !== null) {
     const [engine, ...args] = argv.slice(2);
     const r = await D.request(d.port, 'POST', '/local/sessions', { token: d.token, timeout: 10000, body: {
@@ -72,7 +72,11 @@ function conf(name) {
       cwd: process.cwd(), env: D.cleanEnv(process.env), cols: process.stdout.columns, rows: process.stdout.rows } });
     if (r.status !== 200) fallback(`agb: AI공방에서 시작하지 못했습니다 (${(r.json && r.json.error) || r.error || r.status})${noDirect ? '' : ' — 이 터미널에서 바로 시작합니다'}`);
     session = r.json.session;
-    if (r.json.existing) note = '이미 다른 창에 열려 있습니다 — 그 칸으로 왔습니다';
+    if (r.json.existing) {   // 같은 폴더·같은 명령이 이미 돎 → 이 창으로 끌고 오지 않고 알리기만
+      const what = runMode === 'kit' ? `ak ${session.engine}` : `${session.engine} (키트 없음)`;
+      say(`agb: 이 폴더에서 같은 명령(${what})이 이미 다른 창에서 돌고 있어 새로 열지 않았습니다.\n     그 창을 닫았다면 다시 붙기: agb attach ${session.id}`);
+      process.exit(1);
+    }
   } else if (attachMode) {
     const list = (d.status.sessions || []).filter((s) => s.status === 'running');
     const want = argv[1];
@@ -95,7 +99,7 @@ function conf(name) {
   }
   try { if (session.ws) { fs.mkdirSync(P.state, { recursive: true }); fs.writeFileSync(LAST, JSON.stringify({ ws: session.ws, at: Date.now() }) + '\n'); } } catch (_) {}
   const M = loadMux();
-  if (M) runMux(WS, d, session, M, note); else { if (note) say(`agb: ${note}`); run(WS, d, session, attachMode || !!note); }
+  if (M) runMux(WS, d, session, M); else run(WS, d, session, attachMode || openMode);
 })().catch((e) => fallback(`ak: ${e.message} — 이 터미널에서 바로 시작합니다`));
 
 // 고르기 창 (ak-menu.js). items: [{ id, name }] → 고른 id. 그만두면 종료
@@ -119,14 +123,14 @@ async function openHere(d) {
   const top = (d.status.sessions || []).filter((s) => s.status === 'running' && s.kind !== 'worker' && s.ws);
   const pick = (list, title) => list.length === 1 ? list[0] : list.find((s) => s.id === menu(title, list[0].id, list.map((s) => ({ id: s.id, name: label(s) }))));
   const mine = top.filter((s) => W.wsKey(s.ws) === hk);
-  if (mine.length) return { session: pick(mine, `${path.basename(here)} — 어느 칸을 볼까요?`), note: '' };
+  if (mine.length) return pick(mine, `${path.basename(here)} — 어느 칸을 볼까요?`);
   const last = D.readJson(LAST);
   const prev = last && last.ws && W.wsKey(last.ws) !== hk ? top.filter((s) => W.wsKey(s.ws) === W.wsKey(last.ws)) : [];
   if (prev.length) {
     const c = menu('어디서 작업할까요?', 'here', [{ id: 'here', name: `여기(${path.basename(process.cwd()) || process.cwd()})서 작업 — 셸 칸` }, { id: 'last', name: `마지막 작업 공간(${prev[0].wsName || path.basename(last.ws)}) 열기` }]);
-    if (c === 'last') return { session: pick(prev, '어느 칸을 볼까요?'), note: '' };
+    if (c === 'last') return pick(prev, '어느 칸을 볼까요?');
   }
-  return { session: await newShell(d), note: '' };
+  return newShell(d);
 }
 
 // 칸 나누기 화면 준비물 (agb serve 준비물의 @xterm/headless). 없거나 SERVE_MUX="off" 면 null → 예전 한 칸 창
@@ -143,7 +147,7 @@ function loadMux() {
 const RESTORE = '\x1b[=0;1u\x1b[<99u\x1b[?9001l\x1b[?1l\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[0m\r\n';
 
 // 칸 나누기 화면: 지휘자 칸 + 위임 작업자 칸 (mux.js). 세션마다 웹소켓 하나, 작업자가 생기는 것은 이벤트 통로로 안다
-function runMux(WS, d, session, M, note = '') {
+function runMux(WS, d, session, M) {
   const out = process.stdout, inp = process.stdin;
   const headers = { 'x-ak-local': d.token };
   const socks = new Map();
@@ -201,7 +205,7 @@ function runMux(WS, d, session, M, note = '') {
   const mouse = !/^(off|0|false|no)$/i.test(conf('SERVE_MUX_MOUSE'));
   mux = new M.Mux({ Terminal: M.Terminal, Unicode11Addon: M.U11, cols: out.columns || 100, rows: out.rows || 30, main: session, actions, mouse });
   mux.relayout();
-  mux.flash(note || `칸 나누기 화면 — Ctrl+] ? 도움말 · Ctrl+] d 창 떼기${mouse ? ' · 끌기 = 복사, 오른쪽 클릭 = 붙여넣기' : ''}`, 8000);
+  mux.flash(`칸 나누기 화면 — Ctrl+] ? 도움말 · Ctrl+] d 창 떼기${mouse ? ' · 끌기 = 복사, 오른쪽 클릭 = 붙여넣기' : ''}`, 8000);
   // 진단: AK_ATTACH_DEBUG=1 이면 받은 키 처음 30개를 임시 폴더 ak-attach-keys.log 에 남긴다 (키 문제 조사용)
   let dbg = process.env.AK_ATTACH_DEBUG ? 30 : 0;
   const dlog = path.join(require('os').tmpdir(), 'ak-attach-keys.log');

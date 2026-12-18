@@ -66,7 +66,26 @@ const skip = (n, why) => console.log(`skip ${n} — ${why}`);
   check('글자 폭: 한글 2칸', textWidth('가a') === 3);
 }
 
+// ---- 클립보드 (끌어서 복사·오른쪽 클릭 붙여넣기) ----
+const clipDone = (async () => {
+  const { makeClipboard, osc52, remote } = require(path.join(APP, 'clipboard.js'));
+  check('클립보드: OSC 52 신호 (UTF-8 base64)', osc52('가a') === '\x1b]52;c;' + Buffer.from('가a').toString('base64') + '\x07');
+  check('클립보드: SSH 접속 판단', remote({ SSH_CONNECTION: '1 2 3 4' }) && !remote({}));
+  let w = [];
+  let c = makeClipboard({ write: (x) => w.push(x), impl: { set: async () => {}, get: async () => '붙임' } });
+  check('클립보드: 이 PC 클립보드로 복사 (터미널 신호 안 씀)', (await c.copy('x')) === 'os' && w.length === 0);
+  check('클립보드: 이 PC 클립보드 읽기', (await c.read()) === '붙임');
+  c = makeClipboard({ write: (x) => w.push(x), impl: { set: async () => { throw new Error('x'); }, get: async () => '' } });
+  check('클립보드: 복사 도구가 실패하면 OSC 52 로', (await c.copy('가')) === 'osc52' && w[0] === osc52('가'));
+  w = [];
+  c = makeClipboard({ write: (x) => w.push(x), env: { SSH_TTY: '/dev/pts/1' }, platform: 'win32' });
+  check('클립보드: SSH 접속이면 복사는 OSC 52 로만', (await c.copy('a')) === 'osc52' && w.length === 1);
+  check('클립보드: SSH 접속이면 읽지 않음 (Ctrl+V 안내)', await c.read().then(() => false, () => true));
+  check('클립보드: 빈 글자는 복사 안 함', (await c.copy('')) === null && w.length === 1);
+})().catch((e) => { failed++; console.log(`fail 클립보드 예외 — ${e.stack}`); });
+
 (async () => {
+  await clipDone;
   if (!DEPS) { skip('칸 나누기 그리기', '준비물 없음'); return; }
   const req = require('module').createRequire(path.join(DEPS, 'package.json'));
   let Terminal, U11;
@@ -77,7 +96,10 @@ const skip = (n, why) => console.log(`skip ${n} — ${why}`);
     write: (s) => log.writes.push(s), input: (id, d) => log.input.push([id, d]), size: (id, c, r) => log.size.push([id, c, r]),
     connect: (id) => log.connect.push(id), disconnect: (id) => log.disconnect.push(id), remove: (id) => log.remove.push(id),
     detach: () => log.detach++, mainExit: (c) => { log.exit = c; },
+    copy: (t) => { log.copy.push(t); return Promise.resolve('os'); }, readClipboard: () => clipNext(),
   };
+  log.copy = [];
+  let clipNext = () => Promise.resolve('');
   const main = { id: 'main00000000', engine: 'claude', kind: 'conductor', status: 'running', cols: 80, rows: 24, title: '' };
   const mux = new Mux({ Terminal, Unicode11Addon: U11, cols: W, rows: H, main, actions, schedule: () => {} });
   // 바깥 화면 흉내: mux 가 쓴 것을 그대로 받아 글자를 읽는다
@@ -178,7 +200,7 @@ const skip = (n, why) => console.log(`skip ${n} — ${why}`);
   mm.message(mw.id, { t: 'size', cols: 59, rows: 28 });
   await new Promise((r) => mm.panes.get('mmain0000000').term.write('', r));
   log.writes = []; mm.render();
-  check('마우스: 켜면 바깥 터미널에 마우스 보고(SGR)를 켬', log.writes.join('').includes('\x1b[?1000h\x1b[?1006h'));
+  check('마우스: 켜면 바깥 터미널에 마우스 보고(SGR)를 켬', log.writes.join('').includes('\x1b[?1000h\x1b[?1002h\x1b[?1006h'));
   const ni = log.input.length;
   mm.key('\x1b[<64;10;10M\x1b[<64;10;10M');
   check('마우스: 휠 위로 = 커서 아래 칸 스크롤 (칸에 안 감)', mm.panes.get('mmain0000000').scroll === 6 && log.input.length === ni, String(mm.panes.get('mmain0000000').scroll));
@@ -192,6 +214,43 @@ const skip = (n, why) => console.log(`skip ${n} — ${why}`);
   check('마우스: 칸의 프로그램이 마우스를 켰으면 그 칸 좌표로 넘김', JSON.stringify(log.input[log.input.length - 1]) === JSON.stringify([mw.id, '\x1b[<0;9;5M']), JSON.stringify(log.input.slice(-1)));
   mm.key('\x1d?'); mm.key('\x1b[<0;10;10M');
   check('마우스: 도움말은 클릭으로도 닫힘', !mm.help);
+  // 끌어서 고르기 → 복사 (지휘자 칸: 마우스를 안 켠 프로그램)
+  const mp = mm.panes.get('mmain0000000'); mp.scroll = 0;
+  mm.message('mmain0000000', { t: 'out', d: '\x1b[2J\x1b[H안녕 hello world\r\nsecond line' });
+  await new Promise((r) => mp.term.write('', r));
+  const NL = process.platform === 'win32' ? '\r\n' : '\n';
+  const ni2 = log.input.length;
+  mm.key('\x1b[<0;1;2M\x1b[<32;5;3M');
+  log.writes = []; mm.prev = []; mm.render();
+  check('끌기: 고른 곳은 반전으로 그림', /;7m/.test(log.writes.join('')) && mm.focus === 'mmain0000000');
+  mm.key('\x1b[<0;5;3m'); await new Promise((r) => setTimeout(r, 5));
+  check('끌기: 놓으면 그 칸 글자만 복사 (여러 줄, 줄 끝 빈칸 없이)', log.copy[0] === '안녕 hello world' + NL + 'secon', JSON.stringify(log.copy));
+  check('끌기: 복사 알림', /복사함 \(\d+자\)/.test(mm.flashMsg || ''), mm.flashMsg);
+  check('끌기: 칸 프로그램에는 아무것도 안 감', log.input.length === ni2);
+  mm.key('\x1b[<0;2;2M\x1b[<32;3;2M\x1b[<0;3;2m'); await new Promise((r) => setTimeout(r, 5));
+  check('끌기: 한글(두 칸 글자)은 반으로 자르지 않음', log.copy[1] === '안녕', JSON.stringify(log.copy[1]));
+  mm.key('\x1b[<0;20;2M\x1b[<0;20;2m'); await new Promise((r) => setTimeout(r, 5));
+  check('끌기: 그냥 클릭은 복사 안 함', log.copy.length === 2 && !mm.sel);
+  mm.key('\x1b[<0;1;2M\x1b[<32;70;2M');
+  check('끌기: 칸 밖으로 끌어도 그 칸 안에서만', mm.sel && mm.sel.id === 'mmain0000000' && mm.sel.b.col <= 59, JSON.stringify(mm.sel));
+  mm.key('\x1b[<0;70;2m'); await new Promise((r) => setTimeout(r, 5));
+  check('끌기: 오른쪽 칸 글자는 섞이지 않음', log.copy[2] === '안녕 hello world', JSON.stringify(log.copy[2]));
+  mm.key('a');
+  check('끌기: 글을 치면 선택 지움', !mm.sel);
+  // 마우스를 켠 칸(누름·뗌만): 끄는 움직임은 넘기지 않음
+  const ni3 = log.input.length;
+  mm.key('\x1b[<32;70;6M');
+  check('마우스: 움직임을 바라지 않은 칸에는 끌기 움직임을 안 넘김', log.input.length === ni3);
+  // 오른쪽 클릭 = 붙여넣기
+  clipNext = () => Promise.resolve('l1\nl2\x1b[201~x');
+  mm.key('\x1b[<2;10;10M\x1b[<2;10;10m'); await new Promise((r) => setTimeout(r, 5));
+  check('오른쪽 클릭: 그 칸에 붙여넣기 (줄바꿈은 CR, 끝 표시는 지움)', JSON.stringify(log.input[log.input.length - 1]) === JSON.stringify(['mmain0000000', 'l1\rl2x']), JSON.stringify(log.input.slice(-1)));
+  mm.message('mmain0000000', { t: 'out', d: '\x1b[?2004h' }); await new Promise((r) => mp.term.write('', r));
+  mm.key('\x1b[<2;10;10M'); await new Promise((r) => setTimeout(r, 5));
+  check('오른쪽 클릭: 칸이 붙여넣기 표시를 켰으면 감싸서', log.input[log.input.length - 1][1] === '\x1b[200~l1\rl2x\x1b[201~');
+  clipNext = () => Promise.reject(new Error('no'));
+  mm.key('\x1b[<2;10;10M'); await new Promise((r) => setTimeout(r, 5));
+  check('오른쪽 클릭: 클립보드를 못 읽으면 Ctrl+V 안내', /Ctrl\+V/.test(mm.flashMsg || ''), mm.flashMsg);
   mm.close();
   mux.key('\x1dd'); check('Ctrl+] d → 창 떼기', log.detach === 1);
   mux.message(main.id, { t: 'exit', code: 3 }); check('지휘자가 끝나면 알림 (종료코드)', log.exit === 3);

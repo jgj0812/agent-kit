@@ -4,7 +4,9 @@
 //   칸마다 @xterm/headless 로 화면 상태를 들고, 바뀐 줄만 진짜 터미널에 다시 그린다.
 //   배치: 폭이 넉넉하면 지휘자 왼쪽·작업자 오른쪽(위에서 아래로), 좁으면 위·아래, 아주 작으면 지휘자만. 넘치는 작업자는 숨김(맨 아래 줄에 번호).
 //   키: Ctrl+] 다음 ←↑↓→(hjkl) 칸 이동 · Tab 다음 칸 · 1-9 칸 고르기 · z 크게 보기 · x 닫기 · [ 스크롤 · d 떼기 · ? 도움말 · Ctrl+] 글자 보내기
-//   마우스(mouse: true): 휠 = 커서 아래 칸 스크롤, 클릭 = 그 칸 고르기. 칸의 프로그램이 마우스를 켰으면 그 칸 좌표로 넘긴다
+//   마우스(mouse: true): 휠 = 커서 아래 칸 스크롤, 클릭 = 그 칸 고르기, 끌기 = 그 칸 글자 선택 → 복사, 오른쪽 클릭 = 붙여넣기.
+//   칸의 프로그램이 마우스를 켰으면 그 칸 좌표로 넘긴다
+// actions 의 copy(text)·readClipboard() → Promise<string> 은 serve-attach.js 가 채운다 (OSC 52·OS 클립보드)
 // actions: connect(id) disconnect(id) input(id, data) size(id, cols, rows) remove(id) detach() mainExit(code) write(str) — 모두 serve-attach.js 가 채운다
 const { tokenize, newModes, trackModes, kittyFlags } = require('./keys');
 
@@ -86,6 +88,7 @@ class Mux {
     this.panes = new Map(); this.nextNum = 1;
     this.mainId = main.id; this.focus = main.id; this.zoom = null;
     this.prefix = false; this.help = false; this.scrollMode = false;
+    this.sel = null; this.drag = null;   // 마우스 선택 { id, a:{row,col}, b:{row,col} }, 끄는 중
     this.flashMsg = ''; this.flashUntil = 0;
     this.swallow = new Set();       // 누름을 먹은 키 → 뗌도 먹는다 (Win32·kitty 방식)
     this.prev = []; this.outModes = null; this.lay = null;
@@ -192,6 +195,7 @@ class Mux {
       if (t.key === '\x1d') { flush(); this.prefix = true; this.swallow.add(t.id); this.schedule(); continue; }
       fwd += t.raw;
       const f = this.panes.get(this.focus); if (f && f.scroll) { f.scroll = 0; this.schedule(); }
+      if (this.sel && t.key !== null) { this.sel = null; this.prev = []; this.schedule(); }   // 글을 치면 선택 지움
     }
     flush();
   }
@@ -243,19 +247,31 @@ class Mux {
     else this.flash(`모르는 키입니다 — Ctrl+] ? 도움말`);
   }
 
-  // 마우스: 칸 찾기 → 칸의 프로그램이 마우스를 켰으면 넘기고, 아니면 휠 = 스크롤·누름 = 고르기
+  // 마우스: 칸 찾기 → 칸의 프로그램이 마우스를 켰으면 넘기고, 아니면
+  //   휠 = 스크롤 · 왼쪽 누름 = 칸 고르기, 끌기 = 그 칸 안에서만 글자 선택 → 놓으면 클립보드로 복사 · 오른쪽 누름 = 그 칸에 붙여넣기
   _mouse({ b, x, y, release }) {
     if (this.help) { if (!release) { this.help = false; this.prev = []; this.schedule(); } return; }
     if (!this.lay) return;
     const px = x - 1, py = y - 1;
+    const motion = (b & 32) !== 0, wheel = (b & 64) !== 0, btn = b & 3;
+    // 끄는 중이면 칸 밖으로 나가도 그 칸에서 이어 간다
+    if (this.drag) {
+      const p = this.panes.get(this.drag.id), r = p && this.lay.rects.get(p.id);
+      if (!p || !r) { this.drag = null; return; }
+      if (motion || release) this._dragTo(p, r, px, py);
+      if (release) this._dragEnd(p);
+      return;
+    }
     let hit = null;
     for (const [id, r] of this.lay.rects) if (px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h) { hit = [this.panes.get(id), r]; break; }
     if (!hit) return;
     const [p, r] = hit;
-    const wheel = (b & 64) !== 0, inBody = py > r.y;
-    const wants = p.term.modes.mouseTrackingMode && p.term.modes.mouseTrackingMode !== 'none' && !p.exited;
+    const inBody = py > r.y;
+    const mode = p.term.modes.mouseTrackingMode;
+    const wants = mode && mode !== 'none' && !p.exited;
     if (wants && inBody && !p.scroll) {
-      if (!wheel && !release && p.id !== this.focus) { this.focus = p.id; this.schedule(); }
+      if (!wheel && !release && !motion && p.id !== this.focus) { this.focus = p.id; this.schedule(); }
+      if (motion && (mode === 'x10' || mode === 'vt200')) return;   // 끌기 움직임을 바라지 않은 프로그램
       this.a.input(p.id, `\x1b[<${b};${px - r.x + 1};${py - r.y}${release ? 'm' : 'M'}`);
       return;
     }
@@ -265,7 +281,75 @@ class Mux {
       this.prev = []; this.schedule();
       return;
     }
-    if (!release && (b & 3) !== 3 && !(b & 32) && p.id !== this.focus) { this.focus = p.id; this.prefix = false; this.scrollMode = false; this.schedule(); }
+    if (release || motion) return;
+    if (this.sel) { this.sel = null; this.prev = []; this.schedule(); }
+    if (p.id !== this.focus) { this.focus = p.id; this.prefix = false; this.scrollMode = false; this.schedule(); }
+    if (btn === 2) { this._pasteInto(p); return; }
+    if (btn === 0 && inBody) this.drag = { id: p.id, a: this._cellAt(p, r, px, py), moved: false };
+  }
+
+  // 화면 자리 → 칸 화면 기록의 자리 { row(절대 줄), col }
+  _cellAt(p, r, px, py) {
+    const vis = this._visRows(p);
+    const rel = Math.max(0, Math.min(vis - 1, py - r.y - 1));
+    return { row: this._startRow(p) + rel, col: Math.max(0, Math.min(p.term.cols - 1, px - r.x)) };
+  }
+  _dragTo(p, r, px, py) {
+    // 칸 위·아래 끝을 넘으면 그쪽으로 한 줄씩 스크롤하며 선택을 늘린다
+    if (py <= r.y) p.scroll = Math.min(this._maxScroll(p), p.scroll + 1);
+    else if (py >= r.y + r.h) p.scroll = Math.max(0, p.scroll - 1);
+    const at = this._cellAt(p, r, Math.max(r.x, Math.min(r.x + r.w - 1, px)), py);
+    const d = this.drag;
+    if (at.row !== d.a.row || at.col !== d.a.col) d.moved = true;
+    if (d.moved) { this.sel = { id: p.id, a: d.a, b: at }; this.prev = []; this.schedule(); }
+  }
+  _dragEnd(p) {
+    const moved = this.drag.moved; this.drag = null;
+    if (!moved || !this.sel) return;
+    const text = this.selText(p, this.sel);
+    if (!text) return;
+    const n = [...text].length;
+    Promise.resolve().then(() => this.a.copy(text))
+      .then(() => this.flash(`복사함 (${n}자)`), () => this.flash('복사하지 못했습니다 — Shift+끌기로 고르세요'));
+  }
+  _selRange(sel) {   // 앞 → 뒤 순서로
+    const { a, b } = sel;
+    return a.row < b.row || (a.row === b.row && a.col <= b.col) ? [a, b] : [b, a];
+  }
+  // 선택한 글자: 두 칸 글자는 반으로 자르지 않고, 줄 끝 빈칸은 빼고, 넘친 줄(자동 줄바꿈)은 이어 붙인다
+  selText(p, sel) {
+    const [s, e] = this._selRange(sel);
+    const buf = p.term.buffer.active, cell = buf.getNullCell();
+    const nl = process.platform === 'win32' ? '\r\n' : '\n';
+    let out = '';
+    for (let row = s.row; row <= e.row; row++) {
+      const line = buf.getLine(row); if (!line) continue;
+      let c0 = row === s.row ? s.col : 0, c1 = row === e.row ? e.col + 1 : p.term.cols;
+      if (c0 > 0 && line.getCell(c0, cell) && cell.getWidth() === 0) c0--;                            // 두 칸 글자의 뒷칸에서 시작
+      if (c1 > 0 && c1 < p.term.cols && line.getCell(c1 - 1, cell) && cell.getWidth() === 2) c1++;     // 두 칸 글자의 앞칸에서 끝
+      const next = buf.getLine(row + 1);
+      const wrapped = row < e.row && next && next.isWrapped;
+      out += line.translateToString(!wrapped, c0, c1);
+      if (row < e.row && !wrapped) out += nl;
+    }
+    return out;
+  }
+  _selCols(p, absRow) {   // 그 줄에서 선택된 열 [시작, 끝] (없으면 null)
+    if (!this.sel || this.sel.id !== p.id) return null;
+    const [s, e] = this._selRange(this.sel);
+    if (absRow < s.row || absRow > e.row) return null;
+    return [absRow === s.row ? s.col : 0, absRow === e.row ? e.col : Infinity];
+  }
+  _pasteInto(p) {
+    if (p.exited) { this.flash('끝난 칸에는 붙여넣을 수 없습니다'); return; }
+    Promise.resolve().then(() => this.a.readClipboard()).then((text) => {
+      if (!text || this.closed) return;
+      // 터미널 붙여넣기처럼: 줄바꿈은 CR, 칸이 켰으면 붙여넣기 표시로 감싼다 (안에 든 표시는 지움)
+      let d = String(text).replace(/\r\n?/g, '\r').replace(/\n/g, '\r').replace(/\x1b\[20[01]~/g, '');
+      if (p.term.modes.bracketedPasteMode) d = `\x1b[200~${d}\x1b[201~`;
+      p.scroll = 0;
+      this.a.input(p.id, d); this.schedule();
+    }).catch(() => this.flash('클립보드를 읽지 못했습니다 — Ctrl+V 로 붙여넣으세요'));
   }
 
   _visRows(p) { const r = this.lay && this.lay.rects.get(p.id); return r ? Math.max(1, r.h - 1) : p.term.rows; }
@@ -307,6 +391,7 @@ class Mux {
   _paneLine(p, row, w, cell, start) {
     const buf = p.term.buffer.active;
     const line = row < p.term.rows ? buf.getLine(start + row) : null;
+    const sc = this._selCols(p, start + row);
     let s = '', cur = '', used = 0;
     if (line) {
       for (let x = 0; x < p.term.cols && used < w; x++) {
@@ -314,7 +399,8 @@ class Mux {
         const cw = cell.getWidth();
         if (cw === 0) continue;                 // 두 칸 글자의 뒷칸
         if (used + cw > w) break;
-        const g = cellSgr(cell);
+        let g = cellSgr(cell);
+        if (sc && x + cw - 1 >= sc[0] && x <= sc[1]) g += ';7';   // 선택한 곳은 반전
         if (g !== cur) { s += `\x1b[${g}m`; cur = g; }
         s += cell.getChars() || ' ';
         used += cw;
@@ -356,7 +442,7 @@ class Mux {
       '  d                    창 떼기 (세션은 계속 돎 → ak attach)',
       '  Ctrl+]               Ctrl+] 글자를 그대로 보냄',
       '',
-      ...(this.mouse ? ['마우스: 휠 = 그 칸 스크롤 · 클릭 = 칸 고르기 · 글자 고르기는 Shift+끌기', ''] : []),
+      ...(this.mouse ? ['마우스: 휠 = 스크롤 · 클릭 = 칸 고르기 · 끌기 = 복사 · 오른쪽 클릭 = 붙여넣기', ''] : []),
       '위임하면 작업자 칸이 저절로 열립니다. 아무 키나 누르면 닫힘.',
     ];
   }
@@ -419,7 +505,7 @@ class Mux {
     if (was.bp !== want.bp) o += want.bp ? '\x1b[?2004h' : '\x1b[?2004l';
     if (was.w32 !== want.w32) o += want.w32 ? '\x1b[?9001h' : '\x1b[?9001l';
     if (was.kitty !== want.kitty) o += `\x1b[=${want.kitty};1u`;
-    if (this.mouse && !was.mouse) o += '\x1b[?1000h\x1b[?1006h';   // 누름·뗌·휠을 SGR 방식으로 (끌어서 고르기는 Shift+끌기)
+    if (this.mouse && !was.mouse) o += '\x1b[?1000h\x1b[?1002h\x1b[?1006h';   // 누름·뗌·끌기·휠을 SGR 방식으로
     want.mouse = this.mouse;
     this.outModes = want;
     return o;

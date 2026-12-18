@@ -381,15 +381,25 @@ class Sessions {
   detachAll() { for (const s of this.map.values()) { for (const t of s.timers) clearTimeout(t); if (s.pty && s.pty.detach) s.pty.detach(); } }
 }
 
-// OSC 7501 본문: state=<s>:app=<app>[:msg=<base64>]  (clear 면 상태를 지운다)
+// OSC 7501 본문: state=<s>:app=<app>[:msg=<base64>][:kind=permission|question|auth][:id=<대화상자>]  (clear 면 상태를 지운다)
+// Codex 는 스스로 이것을 낸다 (codex-rs/tui terminal_program_status.rs) — 훅 없이도 키트·키트 없는 codex 모두 상태가 보인다.
+//  - 같은 엔진의 다음 알림은 "누가 띄웠는지(from)" 를 이어받는다 (ak codex 가 띄울 때 serve-state 로 남긴 "키트 지휘자")
+//  - id 가 붙은 것은 시작 때 대화상자(신뢰 묻기 등): 끝나면(clear) 그 전 상태로 돌아간다
+const KIND_MSG = { permission: '권한 확인', question: '질문에 답해 주세요', auth: '로그인 필요' };
 function parseAgent(body, prev) {
   const f = {};
   for (const part of String(body).split(':')) { const i = part.indexOf('='); if (i > 0) f[part.slice(0, i)] = part.slice(i + 1); }
-  if (f.state === 'clear') return null;
+  if (f.state === 'clear') return f.id ? (prev && prev.dialog ? prev.under || null : prev) : null;
   if (!STATES.includes(f.state)) return prev;
   let msg = '';
   if (f.msg) { try { msg = Buffer.from(f.msg, 'base64').toString('utf8').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 200); } catch (_) {} }
-  return { state: f.state, app: String(f.app || '').slice(0, 40), msg, at: Date.now() };
+  if (!msg && f.state === 'blocked' && KIND_MSG[f.kind]) msg = KIND_MSG[f.kind];
+  const app = String(f.app || '').slice(0, 40);
+  const a = { state: f.state, app, msg, at: Date.now() };
+  const base = prev && prev.dialog ? prev.under : prev;
+  if (base && base.from && base.app === app) a.from = base.from;
+  if (f.id) { a.dialog = true; a.under = base || null; }
+  return a;
 }
 
 function clamp(n, lo, hi) { n = Math.floor(Number(n) || 0); return Math.max(lo, Math.min(hi, n)); }

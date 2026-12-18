@@ -594,6 +594,18 @@ async function screenChecks() {
   p.emit('\x1b]7501;state=clear:app=codex\x07');
   check('작업 상태: clear 면 지움', S.list().find((x) => x.id === s.id).agent === null);
   check('작업 상태: 모르는 상태는 무시', parseAgent('state=hack:app=x', { state: 'idle' }).state === 'idle' && parseAgent('state=blocked:app=claude', null).state === 'blocked');
+  // Codex 가 내는 모양 (kind·id) — ak codex 가 남긴 "키트 지휘자"(from) 를 이어받음, 대화상자가 끝나면 그 전 상태로
+  let pa = parseAgent('state=working:app=codex', { state: 'idle', app: 'codex', from: 'kit' });
+  check('작업 상태: 같은 엔진의 알림은 from 을 이어받음', pa.from === 'kit' && pa.state === 'working', JSON.stringify(pa));
+  check('작업 상태: 다른 엔진이면 안 이어받음', !('from' in parseAgent('state=working:app=claude', { state: 'idle', app: 'codex', from: 'kit' })));
+  pa = parseAgent('state=blocked:app=codex:kind=permission', pa);
+  check('작업 상태: kind=permission → "권한 확인"', pa.state === 'blocked' && pa.msg === '권한 확인' && pa.from === 'kit', JSON.stringify(pa));
+  check('작업 상태: kind=question → 질문', parseAgent('state=blocked:app=codex:kind=question', null).msg === '질문에 답해 주세요');
+  const root = parseAgent('state=idle:app=codex', { state: 'idle', app: 'codex', from: 'kit' });
+  const dlg = parseAgent('state=blocked:app=codex:kind=permission:id=startup/hooks', root);
+  check('작업 상태: 시작 대화상자는 사람 필요', dlg.state === 'blocked' && dlg.from === 'kit');
+  const back = parseAgent('state=clear:app=codex:id=startup/hooks', dlg);
+  check('작업 상태: 대화상자가 끝나면 그 전 상태로 (지우지 않음)', back === root, JSON.stringify(back));
   check('작업 상태: 메시지의 제어 문자 제거', !/\x1b/.test(parseAgent(`state=done:app=a:msg=${Buffer.from('a\x1b[31mb').toString('base64')}`).msg));
   off();
   // 키 방식 (Win32 키 입력·kitty 키보드): 붙을 때 info 로 알려 준다 (화면 한 장에는 담기지 않으므로)

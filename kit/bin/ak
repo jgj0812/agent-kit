@@ -209,6 +209,10 @@ case "$tool" in
     export AK_CONDUCTOR=codex AK_CODEX_ADDDIR=1
     suggest_team "$@"
     echo "ak: Codex 키트 지휘자 시작 (키트 규칙·스킬 실음) — 쓰기 허용 추가: ${wt_note}${net_msg}" >&2
+    # AI공방 칸이면 띄우면서 "쉼" 을 알린다 — 그 뒤 상태는 Codex 가 터미널로 직접 알린다(OSC 7501). 이 알림이 "키트 지휘자" 표시를 남긴다
+    if [[ -n "${AK_SERVE_SPAWN:-}" && -z "${AK_SERVE_WORKER:-}" ]]; then
+      (node "$BIN/serve-state.js" idle --from kit --app codex </dev/null >/dev/null 2>&1 &)
+    fi
     exec "$CX" "${A[@]}" "$@";;
   agy)
     # 시작 모드는 명령줄 > 환경 > agents.conf 순서다. 실행 중 전환은 agy가 담당한다.

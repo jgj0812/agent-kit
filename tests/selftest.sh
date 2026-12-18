@@ -2229,6 +2229,10 @@ g_session() {
   has "agb claude(칸 밖): 훅 없이 그대로" '^ARGS:-p hi$' -
   PATH="$AXB:$PATH" run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa AK_SERVE_WORKER=1 bash "$KIT/bin/agb" __exec claude
   hasnt "agb claude(작업자 안): 훅 없음" 'settings' -
+  # 1.91: Codex 는 상태를 스스로 알린다(OSC 7501) — ak codex 는 띄우면서 "키트 지휘자" 표시만 남긴다 (훅·신뢰 묻기 없음)
+  has "ak codex: AI공방 칸이면 띄우면서 키트 지휘자로 알림" 'serve-state\.js" idle --from kit --app codex' "$KIT/bin/ak"
+  run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa node "$KIT/bin/conductor-launch.js" codex
+  hasnt "Codex 지휘자에는 상태 훅을 넣지 않음" '^hooks\.' -
   run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_WORKER=1 node "$KIT/bin/conductor-launch.js" claude; expect_rc 0 "conductor-launch.js claude (작업자 안)"
   hasnt "작업자 안에서는 작업 상태 훅 없음" 'claude-settings-serve' -
   run env -u AK_SERVE_SPAWN node "$KIT/bin/serve-state.js" blocked; expect_rc 0 "serve-state.js: 열쇠 없으면 조용히 0"

@@ -1,7 +1,7 @@
 # 계획: 집 PC 하나로 모든 화면에서 지휘하기 — Herdr 대체·앱·채팅 모드
 
 > 상태: **계획** (2026-12-18 정리). 아직 구현 전. 이름은 아직 정하지 않았다 (맨 아래 "이름 다시 짓기").
-> 이름 (1.87.0): 서버·칸 화면·웹앱을 묶은 "대문"은 **AI공방(aigongbang, 명령 `agb`)** — `ak serve`→`agb serve`, `ak attach`→`agb attach`. 키트 이름(`ak`)은 그대로. 다음: `agb` 작업 공간 화면 (왼쪽 프로젝트 목록, `agb claude` = 키트 없이 엔진, `agb ak claude` = 키트 지휘자).
+> 이름 (1.87.0): 서버·칸 화면·웹앱을 묶은 "대문"은 **AI공방(aigongbang, 명령 `agb`)** — `ak serve`→`agb serve`, `ak attach`→`agb attach`. 키트 이름(`ak`)은 그대로. 다음: `agb` 작업 공간 화면 (왼쪽 프로젝트 목록, `agb claude` = 키트 없이 엔진, `agb ak claude` = 키트 지휘자) — 계획: [workspace.md](workspace.md).
 > 바탕: `ak serve` 1.78.0(웹앱) → 1.79.x(터미널도 `ak serve` 아래로, `ak attach`) → 1.80.0(서버를 다시 켜도 세션 유지, 재부팅 뒤 같은 대화로 이어 열기).
 
 ## 1. 하려는 것 (확인된 의도)

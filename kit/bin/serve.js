@@ -174,7 +174,9 @@ async function printStatus(d) {
   }
   const list = s.sessions || [];
   say(list.length ? `  열린 세션 ${list.length}개:` : '  열린 세션 없음');
-  for (const x of list) say(`    ${x.id}  ${x.engine.padEnd(7)} ${x.status === 'exited' ? '끝남' : '실행 중'}  ${path.basename(x.cwd)}  ${x.title || ''}  (보는 곳 ${x.clients})`);
+  const order = [...list.filter((x) => x.kind !== 'worker' || !list.some((p) => p.id === x.parent))];
+  for (const x of [...order]) order.splice(order.indexOf(x) + 1, 0, ...list.filter((w) => w.kind === 'worker' && w.parent === x.id));
+  for (const x of order) say(`    ${x.kind === 'worker' ? '└ ' : ''}${x.id}  ${x.engine.padEnd(7)} ${x.status === 'exited' ? '끝남' : '실행 중'}  ${path.basename(x.cwd)}  ${x.title || ''}  (보는 곳 ${x.clients})`);
   const mine = fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim();
   if (s.needSetup) say('  ⚠ 준비물이 예전 것입니다 — ak serve --setup 뒤 ak serve stop → ak serve 하면 새 기능(서버 쪽 화면 상태)이 켜집니다.');
   if (s.version !== mine) say(`  ⚠ 서버가 예전 버전(${s.version})입니다. ak serve stop 뒤 다시 ak serve (설치 ${mine}). 열린 세션은 그대로 이어집니다.`);
@@ -267,6 +269,7 @@ async function runDaemon() {
   const sessions = new Sessions({
     startPty: hs.startPty, forget: hs.forget, store, conv, log: logLine, screen: scr.make,
     command: (engine, args) => ({ file: bash, args: [akScript, engine, ...(args || [])] }),
+    workerCommand: (runner) => ({ file: bash, args: [runner] }),   // 위임 작업자: delegate.sh 가 쓴 runner
     env: (e) => { const x = { ...e, TERM: 'xterm-256color', COLORTERM: 'truecolor' }; for (const v of drop) delete x[v]; return x; },
   });
   const projects = projectStore(STATE, null);
@@ -326,6 +329,7 @@ async function runDaemon() {
       const got = await hs.attach(m.id);
       if (got && got.handle) { sessions.adopt(m, got); logLine(`세션 다시 붙음: ${m.engine} ${m.id}`); }
       else if (got && got.status === 'exited') { store.remove(m.id); hs.forget(m.id); }
+      else if (m.kind === 'worker') { hs.forget(m.id); store.remove(m.id); }   // 작업자는 다시 열지 않는다 (기다리던 delegate.sh 도 없음)
       else { hs.forget(m.id); store.remove(m.id); sessions.restore(m); logLine(`세션 이어 엶: ${m.engine} ${m.id}${m.convId ? ' 대화 ' + m.convId : ' (가장 최근 대화)'}`); }
     } catch (e) { logLine(`세션 되살리기 실패 ${m.id}: ${e.message}`); }
   }

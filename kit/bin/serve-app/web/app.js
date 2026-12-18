@@ -188,6 +188,7 @@
         $('heading').textContent = m.session.title || NAMES[engine] || engine;
         $('approve-key').textContent = engine === 'codex' ? '$ak:approve' : '/ak:approve';
         if (m.session.cols && m.session.rows) term.resize(m.session.cols, m.session.rows);
+        $('restart').hidden = m.session.kind === 'worker';   // 작업자는 지휘자가 다시 위임한다
         setEnded(m.session.status === 'exited', m.session.exitCode);
       } else if (m.t === 'out') { if (m.snap) term.reset(); term.write(m.d); }   // snap: 붙자마자 받는 지금 화면 한 장
       else if (m.t === 'size') { if (term.cols !== m.cols || term.rows !== m.rows) term.resize(m.cols, m.rows); }

@@ -51,7 +51,12 @@ herdr_fix_pane() {
   export HERDR_PANE_ID="$new"; return 0
 }
 
+# 작업자 칸을 어디에 열지: ak serve 지휘자 세션이면 serve 세션(폰·웹·ak attach 로 보임) → Herdr 안이면 Herdr 칸 → 아니면 백그라운드(1 반환)
 herdr_wanted() {
+  if [[ "${USE_SERVE:-auto}" != "off" && "${AK_NO_HERDR:-}" != "1" && -n "${AK_SERVE_SPAWN:-}" && -n "${AK_SERVE_SESSION:-}" ]] \
+     && command -v node >/dev/null 2>&1 && [[ -f "$KIT_DIR/bin/serve-worker.js" ]]; then
+    HERDR_KIND=serve; return 0
+  fi
   [[ "${USE_HERDR:-auto}" != "off" && "${AK_NO_HERDR:-}" != "1" ]] || return 1
   if [[ "${HERDR_ENV:-}" == "1" && -n "${HERDR_PANE_ID:-}" ]] && command -v herdr >/dev/null 2>&1; then
     [[ -n "${HERDR_PANE_CHECKED:-}" ]] || { herdr_fix_pane || return 1; HERDR_PANE_CHECKED=1; }
@@ -188,6 +193,7 @@ agents_slot() {   # → "탭번호 자리 나눌칸 방향" (나눌칸이 - 이�
 
 # 사용법: run_in_herdr <runner.sh> <제한초>   → RC 설정. 패널을 못 열면 99 반환(백그라운드로 대체)
 run_in_herdr() {
+  if [[ "$HERDR_KIND" == "serve" ]]; then run_in_serve "$@"; return $?; fi
   local runner="$1" limit="$2" before after out new="" waited=0 where
   # 여러 작업이 동시에 자리를 고르지 않게 잠금 (mkdir 은 원자적). 칸을 다 연 뒤 푼다
   PLACE_LOCK="$PANE_DIR/.herdr-place.lock"; local w=0 LOCK_HELD=0
@@ -264,6 +270,35 @@ run_in_herdr() {
   return 0
 }
 
+# ak serve 작업자 세션으로 실행: 서버가 runner 를 새 터미널 세션(지휘자 아래 작업자)으로 띄운다 → 폰·웹 목록, ak attach <id> 로 본다
+# 서버를 다시 켜도 작업자는 계속 돈다(세션 지킴이). 완료는 Herdr 처럼 DONE 파일로 기다린다. 못 띄우면 99 (백그라운드로 대체)
+run_in_serve() {
+  local runner="$1" limit="$2" out id st src waited=0
+  printf 'where=serve\npane=\npid=\ntitle=%s\n' "$RUN_TITLE" > "$OUT_FILE.pane"   # runs.sh 가 제목·"칸 열림" 을 보여 준다
+  out="$(node "$KIT_DIR/bin/serve-worker.js" start --runner "$(winpath "$runner")" --cwd "$(winpath "$WORKDIR")" --engine "$ENGINE" --title "$RUN_TITLE" 2>&1)" \
+    || { log "ak serve 작업자 세션을 열지 못해 백그라운드로 실행: ${out:0:200}"; return 99; }
+  id="$(tail -n 1 <<<"$out" | tr -dc '0-9a-f')"
+  [[ ${#id} == 12 ]] || { log "ak serve 작업자 id 를 못 받음: ${out:0:200}"; return 99; }
+  set_kv_file "$OUT_FILE.pane" pane "serve:$id"
+  log "ak serve 작업자 세션에서 실행 중 — $id"
+  echo "[agent-kit] $ROLE($ENGINE) 실행 중 — ak serve 작업자 세션 $id (폰·웹 목록에서 지휘자 아래, 또는 ak attach $id)" >&2
+  while [[ ! -f "$DONE_FILE" ]]; do
+    sleep 2; waited=$((waited+2))
+    if (( waited > limit + 120 )); then log "작업자 세션 완료 신호 없음 (멈춤)"; RC=124; return 0; fi
+    # 작업자가 완료 신호 없이 끝났는지 20초마다 확인 (서버가 잠시 꺼져 있으면 그냥 기다린다)
+    if (( waited % 20 == 0 )); then
+      st="$(node "$KIT_DIR/bin/serve-worker.js" status "$id" 2>&1)"; src=$?
+      if [[ $src == 4 ]] || grep -q '"status":"exited"' <<<"$st"; then
+        sleep 3; [[ -f "$DONE_FILE" ]] && break
+        log "✖ 작업자 세션 $id 이 완료 신호 없이 끝남: ${st:0:200}"
+        RC=1; return 0
+      fi
+    fi
+  done
+  RC="$(tr -dc '0-9' < "$DONE_FILE")"; RC="${RC:-1}"
+  return 0
+}
+
 to_seconds() { local v="$1"; case "$v" in *h) echo $(( ${v%h}*3600 ));; *m) echo $(( ${v%m}*60 ));; *s) echo "${v%s}";; *) echo "$v";; esac; }
 
 # Herdr 에이전트 상태 보고 (OSC 7501, Program Status Protocol).
@@ -320,7 +355,8 @@ echo "\$rc" > $(printf '%q' "$DONE_FILE")
 # 결과를 볼 수 있게 칸을 잠시 열어 둔다: 성공은 HERDR_KEEP_OPEN_OK 초(기본 300 = 5분), 실패는 HERDR_KEEP_OPEN_FAIL 초(0 = Enter 를 누를 때까지)
 # 닫힌 뒤에도: bash ~/.agent-kit/bin/runs.sh show $(printf '%q' "$(basename "$OUT_FILE" .out.md)")
 keep=\$([[ "\$rc" == 0 ]] && echo ${HERDR_KEEP_OPEN_OK:-300} || echo ${HERDR_KEEP_OPEN_FAIL:-0})
-if [[ -t 0 ]]; then
+# ak serve 작업자: 기다리지 않고 끝낸다 (끝난 화면은 목록에 "끝남"으로 남아 다시 볼 수 있다)
+if [[ -t 0 && -z "\${AK_SERVE_WORKER:-}" ]]; then
   if [[ "\$keep" == 0 ]]; then read -r -p '실패 — 확인 후 Enter 를 누르면 닫힙니다 ' _ || true
   else read -r -t "\$keep" -p "Enter 를 누르면 닫힙니다 (자동으로 \$(( keep / 60 ))분 뒤 닫힘) " _ || true; fi
 fi

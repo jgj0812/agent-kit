@@ -81,6 +81,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 
 | 이름 | 기본값 | 설명 |
 |---|---|---|
+| `USE_SERVE` | `auto` | `ak serve` 아래에서 연 지휘자면 외부 엔진을 서버의 작업자 세션으로 띄움 (폰·웹 목록, `ak attach <id>`) — Herdr 보다 먼저 / `off` 안 씀 |
 | `USE_HERDR` | `auto` | Herdr 안이면 외부 엔진을 옆 칸에 띄움 / `off` 항상 백그라운드 |
 | `HERDR_PLACEMENT` | `smart` | 칸 배치. `smart` 지휘자 옆 → 넘치면 `agents` 탭 2×2 / `split` 항상 옆 / `agents-tab` / `new-tab` 실행마다 새 탭 / `child` (App) 사이드바 자식 |
 | `HERDR_MAX_SPLITS` | `2` | `smart` 에서 지휘자 옆에 둘 칸 수 |

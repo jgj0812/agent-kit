@@ -68,7 +68,7 @@ async function start(kit, extraArgs = [], waitMs = 15000) {
 
 // 데몬에 물려주지 않는 값 (지휘자·Herdr 세션 정보)
 const AGENT_VARS = ['AK_CONDUCTOR', 'AK_ENGINE', 'AK_SERVE_SESSION', 'CLAUDECODE', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED', 'ANTIGRAVITY_AGENT'];
-const DROP_VARS = [...AGENT_VARS, 'HERDR_PANE_ID', 'HERDR_ENV', 'HC_TERMINAL_ID', 'CLAUDE_CODE_ENTRYPOINT'];
+const DROP_VARS = [...AGENT_VARS, 'AK_SERVE_SPAWN', 'AK_SERVE_WORKER', 'HERDR_PANE_ID', 'HERDR_ENV', 'HC_TERMINAL_ID', 'CLAUDE_CODE_ENTRYPOINT'];
 function cleanEnv(env) { const x = { ...env }; for (const v of DROP_VARS) delete x[v]; return x; }
 function agentVars(env = process.env) { return AGENT_VARS.filter((v) => env[v]); }
 

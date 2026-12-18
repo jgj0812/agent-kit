@@ -2820,6 +2820,38 @@ g_herdr() {
   hasnt "칸을 열지 않음" "pane split" "$FAKE_LOG"
   dl implementer HERDR_ENV=1 HERDR_PANE_ID=w1:p1 AK_NO_HERDR=1; expect_rc 0 "AK_NO_HERDR=1 이면 칸 없이"
   hasnt "AK_NO_HERDR 일 때 herdr 호출 없음" "pane run" "$FAKE_LOG"
+
+  section "ak serve 작업자 세션 (Herdr 대신)"
+  # 가짜 serve-worker.js: 서버처럼 runner 를 새 프로세스로 띄우고(AK_SERVE_WORKER=1) 세션 id 를 낸다
+  cat > "$KIT/bin/serve-worker.js" <<'JS'
+const fs = require('fs'), cp = require('child_process');
+const a = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_LOG, 'serve-worker ' + a.join(' ') + ' spawn=' + (process.env.AK_SERVE_SPAWN || '') + '\n');
+if (a[0] === 'status') { process.stdout.write(process.env.FAKE_SERVE === 'vanish' ? '{"status":"exited","exitCode":1}\n' : '{"status":"running"}\n'); process.exit(0); }
+if (process.env.FAKE_SERVE === 'fail') { console.error('작업자를 띄우지 못했습니다: 테스트'); process.exit(99); }
+if (process.env.FAKE_SERVE !== 'vanish') {
+  const runner = a[a.indexOf('--runner') + 1];
+  const env = { ...process.env, AK_SERVE_WORKER: '1' }; for (const v of ['AK_SERVE_SPAWN', 'HERDR_ENV', 'HERDR_PANE_ID']) delete env[v];
+  cp.spawn(require('./gitbash')(), [runner], { detached: true, stdio: 'ignore', windowsHide: true, env }).unref();
+}
+console.log('0123456789ab');
+JS
+  dl implementer AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa HERDR_ENV=1 HERDR_PANE_ID=w1:p1; expect_rc 0 "serve 지휘자 세션이면 작업자 세션으로 실행 → 결과 수신"
+  is "결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-AGY-RESULT
+  has "serve-worker 로 띄움 (runner·작업 폴더·엔진·제목)" "serve-worker start --runner .*001-x-implementer.out.md.run.sh --cwd .* --engine agy --title 001-x · .* · agy" "$FAKE_LOG"
+  hasnt "Herdr 안이어도 serve 가 먼저 (Herdr 는 안 부름)" "herdr pane" "$FAKE_LOG"
+  has "어디서 보는지 안내 (목록·ak attach)" "ak serve 작업자 세션 0123456789ab" -
+  has "칸 화면 기록(.screen)" "FAKE-AGY-RESULT" "$OUTF.screen"
+  has "runner: serve 작업자면 닫기 전 기다리지 않음" 'AK_SERVE_WORKER:-' "$OUTF.run.sh"
+  [[ ! -f "$OUTF.pane" ]] && ok "끝난 작업자 표시 파일 정리" || bad ".pane 파일이 남음"
+  dl implementer AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa FAKE_AGY=fail; expect_rc 1 "작업자 세션의 실패 종료코드가 전달됨"
+  dl implementer AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa FAKE_SERVE=fail; expect_rc 0 "작업자 세션을 못 열면 백그라운드로 실행"
+  is "백그라운드 결과" "$(head -1 "$OUTF" 2>/dev/null)" FAKE-AGY-RESULT
+  has "백그라운드로 바꾼 이유를 기록" "작업자 세션을 열지 못해 백그라운드로 실행" "$OUTF.log"
+  dl implementer AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa USE_SERVE=off; expect_rc 0 "USE_SERVE=off 면 작업자 세션 없이"
+  hasnt "USE_SERVE=off 일 때 serve-worker 호출 없음" "serve-worker" "$FAKE_LOG"
+  dl implementer AK_SERVE_SESSION=aaaaaaaaaaaa; expect_rc 0 "열쇠가 없으면 (작업자 안 등) 작업자 세션 없이"
+  hasnt "열쇠 없을 때 serve-worker 호출 없음" "serve-worker" "$FAKE_LOG"
 }
 
 # ==========================================================================================
@@ -3200,6 +3232,11 @@ g_serve() {
     esac
   done < "$LAST_OUT"
   (( n > 40 )) || bad "serve-check.js 가 끝까지 돌지 않음 (항목 $n개, 종료코드 $RC)" "$(lastlog)"
+  # 위임 작업자 도우미: 지휘자 열쇠·서버가 없으면 99 (delegate.sh 가 백그라운드로)
+  run env -u AK_SERVE_SPAWN node "$KIT/bin/serve-worker.js" start --runner r.sh --cwd . --engine agy; expect_rc 99 "serve-worker: 지휘자 열쇠 없으면 99"
+  run env AK_SERVE_SPAWN=x AGENT_KIT_HOME="$KIT" node "$KIT/bin/serve-worker.js" start --runner r.sh --cwd . --engine agy; expect_rc 99 "serve-worker: 서버가 꺼져 있으면 99"
+  run env AK_SERVE_SPAWN=x node "$KIT/bin/serve-worker.js" status zz; expect_rc 2 "serve-worker: 이상한 id 는 사용법 오류"
+  has "작업자 세션 환경: 열쇠·작업자 표시는 데몬에 물려주지 않음" "'AK_SERVE_SPAWN', 'AK_SERVE_WORKER'" "$KIT/bin/serve-app/daemon.js"
   has "준비물: 서버 쪽 화면 상태 (headless·serialize)" '"@xterm/headless": "6.0.0"' "$KIT/bin/serve-app/package.json"
   has "준비물이 예전 것이어도 서버는 뜸 (꼭 필요한 것만 확인)" 'if .!coreReady... stop' "$KIT/bin/serve.js"
   has "--setup 은 이미 있으면 바뀐 것만 (열린 세션의 node-pty 를 건드리지 않음)" "fresh . 'ci' : 'install'" "$KIT/bin/serve.js"

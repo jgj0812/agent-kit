@@ -4,6 +4,8 @@
 //   기기 토큰 필요: /api/sessions…, /api/projects, /ws?session=<id>, /ws/events (목록·상태가 바뀔 때마다 알림)
 // 모든 요청: 사설·루프백 주소만, Host 는 허용된 이름만, 쓰기 요청·WebSocket 은 같은 출처(Origin)만.
 //   이 PC 의 터미널 창(serve-attach.js)·ak serve 명령: /local/…, /local/ws, /local/events — 루프백 + 열쇠 머리말(x-ak-local), Origin 없음.
+//   위임 작업자(delegate.sh → serve-worker.js): /local/workers — 루프백 + 지휘자 세션의 작업자 띄우기 열쇠(x-ak-spawn), Origin 없음.
+//     이 열쇠로는 그 지휘자 아래 작업자 띄우기·그 작업자 상태 보기만 된다 (입력·화면·다른 /local 요청은 안 됨).
 // 이벤트 통로: 붙으면 { t:'hello', protocol, version } → { t:'sessions', sessions } 를 보내고, 바뀔 때마다 sessions 를 다시 보낸다.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { isAllowedAddress, isAllowedHost } = require('./auth');
@@ -76,6 +78,7 @@ function createServer(o) {
       });
       return;
     }
+    if (p === '/local/workers' || p.startsWith('/local/workers/')) return handleWorkers(req, res, p);
     if (p.startsWith('/local/')) return handleLocal(req, res, p);
     if (!p.startsWith('/api/')) return send(res, 404, '없음');
     if (req.method !== 'GET' && !sameOrigin(req)) return send(res, 403, { error: '다른 출처의 요청은 받지 않습니다' });
@@ -110,6 +113,30 @@ function createServer(o) {
       if (req.method === 'DELETE' && !sm[2]) { sessions.remove(sm[1]); return send(res, 200, { ok: true }); }
     }
     if (p === '/api/projects' && req.method === 'GET') return send(res, 200, { projects: projects.list() });
+    return send(res, 404, { error: '없는 요청' });
+  }
+
+  // 위임 작업자: 지휘자 세션이 받은 열쇠로만. 루프백·Origin 없음은 /local 과 같다
+  async function handleWorkers(req, res, p) {
+    const a = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+    if ((a !== '127.0.0.1' && a !== '::1') || req.headers.origin) return send(res, 403, { error: '이 PC 의 ak 만 쓸 수 있습니다' });
+    const parent = sessions.byCap ? sessions.byCap(String(req.headers['x-ak-spawn'] || '')) : null;
+    if (!parent) return send(res, 403, { error: '작업자를 띄울 수 있는 지휘자 세션이 아닙니다' });
+    if (p === '/local/workers' && req.method === 'POST') {
+      const body = await readJson(req);
+      const cwd = projects.check(body.cwd);
+      const env = body.env && typeof body.env === 'object' ? body.env : null;
+      const s = sessions.create({ kind: 'worker', parent: parent.id, engine: String(body.engine || ''), runner: body.runner, title: body.title || '',
+        cwd, cols: body.cols || parent.cols, rows: body.rows || parent.rows, baseEnv: env, from: 'delegate' });
+      log(`작업자 시작: ${s.engine} · ${s.title || ''} (지휘자 ${parent.id})`);
+      return send(res, 200, { session: { id: s.id } });
+    }
+    const wm = p.match(/^\/local\/workers\/([0-9a-f]{12})$/);
+    if (wm && req.method === 'GET') {
+      const w = sessions.get(wm[1]);
+      if (!w || w.parent !== parent.id) return send(res, 404, { error: '그런 작업자가 없습니다' });
+      return send(res, 200, { status: w.status, exitCode: w.exitCode, agent: w.agent });
+    }
     return send(res, 404, { error: '없는 요청' });
   }
 

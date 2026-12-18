@@ -292,6 +292,88 @@ async function httpChecks() {
 }
 
 // ---------- 실제 터미널 (node-pty) ----------
+// 위임 작업자 세션 (1-2): 지휘자 열쇠(AK_SERVE_SPAWN) 로 자기 아래 작업자 띄우기·상태 보기만
+async function workerChecks() {
+  const crypto = require('crypto');
+  const { MAX_WORKERS } = require(path.join(APP, 'sessions.js'));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ptys = [], saved = new Map();
+  const S = new Sessions({ startPty: fakeSpawner(ptys), command: (e, a = []) => ({ file: 'bash', args: ['ak', e, ...a] }),
+    workerCommand: (runner) => ({ file: 'bash', args: [runner] }), workerKeepMs: 80,
+    store: { save: (m) => saved.set(m.id, m), remove: (id) => saved.delete(id), list: () => [...saved.values()] } });
+  const cd = S.create({ engine: 'claude', cwd: TMP }); const cdPty = ptys[ptys.length - 1];
+  const cap = cdPty.opts.env.AK_SERVE_SPAWN;
+  check('열쇠: 지휘자 세션에만 작업자 띄우기 열쇠 (환경변수)', typeof cap === 'string' && cap.length >= 30 && !/KEY|SECRET|TOKEN/.test('AK_SERVE_SPAWN'));
+  check('열쇠: 기록에는 해시만 (원문 없음)', !JSON.stringify([...saved.values()]).includes(cap) && saved.get(cd.id).capHash === crypto.createHash('sha256').update(cap).digest('hex'));
+  check('열쇠: 열쇠 → 그 지휘자', S.byCap(cap) && S.byCap(cap).id === cd.id && S.byCap('x'.repeat(40)) === null && S.byCap('') === null);
+  const cd2 = S.create({ engine: 'codex', cwd: TMP }); const cap2 = ptys[ptys.length - 1].opts.env.AK_SERVE_SPAWN;
+  check('열쇠: 지휘자마다 다름', cap2 && cap2 !== cap && S.byCap(cap2).id === cd2.id);
+  const wk = S.create({ kind: 'worker', parent: cd.id, engine: 'agy', runner: '/p/.agents/runs/001-x-implementer.out.md.run.sh', title: '001-x · 구현 · agy', cwd: TMP, baseEnv: { PATH: 'p', AK_SERVE_SPAWN: cap, HERDR_PANE_ID: 'w1:p1' } });
+  const wp = ptys[ptys.length - 1];
+  check('작업자: runner 를 bash 로 실행', wp.args.join(' ') === '/p/.agents/runs/001-x-implementer.out.md.run.sh' && wp.file === 'bash');
+  check('작업자: 열쇠를 받지 않음 (AK_SERVE_WORKER=1)', wp.opts.env.AK_SERVE_SPAWN === undefined && wp.opts.env.AK_SERVE_WORKER === '1' && wp.opts.env.AK_SERVE_SESSION === wk.id);
+  check('작업자: 제목·부모·엔진 표시', wk.title === '001-x · 구현 · agy' && wk.parent === cd.id && wk.engine === 'agy' && wk.kind === 'worker');
+  check('작업자: 기록에 runner·부모', saved.get(wk.id).runner.endsWith('.run.sh') && saved.get(wk.id).parent === cd.id);
+  const bad = (o, st) => { try { S.create({ kind: 'worker', cwd: TMP, ...o }); return false; } catch (e) { return e.status === st; } };
+  check('작업자: runner 없으면 거부', bad({ parent: cd.id, engine: 'agy' }, 400));
+  check('작업자: 엔진 이름이 이상하면 거부', bad({ parent: cd.id, engine: 'a b;rm', runner: 'r' }, 400));
+  for (let i = 1; i < MAX_WORKERS; i++) S.create({ kind: 'worker', parent: cd.id, engine: 'codex', runner: 'r' + i, cwd: TMP });
+  check(`작업자: 지휘자 하나에 ${MAX_WORKERS}개까지`, bad({ parent: cd.id, engine: 'codex', runner: 'r' }, 429));
+  let r0 = false; try { S.restart(wk.id); } catch (e) { r0 = e.status === 409 || e.status === 400; }
+  wp.end(0);
+  let r1 = false; try { S.restart(wk.id); } catch (e) { r1 = e.status === 400; }
+  check('작업자: 끝나도 다시 시작은 안 됨 (지휘자가 다시 위임)', r0 && r1);
+  check('작업자: 끝나면 잠시 목록에 남음', S.get(wk.id) && S.get(wk.id).status === 'exited');
+  await wait(150);
+  check('작업자: 잠시 뒤 목록에서 정리', !S.get(wk.id));
+
+  // HTTP: /local/workers
+  const LOCAL = 'L'.repeat(43);
+  const auth = new Auth({ dir: path.join(TMP, 'wk') });
+  const proj = projectStore(path.join(TMP, 'wk'), TMP);
+  const server = createServer({ sessions: S, auth, WebSocketServer: StubWss, webDir: path.join(APP, 'web'), vendor: {}, projects: proj, version: 't',
+    local: { token: LOCAL, status: () => ({ pid: 1 }), stop: () => {} } });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const J = { 'Content-Type': 'application/json' };
+  const body = { runner: '/p/r.sh', cwd: TMP, engine: 'codex', title: '002 · 시험 · codex', env: { PATH: 'x' } };
+  const n0 = ptys.length;
+  let r = await request(port, 'POST', '/local/workers', { headers: J, body });
+  check('작업자 API: 열쇠 없으면 403', r.status === 403 && ptys.length === n0);
+  r = await request(port, 'POST', '/local/workers', { headers: { ...J, 'x-ak-spawn': 'z'.repeat(32) }, body });
+  check('작업자 API: 틀린 열쇠 403', r.status === 403 && ptys.length === n0);
+  r = await request(port, 'POST', '/local/workers', { headers: { ...J, 'x-ak-local': LOCAL }, body });
+  check('작업자 API: 이 PC 열쇠(x-ak-local)로도 안 됨 — 지휘자 열쇠만', r.status === 403 && ptys.length === n0);
+  r = await request(port, 'POST', '/local/workers', { headers: { ...J, 'x-ak-spawn': cap2, Origin: `http://127.0.0.1:${port}` }, body });
+  check('작업자 API: 브라우저(Origin 있음) 거부', r.status === 403 && ptys.length === n0);
+  r = await request(port, 'POST', '/local/workers', { headers: { ...J, 'x-ak-spawn': cap2 }, body: { ...body, cwd: 'C:/없는/폴더/zz' } });
+  check('작업자 API: 없는 폴더 거부', r.status >= 400 && r.status < 500 && ptys.length === n0);
+  r = await request(port, 'POST', '/local/workers', { headers: { ...J, 'x-ak-spawn': cap2 }, body });
+  const wid = r.json && r.json.session && r.json.session.id;
+  check('작업자 API: 지휘자 열쇠로 띄움 → 그 지휘자 아래', r.status === 200 && S.get(wid) && S.get(wid).parent === cd2.id && S.get(wid).kind === 'worker' && S.get(wid).from === 'delegate');
+  check('작업자 API: 받은 환경을 쓰되 열쇠는 안 넘김', ptys[ptys.length - 1].opts.env.PATH === 'x' && ptys[ptys.length - 1].opts.env.AK_SERVE_SPAWN === undefined);
+  r = await request(port, 'GET', `/local/workers/${wid}`, { headers: { 'x-ak-spawn': cap2 } });
+  check('작업자 API: 자기 작업자 상태 보기', r.status === 200 && r.json.status === 'running');
+  r = await request(port, 'GET', `/local/workers/${wid}`, { headers: { 'x-ak-spawn': cap } });
+  check('작업자 API: 다른 지휘자의 작업자는 안 보임', r.status === 404);
+  r = await request(port, 'GET', `/local/workers/${cd2.id}`, { headers: { 'x-ak-spawn': cap2 } });
+  check('작업자 API: 지휘자 세션은 상태 보기 대상 아님', r.status === 404);
+  // 열쇠로는 그 밖의 것을 못 함: 입력·목록·끝내기·세션 시작
+  for (const [m, p, b] of [['GET', '/local/status'], ['GET', '/local/sessions'], ['POST', '/local/stop', {}], ['POST', '/local/sessions', { engine: 'claude', cwd: TMP }], ['POST', `/local/sessions/${wid}/input`, { d: 'x' }], ['DELETE', `/local/workers/${wid}`], ['POST', `/local/workers/${wid}`, { d: 'x' }]]) {
+    r = await request(port, m, p, { headers: { ...J, 'x-ak-spawn': cap2 }, body: b });
+    check(`작업자 열쇠로 ${m} ${p.replace(wid, '<id>')} 안 됨`, r.status === 403 || r.status === 404 || r.status === 401, String(r.status));
+  }
+  check('작업자 열쇠로 입력이 들어가지 않음', !ptys[ptys.length - 1].written);
+  cdPty.end(0);
+  r = await request(port, 'POST', '/local/workers', { headers: { ...J, 'x-ak-spawn': cap }, body });
+  check('작업자 API: 끝난 지휘자의 열쇠는 무효', r.status === 403);
+  // 지휘자를 다시 시작하면 새 열쇠
+  S.restart(cd.id);
+  const cap3 = ptys[ptys.length - 1].opts.env.AK_SERVE_SPAWN;
+  check('열쇠: 다시 시작하면 새 열쇠, 예전 것은 무효', cap3 && cap3 !== cap && S.byCap(cap) === null && S.byCap(cap3).id === cd.id);
+  await new Promise((r2) => server.close(r2));
+}
+
 async function ptyCheck() {
   if (!DEPS) { skip('실제 터미널 왕복', '준비물 없음'); return; }
   const req = require('module').createRequire(path.join(DEPS, 'package.json'));
@@ -494,7 +576,7 @@ async function screenChecks() {
   check('작업 상태: 메시지의 제어 문자 제거', !/\x1b/.test(parseAgent(`state=done:app=a:msg=${Buffer.from('a\x1b[31mb').toString('base64')}`).msg));
   off();
   // 세션 종류
-  let bad = false; try { S.create({ engine: 'codex', cwd: TMP, kind: 'worker', parent: 'nope00000000' }); } catch (e) { bad = e.status === 404; }
+  let bad = false; try { S.create({ engine: 'codex', cwd: TMP, kind: 'worker', parent: 'nope00000000', runner: 'r.sh' }); } catch (e) { bad = e.status === 404; }
   check('세션 종류: 지휘자 없는 작업자 거부', bad);
   bad = false; try { S.create({ engine: 'codex', cwd: TMP, kind: 'boss' }); } catch (e) { bad = e.status === 400; }
   check('세션 종류: 모르는 종류 거부', bad);
@@ -502,7 +584,7 @@ async function screenChecks() {
   const S2 = new Sessions({ startPty: fakeSpawner(ptys), command: (e, a = []) => ({ file: 'bash', args: ['ak', e, ...a] }), screen: fakeScreen,
     store: { save: (m) => saved.set(m.id, m), remove: (id) => saved.delete(id), list: () => [...saved.values()] }, conv: require(path.join(APP, 'conv.js')), discoverAfter: [] });
   const cd = S2.create({ engine: 'claude', cwd: TMP });
-  const wk = S2.create({ engine: 'codex', cwd: TMP, kind: 'worker', parent: cd.id });
+  const wk = S2.create({ engine: 'codex', cwd: TMP, kind: 'worker', parent: cd.id, runner: 'r.sh' });
   check('세션 종류: 지휘자·작업자와 부모가 목록에', cd.kind === 'conductor' && cd.parent === null && wk.kind === 'worker' && wk.parent === cd.id);
   check('세션 종류: 기록에도 남김 (서버를 다시 켜도)', saved.get(wk.id).kind === 'worker' && saved.get(wk.id).parent === cd.id);
   check('작업자: 대화 번호를 붙이지 않음 (지휘자만)', !ptys[ptys.length - 1].args.includes('--session-id'));
@@ -534,7 +616,7 @@ async function screenChecks() {
 }
 
 (async () => {
-  try { await httpChecks(); await persistChecks(); await screenChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
+  try { await httpChecks(); await persistChecks(); await screenChecks(); await workerChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}
   process.exit(failed ? 1 : 0);
 })();

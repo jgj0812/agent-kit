@@ -3,6 +3,9 @@
 // 터미널을 어떻게 만드는지는 모른다: 만들 때 startPty(file, args, opts) 를 받는다 (pty.js, 시험에서는 가짜).
 //
 // 세션 종류(kind): conductor(지휘자) | worker(작업자, parent = 지휘자 세션 id).
+//   작업자 = delegate.sh 가 쓴 runner 스크립트를 띄운 세션 (Herdr 칸 대신). 지휘자마다 "작업자 띄우기 열쇠"를 환경변수
+//   AK_SERVE_SPAWN 으로 준다 — 이 열쇠로는 자기 아래 작업자 띄우기·상태 보기만 된다 (server.js /local/workers).
+//   서버는 열쇠의 해시만 들고 기록에도 해시만 남긴다. 작업자에게는 열쇠를 주지 않는다 (AK_SERVE_WORKER=1).
 //
 // 여러 기기가 같은 세션에 붙을 수 있다:
 //   - 출력은 붙은 모든 기기에 보낸다. 새로 붙은 기기에는 먼저 지금 화면 한 장(스냅숏, screen.js)을 보낸다.
@@ -20,6 +23,9 @@ const crypto = require('crypto');
 const ENGINES = ['claude', 'codex', 'agy', 'copilot'];
 const KINDS = ['conductor', 'worker'];
 const DEFAULT_BUFFER = 2 * 1024 * 1024;
+const WORKER_KEEP_MS = 30 * 60 * 1000;   // 끝난 작업자를 목록에 남겨 두는 시간
+const MAX_WORKERS = 8;                   // 지휘자 하나 아래 동시에 도는 작업자 수
+const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
 // 화면(웹·터미널·앱)과 서버 사이 통신 방식의 버전. 메시지 모양을 바꾸면 올린다
 //   1: 1.78~1.80  2: 1.81 — 붙을 때 스냅숏(out.snap), 세션 kind·parent·agent, 이벤트 통로
 const PROTOCOL = 2;
@@ -53,6 +59,8 @@ class Sessions {
     this.log = opts.log || (() => {});
     this.discoverAfter = opts.discoverAfter || [15e3, 45e3, 120e3, 300e3, 600e3];
     this.command = opts.command;
+    this.workerCommand = opts.workerCommand || ((runner) => ({ file: 'bash', args: [runner] }));
+    this.workerKeepMs = opts.workerKeepMs || WORKER_KEEP_MS;
     this.env = opts.env || ((e) => e);
     this.bufferChars = opts.bufferChars || DEFAULT_BUFFER;
     this.onChange = opts.onChange || (() => {});
@@ -76,9 +84,14 @@ class Sessions {
   }
 
   // args: 엔진 뒤에 붙일 인자 (터미널에서 친 ak claude --resume 등), baseEnv: 터미널 창의 환경 (없으면 ak serve 의 환경)
-  // from: 'web' | 'terminal', kind: 'conductor' | 'worker' (worker 는 parent 필요)
-  create({ engine, cwd, cols, rows, args = [], baseEnv = null, from = 'web', kind = 'conductor', parent = null }) {
-    if (!ENGINES.includes(engine)) throw Object.assign(new Error(`모르는 엔진: ${engine}`), { status: 400 });
+  // from: 'web' | 'terminal' | 'delegate', kind: 'conductor' | 'worker' (worker 는 parent·runner 필요, engine 은 표시용 이름)
+  create({ engine, cwd, cols, rows, args = [], baseEnv = null, from = 'web', kind = 'conductor', parent = null, runner = null, title = '' }) {
+    if (kind === 'worker') {
+      if (!/^[a-z][a-z0-9-]{0,19}$/.test(String(engine))) throw Object.assign(new Error(`엔진 이름이 올바르지 않습니다: ${engine}`), { status: 400 });
+      if (typeof runner !== 'string' || !runner || runner.length > 1000) throw Object.assign(new Error('runner 가 필요합니다'), { status: 400 });
+      const p = this.map.get(parent);
+      if (p && [...this.map.values()].filter((x) => x.parent === parent && x.status === 'running').length >= MAX_WORKERS) throw Object.assign(new Error(`작업자는 지휘자 하나에 ${MAX_WORKERS}개까지`), { status: 429 });
+    } else if (!ENGINES.includes(engine)) throw Object.assign(new Error(`모르는 엔진: ${engine}`), { status: 400 });
     if (!Array.isArray(args) || args.some((a) => typeof a !== 'string') || args.length > 64) throw Object.assign(new Error('인자가 올바르지 않습니다'), { status: 400 });
     if (baseEnv !== null && (typeof baseEnv !== 'object' || Object.values(baseEnv).some((v) => typeof v !== 'string'))) throw Object.assign(new Error('환경이 올바르지 않습니다'), { status: 400 });
     if (!KINDS.includes(kind)) throw Object.assign(new Error(`모르는 세션 종류: ${kind}`), { status: 400 });
@@ -86,13 +99,14 @@ class Sessions {
     if (kind !== 'worker') parent = null;
     let convId = null;
     if (this.conv && kind === 'conductor') ({ args, convId } = this.conv.prepare(engine, args));
-    const s = this._new({ id: crypto.randomBytes(6).toString('hex'), engine, cwd, args, baseEnv, from, convId, cols, rows, kind, parent });
+    const s = this._new({ id: crypto.randomBytes(6).toString('hex'), engine, cwd, args, baseEnv, from, convId, cols, rows, kind, parent, runner: kind === 'worker' ? runner : null });
+    if (title) s.title = String(title).slice(0, 120);
     this._start(s);
     return this.info(s);
   }
 
-  _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, cols, rows, restored = false, kind = 'conductor', parent = null }) {
-    const s = { id, engine, cwd, args, baseEnv, from, convId, restored, kind: KINDS.includes(kind) ? kind : 'conductor', parent: parent || null,
+  _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, cols, rows, restored = false, kind = 'conductor', parent = null, runner = null, capHash = null }) {
+    const s = { id, engine, cwd, args, baseEnv, from, convId, restored, kind: KINDS.includes(kind) ? kind : 'conductor', parent: parent || null, runner, capHash,
       title: '', agent: null, osc: '', status: 'starting', exitCode: null,
       startedAt: Date.now(), clients: new Map(), driver: null, cols: cols || 100, rows: rows || 30, pty: null, buf: null, scr: null, timers: [] };
     this._fresh(s);
@@ -111,7 +125,7 @@ class Sessions {
 
   _save(s) {
     if (!this.store) return;
-    try { this.store.save({ id: s.id, engine: s.engine, kind: s.kind, parent: s.parent, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
+    try { this.store.save({ id: s.id, engine: s.engine, kind: s.kind, parent: s.parent, runner: s.runner, capHash: s.capHash, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
     catch (e) { this.log(`세션 기록 실패: ${e.message}`); }
   }
   _drop(s) {
@@ -156,12 +170,16 @@ class Sessions {
   }
 
   _start(s) {
-    const { file, args } = this.command(s.engine, s.args);
+    const { file, args } = s.runner ? this.workerCommand(s.runner) : this.command(s.engine, s.args);
     this._fresh(s);
     s.status = 'running'; s.exitCode = null; s.startedAt = Date.now(); s.agent = null; s.osc = '';
+    const env = this.env({ ...(s.baseEnv || process.env), AK_SERVE_SESSION: s.id });
+    delete env.AK_SERVE_SPAWN; delete env.AK_SERVE_WORKER;
+    if (s.kind === 'worker') env.AK_SERVE_WORKER = '1';
+    else { const cap = crypto.randomBytes(24).toString('base64url'); s.capHash = sha(cap); env.AK_SERVE_SPAWN = cap; }
     let pty;
     try {
-      pty = this.startPty(file, args, { id: s.id, cwd: s.cwd, env: this.env({ ...(s.baseEnv || process.env), AK_SERVE_SESSION: s.id }), cols: s.cols, rows: s.rows });
+      pty = this.startPty(file, args, { id: s.id, cwd: s.cwd, env, cols: s.cols, rows: s.rows });
     } catch (e) {
       s.status = 'exited'; s.exitCode = -1;
       const msg = `\r\n[ak serve] 시작하지 못했습니다: ${e.message}\r\n`;
@@ -202,6 +220,8 @@ class Sessions {
       if (s.pty !== pty) return;
       s.status = 'exited'; s.exitCode = exitCode == null ? null : exitCode;
       this._drop(s);   // 끝난 세션은 서버를 다시 켜도 되살리지 않는다
+      // 끝난 작업자는 잠시 목록에 두었다가 정리한다 (화면은 그동안 다시 볼 수 있다)
+      if (s.kind === 'worker') s.timers.push(setTimeout(() => { if (this.map.get(s.id) === s && s.status === 'exited') this.remove(s.id); }, this.workerKeepMs));
       const msg = `\r\n[ak serve] 끝남 (종료코드 ${s.exitCode})\r\n`;
       this._push(s, msg); this._send(s, { t: 'out', d: msg }); this._send(s, { t: 'exit', code: s.exitCode });
       this._changed();
@@ -211,6 +231,7 @@ class Sessions {
   restart(id) {
     const s = this._need(id);
     if (s.status === 'running') throw Object.assign(new Error('아직 실행 중입니다'), { status: 409 });
+    if (s.kind === 'worker') throw Object.assign(new Error('작업자는 다시 시작할 수 없습니다 (지휘자가 다시 위임합니다)'), { status: 400 });
     this._send(s, { t: 'reset' });
     this._start(s);
     return this.info(s);
@@ -225,7 +246,18 @@ class Sessions {
     this._drop(s);
     for (const c of s.clients.values()) c.client.close && c.client.close();
     if (s.scr) { s.scr.dispose(); s.scr = null; }
-    this.map.delete(id); this._changed();
+    this.map.delete(id);
+    // 지휘자를 지우면 끝난 작업자도 같이 (돌고 있는 작업자는 그대로 — 목록 맨 위로)
+    for (const w of [...this.map.values()]) if (w.parent === id && w.status === 'exited') this.remove(w.id);
+    this._changed();
+  }
+
+  // 작업자 띄우기 열쇠 → 그 열쇠를 받은 지휘자 세션 (실행 중일 때만)
+  byCap(cap) {
+    if (typeof cap !== 'string' || cap.length < 20 || cap.length > 200) return null;
+    const h = sha(cap);
+    for (const s of this.map.values()) if (s.kind === 'conductor' && s.capHash && s.status === 'running' && crypto.timingSafeEqual(Buffer.from(s.capHash), Buffer.from(h))) return s;
+    return null;
   }
 
   // client: { id, send(obj), close() }
@@ -314,4 +346,4 @@ function parseAgent(body, prev) {
 
 function clamp(n, lo, hi) { n = Math.floor(Number(n) || 0); return Math.max(lo, Math.min(hi, n)); }
 
-module.exports = { Sessions, Ring, ENGINES, KINDS, PROTOCOL, parseAgent };
+module.exports = { Sessions, Ring, ENGINES, KINDS, PROTOCOL, MAX_WORKERS, parseAgent };

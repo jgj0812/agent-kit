@@ -92,7 +92,7 @@ class Sessions {
   info(s) {
     return { id: s.id, engine: s.engine, kind: s.kind, run: s.run, ws: s.ws, wsName: s.wsName, parent: s.parent, cwd: s.cwd, title: s.title, agent: s.agent,
       status: s.status, exitCode: s.exitCode, from: s.from,
-      startedAt: s.startedAt, clients: s.clients.size, cols: s.cols, rows: s.rows, restored: !!s.restored, modes: s.modes };
+      startedAt: s.startedAt, clients: s.clients.size, terms: [...s.clients.values()].filter((c) => c.client.local).length, cols: s.cols, rows: s.rows, restored: !!s.restored, modes: s.modes };
   }
 
   // args: 엔진 뒤에 붙일 인자 (터미널에서 친 ak claude --resume 등), baseEnv: 터미널 창의 환경 (없으면 agb serve 의 환경)
@@ -303,7 +303,7 @@ class Sessions {
     return null;
   }
 
-  // client: { id, send(obj), close() }
+  // client: { id, send(obj), close(), local? } — local = 이 PC 터미널 창 (info.terms 로 셈: agb attach 는 창이 없는 세션에만 붙는다)
   // 붙으면: info → 지금 화면(out, snap:true) → 그 뒤 출력. 스냅숏을 만드는 동안 온 메시지는 이 기기 몫으로 모았다가 뒤에 보낸다
   attach(id, client, cols, rows) {
     const s = this._need(id);

@@ -3335,6 +3335,8 @@ g_serve() {
   has "SERVE_SHELL 설명" "SERVE_SHELL" "$KIT/reference/agents-conf.md"
   has "serve-attach: 같은 명령이 이미 돌면 열지 않고 알리고 끝냄 (1.88.1)" "새로 열지 않았습니다" "$KIT/bin/serve-attach.js"
   hasnt "serve-attach: 같은 명령이면 그 칸으로 옮겨 가지 않음" "그 칸으로 왔습니다" "$KIT/bin/serve-attach.js"
+  has "server: /local/ws(이 PC 터미널 창)만 local 로 셈" "attach\\(ws, lid, \\{ name: '이 PC 터미널', local: true \\}" "$KIT/bin/serve-app/server.js"
+  has "agb attach: 다른 터미널 창에 떠 있는 세션은 거부" "이미 다른 터미널 창에 떠 있습니다" "$KIT/bin/serve-attach.js"
   run bash "$KIT/bin/agb" bogus; expect_rc 2 "agb: 모르는 명령 거부"
   run bash "$KIT/bin/ak" serve devices; expect_rc 0 "예전 ak serve 도 동작"; has "예전 ak serve: 새 이름 안내" "이제 agb serve 입니다" -
   has "agb.cmd: update 는 ak.cmd 로 (준비물 확인)" 'call "%~dp0ak.cmd" %\*' "$KIT/bin/agb.cmd"

@@ -716,6 +716,14 @@ async function runChecks() {
   const bad = S3.create({ engine: 'shell', cwd: dirA, run: 'shell' });
   check('셸을 못 찾으면 칸에 이유를 보여 주고 끝남 (서버는 계속)', bad.status === 'exited' && /셸을 찾지 못했습니다/.test(S3.get(bad.id).buf.text()), bad.status);
 
+  // 터미널 창 수(terms): 이 PC 터미널 창만 센다 — 폰·웹은 안 셈 (agb attach 가 떠 있는 창을 가로채지 않게)
+  S.attach(k.id, { id: 'web1', send() {}, close() {} }, 80, 24);
+  check('창 수: 폰·웹만 붙어 있으면 terms 0', S.info(S.get(k.id)).terms === 0 && S.info(S.get(k.id)).clients === 1);
+  S.attach(k.id, { id: 'term1', local: true, send() {}, close() {} }, 80, 24);
+  check('창 수: 이 PC 터미널 창이 붙으면 terms 1', S.info(S.get(k.id)).terms === 1);
+  S.detach(k.id, 'term1');
+  check('창 수: 창을 닫으면 다시 0', S.info(S.get(k.id)).terms === 0);
+
   // HTTP: plain·shell 은 이 PC 열쇠(/local)로만, 웹 다시 시작도 막음
   const LOCAL = 'Q'.repeat(43);
   const auth = new Auth({ dir: path.join(TMP, 'runhttp') });

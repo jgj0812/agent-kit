@@ -2,7 +2,7 @@
 // 터미널에서 친 ak <엔진> 을 agb serve 아래에서 띄우고, 이 터미널을 그 세션의 창으로 쓴다 (Herdr 처럼).
 // 창을 닫거나 Ctrl+] 로 떼어도 세션은 계속 돈다 → 폰·다른 창(agb attach)에서 이어 본다.
 //   serve-attach.js <claude|codex|agy|copilot> [엔진 인자...]   ak 가 부른다
-//   serve-attach.js --attach [세션 id]                         agb attach
+//   serve-attach.js --attach [세션 id]                         agb attach — 터미널 창이 닫힌 세션에만 (다른 창에 떠 있으면 거부)
 //   serve-attach.js --run kit|plain|shell [엔진 인자...]       agb ak <엔진> · agb <엔진> · (셸 칸)
 //                   같은 폴더·같은 명령이 이미 돌면 열지 않고 알리기만 한다 (종료코드 1)
 //   serve-attach.js --open                                     agb (지금 폴더의 작업 공간)
@@ -78,9 +78,14 @@ function conf(name) {
       process.exit(1);
     }
   } else if (attachMode) {
-    const list = (d.status.sessions || []).filter((s) => s.status === 'running');
+    const running = (d.status.sessions || []).filter((s) => s.status === 'running');
+    const list = running.filter(free);
     const want = argv[1];
-    if (want) session = (d.status.sessions || []).find((s) => s.id === want || s.id.startsWith(want));
+    if (want) {
+      session = (d.status.sessions || []).find((s) => s.id === want || s.id.startsWith(want));
+      if (session && !free(session)) { say(`agb: ${label(session)} 는 이미 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요 (창을 닫은 뒤에 agb attach).`); process.exit(1); }
+    }
+    else if (!list.length && running.length) { say('agb: 열린 세션은 모두 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요.'); process.exit(0); }
     else if (list.length === 1) session = list[0];
     else if (list.length > 1) {
       const items = list.map((s) => `${s.id}|${s.engine} · ${path.basename(s.cwd)}${s.title ? ' · ' + s.title.slice(0, 40) : ''}|`);
@@ -109,6 +114,8 @@ function menu(title, def, items) {
   if (r.status !== 0) process.exit(r.status === 1 ? 0 : 2);
   return String(r.stdout).trim();
 }
+// 이 PC 터미널 창이 붙어 있지 않은 세션 (폰·웹으로 보는 것은 상관없음). 예전 서버는 terms 가 없음 = 셀 수 없음
+const free = (s) => !(s.terms > 0);
 const label = (s) => `${s.run === 'shell' ? '셸' : s.run === 'plain' ? s.engine + ' (키트 없음)' : s.engine + ' (키트)'} · ${path.basename(s.cwd)}${s.title ? ' · ' + String(s.title).slice(0, 40) : ''}`;
 async function newShell(d) {
   const r = await D.request(d.port, 'POST', '/local/sessions', { token: d.token, timeout: 10000, body: {
@@ -123,9 +130,11 @@ async function openHere(d) {
   const top = (d.status.sessions || []).filter((s) => s.status === 'running' && s.kind !== 'worker' && s.ws);
   const pick = (list, title) => list.length === 1 ? list[0] : list.find((s) => s.id === menu(title, list[0].id, list.map((s) => ({ id: s.id, name: label(s) }))));
   const mine = top.filter((s) => W.wsKey(s.ws) === hk);
-  if (mine.length) return pick(mine, `${path.basename(here)} — 어느 칸을 볼까요?`);
+  const mineFree = mine.filter(free);
+  if (mineFree.length) return pick(mineFree, `${path.basename(here)} — 어느 칸을 볼까요?`);
+  if (mine.length) { say(`agb: ${path.basename(here)} 작업 공간은 이미 다른 터미널 창에 떠 있습니다 — 그 창에서 보세요.`); process.exit(1); }
   const last = D.readJson(LAST);
-  const prev = last && last.ws && W.wsKey(last.ws) !== hk ? top.filter((s) => W.wsKey(s.ws) === W.wsKey(last.ws)) : [];
+  const prev = last && last.ws && W.wsKey(last.ws) !== hk ? top.filter((s) => W.wsKey(s.ws) === W.wsKey(last.ws) && free(s)) : [];
   if (prev.length) {
     const c = menu('어디서 작업할까요?', 'here', [{ id: 'here', name: `여기(${path.basename(process.cwd()) || process.cwd()})서 작업 — 셸 칸` }, { id: 'last', name: `마지막 작업 공간(${prev[0].wsName || path.basename(last.ws)}) 열기` }]);
     if (c === 'last') return pick(prev, '어느 칸을 볼까요?');

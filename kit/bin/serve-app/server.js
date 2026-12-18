@@ -212,7 +212,7 @@ function createServer(o) {
       if (!isLocal(req)) return deny(403);
       const lid = lurl.searchParams.get('session') || '';
       if (!sessions.get(lid)) return deny(404);
-      return wss.handleUpgrade(req, socket, head, (ws) => attach(ws, lid, { name: '이 PC 터미널' }, lurl));
+      return wss.handleUpgrade(req, socket, head, (ws) => attach(ws, lid, { name: '이 PC 터미널', local: true }, lurl));
     }
     if (!sameOrigin(req)) return deny(403);
     const dev = auth.device(req);
@@ -226,7 +226,7 @@ function createServer(o) {
 
   function attach(ws, id, dev, url) {
     const clientId = crypto.randomBytes(6).toString('hex');
-    const client = { id: clientId, send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, close: () => ws.close() };
+    const client = { id: clientId, local: !!dev.local, send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, close: () => ws.close() };
     ws.isAlive = true; ws.devHash = dev.hash || null;
     ws.on('pong', () => { ws.isAlive = true; });
     try { sessions.attach(id, client, Number(url.searchParams.get('cols')), Number(url.searchParams.get('rows'))); } catch (_) { ws.close(); return; }

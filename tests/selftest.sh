@@ -3200,6 +3200,10 @@ g_serve() {
     esac
   done < "$LAST_OUT"
   (( n > 40 )) || bad "serve-check.js 가 끝까지 돌지 않음 (항목 $n개, 종료코드 $RC)" "$(lastlog)"
+  has "준비물: 서버 쪽 화면 상태 (headless·serialize)" '"@xterm/headless": "6.0.0"' "$KIT/bin/serve-app/package.json"
+  has "준비물이 예전 것이어도 서버는 뜸 (꼭 필요한 것만 확인)" 'if .!coreReady... stop' "$KIT/bin/serve.js"
+  has "--setup 은 이미 있으면 바뀐 것만 (열린 세션의 node-pty 를 건드리지 않음)" "fresh . 'ci' : 'install'" "$KIT/bin/serve.js"
+  has "ak serve status: 준비물이 예전 것이면 알림" "준비물이 예전 것입니다" "$KIT/bin/serve.js"
 
   section "ak serve — 열 수 없는 곳"
   run env AK_CONDUCTOR=claude bash "$KIT/bin/ak" serve; expect_rc 3 "지휘자 세션 안에서 거부"

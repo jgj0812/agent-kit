@@ -1,11 +1,16 @@
 'use strict';
-// ak serve 의 세션(칸) 관리. 세션 하나 = 터미널 하나 (지금은 `ak <엔진>` 지휘자).
+// ak serve 의 세션(칸) 관리. 세션 하나 = 터미널 하나 (`ak <엔진>` 지휘자, 나중엔 위임 작업자도).
 // 터미널을 어떻게 만드는지는 모른다: 만들 때 startPty(file, args, opts) 를 받는다 (pty.js, 시험에서는 가짜).
-// 나중에 Herdr 대신 위임 칸을 띄울 때도 같은 모듈을 쓴다 (create 에 다른 명령을 넘기면 된다).
+//
+// 세션 종류(kind): conductor(지휘자) | worker(작업자, parent = 지휘자 세션 id).
 //
 // 여러 기기가 같은 세션에 붙을 수 있다:
-//   - 출력은 붙은 모든 기기에 보낸다. 새로 붙은 기기에는 그동안의 출력(링버퍼)을 먼저 보낸다.
+//   - 출력은 붙은 모든 기기에 보낸다. 새로 붙은 기기에는 먼저 지금 화면 한 장(스냅숏, screen.js)을 보낸다.
+//     화면 상태 준비물이 없으면 그동안의 출력(링버퍼)을 다시 보낸다.
 //   - 터미널 크기는 "마지막으로 입력한 기기" 의 화면 크기를 따른다 (폰·PC 를 오가도 치는 쪽에 맞춤).
+//
+// 알림(subscribe): 목록·제목·작업 상태가 바뀌면 알린다 → server.js 가 이벤트 통로(/ws/events)로 보낸다.
+//   작업 상태는 runner·엔진이 내는 OSC 7501(state=working|done|error|idle|blocked) 에서 읽는다.
 //
 // 서버를 다시 켜도 세션 유지 (store·conv 를 주면):
 //   - 세션 기록(store)을 남겨, 서버가 다시 뜨면 살아 있는 지킴이에 다시 붙고(adopt), 지킴이가 없으면(재부팅) 같은 대화로 다시 연다(restore).
@@ -13,7 +18,11 @@
 const crypto = require('crypto');
 
 const ENGINES = ['claude', 'codex', 'agy', 'copilot'];
+const KINDS = ['conductor', 'worker'];
 const DEFAULT_BUFFER = 2 * 1024 * 1024;
+// 화면(웹·터미널·앱)과 서버 사이 통신 방식의 버전. 메시지 모양을 바꾸면 올린다
+//   1: 1.78~1.80  2: 1.81 — 붙을 때 스냅숏(out.snap), 세션 kind·parent·agent, 이벤트 통로
+const PROTOCOL = 2;
 
 class Ring {   // 최근 출력만 남기는 글 버퍼 (글자 수 기준)
   constructor(max) { this.max = max; this.parts = []; this.size = 0; }
@@ -25,15 +34,19 @@ class Ring {   // 최근 출력만 남기는 글 버퍼 (글자 수 기준)
   text() { return this.parts.join(''); }
 }
 
-// 창 제목(OSC 0/2) — 세션 목록에 보여 준다
+// 창 제목(OSC 0/2) — 세션 목록에 보여 준다. 작업 상태(OSC 7501, Herdr 와 같은 형식)
 const TITLE_RE = /\x1b\][02];([^\x07\x1b]*)(?:\x07|\x1b\\)/g;
+const AGENT_RE = /\x1b\]7501;([^\x07\x1b]*)(?:\x07|\x1b\\)/g;
+const STATES = ['working', 'blocked', 'done', 'error', 'idle'];
 
 class Sessions {
   // opts: startPty, command(engine, args) → {file, args}, env(base) → 환경, bufferChars, onChange()
+  //       screen(cols, rows) → 화면 상태 (screen.js, 없으면 링버퍼)
   //       store { save(meta), remove(id), list() }, conv { prepare, resumeArgs, discover(engine, cwd, since) }, forget(id) (지킴이 기록 지우기),
   //       discoverAfter [ms...] (대화 번호를 찾아볼 때), log(m)
   constructor(opts) {
     this.startPty = opts.startPty;
+    this.screen = opts.screen || null;
     this.store = opts.store || null;
     this.conv = opts.conv || null;
     this.forget = opts.forget || (() => {});
@@ -43,39 +56,62 @@ class Sessions {
     this.env = opts.env || ((e) => e);
     this.bufferChars = opts.bufferChars || DEFAULT_BUFFER;
     this.onChange = opts.onChange || (() => {});
+    this.listeners = new Set();
     this.map = new Map();
+  }
+
+  // 바뀜 알림 받기 → 그만 받기 함수
+  subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  _changed() {
+    try { this.onChange(); } catch (_) {}
+    for (const fn of this.listeners) { try { fn(); } catch (_) {} }
   }
 
   list() { return [...this.map.values()].map((s) => this.info(s)); }
   get(id) { return this.map.get(id); }
   info(s) {
-    return { id: s.id, engine: s.engine, cwd: s.cwd, title: s.title, status: s.status, exitCode: s.exitCode, from: s.from,
+    return { id: s.id, engine: s.engine, kind: s.kind, parent: s.parent, cwd: s.cwd, title: s.title, agent: s.agent,
+      status: s.status, exitCode: s.exitCode, from: s.from,
       startedAt: s.startedAt, clients: s.clients.size, cols: s.cols, rows: s.rows, restored: !!s.restored };
   }
 
   // args: 엔진 뒤에 붙일 인자 (터미널에서 친 ak claude --resume 등), baseEnv: 터미널 창의 환경 (없으면 ak serve 의 환경)
-  // from: 'web' | 'terminal'
-  create({ engine, cwd, cols, rows, args = [], baseEnv = null, from = 'web' }) {
+  // from: 'web' | 'terminal', kind: 'conductor' | 'worker' (worker 는 parent 필요)
+  create({ engine, cwd, cols, rows, args = [], baseEnv = null, from = 'web', kind = 'conductor', parent = null }) {
     if (!ENGINES.includes(engine)) throw Object.assign(new Error(`모르는 엔진: ${engine}`), { status: 400 });
     if (!Array.isArray(args) || args.some((a) => typeof a !== 'string') || args.length > 64) throw Object.assign(new Error('인자가 올바르지 않습니다'), { status: 400 });
     if (baseEnv !== null && (typeof baseEnv !== 'object' || Object.values(baseEnv).some((v) => typeof v !== 'string'))) throw Object.assign(new Error('환경이 올바르지 않습니다'), { status: 400 });
+    if (!KINDS.includes(kind)) throw Object.assign(new Error(`모르는 세션 종류: ${kind}`), { status: 400 });
+    if (kind === 'worker' && !this.map.has(parent)) throw Object.assign(new Error('작업자의 지휘자 세션이 없습니다'), { status: 404 });
+    if (kind !== 'worker') parent = null;
     let convId = null;
-    if (this.conv) ({ args, convId } = this.conv.prepare(engine, args));
-    const s = this._new({ id: crypto.randomBytes(6).toString('hex'), engine, cwd, args, baseEnv, from, convId, cols, rows });
+    if (this.conv && kind === 'conductor') ({ args, convId } = this.conv.prepare(engine, args));
+    const s = this._new({ id: crypto.randomBytes(6).toString('hex'), engine, cwd, args, baseEnv, from, convId, cols, rows, kind, parent });
     this._start(s);
     return this.info(s);
   }
 
-  _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, cols, rows, restored = false }) {
-    const s = { id, engine, cwd, args, baseEnv, from, convId, restored, title: '', status: 'starting', exitCode: null,
-      startedAt: Date.now(), clients: new Map(), driver: null, cols: cols || 100, rows: rows || 30, pty: null, buf: new Ring(this.bufferChars), timers: [] };
+  _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, cols, rows, restored = false, kind = 'conductor', parent = null }) {
+    const s = { id, engine, cwd, args, baseEnv, from, convId, restored, kind: KINDS.includes(kind) ? kind : 'conductor', parent: parent || null,
+      title: '', agent: null, osc: '', status: 'starting', exitCode: null,
+      startedAt: Date.now(), clients: new Map(), driver: null, cols: cols || 100, rows: rows || 30, pty: null, buf: null, scr: null, timers: [] };
+    this._fresh(s);
     this.map.set(s.id, s);
     return s;
   }
 
+  // 화면 기록을 새로 (세션 시작·다시 시작)
+  _fresh(s) {
+    if (s.scr) s.scr.dispose();
+    s.scr = null; s.buf = null;
+    if (this.screen) { try { s.scr = this.screen(s.cols, s.rows); } catch (e) { this.log(`화면 상태를 만들지 못함: ${e.message}`); } }
+    if (!s.scr) s.buf = new Ring(this.bufferChars);
+  }
+  _push(s, d) { if (s.scr) s.scr.write(d); else s.buf.push(d); }
+
   _save(s) {
     if (!this.store) return;
-    try { this.store.save({ id: s.id, engine: s.engine, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
+    try { this.store.save({ id: s.id, engine: s.engine, kind: s.kind, parent: s.parent, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
     catch (e) { this.log(`세션 기록 실패: ${e.message}`); }
   }
   _drop(s) {
@@ -86,7 +122,7 @@ class Sessions {
 
   // 대화 번호를 모르면 시작 뒤 몇 번 엔진 기록에서 찾아본다
   _discover(s) {
-    if (!this.conv || s.convId) return;
+    if (!this.conv || s.convId || s.kind !== 'conductor') return;
     const since = s.startedAt;
     for (const ms of this.discoverAfter) {
       s.timers.push(setTimeout(() => {
@@ -101,11 +137,11 @@ class Sessions {
   adopt(meta, got) {
     const s = this._new(meta);
     s.startedAt = meta.startedAt || Date.now();
-    if (got.buffer) { s.buf.push(got.buffer); this._title(s, got.buffer); }
+    if (got.buffer) { this._push(s, got.buffer); this._scan(s, got.buffer); }
     s.status = 'running';
     this._wire(s, got.handle);
     this._discover(s);
-    this.onChange();
+    this._changed();
     return this.info(s);
   }
 
@@ -115,46 +151,60 @@ class Sessions {
     const s = this._new({ ...meta, args, restored: true });
     this._start(s);
     const note = `\r\n[ak serve] 서버가 다시 떠서 ${meta.convId ? '지난 대화를' : '가장 최근 대화를'} 이어 엽니다 (${meta.engine}${meta.convId ? ' ' + meta.convId : ''})\r\n`;
-    s.buf.push(note); this._send(s, { t: 'out', d: note });
+    this._push(s, note); this._send(s, { t: 'out', d: note });
     return this.info(s);
   }
 
   _start(s) {
     const { file, args } = this.command(s.engine, s.args);
-    s.buf = new Ring(this.bufferChars);
-    s.status = 'running'; s.exitCode = null; s.startedAt = Date.now();
+    this._fresh(s);
+    s.status = 'running'; s.exitCode = null; s.startedAt = Date.now(); s.agent = null; s.osc = '';
     let pty;
     try {
       pty = this.startPty(file, args, { id: s.id, cwd: s.cwd, env: this.env({ ...(s.baseEnv || process.env), AK_SERVE_SESSION: s.id }), cols: s.cols, rows: s.rows });
     } catch (e) {
       s.status = 'exited'; s.exitCode = -1;
       const msg = `\r\n[ak serve] 시작하지 못했습니다: ${e.message}\r\n`;
-      s.buf.push(msg); this._send(s, { t: 'out', d: msg }); this._send(s, { t: 'exit', code: -1 });
-      this.onChange(); return;
+      this._push(s, msg); this._send(s, { t: 'out', d: msg }); this._send(s, { t: 'exit', code: -1 });
+      this._changed(); return;
     }
     this._wire(s, pty);
     this._save(s);
     this._discover(s);
-    this.onChange();
+    this._changed();
   }
 
-  _title(s, d) { let m; TITLE_RE.lastIndex = 0; while ((m = TITLE_RE.exec(d))) { s.title = m[1].slice(0, 120); } }
+  // 출력에서 창 제목·작업 상태를 읽는다 → 바뀌었으면 true. 조각 끝에 걸친 OSC 는 다음 조각과 이어 본다
+  _scan(s, d) {
+    let text = s.osc + d; s.osc = '';
+    const open = text.lastIndexOf('\x1b]');
+    if (open >= 0 && !/\x07|\x1b\\/.test(text.slice(open))) {
+      if (text.length - open < 4096) s.osc = text.slice(open);
+      text = text.slice(0, open);
+    }
+    const title = s.title, agent = JSON.stringify(s.agent);
+    let m;
+    TITLE_RE.lastIndex = 0; while ((m = TITLE_RE.exec(text))) s.title = m[1].slice(0, 120);
+    AGENT_RE.lastIndex = 0; while ((m = AGENT_RE.exec(text))) s.agent = parseAgent(m[1], s.agent);
+    return s.title !== title || JSON.stringify(s.agent) !== agent;
+  }
 
   _wire(s, pty) {
     s.pty = pty;
     pty.onData((d) => {
       d = String(d);
-      this._title(s, d);
-      s.buf.push(d);
+      const changed = this._scan(s, d);
+      this._push(s, d);
       this._send(s, { t: 'out', d });
+      if (changed) this._changed();
     });
     pty.onExit(({ exitCode }) => {
       if (s.pty !== pty) return;
       s.status = 'exited'; s.exitCode = exitCode == null ? null : exitCode;
       this._drop(s);   // 끝난 세션은 서버를 다시 켜도 되살리지 않는다
       const msg = `\r\n[ak serve] 끝남 (종료코드 ${s.exitCode})\r\n`;
-      s.buf.push(msg); this._send(s, { t: 'out', d: msg }); this._send(s, { t: 'exit', code: s.exitCode });
-      this.onChange();
+      this._push(s, msg); this._send(s, { t: 'out', d: msg }); this._send(s, { t: 'exit', code: s.exitCode });
+      this._changed();
     });
   }
 
@@ -173,20 +223,33 @@ class Sessions {
     if (s.pty && s.status === 'running') s.pty.kill();
     s.pty = null;
     this._drop(s);
-    for (const c of s.clients.values()) c.close && c.close();
-    this.map.delete(id); this.onChange();
+    for (const c of s.clients.values()) c.client.close && c.client.close();
+    if (s.scr) { s.scr.dispose(); s.scr = null; }
+    this.map.delete(id); this._changed();
   }
 
   // client: { id, send(obj), close() }
+  // 붙으면: info → 지금 화면(out, snap:true) → 그 뒤 출력. 스냅숏을 만드는 동안 온 메시지는 이 기기 몫으로 모았다가 뒤에 보낸다
   attach(id, client, cols, rows) {
     const s = this._need(id);
-    s.clients.set(client.id, { client, cols: cols || 0, rows: rows || 0, at: Date.now() });
-    client.send({ t: 'info', session: this.info(s) });
-    const past = s.buf.text();
-    if (past) client.send({ t: 'out', d: past });
-    if (s.status === 'exited') client.send({ t: 'exit', code: s.exitCode });
+    const entry = { client, cols: cols || 0, rows: rows || 0, at: Date.now(), queue: null };
+    s.clients.set(client.id, entry);
+    client.send({ t: 'info', session: this.info(s), protocol: PROTOCOL });
+    if (s.scr) {
+      entry.queue = [];
+      s.scr.snapshot((snap) => {
+        if (s.clients.get(client.id) !== entry) return;
+        const q = entry.queue; entry.queue = null;
+        if (snap) client.send({ t: 'out', d: snap, snap: true });
+        for (const m of q) client.send(m);
+      });
+    } else {
+      const past = s.buf.text();
+      if (past) client.send({ t: 'out', d: past });
+    }
+    if (s.status === 'exited') this._to(entry, { t: 'exit', code: s.exitCode });
     if (!s.driver) this._drive(s, client.id);
-    this.onChange();
+    this._changed();
   }
 
   detach(id, clientId) {
@@ -197,7 +260,7 @@ class Sessions {
       const rest = [...s.clients.entries()].sort((a, b) => b[1].at - a[1].at);
       if (rest.length) this._drive(s, rest[0][0]);
     }
-    this.onChange();
+    this._changed();
   }
 
   input(id, clientId, data) {
@@ -224,11 +287,13 @@ class Sessions {
   _apply(s, cols, rows) {
     if (s.cols === cols && s.rows === rows) return;
     s.cols = cols; s.rows = rows;
+    if (s.scr) s.scr.resize(cols, rows);
     if (s.pty && s.status === 'running') s.pty.resize(cols, rows);
     this._send(s, { t: 'size', cols, rows });
   }
 
-  _send(s, msg) { for (const { client } of s.clients.values()) { try { client.send(msg); } catch (_) {} } }
+  _to(entry, msg) { if (entry.queue) entry.queue.push(msg); else { try { entry.client.send(msg); } catch (_) {} } }
+  _send(s, msg) { for (const entry of s.clients.values()) this._to(entry, msg); }
   _need(id) { const s = this.map.get(id); if (!s) throw Object.assign(new Error('그런 세션이 없습니다'), { status: 404 }); return s; }
 
   killAll() { for (const s of this.map.values()) if (s.pty) s.pty.kill(); }
@@ -236,6 +301,17 @@ class Sessions {
   detachAll() { for (const s of this.map.values()) { for (const t of s.timers) clearTimeout(t); if (s.pty && s.pty.detach) s.pty.detach(); } }
 }
 
+// OSC 7501 본문: state=<s>:app=<app>[:msg=<base64>]  (clear 면 상태를 지운다)
+function parseAgent(body, prev) {
+  const f = {};
+  for (const part of String(body).split(':')) { const i = part.indexOf('='); if (i > 0) f[part.slice(0, i)] = part.slice(i + 1); }
+  if (f.state === 'clear') return null;
+  if (!STATES.includes(f.state)) return prev;
+  let msg = '';
+  if (f.msg) { try { msg = Buffer.from(f.msg, 'base64').toString('utf8').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 200); } catch (_) {} }
+  return { state: f.state, app: String(f.app || '').slice(0, 40), msg, at: Date.now() };
+}
+
 function clamp(n, lo, hi) { n = Math.floor(Number(n) || 0); return Math.max(lo, Math.min(hi, n)); }
 
-module.exports = { Sessions, Ring, ENGINES };
+module.exports = { Sessions, Ring, ENGINES, KINDS, PROTOCOL, parseAgent };

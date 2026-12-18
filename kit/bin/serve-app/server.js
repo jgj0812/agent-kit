@@ -1,11 +1,13 @@
 'use strict';
 // ak serve 의 HTTP + WebSocket. 준비물(ws)·세션·인증은 밖에서 넣어 준다 (serve.js, 시험은 가짜 터미널).
 //   공개: 웹앱 파일, /api/me, /api/pair(짝짓기 시작·결과)
-//   기기 토큰 필요: /api/sessions…, /api/projects, /ws?session=<id>
+//   기기 토큰 필요: /api/sessions…, /api/projects, /ws?session=<id>, /ws/events (목록·상태가 바뀔 때마다 알림)
 // 모든 요청: 사설·루프백 주소만, Host 는 허용된 이름만, 쓰기 요청·WebSocket 은 같은 출처(Origin)만.
-//   이 PC 의 터미널 창(serve-attach.js)·ak serve 명령: /local/…, /local/ws — 루프백 + 열쇠 머리말(x-ak-local), Origin 없음.
+//   이 PC 의 터미널 창(serve-attach.js)·ak serve 명령: /local/…, /local/ws, /local/events — 루프백 + 열쇠 머리말(x-ak-local), Origin 없음.
+// 이벤트 통로: 붙으면 { t:'hello', protocol, version } → { t:'sessions', sessions } 를 보내고, 바뀔 때마다 sessions 를 다시 보낸다.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { isAllowedAddress, isAllowedHost } = require('./auth');
+const { PROTOCOL } = require('./sessions');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -19,6 +21,7 @@ function createServer(o) {
     '/app.js': path.join(webDir, 'app.js'), '/style.css': path.join(webDir, 'style.css'),
     '/manifest.webmanifest': path.join(webDir, 'manifest.webmanifest'), '/icon.svg': path.join(webDir, 'icon.svg'),
     '/vendor/xterm.js': vendor.xtermJs, '/vendor/xterm.css': vendor.xtermCss, '/vendor/addon-fit.js': vendor.fitJs,
+    '/vendor/addon-unicode11.js': vendor.unicode11Js,
   };
 
   const sameOrigin = (req) => {
@@ -78,7 +81,7 @@ function createServer(o) {
     if (req.method !== 'GET' && !sameOrigin(req)) return send(res, 403, { error: '다른 출처의 요청은 받지 않습니다' });
 
     const dev = auth.device(req);
-    if (p === '/api/me' && req.method === 'GET') return send(res, 200, { paired: !!dev, name: dev ? dev.name : null, version });
+    if (p === '/api/me' && req.method === 'GET') return send(res, 200, { paired: !!dev, name: dev ? dev.name : null, version, protocol: PROTOCOL });
     if (p === '/api/pair' && req.method === 'POST') {
       const body = await readJson(req);
       return send(res, 200, auth.startPairing({ name: body.name, ip: req.socket.remoteAddress, agent: req.headers['user-agent'] }));
@@ -112,7 +115,7 @@ function createServer(o) {
 
   async function handleLocal(req, res, p) {
     if (!isLocal(req)) return send(res, 403, { error: '이 PC 의 ak 만 쓸 수 있습니다' });
-    if (p === '/local/status' && req.method === 'GET') return send(res, 200, { ...(local.status ? local.status() : {}), version, sessions: sessions.list(), pairs: auth.pendingList().length });
+    if (p === '/local/status' && req.method === 'GET') return send(res, 200, { ...(local.status ? local.status() : {}), version, protocol: PROTOCOL, sessions: sessions.list(), pairs: auth.pendingList().length });
     if (p === '/local/sessions' && req.method === 'GET') return send(res, 200, { sessions: sessions.list() });
     if (p === '/local/sessions' && req.method === 'POST') {
       const body = await readJson(req);
@@ -161,6 +164,10 @@ function createServer(o) {
     const deny = (code) => { try { socket.write(`HTTP/1.1 ${code} No\r\nConnection: close\r\n\r\n`); } catch (_) {} socket.destroy(); };
     if (gate(req)) return socket.destroy();
     const lurl = new URL(req.url, 'http://x');
+    if (lurl.pathname === '/local/events') {
+      if (!isLocal(req)) return deny(403);
+      return wss.handleUpgrade(req, socket, head, (ws) => events(ws, null));
+    }
     if (lurl.pathname === '/local/ws') {
       if (!isLocal(req)) return deny(403);
       const lid = lurl.searchParams.get('session') || '';
@@ -171,6 +178,7 @@ function createServer(o) {
     const dev = auth.device(req);
     if (!dev) return deny(401);
     const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/ws/events') return wss.handleUpgrade(req, socket, head, (ws) => events(ws, dev));
     const id = url.searchParams.get('session') || '';
     if (url.pathname !== '/ws' || !sessions.get(id)) return deny(404);
     wss.handleUpgrade(req, socket, head, (ws) => attach(ws, id, dev, url));
@@ -191,11 +199,31 @@ function createServer(o) {
     });
     ws.on('close', () => sessions.detach(id, clientId));
   }
+  // ---- 이벤트 통로: 세션 목록·제목·작업 상태 ----
+  const evClients = new Set();
+  let evTimer = null;
+  const pushList = () => {
+    evTimer = null;
+    const msg = JSON.stringify({ t: 'sessions', sessions: sessions.list() });
+    for (const ws of evClients) { if (ws.readyState === 1) { try { ws.send(msg); } catch (_) {} } }
+  };
+  // 제목은 엔진이 자주 바꾸므로 묶어서 보낸다
+  const unsubscribe = sessions.subscribe ? sessions.subscribe(() => { if (!evTimer && evClients.size) evTimer = setTimeout(pushList, 200); }) : () => {};
+  function events(ws, dev) {
+    ws.isAlive = true; ws.devHash = dev && dev.hash || null;
+    ws.on('pong', () => { ws.isAlive = true; });
+    evClients.add(ws);
+    ws.send(JSON.stringify({ t: 'hello', protocol: PROTOCOL, version }));
+    ws.send(JSON.stringify({ t: 'sessions', sessions: sessions.list() }));
+    ws.on('message', () => {});   // 지금은 받는 것이 없다
+    ws.on('close', () => evClients.delete(ws));
+  }
+
   const beat = setInterval(() => {
     for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; try { ws.ping(); } catch (_) {} }
   }, 30000);
   beat.unref();
-  server.on('close', () => clearInterval(beat));
+  server.on('close', () => { clearInterval(beat); clearTimeout(evTimer); unsubscribe(); });
   server.wss = wss;
   return server;
 }

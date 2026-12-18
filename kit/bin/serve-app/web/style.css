@@ -36,6 +36,10 @@ h1 { font-size: 22px; } h2 { font-size: 17px; margin: 18px 0 8px; }
 #session-list .d { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: #3fb950; flex: none; }
 .dot.exited { background: var(--muted); }
+.dot.working { background: #d29922; } .dot.blocked { background: #f85149; } .dot.error { background: #f85149; } .dot.done, .dot.idle { background: #3fb950; }
+#session-list li.child { margin-left: 22px; }
+#session-list .state { font-size: 12px; padding: 1px 6px; border-radius: 8px; background: var(--line); margin-left: 6px; font-weight: 400; }
+#session-list .state.blocked, #session-list .state.error { background: #f85149; color: #fff; }
 
 #view-term { display: flex; flex-direction: column; }
 #term-wrap { flex: 1; min-height: 0; overflow: auto; background: #000; }

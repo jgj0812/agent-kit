@@ -45,18 +45,43 @@
   // ---------------- 세션 목록 ----------------
   const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || p;
   const NAMES = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', copilot: 'Copilot' };
+  const STATES = { working: '작업 중', blocked: '사람 필요', done: '끝냄', error: '실패', idle: '쉼' };
+  // 지휘자 다음에 그 작업자들 (작업자는 들여쓰기)
+  function ordered(sessions) {
+    const byNew = (a, b) => b.startedAt - a.startedAt;
+    const heads = sessions.filter((s) => s.kind !== 'worker' || !sessions.some((p) => p.id === s.parent)).sort(byNew);
+    const out = [];
+    for (const h of heads) { out.push(h); for (const w of sessions.filter((s) => s.kind === 'worker' && s.parent === h.id).sort(byNew)) out.push(w); }
+    return out;
+  }
   async function loadHome() {
     const [{ sessions }, { projects }, me] = await Promise.all([api('GET', '/api/sessions'), api('GET', '/api/projects'), api('GET', '/api/me')]);
     $('device-name').textContent = me.name ? `이 기기: ${me.name} · agent-kit ${me.version}` : '';
+    renderSessions(sessions);
+    const sel = $('ns-project'); sel.textContent = '';
+    for (const p of projects) { const o = document.createElement('option'); o.value = p; o.textContent = `${base(p)} — ${p}`; sel.append(o); }
+    const other = document.createElement('option'); other.value = ''; other.textContent = '직접 입력…'; sel.append(other);
+    const last = localStorage.getItem('ak-last-project'); if (last && projects.includes(last)) sel.value = last;
+    $('ns-path-row').hidden = sel.value !== '';
+    const eng = localStorage.getItem('ak-last-engine'); if (eng) $('ns-engine').value = eng;
+  }
+  function renderSessions(sessions) {
     const ul = $('session-list'); ul.textContent = '';
     $('no-sessions').hidden = sessions.length > 0;
-    for (const s of sessions.sort((a, b) => b.startedAt - a.startedAt)) {
+    for (const s of ordered(sessions)) {
       const li = document.createElement('li');
-      const dot = document.createElement('span'); dot.className = 'dot' + (s.status === 'exited' ? ' exited' : '');
+      if (s.kind === 'worker') li.className = 'child';
+      const st = s.status === 'exited' ? 'exited' : (s.agent && s.agent.state) || '';
+      const dot = document.createElement('span'); dot.className = 'dot' + (st ? ' ' + st : '');
       const main = document.createElement('div'); main.className = 'main';
       const t = document.createElement('div'); t.className = 't'; t.textContent = s.title || NAMES[s.engine] || s.engine;
+      if (s.agent && STATES[s.agent.state] && s.status !== 'exited') {
+        const b = document.createElement('span'); b.className = 'state ' + s.agent.state; b.textContent = STATES[s.agent.state];
+        if (s.agent.msg) b.title = s.agent.msg;
+        t.append(b);
+      }
       const d = document.createElement('div'); d.className = 'd';
-      d.textContent = `${NAMES[s.engine] || s.engine} · ${base(s.cwd)}${s.from === 'terminal' ? ' · 터미널' : ''}${s.restored ? ' · 이어 엶' : ''}${s.status === 'exited' ? ' · 끝남' : ''}${s.clients ? ` · 보는 기기 ${s.clients}` : ''}`;
+      d.textContent = `${s.kind === 'worker' ? '작업자 · ' : ''}${NAMES[s.engine] || s.engine} · ${base(s.cwd)}${s.from === 'terminal' ? ' · 터미널' : ''}${s.restored ? ' · 이어 엶' : ''}${s.status === 'exited' ? ' · 끝남' : ''}${s.clients ? ` · 보는 기기 ${s.clients}` : ''}`;
       main.append(t, d); main.onclick = () => route('s=' + s.id);
       const del = document.createElement('button');
       del.textContent = s.status === 'exited' ? '지우기' : '끝내기';
@@ -67,12 +92,28 @@
       };
       li.append(dot, main, del); ul.append(li);
     }
-    const sel = $('ns-project'); sel.textContent = '';
-    for (const p of projects) { const o = document.createElement('option'); o.value = p; o.textContent = `${base(p)} — ${p}`; sel.append(o); }
-    const other = document.createElement('option'); other.value = ''; other.textContent = '직접 입력…'; sel.append(other);
-    const last = localStorage.getItem('ak-last-project'); if (last && projects.includes(last)) sel.value = last;
-    $('ns-path-row').hidden = sel.value !== '';
-    const eng = localStorage.getItem('ak-last-engine'); if (eng) $('ns-engine').value = eng;
+  }
+
+  // 이벤트 통로: 목록·제목·작업 상태가 바뀌면 서버가 알려 준다 (끊기면 다시 잇는다)
+  let evWs = null, evRetry = 0;
+  function events() {
+    if (evWs && evWs.readyState <= 1) return;
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const sock = new WebSocket(`${proto}//${location.host}/ws/events`);
+    evWs = sock;
+    sock.onopen = () => { evRetry = 0; };
+    sock.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
+      if (m.t !== 'sessions') return;
+      if (!$('view-home').hidden) renderSessions(m.sessions);
+      const cur = sid && m.sessions.find((s) => s.id === sid);
+      if (cur && !$('view-term').hidden) $('heading').textContent = cur.title || NAMES[cur.engine] || cur.engine;
+    };
+    sock.onclose = () => {
+      if (evWs !== sock) return;
+      evRetry = Math.min(evRetry + 1, 6);
+      setTimeout(() => { if (location.hash !== '#pair') events(); }, 500 * 2 ** evRetry);
+    };
   }
   $('ns-project').onchange = () => { $('ns-path-row').hidden = $('ns-project').value !== ''; };
   $('new-session').onsubmit = async (ev) => {
@@ -88,11 +129,14 @@
 
   // ---------------- 터미널 ----------------
   let fontSize = Number(localStorage.getItem('ak-font')) || (innerWidth < 600 ? 12 : 14);
-  const term = new Terminal({ fontSize, scrollback: 5000, cursorBlink: true, allowProposedApi: false,
+  const hasU11 = typeof Unicode11Addon !== 'undefined';
+  const term = new Terminal({ fontSize, scrollback: 5000, cursorBlink: true, allowProposedApi: hasU11,
     fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, "D2Coding", "Malgun Gothic", monospace',
     theme: { background: '#000000' } });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
+  // 한글·이모지 폭을 서버의 화면 상태·Windows Terminal 과 같게
+  if (hasU11) { try { term.loadAddon(new Unicode11Addon.Unicode11Addon()); term.unicode.activeVersion = '11'; } catch (_) {} }
   let opened = false, ws = null, sid = null, engine = '', retry = 0, retryTimer = null, ctrl = false, exited = false;
 
   function fitDims() {
@@ -145,7 +189,7 @@
         $('approve-key').textContent = engine === 'codex' ? '$ak:approve' : '/ak:approve';
         if (m.session.cols && m.session.rows) term.resize(m.session.cols, m.session.rows);
         setEnded(m.session.status === 'exited', m.session.exitCode);
-      } else if (m.t === 'out') term.write(m.d);
+      } else if (m.t === 'out') { if (m.snap) term.reset(); term.write(m.d); }   // snap: 붙자마자 받는 지금 화면 한 장
       else if (m.t === 'size') { if (term.cols !== m.cols || term.rows !== m.rows) term.resize(m.cols, m.rows); }
       else if (m.t === 'exit') setEnded(true, m.code);
       else if (m.t === 'reset') { term.reset(); setEnded(false); }
@@ -205,6 +249,7 @@
     let me;
     try { me = await (await fetch('/api/me', { cache: 'no-store' })).json(); } catch (_) { $('heading').textContent = 'ak serve 에 연결할 수 없습니다'; return; }
     if (!me.paired) { route('pair'); return; }
+    events();
     const m = h.match(/^s=([0-9a-f]{12})$/);
     if (m) { if (sid !== m[1]) { closeTerm(); openTerm(m[1]); } return; }
     closeTerm(); show('view-home'); $('heading').textContent = 'ak serve';

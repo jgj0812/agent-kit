@@ -2,6 +2,13 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.81.0 (2026-12-18)
+- `ak serve` 서버 정리 (폰 앱·채팅 모드·칸 나누기 화면의 바탕, `docs/plans/session-host.md` 1-1):
+  - 서버가 세션마다 화면 상태를 들고 있어, 웹·터미널로 붙으면 지난 출력을 처음부터 다시 받는 대신 지금 화면 한 장(스크롤 기록 포함)을 받습니다.
+  - 웹앱 목록이 저절로 바뀝니다 (이벤트 통로). 창 제목과 작업 상태(작업 중·사람 필요·끝냄·실패)가 바로 보입니다.
+  - 세션에 종류(지휘자·작업자)와 부모를 둡니다 (작업자를 띄우는 것은 다음 버전). 통신 방식에 버전 번호(2).
+- 준비물이 늘었습니다 (`@xterm/headless`·`@xterm/addon-serialize`·`@xterm/addon-unicode11`, 모두 MIT). 업데이트 뒤 `ak serve --setup` → `ak serve stop` → `ak serve` 하면 켜집니다. 그 전에도 서버는 예전 방식으로 그대로 뜹니다. `--setup` 은 이제 바뀐 것만 받아 열린 세션을 건드리지 않습니다.
+
 ## 1.80.1 (2026-12-18)
 - Windows: `ak codex` 안에서 Codex 자체 업데이트가 "tar: Cannot connect to C: resolve failed" 로 실패하던 것을 고침. Git Bash 에서 뜬 엔진이 PowerShell 로 `tar` 를 부르면 Git 의 GNU tar 가 잡혀 `C:\` 경로를 원격 주소로 읽었다 → 키트가 엔진을 띄울 때 Windows `tar` 를 부르는 `tar.cmd`(`~/.agent-kit/bin/winshim`)를 PATH 맨 앞에 둔다. Git Bash 안의 `tar` 는 그대로.
 

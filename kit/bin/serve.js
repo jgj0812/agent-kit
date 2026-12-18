@@ -108,12 +108,17 @@ const stampOf = () => crypto.createHash('sha256').update(fs.readFileSync(path.jo
 function depsReady() {
   try { return fs.readFileSync(path.join(CACHE, '.stamp'), 'utf8').trim() === stampOf() && fs.existsSync(path.join(CACHE, 'node_modules', 'node-pty')); } catch (_) { return false; }
 }
+// 서버를 띄우는 데 꼭 필요한 것. 키트를 올려 준비물 목록이 바뀌어도 이것만 있으면 뜬다 (새 준비물이 필요한 기능만 꺼짐 — ak serve --setup 뒤 켜짐)
+function coreReady() { return ['node-pty', 'ws', '@xterm/xterm'].every((m) => fs.existsSync(path.join(CACHE, 'node_modules', ...m.split('/')))); }
 function installDeps() {
   fs.mkdirSync(CACHE, { recursive: true });
   for (const f of ['package.json', 'package-lock.json']) fs.copyFileSync(path.join(APP, f), path.join(CACHE, f));
-  say('준비물 설치 중 (npm ci) …');
+  // 이미 깔려 있으면 바뀐 것만 받는다(npm install): 세션 지킴이가 node-pty 를 쥐고 있어 통째로 지우는 npm ci 는 Windows 에서 실패한다
+  // (node-pty 자체 버전을 올릴 때는 열린 세션을 모두 끝낸 뒤 설치해야 한다)
+  const fresh = !fs.existsSync(path.join(CACHE, 'node_modules', 'node-pty'));
+  say(`준비물 설치 중 (npm ${fresh ? 'ci' : 'install'}) …`);
   // 설치 스크립트는 돌리지 않는다: node-pty 는 미리 빌드된 파일(prebuilds)을 바로 쓴다 (빌드 도구 불필요)
-  const r = cp.spawnSync('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
+  const r = cp.spawnSync('npm', [fresh ? 'ci' : 'install', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'],
     { cwd: CACHE, stdio: 'inherit', shell: process.platform === 'win32', windowsHide: true });
   if (r.status !== 0) stop('준비물 설치에 실패했습니다. 인터넷 연결을 확인하고 다시 실행하세요.');
   fs.writeFileSync(path.join(CACHE, '.stamp'), stampOf() + '\n');
@@ -121,7 +126,8 @@ function installDeps() {
 }
 async function ensureDeps() {
   if (depsReady()) return;
-  say('ak serve 는 준비물(node-pty·ws·xterm, 모두 MIT, 약 70MB)이 필요합니다.');
+  if (coreReady()) say('키트가 새 버전이라 ak serve 준비물을 다시 받아야 합니다 (서버 쪽 화면 상태 등 새 기능용, 모두 MIT).');
+  else say('ak serve 는 준비물(node-pty·ws·xterm, 모두 MIT, 약 70MB)이 필요합니다.');
   say(`  설치 위치: ${CACHE}`);
   if (!opt.setup && !yes(await ask('지금 설치할까요? [y/N] '))) stop('설치하지 않았습니다. 나중에: ak serve --setup', 3);
   installDeps();
@@ -170,6 +176,7 @@ async function printStatus(d) {
   say(list.length ? `  열린 세션 ${list.length}개:` : '  열린 세션 없음');
   for (const x of list) say(`    ${x.id}  ${x.engine.padEnd(7)} ${x.status === 'exited' ? '끝남' : '실행 중'}  ${path.basename(x.cwd)}  ${x.title || ''}  (보는 곳 ${x.clients})`);
   const mine = fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim();
+  if (s.needSetup) say('  ⚠ 준비물이 예전 것입니다 — ak serve --setup 뒤 ak serve stop → ak serve 하면 새 기능(서버 쪽 화면 상태)이 켜집니다.');
   if (s.version !== mine) say(`  ⚠ 서버가 예전 버전(${s.version})입니다. ak serve stop 뒤 다시 ak serve (설치 ${mine}). 열린 세션은 그대로 이어집니다.`);
 }
 
@@ -218,7 +225,8 @@ async function runDaemon() {
   const nodeDir = path.dirname(D.stableNode(process.execPath));
   const pk = Object.keys(process.env).find((k) => /^path$/i.test(k)) || 'PATH';
   if (!String(process.env[pk] || '').split(path.delimiter).some((x) => x.toLowerCase() === nodeDir.toLowerCase())) process.env[pk] = nodeDir + path.delimiter + (process.env[pk] || '');
-  if (!depsReady()) stop(`준비물이 없습니다 — 터미널에서 ak serve --setup (${CACHE})`);
+  if (!coreReady()) stop(`준비물이 없습니다 — 터미널에서 ak serve --setup (${CACHE})`);
+  const needSetup = !depsReady();
   const logLine = (m) => { try { fs.appendFileSync(P.log, `[${new Date().toISOString()}] ${m}\n`); } catch (_) {} };
   fs.mkdirSync(STATE, { recursive: true });
   try { if (fs.statSync(P.log).size > 2 * 1024 * 1024) fs.renameSync(P.log, P.log + '.old'); } catch (_) {}
@@ -227,7 +235,10 @@ async function runDaemon() {
   const ws = req('ws');
   const nm = path.join(CACHE, 'node_modules');
   const vendor = { xtermJs: path.join(nm, '@xterm', 'xterm', 'lib', 'xterm.js'), xtermCss: path.join(nm, '@xterm', 'xterm', 'css', 'xterm.css'),
-    fitJs: path.join(nm, '@xterm', 'addon-fit', 'lib', 'addon-fit.js') };
+    fitJs: path.join(nm, '@xterm', 'addon-fit', 'lib', 'addon-fit.js'), unicode11Js: path.join(nm, '@xterm', 'addon-unicode11', 'lib', 'addon-unicode11.js') };
+  // 세션 화면 상태 (없으면 예전처럼 출력 기록을 다시 보냄)
+  const scr = require(path.join(APP, 'screen.js')).loadScreen(req);
+  if (needSetup || !scr.make) logLine(`준비물이 예전 것 — ak serve --setup 하면 새 기능이 켜짐${scr.make ? '' : ` (화면 상태 없음: ${scr.why})`}`);
   const { createServer, projectStore } = require(path.join(APP, 'server.js'));
   const { Sessions } = require(path.join(APP, 'sessions.js'));
   const { hostSpawner } = require(path.join(APP, 'pty.js'));
@@ -254,7 +265,7 @@ async function runDaemon() {
   void nodePty;   // 준비물 확인용 (터미널은 지킴이가 만든다)
   const hs = hostSpawner({ stateDir: STATE, ptyModule: path.join(CACHE, 'node_modules', 'node-pty'), node: process.execPath, log: logLine });
   const sessions = new Sessions({
-    startPty: hs.startPty, forget: hs.forget, store, conv, log: logLine,
+    startPty: hs.startPty, forget: hs.forget, store, conv, log: logLine, screen: scr.make,
     command: (engine, args) => ({ file: bash, args: [akScript, engine, ...(args || [])] }),
     env: (e) => { const x = { ...e, TERM: 'xterm-256color', COLORTERM: 'truecolor' }; for (const v of drop) delete x[v]; return x; },
   });
@@ -281,7 +292,7 @@ async function runDaemon() {
   };
   const server = createServer({ sessions, auth, WebSocketServer: ws.WebSocketServer, webDir: path.join(APP, 'web'), vendor,
     secure: wantHttps, hosts, projects, version, log: logLine,
-    local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses() }), stop: (all) => shutdown(all ? 'ak serve stop --all' : 'ak serve stop', all) } });
+    local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses(), needSetup: needSetup || !scr.make }), stop: (all) => shutdown(all ? 'ak serve stop --all' : 'ak serve stop', all) } });
 
   const bind = wantHttps ? '127.0.0.1' : (conf.SERVE_BIND || '');
   await new Promise((resolve) => {

@@ -268,6 +268,26 @@ async function httpChecks() {
     check('WS: 터미널 창 입력', p2.written.endsWith('x'));
     c.w.close();
   }
+  // 이벤트 통로: 목록·작업 상태가 바뀌면 알림
+  c = await open({ Origin: origin.Origin }, '/ws/events');
+  check('이벤트: 쿠키 없으면 거부', !c.ok && c.status === 401);
+  c = await open({ 'x-ak-local': 'X'.repeat(43) }, '/local/events');
+  check('이벤트: 열쇠가 틀리면 거부 (이 PC)', !c.ok && c.status === 403);
+  c = await open({ Origin: origin.Origin, Cookie: cookie }, '/ws/events');
+  check('이벤트: 연결하면 버전과 목록', c.ok && (await new Promise((r) => setTimeout(r, 150)), c.got[0] && c.got[0].t === 'hello' && c.got[0].protocol === 2 && c.got[1].t === 'sessions' && c.got[1].sessions.some((x) => x.id === s2.id)), JSON.stringify(c.got).slice(0, 200));
+  if (c.ok) {
+    const n0 = c.got.length;
+    p2.emit('\x1b]7501;state=blocked:app=codex\x07');
+    await new Promise((r) => setTimeout(r, 400));
+    const last = c.got[c.got.length - 1];
+    check('이벤트: 작업 상태가 바뀌면 목록을 다시 보냄', c.got.length > n0 && last.t === 'sessions' && last.sessions.find((x) => x.id === s2.id).agent.state === 'blocked');
+    c.w.close();
+  }
+  const lc = await open({ 'x-ak-local': LOCAL }, '/local/events');
+  check('이벤트: 이 PC 터미널(열쇠)로 연결', lc.ok);
+  if (lc.ok) lc.w.close();
+  r = await request(port, 'GET', '/api/me');
+  check('HTTP: /api/me 에 통신 버전', r.status === 200 && JSON.parse(r.body).protocol === 2);
   server.close();
 }
 
@@ -429,8 +449,92 @@ async function persistChecks() {
   check('지킴이: 없는 세션은 null', bad === null);
 }
 
+// ---------- 서버 정리 (1.81): 화면 상태(스냅숏)·세션 종류·작업 상태·알림 ----------
+async function screenChecks() {
+  const { PROTOCOL, parseAgent } = require(path.join(APP, 'sessions.js'));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  check('통신 버전 2', PROTOCOL === 2);
+  // 가짜 화면: 스냅숏은 "요청한 때까지 쓴 것"만 (진짜 xterm 처럼), 답은 조금 뒤에
+  const screens = [];
+  const fakeScreen = (c, r) => { const sc = { data: '', size: [c, r], write(d) { sc.data += d; }, resize(c2, r2) { sc.size = [c2, r2]; },
+    snapshot(cb) { const snap = '[SNAP]' + sc.data; setTimeout(() => cb(snap), 30); }, dispose() { sc.disposed = true; } }; screens.push(sc); return sc; };
+  const ptys = [];
+  const S = new Sessions({ startPty: fakeSpawner(ptys), command: (e) => ({ file: 'bash', args: ['ak', e] }), screen: fakeScreen });
+  const s = S.create({ engine: 'claude', cwd: TMP, cols: 90, rows: 20 });
+  const p = ptys[0], sc = screens[screens.length - 1];
+  check('화면 상태: 세션마다 하나, 크기 그대로', sc && sc.size.join('x') === '90x20' && !S.get(s.id).buf);
+  p.emit('앞 출력 ');
+  const A = client('A');
+  S.attach(s.id, A, 90, 20);
+  p.emit('붙는 중 출력');   // 스냅숏을 만드는 동안 온 출력
+  check('붙기: 스냅숏 전에는 출력을 보내지 않고 모음', !A.got.some((m) => m.t === 'out'));
+  await wait(60);
+  const outs = A.got.filter((m) => m.t === 'out');
+  check('붙기: info(버전) → 지금 화면 한 장 → 그 뒤 출력, 겹침·빠짐 없음',
+    A.got[0].t === 'info' && A.got[0].protocol === 2 && outs.length === 2 && outs[0].snap === true && outs[0].d === '[SNAP]앞 출력 ' && outs[1].d === '붙는 중 출력' && !outs[1].snap,
+    JSON.stringify(A.got));
+  p.emit('나중');
+  check('붙은 뒤: 바로 보냄', A.got[A.got.length - 1].d === '나중');
+  S.size(s.id, 'A', 100, 30);
+  check('크기: 화면 상태도 같이', sc.size.join('x') === '100x30');
+  // 작업 상태(OSC 7501) — 조각에 걸쳐 와도 읽는다, 바뀌면 알림
+  let changes = 0; const off = S.subscribe(() => changes++);
+  const msg = Buffer.from('계획 짜는 중').toString('base64');
+  p.emit(`x\x1b]7501;state=working:app=codex:ms`); p.emit(`g=${msg}\x1b\\y`);
+  let info = S.list().find((x) => x.id === s.id);
+  check('작업 상태: 조각에 걸친 OSC 7501 도 읽음', info.agent && info.agent.state === 'working' && info.agent.app === 'codex' && info.agent.msg === '계획 짜는 중', JSON.stringify(info.agent));
+  check('알림: 작업 상태가 바뀌면', changes >= 1);
+  p.emit('\x1b]0;새 제목\x07');
+  check('알림: 제목이 바뀌면', S.list().find((x) => x.id === s.id).title === '새 제목' && changes >= 2);
+  const c0 = changes; p.emit('그냥 출력');
+  check('알림: 그냥 출력엔 없음', changes === c0);
+  p.emit('\x1b]7501;state=clear:app=codex\x07');
+  check('작업 상태: clear 면 지움', S.list().find((x) => x.id === s.id).agent === null);
+  check('작업 상태: 모르는 상태는 무시', parseAgent('state=hack:app=x', { state: 'idle' }).state === 'idle' && parseAgent('state=blocked:app=claude', null).state === 'blocked');
+  check('작업 상태: 메시지의 제어 문자 제거', !/\x1b/.test(parseAgent(`state=done:app=a:msg=${Buffer.from('a\x1b[31mb').toString('base64')}`).msg));
+  off();
+  // 세션 종류
+  let bad = false; try { S.create({ engine: 'codex', cwd: TMP, kind: 'worker', parent: 'nope00000000' }); } catch (e) { bad = e.status === 404; }
+  check('세션 종류: 지휘자 없는 작업자 거부', bad);
+  bad = false; try { S.create({ engine: 'codex', cwd: TMP, kind: 'boss' }); } catch (e) { bad = e.status === 400; }
+  check('세션 종류: 모르는 종류 거부', bad);
+  const saved = new Map();
+  const S2 = new Sessions({ startPty: fakeSpawner(ptys), command: (e, a = []) => ({ file: 'bash', args: ['ak', e, ...a] }), screen: fakeScreen,
+    store: { save: (m) => saved.set(m.id, m), remove: (id) => saved.delete(id), list: () => [...saved.values()] }, conv: require(path.join(APP, 'conv.js')), discoverAfter: [] });
+  const cd = S2.create({ engine: 'claude', cwd: TMP });
+  const wk = S2.create({ engine: 'codex', cwd: TMP, kind: 'worker', parent: cd.id });
+  check('세션 종류: 지휘자·작업자와 부모가 목록에', cd.kind === 'conductor' && cd.parent === null && wk.kind === 'worker' && wk.parent === cd.id);
+  check('세션 종류: 기록에도 남김 (서버를 다시 켜도)', saved.get(wk.id).kind === 'worker' && saved.get(wk.id).parent === cd.id);
+  check('작업자: 대화 번호를 붙이지 않음 (지휘자만)', !ptys[ptys.length - 1].args.includes('--session-id'));
+  const ad = S2.adopt({ id: 'eeeeeeeeeeee', engine: 'codex', kind: 'worker', parent: cd.id, cwd: TMP, args: [] }, { handle: { onData() {}, onExit() {}, write() {}, resize() {}, kill() {} }, buffer: '지난 화면' });
+  check('다시 붙기: 종류·부모 그대로, 지난 화면을 화면 상태로', ad.kind === 'worker' && ad.parent === cd.id && screens[screens.length - 1].data === '지난 화면');
+  S2.remove(cd.id);
+  check('지우기: 화면 상태 정리', screens.some((x) => x.disposed));
+
+  // 진짜 화면 상태 (준비물에 @xterm/headless 가 있을 때)
+  if (!DEPS) { skip('진짜 화면 상태', '준비물 없음'); return; }
+  const req = require('module').createRequire(path.join(DEPS, 'package.json'));
+  const { loadScreen } = require(path.join(APP, 'screen.js'));
+  const L = loadScreen(req);
+  if (!L.make) { skip('진짜 화면 상태', `준비물이 예전 것 (${L.why}) — ak serve --setup 뒤 다시`); return; }
+  const S3 = new Sessions({ startPty: fakeSpawner(ptys), command: (e) => ({ file: 'bash', args: ['ak', e] }), screen: L.make });
+  const r3 = S3.create({ engine: 'claude', cwd: TMP, cols: 50, rows: 6 });
+  const p3 = ptys[ptys.length - 1];
+  let big = ''; for (let i = 0; i < 40; i++) big += `줄 ${i} \x1b[31m빨강\x1b[0m 한글\r\n`;
+  p3.emit(big + '\x1b]0;제목\x07끝 커서');
+  const B = client('B'); S3.attach(r3.id, B, 50, 6);
+  for (let i = 0; i < 40 && !B.got.some((m) => m.snap); i++) await wait(25);
+  const snap = B.got.find((m) => m.snap);
+  const { Terminal } = req('@xterm/headless');
+  const t = new Terminal({ cols: 50, rows: 6, scrollback: 3000, allowProposedApi: true });
+  await new Promise((r) => t.write(snap ? snap.d : '', r));
+  const b = t.buffer.active, lines = []; for (let y = 0; y < b.length; y++) lines.push(b.getLine(y).translateToString(true));
+  check('진짜 화면 상태: 스냅숏으로 지난 화면·스크롤 기록·한글이 그대로', snap && lines.some((l) => l.startsWith('줄 0 빨강 한글')) && lines.some((l) => l.startsWith('끝 커서')) && b.cursorX === 7 /* 끝(2)+공백+커(2)+서(2) */, JSON.stringify({ n: lines.length, first: lines.slice(0, 2), cx: b.cursorX, has0: lines.some((l) => l.startsWith("줄 0 ")) }));
+  check('진짜 화면 상태: 출력 전체보다 작음 (화면 한 장)', snap && snap.d.length < big.length * 2);
+}
+
 (async () => {
-  try { await httpChecks(); await persistChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
+  try { await httpChecks(); await persistChecks(); await screenChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}
   process.exit(failed ? 1 : 0);
 })();

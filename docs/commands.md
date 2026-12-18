@@ -37,7 +37,7 @@
 | 개발자 유지보수 매뉴얼 전체 생성·갱신 | `/ak:docs dev` (Codex `$ak:docs dev`) → [사용법](workflow.md#개발자-유지보수-매뉴얼) |
 | 개발자 유지보수 매뉴얼 일부만 고치기 | `/ak:docs dev <고칠 내용>` (예: `/ak:docs dev api.md 로그인 응답 예시를 지금 코드에 맞게`) |
 | 닫힌 Herdr 칸 내용 다시 보기 | `/ak:status runs [기능id] [역할]` |
-| AI공방에서 엔진 띄우기 | `agb claude` (키트 없이) · `agb ak claude` (키트 지휘자) · `agb` (지금 폴더 작업 공간) → [사용법](remote.md#ai공방-명령-188) |
+| AI공방에서 엔진 띄우기 | `agb claude` (키트 없이) · `agb ak claude` (키트 지휘자) · `agb` (지금 폴더 작업 공간) · 칸 화면 키 `Ctrl+]` 다음 `c` 셸 칸·`w` 작업 공간·`d` 떼기 → [사용법](remote.md#ai공방-명령) |
 | [폰·다른 PC 에서 이어서 작업](remote.md) | 집 PC 터미널에서 직접 `agb serve` (Tailscale HTTPS: `agb serve --https`) · 다시 붙기 `agb attach` · 상태·끄기 `agb serve status`·`agb serve stop` · 로그인 때 자동 `agb serve autostart on` · 기기 `agb serve devices`·`agb serve revoke '<이름>'` |
 | 키트 점검 (설치·엔진·권한·실제 실행) | `/ak:doctor` |
 | 누락된 스킬·플러그인·승인 훅 [복구](troubleshooting.md#키트-자동-복구) | 터미널에서 `ak doctor --fix --dry-run`으로 미리 보고 `ak doctor --fix` 실행 |

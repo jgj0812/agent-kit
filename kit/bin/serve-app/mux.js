@@ -91,7 +91,9 @@ function cellSgr(cell) {
 }
 
 // 칸 종류 이름 (제목 줄·목록): 작업자 · 지휘자(키트) · 엔진(키트 없음) · 셸. run 이 없으면 예전 서버 = 지휘자
-const kindOf = (s) => s.kind === 'worker' ? '작업자' : s.run === 'plain' ? '엔진(키트 없음)' : s.run === 'shell' ? '셸' : '지휘자';
+// 셸 칸에서 claude·ak claude 를 띄우면 상태 훅이 엔진을 알려 준다 → "셸 → claude" · "셸 → claude 지휘자" (끝내면 다시 "셸")
+const shellApp = (s) => (s.agent && s.agent.app && s.agent.app !== 'shell' ? ` → ${s.agent.app}${s.agent.from === 'kit' ? ' 지휘자' : ''}` : '');
+const kindOf = (s) => s.kind === 'worker' ? '작업자' : s.run === 'plain' ? '엔진(키트 없음)' : s.run === 'shell' ? '셸' + shellApp(s) : '지휘자';
 const baseName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(p || '');
 // 상태 급한 순서 (목록 표시): 사람 필요·실패 > 작업 중 > 끝냄
 const URGENT = { blocked: 3, error: 3, working: 2, done: 1 };

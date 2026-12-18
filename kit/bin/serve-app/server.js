@@ -131,7 +131,7 @@ function createServer(o) {
     // 지휘자 자기 작업 상태 (Claude 훅): 화면 표시용. 자기 세션 것만
     if (p === '/local/self/state' && req.method === 'POST') {
       const body = await readJson(req);
-      return send(res, 200, { agent: sessions.setAgent(parent.id, String(body.state || ''), body.msg) });
+      return send(res, 200, { agent: sessions.setAgent(parent.id, String(body.state || ''), body.msg, { from: body.from, app: body.app }) });
     }
     if (p === '/local/workers' && req.method === 'POST') {
       const body = await readJson(req);

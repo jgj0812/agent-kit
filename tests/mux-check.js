@@ -308,6 +308,18 @@ const clipDone = (async () => {
     check('Ctrl+] c: 이 작업 공간 폴더에서 셸 칸을 열고 고름', L2.spawn.join() === 'C:/p/alpha' && g.panes.has(spawn2.id) && g.focus === spawn2.id, JSON.stringify([L2.spawn, g.focus]));
     await gdraw();
     check('셸 칸 제목', /│ 2 셸 /.test(gl(0)), gl(0));
+    // 다른 셸 칸(목록으로 온 것)에서 claude·ak claude 를 띄우면 칸 제목에 보임
+    const sx = { ...spawn2, id: 'shelx0000001', startedAt: 10 };
+    const all = () => Array.from({ length: 29 }, (_, y) => gl(y)).join('\n');
+    g.sessions([a1, b1, c1, { ...sx, agent: { state: 'working', app: 'claude', from: 'kit' } }]);
+    await gdraw();
+    check('셸 칸에서 ak claude: "셸 → claude 지휘자" + 상태', /│ \d 셸 → claude 지휘자 .*작업 중/.test(all()), all());
+    g.sessions([a1, b1, c1, { ...sx, agent: { state: 'blocked', app: 'claude', from: 'plain' } }]);
+    await gdraw();
+    check('셸 칸에서 claude(키트 없음): "셸 → claude" + 사람 필요', /│ \d 셸 → claude +사람 필요/.test(all()), all());
+    g.sessions([a1, b1, c1, { ...sx, agent: null }]);
+    await gdraw();
+    check('claude 를 끝내면(상태 지움) 다시 "셸"', /│ 3 셸 +$/m.test(all()), all());
     g.sessions([a1, b1, c1]);
     check('셸 칸: 막 연 칸은 목록에 아직 없어도 닫지 않음', g.panes.has(spawn2.id));
     g.key('\x1dx'); await gdraw();

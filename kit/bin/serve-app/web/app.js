@@ -83,7 +83,7 @@
         t.append(b);
       }
       const d = document.createElement('div'); d.className = 'd';
-      d.textContent = `${s.kind === 'worker' ? '작업자 · ' : ''}${NAMES[s.engine] || s.engine}${RUN[s.run] || ''} · ${base(s.cwd)}${s.from === 'terminal' ? ' · 터미널' : ''}${s.restored ? ' · 이어 엶' : ''}${s.status === 'exited' ? ' · 끝남' : ''}${s.clients ? ` · 보는 기기 ${s.clients}` : ''}`;
+      d.textContent = `${s.kind === 'worker' ? '작업자 · ' : ''}${NAMES[s.engine] || s.engine}${RUN[s.run] || ''}${s.run === 'shell' && s.agent && NAMES[s.agent.app] ? ' → ' + NAMES[s.agent.app] : ''} · ${base(s.cwd)}${s.from === 'terminal' ? ' · 터미널' : ''}${s.restored ? ' · 이어 엶' : ''}${s.status === 'exited' ? ' · 끝남' : ''}${s.clients ? ` · 보는 기기 ${s.clients}` : ''}`;
       main.append(t, d); main.onclick = () => route('s=' + s.id);
       const del = document.createElement('button');
       del.textContent = s.status === 'exited' ? '지우기' : '끝내기';

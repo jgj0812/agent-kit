@@ -286,11 +286,14 @@ class Sessions {
   }
 
   // 지휘자 자기 작업 상태 (엔진 훅 → serve-state.js → /local/self/state). 화면 표시용 — 입력과는 상관없다
-  setAgent(id, state, msg = '') {
+  // from: kit | plain (키트 지휘자·키트 없는 엔진), app: 알린 엔진 — 셸 칸에서 띄운 claude 를 칸 제목에 보이려고. 모르는 값은 버린다
+  setAgent(id, state, msg = '', { from, app } = {}) {
     const s = this._need(id);
     const prev = JSON.stringify(s.agent);
+    const a = { state, app: ENGINES.includes(app) ? app : s.engine, msg: String(msg || '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 200), at: Date.now() };
+    if (from === 'kit' || from === 'plain') a.from = from;
     if (state === 'clear') s.agent = null;
-    else if (STATES.includes(state)) s.agent = { state, app: s.engine, msg: String(msg || '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 200), at: Date.now() };
+    else if (STATES.includes(state)) s.agent = a;
     else throw Object.assign(new Error(`모르는 상태: ${state}`), { status: 400 });
     if (JSON.stringify(s.agent) !== prev) this._changed();
     return s.agent;

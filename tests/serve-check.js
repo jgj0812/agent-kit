@@ -361,6 +361,11 @@ async function workerChecks() {
   r = await request(port, 'POST', '/local/self/state', { headers: { ...J, 'x-ak-spawn': cap2 }, body: { state: 'blocked', msg: '권한 확인: Bash\x1b[31m' } });
   check('자기 상태: 열쇠로 그 지휘자 상태만 바꿈 (사람 필요)', r.status === 200 && S.get(cd2.id).agent.state === 'blocked' && S.get(cd2.id).agent.msg === '권한 확인: Bash [31m' && S.get(cd2.id).agent.app === 'codex' && !S.get(cd.id).agent, JSON.stringify(S.get(cd2.id).agent));
   check('자기 상태: 바뀌면 목록 알림', ch >= 1);
+  r = await request(port, 'POST', '/local/self/state', { headers: { ...J, 'x-ak-spawn': cap2 }, body: { state: 'working', from: 'kit', app: 'claude' } });
+  check('자기 상태: 무엇이 알리는지(from·app) 기록 — 셸 칸에서 띄운 claude 표시용', S.get(cd2.id).agent.app === 'claude' && S.get(cd2.id).agent.from === 'kit', JSON.stringify(S.get(cd2.id).agent));
+  r = await request(port, 'POST', '/local/self/state', { headers: { ...J, 'x-ak-spawn': cap2 }, body: { state: 'working', from: 'root', app: 'rm -rf' } });
+  check('자기 상태: 모르는 from·app 은 버림 (엔진 이름은 세션 것)', S.get(cd2.id).agent.app === 'codex' && !('from' in S.get(cd2.id).agent), JSON.stringify(S.get(cd2.id).agent));
+  r = await request(port, 'POST', '/local/self/state', { headers: { ...J, 'x-ak-spawn': cap2 }, body: { state: 'blocked', msg: '권한 확인: Bash' } });
   r = await request(port, 'POST', '/local/self/state', { headers: { ...J, 'x-ak-spawn': cap2 }, body: { state: 'hack' } });
   check('자기 상태: 모르는 상태 거부', r.status === 400 && S.get(cd2.id).agent.state === 'blocked');
   r = await request(port, 'POST', '/local/self/state', { headers: J, body: { state: 'done' } });

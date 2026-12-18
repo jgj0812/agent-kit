@@ -2201,11 +2201,34 @@ g_session() {
   node -e '
     const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), h = j.hooks || {};
     const cmd = (ev) => ((h[ev] || [])[0] || { hooks: [{}] }).hooks[0];
-    const want = { UserPromptSubmit: "working", PermissionRequest: "blocked", Notification: "blocked", PreToolUse: "blocked", PostToolUse: "working", Stop: "done" };
-    const bad = Object.entries(want).filter(([ev, st]) => { const c = cmd(ev); return !(c.async === true && new RegExp("serve-state\\.js\" " + st + "$").test(c.command || "")); });
+    const want = { SessionStart: "idle", UserPromptSubmit: "working", PermissionRequest: "blocked", Notification: "blocked", PreToolUse: "blocked", PostToolUse: "working", Stop: "done", SessionEnd: "clear" };
+    const bad = Object.entries(want).filter(([ev, st]) => { const c = cmd(ev); return !(c.async === true && new RegExp("serve-state\\.js\" " + st + " --from " + (process.argv[2] || "kit") + " --app claude$").test(c.command || "")); });
     if (bad.length) { console.log(JSON.stringify(bad)); process.exit(1); }
     if (!/permission_prompt/.test(h.Notification[0].matcher) || h.PreToolUse[0].matcher !== "AskUserQuestion") process.exit(1);
-  ' "$(winp "$SF2")" && ok "작업 상태 훅: 사람 필요(권한·질문·알림)·작업 중·끝냄, 모두 뒤에서(async)" || bad "작업 상태 훅이 이상함" "$(cat "$SF2")"
+    if (h.SessionStart[0].matcher !== "startup|resume|clear") process.exit(1);   // 일하는 중 compact 로 "쉼" 이 되지 않게
+  ' "$(winp "$SF2")" && ok "작업 상태 훅: 시작하면 쉼·사람 필요(권한·질문·알림)·작업 중·끝냄·끝내면 지움, 모두 뒤에서(async)" || bad "작업 상태 훅이 이상함" "$(cat "$SF2")"
+  # 1.90: 같은 훅을 키트 없는 claude(agb claude)도 쓴다 — 대문 기능 (serve-hooks.js)
+  run node "$KIT/bin/serve-hooks.js" claude-settings plain; expect_rc 0 "serve-hooks.js: 키트 없는 claude 용 설정 파일"
+  local SF3; SF3="$(cygpath -u "$(tr -d '\r' < "$LAST_OUT")" 2>/dev/null || tr -d '\r' < "$LAST_OUT")"
+  is "serve-hooks.js: 파일 이름" "$(basename "$SF3")" "claude-settings-serve-plain.json"
+  node -e '
+    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    if (Object.keys(j).join() !== "hooks") process.exit(1);   // 훅만 (상태줄·키트 플러그인·규칙 없음)
+    const c = j.hooks.Stop[0].hooks[0].command;
+    if (!/serve-state\.js" done --from plain --app claude$/.test(c)) process.exit(1);
+  ' "$(winp "$SF3")" && ok "serve-hooks.js: 훅만 든 설정, 키트 없는 것으로 알림(--from plain)" || bad "serve-hooks.js 설정이 이상함" "$(cat "$SF3")"
+  run node "$KIT/bin/serve-hooks.js" nope; expect_rc 2 "serve-hooks.js: 모르는 명령"
+  # agb __exec claude: AI공방 칸 안이면 --settings 로 훅만 넘김, 사용자가 --settings 를 주면 그대로, 칸 밖이면 그대로
+  local AXB="$T/agb-exec-bin"; mkdir -p "$AXB"
+  printf '#!/usr/bin/env bash\necho "ARGS:$*"\n' > "$AXB/claude"; chmod +x "$AXB/claude"
+  PATH="$AXB:$PATH" run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa bash "$KIT/bin/agb" __exec claude --model x
+  has "agb claude(칸 안): 작업 상태 훅 설정을 넘김" '^ARGS:--settings .*claude-settings-serve-plain\.json --model x$' -
+  PATH="$AXB:$PATH" run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa bash "$KIT/bin/agb" __exec claude --settings my.json
+  has "agb claude(칸 안): 사용자가 --settings 를 주면 건드리지 않음" '^ARGS:--settings my\.json$' -
+  PATH="$AXB:$PATH" run env -u AK_SERVE_SPAWN bash "$KIT/bin/agb" __exec claude -p hi
+  has "agb claude(칸 밖): 훅 없이 그대로" '^ARGS:-p hi$' -
+  PATH="$AXB:$PATH" run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa AK_SERVE_WORKER=1 bash "$KIT/bin/agb" __exec claude
+  hasnt "agb claude(작업자 안): 훅 없음" 'settings' -
   run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_WORKER=1 node "$KIT/bin/conductor-launch.js" claude; expect_rc 0 "conductor-launch.js claude (작업자 안)"
   hasnt "작업자 안에서는 작업 상태 훅 없음" 'claude-settings-serve' -
   run env -u AK_SERVE_SPAWN node "$KIT/bin/serve-state.js" blocked; expect_rc 0 "serve-state.js: 열쇠 없으면 조용히 0"

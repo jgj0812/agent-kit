@@ -40,18 +40,7 @@ if (engine === 'claude') {
     const nodeExe = process.execPath.replace(/\\/g, '/');
     const settings = {};
     if (showUsage) settings.statusLine = { type: 'command', command: `"${nodeExe}" "${script('statusline.js')}" --engine claude` };
-    if (serve) {
-      const hook = (st) => ({ type: 'command', command: `"${nodeExe}" "${script('serve-state.js')}" ${st}`, async: true, timeout: 10 });
-      settings.hooks = {
-        UserPromptSubmit: [{ hooks: [hook('working')] }],
-        PermissionRequest: [{ matcher: '*', hooks: [hook('blocked')] }],
-        Notification: [{ matcher: 'permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input', hooks: [hook('blocked')] }],
-        PreToolUse: [{ matcher: 'AskUserQuestion', hooks: [hook('blocked')] }],
-        // 권한을 허락하거나 질문에 답한 뒤 다시 "작업 중" (도구마다 부르지 않게 권한을 묻는 도구만)
-        PostToolUse: [{ matcher: 'AskUserQuestion|Bash|Edit|Write|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__.*', hooks: [hook('working')] }],
-        Stop: [{ hooks: [hook('done')] }],
-      };
-    }
+    if (serve) settings.hooks = require('./serve-hooks').claudeStateHooks('kit');   // 대문(AI공방) 기능 — agb claude 와 같은 훅
     fs.writeFileSync(sf, JSON.stringify(settings, null, 2) + '\n');
     out.push('--settings', sf);
   }

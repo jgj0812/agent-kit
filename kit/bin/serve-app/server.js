@@ -221,7 +221,7 @@ function createServer(o) {
       let m; try { m = JSON.parse(String(raw)); } catch (_) { return; }
       try {
         if (m.t === 'in' && typeof m.d === 'string') sessions.input(id, clientId, m.d);
-        else if (m.t === 'size') sessions.size(id, clientId, m.cols, m.rows);
+        else if (m.t === 'size') sessions.size(id, clientId, m.cols, m.rows, m.take === true);
       } catch (_) {}
     });
     ws.on('close', () => sessions.detach(id, clientId));

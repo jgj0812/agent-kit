@@ -3232,6 +3232,19 @@ g_serve() {
     esac
   done < "$LAST_OUT"
   (( n > 40 )) || bad "serve-check.js 가 끝까지 돌지 않음 (항목 $n개, 종료코드 $RC)" "$(lastlog)"
+  # 칸 나누기 화면 (mux.js·keys.js): 키 나누기·배치는 늘, 그리기는 준비물에 @xterm/headless 가 있을 때
+  run node "$SRC/tests/mux-check.js" "$(cygpath -m "$KIT" 2>/dev/null || echo "$KIT")" $deps
+  n=0
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    case "$line" in
+      "ok "*) ok "칸 나누기: ${line#ok }"; n=$((n+1));;
+      "fail "*) bad "칸 나누기: ${line#fail }"; n=$((n+1));;
+      "skip "*) echo "  · 건너뜀: ${line#skip }";;
+    esac
+  done < "$LAST_OUT"
+  (( n > 15 )) || bad "mux-check.js 가 끝까지 돌지 않음 (항목 $n개, 종료코드 $RC)" "$(lastlog)"
+  has "ak claude: 준비물이 있으면 칸 나누기 화면, SERVE_MUX=off 면 한 칸" "conf.'SERVE_MUX'." "$KIT/bin/serve-attach.js"
   # 위임 작업자 도우미: 지휘자 열쇠·서버가 없으면 99 (delegate.sh 가 백그라운드로)
   run env -u AK_SERVE_SPAWN node "$KIT/bin/serve-worker.js" start --runner r.sh --cwd . --engine agy; expect_rc 99 "serve-worker: 지휘자 열쇠 없으면 99"
   run env AK_SERVE_SPAWN=x AGENT_KIT_HOME="$KIT" node "$KIT/bin/serve-worker.js" start --runner r.sh --cwd . --engine agy; expect_rc 99 "serve-worker: 서버가 꺼져 있으면 99"

@@ -71,8 +71,97 @@ function conf(name) {
     if (r.status !== 200) fallback(`ak: ak serve 에서 시작하지 못해 이 터미널에서 바로 시작합니다 (${(r.json && r.json.error) || r.error || r.status})`);
     session = r.json.session;
   }
-  run(WS, d, session, attachMode);
+  const M = loadMux();
+  if (M) runMux(WS, d, session, M); else run(WS, d, session, attachMode);
 })().catch((e) => fallback(`ak: ${e.message} — 이 터미널에서 바로 시작합니다`));
+
+// 칸 나누기 화면 준비물 (ak serve 준비물의 @xterm/headless). 없거나 SERVE_MUX="off" 면 null → 예전 한 칸 창
+function loadMux() {
+  if (/^(off|0|false|no)$/i.test(conf('SERVE_MUX'))) return null;
+  try {
+    const r = require('module').createRequire(path.join(P.cache, 'package.json'));
+    let U11 = null; try { U11 = r('@xterm/addon-unicode11').Unicode11Addon; } catch (_) {}
+    return { Terminal: r('@xterm/headless').Terminal, U11, Mux: require(path.join(APP, 'mux.js')).Mux };
+  } catch (_) { return null; }
+}
+
+// 엔진·ConPTY·칸 나누기 화면이 켜 둔 터미널 모드를 되돌린다 (kitty 키보드·Win32 키 입력·보조 화면·마우스·붙여넣기·포커스·커서)
+const RESTORE = '\x1b[=0;1u\x1b[<99u\x1b[?9001l\x1b[?1l\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[0m\r\n';
+
+// 칸 나누기 화면: 지휘자 칸 + 위임 작업자 칸 (mux.js). 세션마다 웹소켓 하나, 작업자가 생기는 것은 이벤트 통로로 안다
+function runMux(WS, d, session, M) {
+  const out = process.stdout, inp = process.stdin;
+  const headers = { 'x-ak-local': d.token };
+  const socks = new Map();
+  let done = false, exiting = false, mux = null, ev = null;
+  const finish = (code, msg) => {
+    if (done) return; done = true;
+    if (mux) mux.close();
+    for (const w of socks.values()) { try { w.close(); } catch (_) {} }
+    try { ev && ev.close(); } catch (_) {}
+    try { inp.setRawMode(false); } catch (_) {}
+    inp.pause();
+    out.write(RESTORE);
+    if (msg) say(msg);
+    setTimeout(() => process.exit(code), 50);
+  };
+  const sendTo = (id, obj) => { const w = socks.get(id); if (w && w.readyState === 1) w.send(JSON.stringify(obj)); };
+  const actions = {
+    write: (str) => { if (!done) out.write(str); },
+    input: (id, data) => sendTo(id, { t: 'in', d: data }),
+    size: (id, cols, rows) => {
+      const w = socks.get(id); if (!w) return;
+      w.wantSize = { t: 'size', cols, rows, take: true };
+      if (w.readyState === 1) w.send(JSON.stringify(w.wantSize));
+    },
+    connect: (id) => {
+      const w = new WS(`ws://127.0.0.1:${d.port}/local/ws?session=${id}&cols=${out.columns || 100}&rows=${out.rows || 30}`, { headers });
+      socks.set(id, w);
+      w.on('open', () => { if (w.wantSize) w.send(JSON.stringify(w.wantSize)); });
+      w.on('message', (raw) => { let m; try { m = JSON.parse(String(raw)); } catch (_) { return; } if (mux) mux.message(id, m); });
+      w.on('close', () => {
+        if (socks.get(id) !== w) return;
+        socks.delete(id);
+        // 서버가 꺼져도 세션(지킴이)은 계속 돈다 → 서버가 다시 뜨면 ak attach 로 다시 붙는다
+        if (id === session.id && !exiting) finish(1, `ak: ak serve 와 연결이 끊겼습니다. 세션(${session.id})은 계속 돌고 있을 수 있습니다 — 다시 붙기: ak attach ${session.id}`);
+      });
+      w.on('error', (e) => { if (id === session.id && !exiting) finish(1, `ak: ak serve 에 붙지 못했습니다: ${e.message}`); });
+    },
+    disconnect: (id) => { const w = socks.get(id); socks.delete(id); try { w && w.close(); } catch (_) {} },
+    remove: (id) => D.request(d.port, 'DELETE', `/local/sessions/${id}`, { token: d.token }),
+    detach: () => finish(0, `ak: 창만 뗐습니다 — 세션(${session.id})은 계속 돕니다. 다시 붙기: ak attach ${session.id}  (폰: ak serve 웹앱)`),
+    mainExit: (c) => {
+      exiting = true;   // 아래 정리(DELETE)로 연결이 닫혀도 '끊겼습니다' 로 끝내지 않게
+      let code = typeof c === 'number' && c >= 0 ? c : 1;
+      if (code === FALLBACK) code = FALLBACK + 1;   // 90 은 "바로 실행으로 넘김" 신호라 엔진의 90 은 91 로
+      // 터미널에서 시작한 세션은 끝나면 목록에서도 지운다
+      const cleanup = session.from === 'terminal' ? D.request(d.port, 'DELETE', `/local/sessions/${session.id}`, { token: d.token }) : Promise.resolve();
+      cleanup.then(() => finish(code));
+    },
+  };
+  out.write('\x1b[?1049h\x1b[H\x1b[2J');
+  inp.setRawMode(true); inp.setEncoding('utf8'); inp.resume();
+  mux = new M.Mux({ Terminal: M.Terminal, Unicode11Addon: M.U11, cols: out.columns || 100, rows: out.rows || 30, main: session, actions });
+  mux.relayout();
+  mux.flash('칸 나누기 화면 — Ctrl+] ? 도움말 · Ctrl+] d 창 떼기', 8000);
+  // 진단: AK_ATTACH_DEBUG=1 이면 받은 키 처음 30개를 임시 폴더 ak-attach-keys.log 에 남긴다 (키 문제 조사용)
+  let dbg = process.env.AK_ATTACH_DEBUG ? 30 : 0;
+  const dlog = path.join(require('os').tmpdir(), 'ak-attach-keys.log');
+  if (dbg) fs.writeFileSync(dlog, `mux node ${process.version} raw=${inp.isRaw}\n`);
+  inp.on('data', (s) => {
+    if (dbg > 0) { dbg--; fs.appendFileSync(dlog, JSON.stringify(s) + '\n'); }
+    mux.key(s);
+  });
+  out.on('resize', () => mux.resize(out.columns, out.rows));
+  // 이벤트 통로: 지휘자 아래 작업자가 생기고 끝나는 것·제목·작업 상태
+  const events = () => {
+    if (done) return;
+    ev = new WS(`ws://127.0.0.1:${d.port}/local/events`, { headers });
+    ev.on('message', (raw) => { let m; try { m = JSON.parse(String(raw)); } catch (_) { return; } if (m.t === 'sessions') mux.sessions(m.sessions); });
+    ev.on('error', () => {});
+  };
+  events();
+}
 
 function run(WS, d, session, reattach) {
   const out = process.stdout, inp = process.stdin;

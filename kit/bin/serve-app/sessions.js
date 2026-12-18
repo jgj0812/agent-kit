@@ -28,7 +28,9 @@ const MAX_WORKERS = 8;                   // 지휘자 하나 아래 동시에 �
 const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
 // 화면(웹·터미널·앱)과 서버 사이 통신 방식의 버전. 메시지 모양을 바꾸면 올린다
 //   1: 1.78~1.80  2: 1.81 — 붙을 때 스냅숏(out.snap), 세션 kind·parent·agent, 이벤트 통로
-const PROTOCOL = 2;
+// 3: info.modes(키 방식), size.take(배치를 바꾼 창이 크기를 가져감)
+const PROTOCOL = 3;
+const { trackModes, newModes } = require('./keys');
 
 class Ring {   // 최근 출력만 남기는 글 버퍼 (글자 수 기준)
   constructor(max) { this.max = max; this.parts = []; this.size = 0; }
@@ -80,7 +82,7 @@ class Sessions {
   info(s) {
     return { id: s.id, engine: s.engine, kind: s.kind, parent: s.parent, cwd: s.cwd, title: s.title, agent: s.agent,
       status: s.status, exitCode: s.exitCode, from: s.from,
-      startedAt: s.startedAt, clients: s.clients.size, cols: s.cols, rows: s.rows, restored: !!s.restored };
+      startedAt: s.startedAt, clients: s.clients.size, cols: s.cols, rows: s.rows, restored: !!s.restored, modes: s.modes };
   }
 
   // args: 엔진 뒤에 붙일 인자 (터미널에서 친 ak claude --resume 등), baseEnv: 터미널 창의 환경 (없으면 ak serve 의 환경)
@@ -107,7 +109,7 @@ class Sessions {
 
   _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, cols, rows, restored = false, kind = 'conductor', parent = null, runner = null, capHash = null }) {
     const s = { id, engine, cwd, args, baseEnv, from, convId, restored, kind: KINDS.includes(kind) ? kind : 'conductor', parent: parent || null, runner, capHash,
-      title: '', agent: null, osc: '', status: 'starting', exitCode: null,
+      title: '', agent: null, osc: '', modes: newModes(), status: 'starting', exitCode: null,
       startedAt: Date.now(), clients: new Map(), driver: null, cols: cols || 100, rows: rows || 30, pty: null, buf: null, scr: null, timers: [] };
     this._fresh(s);
     this.map.set(s.id, s);
@@ -172,7 +174,7 @@ class Sessions {
   _start(s) {
     const { file, args } = s.runner ? this.workerCommand(s.runner) : this.command(s.engine, s.args);
     this._fresh(s);
-    s.status = 'running'; s.exitCode = null; s.startedAt = Date.now(); s.agent = null; s.osc = '';
+    s.status = 'running'; s.exitCode = null; s.startedAt = Date.now(); s.agent = null; s.osc = ''; s.modes = newModes();
     const env = this.env({ ...(s.baseEnv || process.env), AK_SERVE_SESSION: s.id });
     delete env.AK_SERVE_SPAWN; delete env.AK_SERVE_WORKER;
     if (s.kind === 'worker') env.AK_SERVE_WORKER = '1';
@@ -202,8 +204,10 @@ class Sessions {
     }
     const title = s.title, agent = JSON.stringify(s.agent);
     let m;
-    TITLE_RE.lastIndex = 0; while ((m = TITLE_RE.exec(text))) s.title = m[1].slice(0, 120);
+    // Windows ConPTY 가 시작할 때 보내는 실행 파일 경로 제목(C:\…\bash.exe)은 무시 (작업자에게 준 제목을 덮지 않게)
+    TITLE_RE.lastIndex = 0; while ((m = TITLE_RE.exec(text))) if (!/^[A-Za-z]:\\.*\.exe$/i.test(m[1])) s.title = m[1].slice(0, 120);
     AGENT_RE.lastIndex = 0; while ((m = AGENT_RE.exec(text))) s.agent = parseAgent(m[1], s.agent);
+    trackModes(s.modes, d);   // 키 방식은 알림 대상이 아니다 (붙을 때 info 로 알려 줌)
     return s.title !== title || JSON.stringify(s.agent) !== agent;
   }
 
@@ -302,11 +306,12 @@ class Sessions {
     s.pty.write(String(data));
   }
 
-  size(id, clientId, cols, rows) {
+  // take: 칸 나누기 화면이 배치를 바꿨을 때 — 입력하지 않아도 이 창 크기로 (작업자 칸은 보기만 하므로)
+  size(id, clientId, cols, rows, take = false) {
     const s = this._need(id);
     const c = s.clients.get(clientId); if (!c) return;
     c.cols = clamp(cols, 10, 500); c.rows = clamp(rows, 4, 300);
-    if (!s.driver) s.driver = clientId;
+    if (!s.driver || take) s.driver = clientId;
     if (s.driver === clientId) this._apply(s, c.cols, c.rows);
   }
 

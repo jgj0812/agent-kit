@@ -274,7 +274,7 @@ async function httpChecks() {
   c = await open({ 'x-ak-local': 'X'.repeat(43) }, '/local/events');
   check('이벤트: 열쇠가 틀리면 거부 (이 PC)', !c.ok && c.status === 403);
   c = await open({ Origin: origin.Origin, Cookie: cookie }, '/ws/events');
-  check('이벤트: 연결하면 버전과 목록', c.ok && (await new Promise((r) => setTimeout(r, 150)), c.got[0] && c.got[0].t === 'hello' && c.got[0].protocol === 2 && c.got[1].t === 'sessions' && c.got[1].sessions.some((x) => x.id === s2.id)), JSON.stringify(c.got).slice(0, 200));
+  check('이벤트: 연결하면 버전과 목록', c.ok && (await new Promise((r) => setTimeout(r, 150)), c.got[0] && c.got[0].t === 'hello' && c.got[0].protocol === 3 && c.got[1].t === 'sessions' && c.got[1].sessions.some((x) => x.id === s2.id)), JSON.stringify(c.got).slice(0, 200));
   if (c.ok) {
     const n0 = c.got.length;
     p2.emit('\x1b]7501;state=blocked:app=codex\x07');
@@ -287,7 +287,7 @@ async function httpChecks() {
   check('이벤트: 이 PC 터미널(열쇠)로 연결', lc.ok);
   if (lc.ok) lc.w.close();
   r = await request(port, 'GET', '/api/me');
-  check('HTTP: /api/me 에 통신 버전', r.status === 200 && JSON.parse(r.body).protocol === 2);
+  check('HTTP: /api/me 에 통신 버전', r.status === 200 && JSON.parse(r.body).protocol === 3);
   server.close();
 }
 
@@ -535,7 +535,7 @@ async function persistChecks() {
 async function screenChecks() {
   const { PROTOCOL, parseAgent } = require(path.join(APP, 'sessions.js'));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  check('통신 버전 2', PROTOCOL === 2);
+  check('통신 버전 3', PROTOCOL === 3);
   // 가짜 화면: 스냅숏은 "요청한 때까지 쓴 것"만 (진짜 xterm 처럼), 답은 조금 뒤에
   const screens = [];
   const fakeScreen = (c, r) => { const sc = { data: '', size: [c, r], write(d) { sc.data += d; }, resize(c2, r2) { sc.size = [c2, r2]; },
@@ -553,7 +553,7 @@ async function screenChecks() {
   await wait(60);
   const outs = A.got.filter((m) => m.t === 'out');
   check('붙기: info(버전) → 지금 화면 한 장 → 그 뒤 출력, 겹침·빠짐 없음',
-    A.got[0].t === 'info' && A.got[0].protocol === 2 && outs.length === 2 && outs[0].snap === true && outs[0].d === '[SNAP]앞 출력 ' && outs[1].d === '붙는 중 출력' && !outs[1].snap,
+    A.got[0].t === 'info' && A.got[0].protocol === 3 && outs.length === 2 && outs[0].snap === true && outs[0].d === '[SNAP]앞 출력 ' && outs[1].d === '붙는 중 출력' && !outs[1].snap,
     JSON.stringify(A.got));
   p.emit('나중');
   check('붙은 뒤: 바로 보냄', A.got[A.got.length - 1].d === '나중');
@@ -568,6 +568,8 @@ async function screenChecks() {
   check('알림: 작업 상태가 바뀌면', changes >= 1);
   p.emit('\x1b]0;새 제목\x07');
   check('알림: 제목이 바뀌면', S.list().find((x) => x.id === s.id).title === '새 제목' && changes >= 2);
+  p.emit('\x1b]0;C:\\Program Files\\Git\\bin\\bash.exe\x07');
+  check('제목: ConPTY 의 실행 파일 경로 제목은 무시', S.list().find((x) => x.id === s.id).title === '새 제목');
   const c0 = changes; p.emit('그냥 출력');
   check('알림: 그냥 출력엔 없음', changes === c0);
   p.emit('\x1b]7501;state=clear:app=codex\x07');
@@ -575,6 +577,21 @@ async function screenChecks() {
   check('작업 상태: 모르는 상태는 무시', parseAgent('state=hack:app=x', { state: 'idle' }).state === 'idle' && parseAgent('state=blocked:app=claude', null).state === 'blocked');
   check('작업 상태: 메시지의 제어 문자 제거', !/\x1b/.test(parseAgent(`state=done:app=a:msg=${Buffer.from('a\x1b[31mb').toString('base64')}`).msg));
   off();
+  // 키 방식 (Win32 키 입력·kitty 키보드): 붙을 때 info 로 알려 준다 (화면 한 장에는 담기지 않으므로)
+  p.emit('\x1b[?9001h\x1b[?1004h'); p.emit('\x1b[>1u');
+  let mi = S.get(s.id).modes;
+  check('키 방식: Win32 키 입력·kitty 깃발을 따라감', mi.win32 === true && mi.kitty.join() === '1', JSON.stringify(mi));
+  p.emit('\x1b[<u\x1b[?9001l');
+  mi = S.list().find((x) => x.id === s.id).modes;
+  check('키 방식: 끄면 따라 끔 (목록 info 에도)', mi.win32 === false && mi.kitty.length === 0, JSON.stringify(mi));
+  // 크기 가져가기(take): 입력하지 않은 창도 배치를 바꾸면 그 크기로
+  const TB = client('B');
+  S.attach(s.id, TB, 50, 15);
+  S.size(s.id, 'B', 50, 15);
+  check('크기: 입력한 적 없는 창은 크기를 못 바꿈', S.get(s.id).cols === 100);
+  S.size(s.id, 'B', 50, 15, true);
+  check('크기: take 면 그 창 크기로', S.get(s.id).cols === 50 && S.get(s.id).rows === 15 && sc.size.join('x') === '50x15');
+  S.detach(s.id, 'B');
   // 세션 종류
   let bad = false; try { S.create({ engine: 'codex', cwd: TMP, kind: 'worker', parent: 'nope00000000', runner: 'r.sh' }); } catch (e) { bad = e.status === 404; }
   check('세션 종류: 지휘자 없는 작업자 거부', bad);

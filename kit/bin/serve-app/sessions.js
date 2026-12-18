@@ -2,7 +2,10 @@
 // agb serve 의 세션(칸) 관리. 세션 하나 = 터미널 하나 (`ak <엔진>` 지휘자, 나중엔 위임 작업자도).
 // 터미널을 어떻게 만드는지는 모른다: 만들 때 startPty(file, args, opts) 를 받는다 (pty.js, 시험에서는 가짜).
 //
-// 세션 종류(kind): conductor(지휘자) | worker(작업자, parent = 지휘자 세션 id).
+// 세션 종류(kind): conductor(지휘자 — 맨 위 칸) | worker(작업자, parent = 지휘자 세션 id).
+// 실행 종류(run, 맨 위 칸만): kit(`ak <엔진>` 키트 지휘자 — 웹·폰은 이것만) | plain(키트 없는 엔진) | shell(셸).
+//   plain·shell 은 이 PC 터미널(local 열쇠)에서만 만든다 (server.js). 셸 칸 안에서 친 `ak claude` 도 작업자·상태를 쓰도록 열쇠를 같이 준다.
+// 작업 공간(ws) = 프로젝트 뿌리 (workspace.js). 작업자는 부모의 ws.
 //   작업자 = delegate.sh 가 쓴 runner 스크립트를 띄운 세션 (Herdr 칸 대신). 지휘자마다 "작업자 띄우기 열쇠"를 환경변수
 //   AK_SERVE_SPAWN 으로 준다 — 이 열쇠로는 자기 아래 작업자 띄우기·상태 보기만 된다 (server.js /local/workers).
 //   서버는 열쇠의 해시만 들고 기록에도 해시만 남긴다. 작업자에게는 열쇠를 주지 않는다 (AK_SERVE_WORKER=1).
@@ -22,6 +25,8 @@ const crypto = require('crypto');
 
 const ENGINES = ['claude', 'codex', 'agy', 'copilot'];
 const KINDS = ['conductor', 'worker'];
+const RUNS = ['kit', 'plain', 'shell'];
+const { wsKey, wsNames, norm } = require('./workspace');
 const DEFAULT_BUFFER = 2 * 1024 * 1024;
 const WORKER_KEEP_MS = 30 * 60 * 1000;   // 끝난 작업자를 목록에 남겨 두는 시간
 const MAX_WORKERS = 8;                   // 지휘자 하나 아래 동시에 도는 작업자 수
@@ -29,7 +34,8 @@ const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
 // 화면(웹·터미널·앱)과 서버 사이 통신 방식의 버전. 메시지 모양을 바꾸면 올린다
 //   1: 1.78~1.80  2: 1.81 — 붙을 때 스냅숏(out.snap), 세션 kind·parent·agent, 이벤트 통로
 // 3: info.modes(키 방식), size.take(배치를 바꾼 창이 크기를 가져감)
-const PROTOCOL = 3;
+// 4: info.run(kit|plain|shell)·ws·wsName, /local/sessions 의 run·reuse(→ existing)
+const PROTOCOL = 4;
 const { trackModes, newModes } = require('./keys');
 
 class Ring {   // 최근 출력만 남기는 글 버퍼 (글자 수 기준)
@@ -60,7 +66,8 @@ class Sessions {
     this.forget = opts.forget || (() => {});
     this.log = opts.log || (() => {});
     this.discoverAfter = opts.discoverAfter || [15e3, 45e3, 120e3, 300e3, 600e3];
-    this.command = opts.command;
+    this.command = opts.command;   // (engine, args, run) → {file, args}
+    this.workspace = opts.workspace || ((cwd) => norm(cwd));
     this.workerCommand = opts.workerCommand || ((runner) => ({ file: 'bash', args: [runner] }));
     this.workerKeepMs = opts.workerKeepMs || WORKER_KEEP_MS;
     this.env = opts.env || ((e) => e);
@@ -77,38 +84,56 @@ class Sessions {
     for (const fn of this.listeners) { try { fn(); } catch (_) {} }
   }
 
-  list() { return [...this.map.values()].map((s) => this.info(s)); }
+  list() {
+    const names = wsNames([...this.map.values()].map((s) => s.ws));
+    return [...this.map.values()].map((s) => ({ ...this.info(s), wsName: names.get(s.ws) || s.wsName }));
+  }
   get(id) { return this.map.get(id); }
   info(s) {
-    return { id: s.id, engine: s.engine, kind: s.kind, parent: s.parent, cwd: s.cwd, title: s.title, agent: s.agent,
+    return { id: s.id, engine: s.engine, kind: s.kind, run: s.run, ws: s.ws, wsName: s.wsName, parent: s.parent, cwd: s.cwd, title: s.title, agent: s.agent,
       status: s.status, exitCode: s.exitCode, from: s.from,
       startedAt: s.startedAt, clients: s.clients.size, cols: s.cols, rows: s.rows, restored: !!s.restored, modes: s.modes };
   }
 
   // args: 엔진 뒤에 붙일 인자 (터미널에서 친 ak claude --resume 등), baseEnv: 터미널 창의 환경 (없으면 agb serve 의 환경)
   // from: 'web' | 'terminal' | 'delegate', kind: 'conductor' | 'worker' (worker 는 parent·runner 필요, engine 은 표시용 이름)
-  create({ engine, cwd, cols, rows, args = [], baseEnv = null, from = 'web', kind = 'conductor', parent = null, runner = null, title = '' }) {
+  // run: kit | plain | shell (맨 위 칸). reuse: 같은 폴더·같은 실행 종류·엔진·인자로 돌고 있는 칸이 있으면 새로 만들지 않고 그것을 돌려준다 (existing: true)
+  create({ engine, cwd, cols, rows, args = [], baseEnv = null, from = 'web', kind = 'conductor', parent = null, runner = null, title = '', run = 'kit', reuse = false }) {
+    if (kind !== 'worker' && !RUNS.includes(run)) throw Object.assign(new Error(`모르는 실행 종류: ${run}`), { status: 400 });
+    if (kind === 'worker') run = 'kit';
+    if (run === 'shell') { engine = 'shell'; args = Array.isArray(args) ? args : []; }
     if (kind === 'worker') {
       if (!/^[a-z][a-z0-9-]{0,19}$/.test(String(engine))) throw Object.assign(new Error(`엔진 이름이 올바르지 않습니다: ${engine}`), { status: 400 });
       if (typeof runner !== 'string' || !runner || runner.length > 1000) throw Object.assign(new Error('runner 가 필요합니다'), { status: 400 });
       const p = this.map.get(parent);
       if (p && [...this.map.values()].filter((x) => x.parent === parent && x.status === 'running').length >= MAX_WORKERS) throw Object.assign(new Error(`작업자는 지휘자 하나에 ${MAX_WORKERS}개까지`), { status: 429 });
-    } else if (!ENGINES.includes(engine)) throw Object.assign(new Error(`모르는 엔진: ${engine}`), { status: 400 });
+    } else if (run !== 'shell' && !ENGINES.includes(engine)) throw Object.assign(new Error(`모르는 엔진: ${engine}`), { status: 400 });
     if (!Array.isArray(args) || args.some((a) => typeof a !== 'string') || args.length > 64) throw Object.assign(new Error('인자가 올바르지 않습니다'), { status: 400 });
     if (baseEnv !== null && (typeof baseEnv !== 'object' || Object.values(baseEnv).some((v) => typeof v !== 'string'))) throw Object.assign(new Error('환경이 올바르지 않습니다'), { status: 400 });
     if (!KINDS.includes(kind)) throw Object.assign(new Error(`모르는 세션 종류: ${kind}`), { status: 400 });
     if (kind === 'worker' && !this.map.has(parent)) throw Object.assign(new Error('작업자의 지휘자 세션이 없습니다'), { status: 404 });
     if (kind !== 'worker') parent = null;
+    if (reuse && kind !== 'worker' && run !== 'shell') {
+      const k = wsKey(cwd), a = JSON.stringify(args);
+      const same = [...this.map.values()].find((x) => x.kind !== 'worker' && x.status === 'running' && x.run === run && x.engine === engine
+        && wsKey(x.cwd) === k && JSON.stringify(x.userArgs || []) === a);
+      if (same) return { ...this.info(same), existing: true };
+    }
+    const userArgs = args.slice();
     let convId = null;
-    if (this.conv && kind === 'conductor') ({ args, convId } = this.conv.prepare(engine, args));
-    const s = this._new({ id: crypto.randomBytes(6).toString('hex'), engine, cwd, args, baseEnv, from, convId, cols, rows, kind, parent, runner: kind === 'worker' ? runner : null });
+    if (this.conv && kind === 'conductor' && run !== 'shell') ({ args, convId } = this.conv.prepare(engine, args));
+    const s = this._new({ id: crypto.randomBytes(6).toString('hex'), engine, cwd, args, baseEnv, from, convId, cols, rows, kind, parent, runner: kind === 'worker' ? runner : null, run, userArgs });
     if (title) s.title = String(title).slice(0, 120);
     this._start(s);
     return this.info(s);
   }
 
-  _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, cols, rows, restored = false, kind = 'conductor', parent = null, runner = null, capHash = null }) {
-    const s = { id, engine, cwd, args, baseEnv, from, convId, restored, kind: KINDS.includes(kind) ? kind : 'conductor', parent: parent || null, runner, capHash,
+  _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, cols, rows, restored = false, kind = 'conductor', parent = null, runner = null, capHash = null, run = 'kit', userArgs = null }) {
+    kind = KINDS.includes(kind) ? kind : 'conductor';
+    const p = kind === 'worker' && parent ? this.map.get(parent) : null;
+    let ws; try { ws = p ? p.ws : this.workspace(cwd); } catch (_) { ws = norm(cwd); }
+    const s = { id, engine, cwd, args, baseEnv, from, convId, restored, kind, parent: parent || null, runner, capHash,
+      run: RUNS.includes(run) ? run : 'kit', userArgs: userArgs || args || [], ws, wsName: require('path').posix.basename(ws) || ws,
       title: '', agent: null, osc: '', modes: newModes(), status: 'starting', exitCode: null,
       startedAt: Date.now(), clients: new Map(), driver: null, cols: cols || 100, rows: rows || 30, pty: null, buf: null, scr: null, timers: [] };
     this._fresh(s);
@@ -127,7 +152,7 @@ class Sessions {
 
   _save(s) {
     if (!this.store) return;
-    try { this.store.save({ id: s.id, engine: s.engine, kind: s.kind, parent: s.parent, runner: s.runner, capHash: s.capHash, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
+    try { this.store.save({ id: s.id, engine: s.engine, kind: s.kind, run: s.run, userArgs: s.userArgs, parent: s.parent, runner: s.runner, capHash: s.capHash, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
     catch (e) { this.log(`세션 기록 실패: ${e.message}`); }
   }
   _drop(s) {
@@ -138,7 +163,7 @@ class Sessions {
 
   // 대화 번호를 모르면 시작 뒤 몇 번 엔진 기록에서 찾아본다
   _discover(s) {
-    if (!this.conv || s.convId || s.kind !== 'conductor') return;
+    if (!this.conv || s.convId || s.kind !== 'conductor' || s.run === 'shell') return;
     const since = s.startedAt;
     for (const ms of this.discoverAfter) {
       s.timers.push(setTimeout(() => {
@@ -172,7 +197,9 @@ class Sessions {
   }
 
   _start(s) {
-    const { file, args } = s.runner ? this.workerCommand(s.runner) : this.command(s.engine, s.args);
+    let file, args;
+    try { ({ file, args } = s.runner ? this.workerCommand(s.runner) : this.command(s.engine, s.args, s.run)); }
+    catch (e) { file = null; args = e; }
     this._fresh(s);
     s.status = 'running'; s.exitCode = null; s.startedAt = Date.now(); s.agent = null; s.osc = ''; s.modes = newModes();
     const env = this.env({ ...(s.baseEnv || process.env), AK_SERVE_SESSION: s.id });
@@ -181,6 +208,7 @@ class Sessions {
     else { const cap = crypto.randomBytes(24).toString('base64url'); s.capHash = sha(cap); env.AK_SERVE_SPAWN = cap; }
     let pty;
     try {
+      if (!file) throw args;
       pty = this.startPty(file, args, { id: s.id, cwd: s.cwd, env, cols: s.cols, rows: s.rows });
     } catch (e) {
       s.status = 'exited'; s.exitCode = -1;
@@ -362,4 +390,4 @@ function parseAgent(body, prev) {
 
 function clamp(n, lo, hi) { n = Math.floor(Number(n) || 0); return Math.max(lo, Math.min(hi, n)); }
 
-module.exports = { Sessions, Ring, ENGINES, KINDS, PROTOCOL, MAX_WORKERS, parseAgent };
+module.exports = { Sessions, Ring, ENGINES, KINDS, RUNS, PROTOCOL, MAX_WORKERS, parseAgent };

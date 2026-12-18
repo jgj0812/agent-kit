@@ -127,7 +127,7 @@ fi
 case "$tool" in
   claude|codex|agy|copilot)
     _print=0; for _a in "$@"; do [[ "$_a" == --print ]] && _print=1; [[ "$_a" == -- ]] && break; done
-    if [[ -z "${AK_SERVE_SESSION:-}" && $_print == 0 && -t 0 && -t 1 && -f "$BIN/serve-attach.js" ]]; then
+    if [[ -z "${AK_SERVE_SESSION:-}" && -z "${AK_NO_ATTACH:-}" && $_print == 0 && -t 0 && -t 1 && -f "$BIN/serve-attach.js" ]]; then
       node "$BIN/serve-attach.js" "$tool" "$@"; _rc=$?
       (( _rc == 90 )) || exit $_rc
     fi;;

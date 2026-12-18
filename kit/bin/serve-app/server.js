@@ -109,7 +109,12 @@ function createServer(o) {
     }
     const sm = p.match(/^\/api\/sessions\/([0-9a-f]{12})(?:\/(restart|kill))?$/);
     if (sm) {
-      if (req.method === 'POST' && sm[2] === 'restart') return send(res, 200, { session: sessions.restart(sm[1]) });
+      if (req.method === 'POST' && sm[2] === 'restart') {
+        // 셸·키트 없는 엔진은 이 PC 터미널에서만 띄운다 — 폰·웹에서 다시 시작하는 것도 막는다
+        const t = sessions.get(sm[1]);
+        if (t && t.run && t.run !== 'kit') return send(res, 403, { error: '셸·키트 없는 엔진 칸은 이 PC 터미널에서만 다시 열 수 있습니다' });
+        return send(res, 200, { session: sessions.restart(sm[1]) });
+      }
       if (req.method === 'POST' && sm[2] === 'kill') return send(res, 200, { session: sessions.kill(sm[1]) });
       if (req.method === 'DELETE' && !sm[2]) { sessions.remove(sm[1]); return send(res, 200, { ok: true }); }
     }
@@ -153,10 +158,12 @@ function createServer(o) {
     if (p === '/local/sessions' && req.method === 'POST') {
       const body = await readJson(req);
       const cwd = projects.check(body.cwd);
-      const s = sessions.create({ engine: String(body.engine || ''), cwd, cols: body.cols, rows: body.rows, args: body.args || [], baseEnv: body.env || null, from: 'terminal' });
-      projects.add(cwd);
-      log(`세션 시작(터미널): ${s.engine} · ${cwd}`);
-      return send(res, 200, { session: s });
+      // run: kit(기본) | plain(키트 없는 엔진) | shell — plain·shell 은 이 PC 터미널에서만 (웹 /api 는 kit 만)
+      const run = body.run === undefined ? 'kit' : String(body.run);
+      const s = sessions.create({ engine: String(body.engine || ''), cwd, cols: body.cols, rows: body.rows, args: body.args || [], baseEnv: body.env || null, from: 'terminal', run, reuse: body.reuse === true });
+      const { existing, ...session } = s;
+      if (!existing) { projects.add(cwd); log(`세션 시작(터미널): ${s.run} ${s.engine} · ${cwd}`); }
+      return send(res, 200, { session, existing: !!existing });
     }
     const sm = p.match(/^\/local\/sessions\/([0-9a-f]{12})$/);
     if (sm && req.method === 'DELETE') { sessions.remove(sm[1]); return send(res, 200, { ok: true }); }

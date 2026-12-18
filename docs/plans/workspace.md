@@ -26,7 +26,7 @@
 
 ## 단계
 
-### 1-A 서버·`agb` 명령 (1.88.0) — 지금 칸 화면 그대로 쓰면서 새 명령부터
+### 1-A 서버·`agb` 명령 (1.88.0) — 지금 칸 화면 그대로 쓰면서 새 명령부터 — 완료
 - `sessions.js`: `run` 필드(`kit|plain|shell`, 기본 `kit` — 저장된 예전 세션도 kit), `ws` 계산(`git rev-parse --git-common-dir` 를 서버에서 한 번), 명령 만들기:
   - kit: 지금 그대로 `bash ak <엔진> 인자`
   - plain: 엔진 실행 파일을 직접 (찾기는 `ak` 의 `resolve_bin`/`delegate.sh --which` 재사용 — Codex 처럼 경로가 까다로운 엔진). 키트 규칙·스킬·worktree 인자 없음
@@ -39,7 +39,7 @@
 - `/local/sessions` POST 에 `run`. `shell`·`plain` 은 `/local`(이 PC 열쇠)만, 웹 `/api` 는 지금처럼 kit 만
 - 같은 명령 확인: 돌고 있는 세션 중 `cwd·run·엔진·인자` 가 같으면 새로 만들지 않고 `{ existing: true, session }`
 - 세션 목록·`info` 에 `run`·`ws`·`wsName`(폴더 이름, 같은 이름이면 부모 폴더까지) → 통신 버전 4
-- `kit/bin/agb`: `agb <엔진>` → plain, `agb ak <엔진> [인자]` → kit. `ak` 뒤에 엔진이 아닌 키트 명령(`agb ak status` 등)은 칸에서 `ak <명령>` 을 실행하는 shell 칸 (끝나면 결과를 보고 x 로 닫음)
+- `kit/bin/agb`: `agb <엔진>` → plain, `agb ak <엔진> [인자]` → kit. `ak` 뒤에 엔진이 아닌 키트 명령(`agb ak status` 등)은 이 터미널에서 바로 `ak <명령>` (구현 때 바꿈: 칸으로 띄우면 끝나는 순간 창이 닫혀 결과를 못 봄)
 - `serve-attach.js` 를 `agb` 가 같이 쓴다 (서버 없으면 띄우기·준비물 없으면 안내). 준비물이 없을 때 `agb claude` 는 그냥 이 터미널에서 실행 + 하루 한 번 안내
 - `agb` 만 쳤을 때:
   - 지금 폴더에 이미 작업 공간(돌고 있는 칸)이 있으면 그것을 연다

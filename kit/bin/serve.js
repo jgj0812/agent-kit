@@ -12,7 +12,8 @@
 //   agb attach [세션]                  (터미널에서) 열린 세션에 다시 붙기
 // 터미널에서 친 ak claude·ak codex·ak agy·ak copilot 은 이 서버 아래에서 뜬다 (serve-attach.js). Ctrl+] 로 창만 떼기.
 // 설정(agents.conf): SERVE_PORT(기본 7317), SERVE_BIND(예: WireGuard 주소만), SERVE_HOSTS(주소창에 쓸 이름, 쉼표),
-//   SERVE_HTTPS="on"(Tailscale HTTPS 로 띄우기), SERVE_ATTACH="off"(ak <엔진> 을 예전처럼 터미널에서 바로 실행)
+//   SERVE_HTTPS="on"(Tailscale HTTPS 로 띄우기), SERVE_ATTACH="off"(ak <엔진> 을 예전처럼 터미널에서 바로 실행),
+//   SERVE_SHELL(칸 셸 — 비우면 OS 기본: macOS·Linux 로그인 셸, Windows pwsh→powershell. 칸을 열 때마다 읽음)
 // 종료코드: 0 정상, 1 서버 없음(status·stop), 2 사용법, 3 열 수 없음(에이전트 안·터미널 아님·준비물 없음·Tailscale 없음)
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), crypto = require('crypto');
@@ -47,12 +48,19 @@ if (opt.cmd === 'help') {
 }
 
 // ---- 설정 ----
+// 값: '…' 이나 "…" 로 감쌌으면 바깥 따옴표만 벗긴다 (안의 따옴표는 그대로 — SERVE_SHELL='"C:\Program Files\…\bash.exe" -l'). 아니면 # 뒤는 주석
+function confValue(v) {
+  v = v.trim();
+  const q = v[0];
+  if ((q === "'" || q === '"') && v.lastIndexOf(q) > 0) return v.slice(1, v.lastIndexOf(q)).trim();
+  return v.replace(/\s+#.*$/, '').trim();
+}
 function readConf() {
   const out = {};
   try {
     for (const line of fs.readFileSync(path.join(KIT, 'agents.conf'), 'utf8').split(/\r?\n/)) {
-      const m = line.match(/^\s*(SERVE_[A-Z_]+)=["']?([^"'#]*?)["']?\s*(?:#.*)?$/);
-      if (m) out[m[1]] = m[2].trim();
+      const m = line.match(/^\s*(SERVE_[A-Z_]+)=(.*)$/);
+      if (m) out[m[1]] = confValue(m[2]);
     }
   } catch (_) {}
   return out;
@@ -176,7 +184,7 @@ async function printStatus(d) {
   say(list.length ? `  열린 세션 ${list.length}개:` : '  열린 세션 없음');
   const order = [...list.filter((x) => x.kind !== 'worker' || !list.some((p) => p.id === x.parent))];
   for (const x of [...order]) order.splice(order.indexOf(x) + 1, 0, ...list.filter((w) => w.kind === 'worker' && w.parent === x.id));
-  for (const x of order) say(`    ${x.kind === 'worker' ? '└ ' : ''}${x.id}  ${x.engine.padEnd(7)} ${x.status === 'exited' ? '끝남' : '실행 중'}  ${path.basename(x.cwd)}  ${x.title || ''}  (보는 곳 ${x.clients})`);
+  for (const x of order) say(`    ${x.kind === 'worker' ? '└ ' : ''}${x.id}  ${(x.run === 'plain' ? x.engine + '(키트X)' : x.engine).padEnd(11)} ${x.status === 'exited' ? '끝남' : '실행 중'}  ${path.basename(x.cwd)}  ${x.title || ''}  (보는 곳 ${x.clients})`);
   const mine = fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim();
   if (s.needSetup) say('  ⚠ 준비물이 예전 것입니다 — agb serve --setup 뒤 agb serve stop → agb serve 하면 새 기능(서버 쪽 화면 상태)이 켜집니다.');
   if (s.version !== mine) say(`  ⚠ 서버가 예전 버전(${s.version})입니다. agb serve stop 뒤 다시 agb serve (설치 ${mine}). 열린 세션은 그대로 이어집니다.`);
@@ -249,6 +257,9 @@ async function runDaemon() {
   const { findTailscale, startTailscale } = require(path.join(APP, 'tailscale.js'));
   const bash = require('./gitbash')();
   const akScript = path.join(KIT, 'bin', 'ak').replace(/\\/g, '/');
+  const agbScript = path.join(KIT, 'bin', 'agb').replace(/\\/g, '/');
+  const { shellCommand } = require(path.join(APP, 'shell.js'));
+  const { workspaceOf } = require(path.join(APP, 'workspace.js'));
   const version = fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim();
   const hosts = String(conf.SERVE_HOSTS || '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -268,7 +279,11 @@ async function runDaemon() {
   const hs = hostSpawner({ stateDir: STATE, ptyModule: path.join(CACHE, 'node_modules', 'node-pty'), node: process.execPath, log: logLine });
   const sessions = new Sessions({
     startPty: hs.startPty, forget: hs.forget, store, conv, log: logLine, screen: scr.make,
-    command: (engine, args) => ({ file: bash, args: [akScript, engine, ...(args || [])] }),
+    // kit: 키트 지휘자(ak <엔진>) · plain: 키트 없는 엔진 (agb 가 실행 파일을 찾아 바로 실행) · shell: OS 기본 셸 (SERVE_SHELL)
+    command: (engine, args, run) => run === 'shell' ? shellCommand({ conf: readConf().SERVE_SHELL || '' })
+      : run === 'plain' ? { file: bash, args: [agbScript, '__exec', engine, ...(args || [])] }
+      : { file: bash, args: [akScript, engine, ...(args || [])] },
+    workspace: (cwd) => workspaceOf(cwd),
     workerCommand: (runner) => ({ file: bash, args: [runner] }),   // 위임 작업자: delegate.sh 가 쓴 runner
     env: (e) => { const x = { ...e, TERM: 'xterm-256color', COLORTERM: 'truecolor' }; for (const v of drop) delete x[v]; return x; },
   });
@@ -329,7 +344,7 @@ async function runDaemon() {
       const got = await hs.attach(m.id);
       if (got && got.handle) { sessions.adopt(m, got); logLine(`세션 다시 붙음: ${m.engine} ${m.id}`); }
       else if (got && got.status === 'exited') { store.remove(m.id); hs.forget(m.id); }
-      else if (m.kind === 'worker') { hs.forget(m.id); store.remove(m.id); }   // 작업자는 다시 열지 않는다 (기다리던 delegate.sh 도 없음)
+      else if (m.kind === 'worker' || m.run === 'shell') { hs.forget(m.id); store.remove(m.id); }   // 작업자(기다리던 delegate.sh 도 없음)·셸은 다시 열지 않는다
       else { hs.forget(m.id); store.remove(m.id); sessions.restore(m); logLine(`세션 이어 엶: ${m.engine} ${m.id}${m.convId ? ' 대화 ' + m.convId : ' (가장 최근 대화)'}`); }
     } catch (e) { logLine(`세션 되살리기 실패 ${m.id}: ${e.message}`); }
   }

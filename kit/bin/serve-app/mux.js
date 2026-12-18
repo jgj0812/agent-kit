@@ -376,14 +376,16 @@ class Mux {
 
   _titleBar(p, w) {
     const focused = p.id === this.focus;
-    const name = p.main ? (p.info.engine || '') : `${p.info.engine || ''}`;
+    // 칸 종류: 작업자 · 키트 지휘자 · 키트 없는 엔진 · 셸 (info.run — 예전 서버는 없음 = 지휘자)
+    const kind = p.info.kind === 'worker' || !p.main && p.info.parent ? '작업자' : p.info.run === 'plain' ? '엔진(키트 없음)' : p.info.run === 'shell' ? '셸' : '지휘자';
+    const name = p.info.run === 'shell' ? '' : (p.info.engine || '');
     const title = clean(p.info.title);
     let badge = '', bs = '';
     if (p.exited) { badge = ` 끝남(${p.code == null ? '?' : p.code}) `; bs = p.code === 0 ? '30;47' : '97;41'; }
     else if (p.info.agent && STATES[p.info.agent.state]) { badge = ` ${STATES[p.info.agent.state][0]} `; bs = STATES[p.info.agent.state][1]; }
     if (p.scroll) { badge = ` 스크롤 ↑${p.scroll} ` + badge; bs = bs || '30;47'; }
     const bw = textWidth(badge);
-    const left = fit(` ${p.num} ${p.main ? '지휘자' : '작업자'} · ${name}${title ? ' · ' + title : ''} `, Math.max(0, w - bw));
+    const left = fit(` ${p.num} ${kind}${name ? ' · ' + name : ''}${title ? ' · ' + title : ''} `, Math.max(0, w - bw));
     const style = focused ? '\x1b[0;30;46m' : '\x1b[0;37;100m';
     return style + left + (badge && bw <= w ? `\x1b[0;${bs}m` + badge : '') + '\x1b[0m';
   }

@@ -44,7 +44,9 @@
 
   // ---------------- 세션 목록 ----------------
   const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || p;
-  const NAMES = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', copilot: 'Copilot' };
+  const NAMES = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity', copilot: 'Copilot', shell: '셸' };
+  // 실행 종류 표시 (AI공방 1.88~): 키트 없는 엔진·셸은 이 PC 터미널에서만 만든다
+  const RUN = { plain: ' (키트 없음)', shell: '' };
   const STATES = { working: '작업 중', blocked: '사람 필요', done: '끝냄', error: '실패', idle: '쉼' };
   // 지휘자 다음에 그 작업자들 (작업자는 들여쓰기)
   function ordered(sessions) {
@@ -81,12 +83,12 @@
         t.append(b);
       }
       const d = document.createElement('div'); d.className = 'd';
-      d.textContent = `${s.kind === 'worker' ? '작업자 · ' : ''}${NAMES[s.engine] || s.engine} · ${base(s.cwd)}${s.from === 'terminal' ? ' · 터미널' : ''}${s.restored ? ' · 이어 엶' : ''}${s.status === 'exited' ? ' · 끝남' : ''}${s.clients ? ` · 보는 기기 ${s.clients}` : ''}`;
+      d.textContent = `${s.kind === 'worker' ? '작업자 · ' : ''}${NAMES[s.engine] || s.engine}${RUN[s.run] || ''} · ${base(s.cwd)}${s.from === 'terminal' ? ' · 터미널' : ''}${s.restored ? ' · 이어 엶' : ''}${s.status === 'exited' ? ' · 끝남' : ''}${s.clients ? ` · 보는 기기 ${s.clients}` : ''}`;
       main.append(t, d); main.onclick = () => route('s=' + s.id);
       const del = document.createElement('button');
       del.textContent = s.status === 'exited' ? '지우기' : '끝내기';
       del.onclick = async () => {
-        if (s.status !== 'exited' && !confirm(`${NAMES[s.engine]} 세션을 끝낼까요? 진행 중인 작업이 멈춥니다.`)) return;
+        if (s.status !== 'exited' && !confirm(`${NAMES[s.engine] || s.engine} 세션을 끝낼까요? 진행 중인 작업이 멈춥니다.`)) return;
         try { if (s.status === 'exited') await api('DELETE', `/api/sessions/${s.id}`); else await api('POST', `/api/sessions/${s.id}/kill`); } catch (e) { alert(e.message); }
         loadHome();
       };
@@ -188,7 +190,7 @@
         $('heading').textContent = m.session.title || NAMES[engine] || engine;
         $('approve-key').textContent = engine === 'codex' ? '$ak:approve' : '/ak:approve';
         if (m.session.cols && m.session.rows) term.resize(m.session.cols, m.session.rows);
-        $('restart').hidden = m.session.kind === 'worker';   // 작업자는 지휘자가 다시 위임한다
+        $('restart').hidden = m.session.kind === 'worker' || (m.session.run && m.session.run !== 'kit');   // 작업자는 지휘자가 다시 위임, 셸·키트 없는 엔진은 PC 터미널에서만
         setEnded(m.session.status === 'exited', m.session.exitCode);
       } else if (m.t === 'out') { if (m.snap) term.reset(); term.write(m.d); }   // snap: 붙자마자 받는 지금 화면 한 장
       else if (m.t === 'size') { if (term.cols !== m.cols || term.rows !== m.rows) term.resize(m.cols, m.rows); }

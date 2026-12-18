@@ -274,7 +274,7 @@ async function httpChecks() {
   c = await open({ 'x-ak-local': 'X'.repeat(43) }, '/local/events');
   check('이벤트: 열쇠가 틀리면 거부 (이 PC)', !c.ok && c.status === 403);
   c = await open({ Origin: origin.Origin, Cookie: cookie }, '/ws/events');
-  check('이벤트: 연결하면 버전과 목록', c.ok && (await new Promise((r) => setTimeout(r, 150)), c.got[0] && c.got[0].t === 'hello' && c.got[0].protocol === 3 && c.got[1].t === 'sessions' && c.got[1].sessions.some((x) => x.id === s2.id)), JSON.stringify(c.got).slice(0, 200));
+  check('이벤트: 연결하면 버전과 목록', c.ok && (await new Promise((r) => setTimeout(r, 150)), c.got[0] && c.got[0].t === 'hello' && c.got[0].protocol === 4 && c.got[1].t === 'sessions' && c.got[1].sessions.some((x) => x.id === s2.id)), JSON.stringify(c.got).slice(0, 200));
   if (c.ok) {
     const n0 = c.got.length;
     p2.emit('\x1b]7501;state=blocked:app=codex\x07');
@@ -287,7 +287,7 @@ async function httpChecks() {
   check('이벤트: 이 PC 터미널(열쇠)로 연결', lc.ok);
   if (lc.ok) lc.w.close();
   r = await request(port, 'GET', '/api/me');
-  check('HTTP: /api/me 에 통신 버전', r.status === 200 && JSON.parse(r.body).protocol === 3);
+  check('HTTP: /api/me 에 통신 버전', r.status === 200 && JSON.parse(r.body).protocol === 4);
   server.close();
 }
 
@@ -549,7 +549,7 @@ async function persistChecks() {
 async function screenChecks() {
   const { PROTOCOL, parseAgent } = require(path.join(APP, 'sessions.js'));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  check('통신 버전 3', PROTOCOL === 3);
+  check('통신 버전 4', PROTOCOL === 4);
   // 가짜 화면: 스냅숏은 "요청한 때까지 쓴 것"만 (진짜 xterm 처럼), 답은 조금 뒤에
   const screens = [];
   const fakeScreen = (c, r) => { const sc = { data: '', size: [c, r], write(d) { sc.data += d; }, resize(c2, r2) { sc.size = [c2, r2]; },
@@ -567,7 +567,7 @@ async function screenChecks() {
   await wait(60);
   const outs = A.got.filter((m) => m.t === 'out');
   check('붙기: info(버전) → 지금 화면 한 장 → 그 뒤 출력, 겹침·빠짐 없음',
-    A.got[0].t === 'info' && A.got[0].protocol === 3 && outs.length === 2 && outs[0].snap === true && outs[0].d === '[SNAP]앞 출력 ' && outs[1].d === '붙는 중 출력' && !outs[1].snap,
+    A.got[0].t === 'info' && A.got[0].protocol === 4 && outs.length === 2 && outs[0].snap === true && outs[0].d === '[SNAP]앞 출력 ' && outs[1].d === '붙는 중 출력' && !outs[1].snap,
     JSON.stringify(A.got));
   p.emit('나중');
   check('붙은 뒤: 바로 보냄', A.got[A.got.length - 1].d === '나중');
@@ -646,8 +646,111 @@ async function screenChecks() {
   check('진짜 화면 상태: 출력 전체보다 작음 (화면 한 장)', snap && snap.d.length < big.length * 2);
 }
 
+// AI공방 1.88: 실행 종류(kit·plain·shell)·작업 공간·같은 명령 다시 쓰기·셸 고르기
+async function runChecks() {
+  const W = require(path.join(APP, 'workspace.js'));
+  const gitOk = (out) => () => out, gitNo = () => { throw new Error('not a repo'); };
+  W.workspaceOf('/tmp/x'); // 캐시 초기화용 아님 — 아래는 다른 폴더라 캐시와 안 겹침
+  check('작업 공간: git 이면 메인 체크아웃 (worktree 도)', W.workspaceOf(path.join(TMP, 'wt-a'), { exec: gitOk(path.join(TMP, 'main-r', '.git') + '\n') }) === W.norm(path.join(TMP, 'main-r')));
+  check('작업 공간: git 이 아니면 그 폴더', W.workspaceOf(path.join(TMP, 'plain-b'), { exec: gitNo }) === W.norm(path.join(TMP, 'plain-b')));
+  const nm = W.wsNames(['/a/x/proj', '/b/y/proj', '/c/solo']);
+  check('작업 공간 이름: 같은 이름이면 부모 폴더까지', nm.get('/a/x/proj') === 'x/proj' && nm.get('/b/y/proj') === 'y/proj' && nm.get('/c/solo') === 'solo', JSON.stringify([...nm]));
+  check('작업 공간 비교: Windows 는 대소문자 무시', W.wsKey('C:/Users/A/p', 'win32') === W.wsKey('c:/users/a/P', 'win32'));
+
+  const { shellCommand, splitArgs } = require(path.join(APP, 'shell.js'));
+  const fsOf = (files) => (f) => files.includes(String(f).replace(/\\/g, '/'));
+  const winEnv = { Path: 'C:\\pw;C:\\Windows\\System32', PATHEXT: '.EXE;.CMD', SystemRoot: 'C:\\Windows', ComSpec: 'C:\\Windows\\System32\\cmd.exe' };
+  let c = shellCommand({ platform: 'win32', env: winEnv, exists: fsOf(['C:/pw/pwsh.EXE']) });
+  check('셸(Windows): pwsh 가 있으면 PowerShell 7 (-NoLogo)', c.name === 'pwsh' && c.args.join() === '-NoLogo', JSON.stringify(c));
+  c = shellCommand({ platform: 'win32', env: winEnv, exists: fsOf(['C:/Windows/System32/powershell.EXE']) });
+  check('셸(Windows): 없으면 Windows PowerShell', c.name === 'powershell', JSON.stringify(c));
+  c = shellCommand({ platform: 'win32', env: winEnv, conf: 'cmd', exists: fsOf(['C:/Windows/System32/cmd.EXE']) });
+  check('셸(Windows): SERVE_SHELL=cmd', c.name === 'cmd' && c.args.length === 0, JSON.stringify(c));
+  c = shellCommand({ platform: 'win32', env: winEnv, conf: 'bash', gitbash: () => 'C:/Git/bin/bash.exe' });
+  check('셸(Windows): bash 는 Git Bash (WSL 아님), 로그인 셸', c.file === 'C:/Git/bin/bash.exe' && c.args.join() === '-l', JSON.stringify(c));
+  c = shellCommand({ platform: 'win32', env: winEnv, conf: '"C:\\Program Files\\Git\\bin\\bash.exe" --login -i', exists: () => true });
+  check('셸: 경로(빈칸 따옴표)+인자 그대로', c.file === 'C:\\Program Files\\Git\\bin\\bash.exe' && c.args.join(' ') === '--login -i', JSON.stringify(c));
+  c = shellCommand({ platform: 'darwin', env: { SHELL: '/bin/zsh', PATH: '/usr/bin' }, exists: (f) => f === '/bin/zsh' });
+  check('셸(macOS): 로그인 셸 $SHELL -l', c.file === '/bin/zsh' && c.args.join() === '-l', JSON.stringify(c));
+  c = shellCommand({ platform: 'linux', env: { PATH: '/usr/bin' }, exists: () => false });
+  check('셸(Linux): $SHELL 이 없으면 /bin/sh -l', c.file === '/bin/sh' && c.args.join() === '-l', JSON.stringify(c));
+  let threw = false; try { shellCommand({ platform: 'linux', env: { PATH: '/usr/bin' }, conf: 'nosuchsh', exists: () => false }); } catch (e) { threw = /찾지 못했습니다/.test(e.message); }
+  check('셸: 없는 셸 이름은 알림', threw);
+  check('셸: 인자 나누기 (따옴표)', JSON.stringify(splitArgs('a "b c" d')) === '["a","b c","d"]');
+
+  const ptys = [], calls = [];
+  const S = new Sessions({ startPty: fakeSpawner(ptys), workspace: (cwd) => W.norm(path.dirname(cwd)),
+    command: (e, a = [], run) => { calls.push([e, run]); return run === 'shell' ? { file: 'pwsh', args: ['-NoLogo'] } : { file: 'bash', args: [run === 'plain' ? 'agb' : 'ak', ...(run === 'plain' ? ['__exec'] : []), e, ...a] }; } });
+  const dirA = path.join(TMP, 'projA', 'sub');
+  const k = S.create({ engine: 'claude', cwd: dirA, run: 'kit', from: 'terminal' });
+  check('실행 종류: kit 은 ak <엔진> (기본)', k.run === 'kit' && ptys[0].args.join(' ') === 'ak claude' && k.ws === W.norm(path.join(TMP, 'projA')) && k.wsName === 'projA', JSON.stringify(k));
+  const pl = S.create({ engine: 'claude', cwd: dirA, run: 'plain', from: 'terminal', args: ['--model', 'x'], reuse: true });
+  check('실행 종류: plain 은 agb __exec <엔진> (키트 없이), 같은 폴더에 키트 지휘자가 있어도 새 칸', !pl.existing && pl.run === 'plain' && ptys[1].args.join(' ') === 'agb __exec claude --model x' && ptys.length === 2, JSON.stringify(pl));
+  check('실행 종류: plain 도 작업자 열쇠를 받음 (상태 알리기용)', !!ptys[1].opts.env.AK_SERVE_SPAWN && !ptys[1].opts.env.AK_SERVE_WORKER);
+  const again = S.create({ engine: 'claude', cwd: dirA, run: 'plain', from: 'terminal', args: ['--model', 'x'], reuse: true });
+  check('같은 명령: 같은 폴더·종류·엔진·인자면 새로 안 만들고 그 칸 (existing)', again.existing === true && again.id === pl.id && ptys.length === 2, JSON.stringify(again));
+  const other = S.create({ engine: 'claude', cwd: dirA, run: 'plain', from: 'terminal', args: [], reuse: true });
+  check('같은 명령: 인자가 다르면 새 칸', !other.existing && other.id !== pl.id && ptys.length === 3);
+  const noReuse = S.create({ engine: 'claude', cwd: dirA, run: 'plain', from: 'terminal', args: ['--model', 'x'] });
+  check('같은 명령: reuse 없이 부르면(ak claude) 늘 새 칸', !noReuse.existing && ptys.length === 4);
+  ptys[1].end(0); ptys[3].end(0);   // 같은 명령으로 띄운 칸 둘 다 끝냄
+  const after = S.create({ engine: 'claude', cwd: dirA, run: 'plain', from: 'terminal', args: ['--model', 'x'], reuse: true });
+  check('같은 명령: 끝난 칸은 다시 쓰지 않음', !after.existing && after.id !== pl.id);
+  const sh = S.create({ engine: 'anything', cwd: dirA, run: 'shell', from: 'terminal', args: ['-c', 'evil'], reuse: true });
+  check('셸 칸: 엔진·인자는 무시하고 SERVE_SHELL 명령 (셸은 다시 쓰지 않음)', sh.run === 'shell' && sh.engine === 'shell' && ptys[ptys.length - 1].file === 'pwsh' && calls[calls.length - 1][1] === 'shell', JSON.stringify(sh));
+  const sh2 = S.create({ engine: 'shell', cwd: dirA, run: 'shell', from: 'terminal', reuse: true });
+  check('셸 칸: 같은 폴더에서 또 열면 새 셸', !sh2.existing && sh2.id !== sh.id);
+  threw = false; try { S.create({ engine: 'claude', cwd: dirA, run: 'root' }); } catch (e) { threw = e.status === 400; }
+  check('실행 종류: 모르는 값 거부', threw);
+  threw = false; try { S.create({ engine: 'bash', cwd: dirA, run: 'plain' }); } catch (e) { threw = e.status === 400; }
+  check('plain: 엔진 넷만', threw);
+  const w = S.create({ kind: 'worker', parent: sh.id, engine: 'codex', runner: 'r.sh', cwd: path.join(TMP, 'elsewhere', 'wt'), from: 'delegate' });
+  check('작업자: 셸 칸(그 안에서 친 ak claude) 아래에도, 작업 공간은 부모 것', w.kind === 'worker' && w.ws === sh.ws, JSON.stringify(w));
+  const B = S.create({ engine: 'codex', cwd: path.join(TMP, 'other', 'projA', 'x'), run: 'kit' });
+  const L1 = S.list();
+  check('목록: 같은 폴더 이름의 다른 작업 공간은 부모 폴더까지', L1.find((x) => x.id === k.id).wsName.endsWith('/projA') && L1.find((x) => x.id === B.id).wsName === 'other/projA' || L1.find((x) => x.id === B.id).wsName.endsWith('/projA'), JSON.stringify(L1.map((x) => x.wsName)));
+  const meta = []; const S2 = new Sessions({ startPty: fakeSpawner([]), command: () => ({ file: 'bash', args: [] }), store: { save: (m) => meta.push(m), remove() {}, list: () => [] } });
+  S2.create({ engine: 'claude', cwd: dirA, run: 'plain', args: ['-x'] });
+  check('기록: run·처음 인자(userArgs)를 남김 (환경은 안 남김)', meta[0].run === 'plain' && JSON.stringify(meta[0].userArgs) === '["-x"]' && !('baseEnv' in meta[0]), JSON.stringify(meta[0]));
+  const S3 = new Sessions({ startPty: fakeSpawner([]), command: () => { throw new Error('셸을 찾지 못했습니다: zz'); } });
+  const bad = S3.create({ engine: 'shell', cwd: dirA, run: 'shell' });
+  check('셸을 못 찾으면 칸에 이유를 보여 주고 끝남 (서버는 계속)', bad.status === 'exited' && /셸을 찾지 못했습니다/.test(S3.get(bad.id).buf.text()), bad.status);
+
+  // HTTP: plain·shell 은 이 PC 열쇠(/local)로만, 웹 다시 시작도 막음
+  const LOCAL = 'Q'.repeat(43);
+  const auth = new Auth({ dir: path.join(TMP, 'runhttp') });
+  const hp = [];
+  const HS = new Sessions({ startPty: fakeSpawner(hp), command: (e, a = [], run) => ({ file: 'bash', args: [run || 'kit', e, ...a] }) });
+  const server = createServer({ sessions: HS, auth, WebSocketServer: StubWss, webDir: path.join(APP, 'web'), vendor: {}, projects: projectStore(path.join(TMP, 'runhttp'), TMP), version: 't', local: { token: LOCAL, status: () => ({ pid: 1 }), stop() {} } });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const L = { 'x-ak-local': LOCAL, 'Content-Type': 'application/json' };
+  let r = await request(port, 'POST', '/local/sessions', { headers: L, body: { run: 'plain', engine: 'codex', cwd: TMP, reuse: true } });
+  check('local: plain 세션', r.status === 200 && r.json.session.run === 'plain' && r.json.existing === false && hp[0].args[0] === 'plain', JSON.stringify(r.json));
+  r = await request(port, 'POST', '/local/sessions', { headers: L, body: { run: 'plain', engine: 'codex', cwd: TMP, reuse: true } });
+  check('local: 같은 명령이면 existing: true (새 칸 없음)', r.status === 200 && r.json.existing === true && hp.length === 1 && !('existing' in r.json.session));
+  r = await request(port, 'POST', '/local/sessions', { headers: L, body: { run: 'shell', cwd: TMP } });
+  const shid = r.json && r.json.session.id;
+  check('local: 셸 세션', r.status === 200 && r.json.session.run === 'shell' && hp[1].args[0] === 'shell');
+  r = await request(port, 'POST', '/local/sessions', { headers: L, body: { engine: 'claude', cwd: TMP } });
+  check('local: run 없으면 예전처럼 키트 지휘자', r.status === 200 && r.json.session.run === 'kit');
+  auth.decide(auth.startPairing({ name: 'p' }).pairId, true);
+  const dev = auth.listDevices ? null : null; void dev;
+  const pr = auth.startPairing({ name: '폰2' }); auth.decide(pr.pairId, true);
+  const origin = { Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json' };
+  r = await request(port, 'GET', `/api/pair/${pr.pairId}`);
+  const cookie = String((r.headers['set-cookie'] || [''])[0]).split(';')[0];
+  const authed = { ...origin, Cookie: cookie };
+  r = await request(port, 'POST', '/api/sessions', { headers: authed, body: { run: 'shell', engine: 'claude', cwd: TMP } });
+  check('웹: run 을 보내도 키트 지휘자만 (셸·plain 은 못 만듦)', r.status === 200 && r.json.session.run === 'kit' && hp[hp.length - 1].args[0] === 'kit', JSON.stringify(r.json && r.json.session));
+  hp[1].end(0);
+  r = await request(port, 'POST', `/api/sessions/${shid}/restart`, { headers: authed });
+  check('웹: 끝난 셸 칸 다시 시작 거부', r.status === 403 && HS.get(shid).status === 'exited', String(r.status));
+  await new Promise((r2) => server.close(r2));
+}
+
 (async () => {
-  try { await httpChecks(); await persistChecks(); await screenChecks(); await workerChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
+  try { await runChecks(); await httpChecks(); await persistChecks(); await screenChecks(); await workerChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}
   process.exit(failed ? 1 : 0);
 })();

@@ -3311,7 +3311,7 @@ g_serve() {
   [[ ! -e "$KIT/state/serve/daemon.json" ]] && ok "거부할 때 서버를 띄우지 않음" || bad "거부했는데 daemon.json 이 생김"
   run bash "$KIT/bin/ak" claude </dev/null; has "키 입력 창이 아니면 ak claude 는 예전처럼 바로 실행 (ak serve 거치지 않음)" "키트 스킬 플러그인이 없음" -
   hasnt "ak serve 를 띄우지 않음" "serve 를 뒤에서" -
-  has "ak 에 ak serve 우회 조건(AK_SERVE_SESSION·키 입력 창)" 'AK_SERVE_SESSION:-}" && \$_print == 0 && -t 0 && -t 1' "$KIT/bin/ak"
+  has "ak 에 ak serve 우회 조건(AK_SERVE_SESSION·AK_NO_ATTACH·키 입력 창)" 'AK_SERVE_SESSION:-}" && -z "\$\{AK_NO_ATTACH:-}" && \$_print == 0 && -t 0 && -t 1' "$KIT/bin/ak"
 
   section "AI공방(agb) — 대문 명령"
   run bash "$KIT/bin/agb" --help; expect_rc 0 "agb 도움말"; has "agb 도움말: serve·attach·update" "agb serve.*" -; has "agb 도움말에 attach" "agb attach" -
@@ -3320,7 +3320,19 @@ g_serve() {
   run env AK_CONDUCTOR=claude bash "$KIT/bin/agb" serve; expect_rc 3 "agb serve: 에이전트 안에서 거부"
   run env AK_CONDUCTOR=claude bash "$KIT/bin/agb" attach; expect_rc 3 "agb attach: 에이전트 안에서 거부"
   run bash "$KIT/bin/agb" attach </dev/null; expect_rc 3 "agb attach: 사람이 보는 터미널이 아니면 거부"
-  run bash "$KIT/bin/agb" claude; expect_rc 2 "agb claude: 아직 준비 중 (종료코드 2)"; has "agb claude: 지금은 ak 로 안내" "지금은 ak claude 처럼" -
+  # 1.88 agb <엔진> = 키트 없는 엔진 칸, agb ak <엔진> = 키트 지휘자 칸. 키 입력 창이 아니면(시험) 이 터미널에서 바로 실행
+  run bash "$KIT/bin/agb" claude --model x </dev/null; expect_rc 0 "agb claude: 키 입력 창이 아니면 엔진을 바로 실행"
+  has "agb claude: 키트 없이 그 엔진 그대로" "claude-fake 0.0.0" -; hasnt "agb claude: 키트 지휘자 아님" "키트 지휘자|키트 스킬 플러그인" -
+  run bash "$KIT/bin/agb" ak claude </dev/null; has "agb ak claude: 키트 지휘자로 (ak claude)" "키트 스킬 플러그인이 없음" -
+  run bash "$KIT/bin/agb" ak version; expect_rc 0 "agb ak <키트 명령>: ak 로 넘김"; has "agb ak version" "^$(cat "$KIT/VERSION")" -
+  run bash "$KIT/bin/agb" </dev/null; expect_rc 3 "agb: 키 입력 창이 아니면 화면을 열지 않음"
+  run env AK_SERVE_SESSION=abcdefabcdef bash "$KIT/bin/agb" claude; expect_rc 2 "agb: AI공방 칸 안에서는 새 칸을 열지 않음"; has "칸 안 안내" "이미 AI공방 칸 안" -
+  run env CLAUDECODE=1 bash "$KIT/bin/agb" codex; expect_rc 3 "agb: 에이전트 안에서 거부"
+  run env AK_CONDUCTOR=claude bash "$KIT/bin/agb" ak claude; expect_rc 3 "agb ak claude: 에이전트 안에서 거부"
+  run bash "$KIT/bin/agb" __exec bash -c id; expect_rc 2 "agb __exec: 엔진 넷만"
+  has "ak: agb 가 바로 실행으로 넘길 때 다시 붙지 않음 (AK_NO_ATTACH)" 'AK_NO_ATTACH:-}" && \$_print == 0' "$KIT/bin/ak"
+  has "serve-attach: 예전 서버(통신 버전 < 4)면 agb 명령 거부 (plain 이 키트로 뜨지 않게)" 'gate && !\(d.status.protocol >= 4\)' "$KIT/bin/serve-attach.js"
+  has "SERVE_SHELL 설명" "SERVE_SHELL" "$KIT/reference/agents-conf.md"
   run bash "$KIT/bin/agb" bogus; expect_rc 2 "agb: 모르는 명령 거부"
   run bash "$KIT/bin/ak" serve devices; expect_rc 0 "예전 ak serve 도 동작"; has "예전 ak serve: 새 이름 안내" "이제 agb serve 입니다" -
   has "agb.cmd: update 는 ak.cmd 로 (준비물 확인)" 'call "%~dp0ak.cmd" %\*' "$KIT/bin/agb.cmd"

@@ -256,6 +256,17 @@ class Sessions {
     this._changed();
   }
 
+  // 지휘자 자기 작업 상태 (엔진 훅 → serve-state.js → /local/self/state). 화면 표시용 — 입력과는 상관없다
+  setAgent(id, state, msg = '') {
+    const s = this._need(id);
+    const prev = JSON.stringify(s.agent);
+    if (state === 'clear') s.agent = null;
+    else if (STATES.includes(state)) s.agent = { state, app: s.engine, msg: String(msg || '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 200), at: Date.now() };
+    else throw Object.assign(new Error(`모르는 상태: ${state}`), { status: 400 });
+    if (JSON.stringify(s.agent) !== prev) this._changed();
+    return s.agent;
+  }
+
   // 작업자 띄우기 열쇠 → 그 열쇠를 받은 지휘자 세션 (실행 중일 때만)
   byCap(cap) {
     if (typeof cap !== 'string' || cap.length < 20 || cap.length > 200) return null;

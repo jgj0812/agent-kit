@@ -108,6 +108,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 | `SERVE_HOSTS` | 비어 있음 | 브라우저 주소창에 IP 대신 쓸 이름 (쉼표로 구분). IP·`localhost`·이 PC 이름·`*.ts.net` 은 늘 허용 |
 | `SERVE_HTTPS` | 비어 있음 | `on` 이면 서버를 Tailscale HTTPS 로 띄웁니다 (로그인 때 자동 시작에도 적용). `ak serve --https` 와 같음 |
 | `SERVE_MUX` | `on` | 터미널의 `ak claude`·`ak attach` 를 칸 나누기 화면으로 (위임 작업자 칸이 저절로 열림, `Ctrl+]` 다음 키로 칸 이동). `off` 면 예전 한 칸 창 (`Ctrl+]` 만으로 떼기) |
+| `SERVE_MUX_MOUSE` | `on` | 칸 나누기 화면에서 마우스 받기: 휠 = 칸 스크롤, 클릭 = 칸 고르기 (글자 고르기는 Shift+끌기). `off` 면 마우스를 받지 않음 (끌어서 고르기 그대로, 스크롤은 `Ctrl+]` `[`) |
 | `SERVE_ATTACH` | `on` | 터미널에서 친 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 을 `ak serve` 아래에서 띄워, 창을 닫아도 세션이 남고 폰·`ak attach` 로 이어 보게 합니다. `off` 면 예전처럼 터미널에서 바로 실행 |
 
 ## 프로젝트별 진행 방식

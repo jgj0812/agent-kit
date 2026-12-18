@@ -141,9 +141,10 @@ function runMux(WS, d, session, M) {
   };
   out.write('\x1b[?1049h\x1b[H\x1b[2J');
   inp.setRawMode(true); inp.setEncoding('utf8'); inp.resume();
-  mux = new M.Mux({ Terminal: M.Terminal, Unicode11Addon: M.U11, cols: out.columns || 100, rows: out.rows || 30, main: session, actions });
+  const mouse = !/^(off|0|false|no)$/i.test(conf('SERVE_MUX_MOUSE'));
+  mux = new M.Mux({ Terminal: M.Terminal, Unicode11Addon: M.U11, cols: out.columns || 100, rows: out.rows || 30, main: session, actions, mouse });
   mux.relayout();
-  mux.flash('칸 나누기 화면 — Ctrl+] ? 도움말 · Ctrl+] d 창 떼기', 8000);
+  mux.flash(`칸 나누기 화면 — Ctrl+] ? 도움말 · Ctrl+] d 창 떼기${mouse ? ' · 글자 고르기는 Shift+끌기' : ''}`, 8000);
   // 진단: AK_ATTACH_DEBUG=1 이면 받은 키 처음 30개를 임시 폴더 ak-attach-keys.log 에 남긴다 (키 문제 조사용)
   let dbg = process.env.AK_ATTACH_DEBUG ? 30 : 0;
   const dlog = path.join(require('os').tmpdir(), 'ak-attach-keys.log');

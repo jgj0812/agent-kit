@@ -2183,6 +2183,26 @@ g_session() {
   local SF; SF="$(cygpath -u "${LA[5]}" 2>/dev/null || echo "${LA[5]}")"
   has "Claude 세션 설정 파일 경로" 'claude-settings\.json$' -
   has "키트 상태줄 명령 (node 직접 실행)" 'statusline\.js\\" --engine claude' "$SF"
+  hasnt "ak serve 밖이면 작업 상태 훅 없음" 'serve-state' "$SF"
+  # ak serve 아래 지휘자(AK_SERVE_SPAWN): 작업 상태 훅을 건 따로 된 설정 파일
+  run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa node "$KIT/bin/conductor-launch.js" claude; expect_rc 0 "conductor-launch.js claude (ak serve 아래)"
+  mapfile -t LA2 < "$LAST_OUT"
+  local SF2; SF2="$(cygpath -u "${LA2[5]}" 2>/dev/null || echo "${LA2[5]}")"
+  is "ak serve 아래: 설정 파일을 따로" "$(basename "$SF2")" "claude-settings-serve.json"
+  has "작업 상태 훅: 상태줄은 그대로" 'statusline\.js' "$SF2"
+  node -e '
+    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), h = j.hooks || {};
+    const cmd = (ev) => ((h[ev] || [])[0] || { hooks: [{}] }).hooks[0];
+    const want = { UserPromptSubmit: "working", PermissionRequest: "blocked", Notification: "blocked", PreToolUse: "blocked", PostToolUse: "working", Stop: "done" };
+    const bad = Object.entries(want).filter(([ev, st]) => { const c = cmd(ev); return !(c.async === true && new RegExp("serve-state\\.js\" " + st + "$").test(c.command || "")); });
+    if (bad.length) { console.log(JSON.stringify(bad)); process.exit(1); }
+    if (!/permission_prompt/.test(h.Notification[0].matcher) || h.PreToolUse[0].matcher !== "AskUserQuestion") process.exit(1);
+  ' "$(winp "$SF2")" && ok "작업 상태 훅: 사람 필요(권한·질문·알림)·작업 중·끝냄, 모두 뒤에서(async)" || bad "작업 상태 훅이 이상함" "$(cat "$SF2")"
+  run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_WORKER=1 node "$KIT/bin/conductor-launch.js" claude; expect_rc 0 "conductor-launch.js claude (작업자 안)"
+  hasnt "작업자 안에서는 작업 상태 훅 없음" 'claude-settings-serve' -
+  run env -u AK_SERVE_SPAWN node "$KIT/bin/serve-state.js" blocked; expect_rc 0 "serve-state.js: 열쇠 없으면 조용히 0"
+  is "serve-state.js: 아무것도 출력하지 않음" "$(cat "$LAST_OUT")" ""
+  run env AK_SERVE_SPAWN=x AK_SERVE_SESSION=aaaaaaaaaaaa AGENT_KIT_HOME="$KIT" node "$KIT/bin/serve-state.js" blocked </dev/null; expect_rc 0 "serve-state.js: 서버가 꺼져 있어도 0"
   mkdir -p "$HOME/.claude"
   printf '{"statusLine":{"type":"command","command":"bash \\"%s/bin/statusline.sh\\""}}\n' "$(winp "$KIT" | sed 's/\\/\//g')" > "$HOME/.claude/settings.json"
   local SPF; SPF="$(cygpath -u "${LA[3]}" 2>/dev/null || echo "${LA[3]}")"

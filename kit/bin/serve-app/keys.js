@@ -7,10 +7,12 @@
 //   kitty 키보드 : ESC[코드;수식키u          — Claude Code 처럼 ESC[>1u 로 켜는 엔진 아래에서 (뗌은 :3)
 // tokenize 는 입력을 키 하나씩 나눠 { raw(원래 글자), key(알아본 이름 또는 null), up(뗌), id(누름·뗌 짝) } 로 돌려준다.
 // key 이름: 글자 그대로('z', '1', '\x1d'), 'up'·'down'·'left'·'right'·'pgup'·'pgdn'·'home'·'end'·'esc'·'paste', 수식키만 누름 = null
+//   'mouse' = 마우스 (SGR 방식 ESC[<b;x;yM/m) → mouse: { b, x, y, release } (x·y 는 1부터)
 
 const CSI_RE = /^\x1b\[([0-9;:?<>=]*)([ -\/]*)([@-~])/;
 const W32_RE = /^\x1b\[([0-9;]*)_/;
 const SS3_RE = /^\x1bO([@-~])/;
+const MOUSE_RE = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/;
 const ARROW = { A: 'up', B: 'down', C: 'right', D: 'left', H: 'home', F: 'end' };
 const TILDE = { 1: 'home', 4: 'end', 5: 'pgup', 6: 'pgdn', 7: 'home', 8: 'end' };
 const VK = { 33: 'pgup', 34: 'pgdn', 35: 'end', 36: 'home', 37: 'left', 38: 'up', 39: 'right', 40: 'down', 27: 'esc', 9: '\t', 13: '\r' };
@@ -67,6 +69,7 @@ function tokenize(s) {
       const raw = end < 0 ? rest : rest.slice(0, end + 6);
       out.push({ raw, key: 'paste', up: false, id: 'paste' }); i += raw.length; continue;
     }
+    if ((m = MOUSE_RE.exec(rest))) { out.push({ raw: m[0], key: 'mouse', up: false, id: 'mouse', mouse: { b: +m[1], x: +m[2], y: +m[3], release: m[4] === 'm' } }); i += m[0].length; continue; }
     if ((m = W32_RE.exec(rest))) { out.push(w32Token(m[0], m[1])); i += m[0].length; continue; }
     if ((m = CSI_RE.exec(rest))) { out.push(csiToken(m[0], m[1], m[3])); i += m[0].length; continue; }
     if ((m = SS3_RE.exec(rest))) { out.push({ raw: m[0], key: ARROW[m[1]] || null, up: false, id: 'o' + m[1] }); i += m[0].length; continue; }

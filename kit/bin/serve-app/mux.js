@@ -4,9 +4,11 @@
 //   칸마다 @xterm/headless 로 화면 상태를 들고, 바뀐 줄만 진짜 터미널에 다시 그린다.
 //   배치: 폭이 넉넉하면 지휘자 왼쪽·작업자 오른쪽(위에서 아래로), 좁으면 위·아래, 아주 작으면 지휘자만. 넘치는 작업자는 숨김(맨 아래 줄에 번호).
 //   키: Ctrl+] 다음 ←↑↓→(hjkl) 칸 이동 · Tab 다음 칸 · 1-9 칸 고르기 · z 크게 보기 · x 닫기 · [ 스크롤 · d 떼기 · ? 도움말 · Ctrl+] 글자 보내기
+//   마우스(mouse: true): 휠 = 커서 아래 칸 스크롤, 클릭 = 그 칸 고르기. 칸의 프로그램이 마우스를 켰으면 그 칸 좌표로 넘긴다
 // actions: connect(id) disconnect(id) input(id, data) size(id, cols, rows) remove(id) detach() mainExit(code) write(str) — 모두 serve-attach.js 가 채운다
 const { tokenize, newModes, trackModes, kittyFlags } = require('./keys');
 
+const WHEEL = 3;        // 휠 한 칸에 움직이는 줄 수
 const MIN_ROWS = 8;     // 작업자 칸 최소 높이 (제목 줄 포함)
 const WIDE = 100;       // 이 폭 이상이면 좌우로 나눔
 const SCROLLBACK = 3000;
@@ -78,8 +80,8 @@ function cellSgr(cell) {
 }
 
 class Mux {
-  constructor({ Terminal, Unicode11Addon = null, cols = 100, rows = 30, main, actions, schedule = null }) {
-    this.Terminal = Terminal; this.U11 = Unicode11Addon; this.a = actions;
+  constructor({ Terminal, Unicode11Addon = null, cols = 100, rows = 30, main, actions, schedule = null, mouse = false }) {
+    this.Terminal = Terminal; this.U11 = Unicode11Addon; this.a = actions; this.mouse = mouse;
     this.W = cols; this.H = rows;
     this.panes = new Map(); this.nextNum = 1;
     this.mainId = main.id; this.focus = main.id; this.zoom = null;
@@ -176,6 +178,7 @@ class Mux {
     let fwd = '';
     const flush = () => { if (fwd) { const f = this.panes.get(this.focus); if (f && !f.exited) this.a.input(f.id, fwd); fwd = ''; } };
     for (const t of tokenize(String(data))) {
+      if (t.key === 'mouse') { flush(); this._mouse(t.mouse); continue; }
       if (t.up) { if (this.swallow.has(t.id)) this.swallow.delete(t.id); else fwd += t.raw; continue; }
       if (this.help) { if (t.key !== null) { this.help = false; this.swallow.add(t.id); this.prev = []; this.schedule(); } continue; }
       if (this.scrollMode) { if (t.key !== null) { this.swallow.add(t.id); this._scrollKey(t.key); } continue; }
@@ -238,6 +241,31 @@ class Mux {
     else if (k === '?') { this.help = true; this.prev = []; }
     else if (k === 'esc') { /* 그만두기 */ }
     else this.flash(`모르는 키입니다 — Ctrl+] ? 도움말`);
+  }
+
+  // 마우스: 칸 찾기 → 칸의 프로그램이 마우스를 켰으면 넘기고, 아니면 휠 = 스크롤·누름 = 고르기
+  _mouse({ b, x, y, release }) {
+    if (this.help) { if (!release) { this.help = false; this.prev = []; this.schedule(); } return; }
+    if (!this.lay) return;
+    const px = x - 1, py = y - 1;
+    let hit = null;
+    for (const [id, r] of this.lay.rects) if (px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h) { hit = [this.panes.get(id), r]; break; }
+    if (!hit) return;
+    const [p, r] = hit;
+    const wheel = (b & 64) !== 0, inBody = py > r.y;
+    const wants = p.term.modes.mouseTrackingMode && p.term.modes.mouseTrackingMode !== 'none' && !p.exited;
+    if (wants && inBody && !p.scroll) {
+      if (!wheel && !release && p.id !== this.focus) { this.focus = p.id; this.schedule(); }
+      this.a.input(p.id, `\x1b[<${b};${px - r.x + 1};${py - r.y}${release ? 'm' : 'M'}`);
+      return;
+    }
+    if (wheel) {
+      const max = this._maxScroll(p);
+      p.scroll = Math.max(0, Math.min(max, p.scroll + ((b & 1) ? -WHEEL : WHEEL)));
+      this.prev = []; this.schedule();
+      return;
+    }
+    if (!release && (b & 3) !== 3 && !(b & 32) && p.id !== this.focus) { this.focus = p.id; this.prefix = false; this.scrollMode = false; this.schedule(); }
   }
 
   _visRows(p) { const r = this.lay && this.lay.rects.get(p.id); return r ? Math.max(1, r.h - 1) : p.term.rows; }
@@ -328,6 +356,7 @@ class Mux {
       '  d                    창 떼기 (세션은 계속 돎 → ak attach)',
       '  Ctrl+]               Ctrl+] 글자를 그대로 보냄',
       '',
+      ...(this.mouse ? ['마우스: 휠 = 그 칸 스크롤 · 클릭 = 칸 고르기 · 글자 고르기는 Shift+끌기', ''] : []),
       '위임하면 작업자 칸이 저절로 열립니다. 아무 키나 누르면 닫힘.',
     ];
   }
@@ -390,6 +419,8 @@ class Mux {
     if (was.bp !== want.bp) o += want.bp ? '\x1b[?2004h' : '\x1b[?2004l';
     if (was.w32 !== want.w32) o += want.w32 ? '\x1b[?9001h' : '\x1b[?9001l';
     if (was.kitty !== want.kitty) o += `\x1b[=${want.kitty};1u`;
+    if (this.mouse && !was.mouse) o += '\x1b[?1000h\x1b[?1006h';   // 누름·뗌·휠을 SGR 방식으로 (끌어서 고르기는 Shift+끌기)
+    want.mouse = this.mouse;
     this.outModes = want;
     return o;
   }

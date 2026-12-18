@@ -32,12 +32,27 @@ if (engine === 'claude') {
   const dir = path.join(KIT, 'state'); fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'conductor-claude.md'); fs.writeFileSync(f, instructions() + '\n');
   out.push('--plugin-dir', plugin, '--append-system-prompt-file', f);
-  if (showUsage) {
-    const sf = path.join(dir, 'claude-settings.json');
+  // ak serve 아래 지휘자면(AK_SERVE_SPAWN) 작업 상태 훅도 건다 → 칸 제목·폰·웹 목록에 "작업 중·사람 필요·끝냄" (serve-state.js).
+  // 훅은 뒤에서(async) 돌아 Claude 를 붙잡지 않는다. 다른 세션이 같은 파일을 덮지 않게 파일을 따로 둔다
+  const serve = !!process.env.AK_SERVE_SPAWN && !process.env.AK_SERVE_WORKER;
+  if (showUsage || serve) {
+    const sf = path.join(dir, serve ? 'claude-settings-serve.json' : 'claude-settings.json');
     const nodeExe = process.execPath.replace(/\\/g, '/');
-    fs.writeFileSync(sf, JSON.stringify({
-      statusLine: { type: 'command', command: `"${nodeExe}" "${script('statusline.js')}" --engine claude` },
-    }, null, 2) + '\n');
+    const settings = {};
+    if (showUsage) settings.statusLine = { type: 'command', command: `"${nodeExe}" "${script('statusline.js')}" --engine claude` };
+    if (serve) {
+      const hook = (st) => ({ type: 'command', command: `"${nodeExe}" "${script('serve-state.js')}" ${st}`, async: true, timeout: 10 });
+      settings.hooks = {
+        UserPromptSubmit: [{ hooks: [hook('working')] }],
+        PermissionRequest: [{ matcher: '*', hooks: [hook('blocked')] }],
+        Notification: [{ matcher: 'permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input', hooks: [hook('blocked')] }],
+        PreToolUse: [{ matcher: 'AskUserQuestion', hooks: [hook('blocked')] }],
+        // 권한을 허락하거나 질문에 답한 뒤 다시 "작업 중" (도구마다 부르지 않게 권한을 묻는 도구만)
+        PostToolUse: [{ matcher: 'AskUserQuestion|Bash|Edit|Write|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__.*', hooks: [hook('working')] }],
+        Stop: [{ hooks: [hook('done')] }],
+      };
+    }
+    fs.writeFileSync(sf, JSON.stringify(settings, null, 2) + '\n');
     out.push('--settings', sf);
   }
 } else if (engine === 'codex') {

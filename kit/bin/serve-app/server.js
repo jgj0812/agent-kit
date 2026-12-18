@@ -5,7 +5,8 @@
 // 모든 요청: 사설·루프백 주소만, Host 는 허용된 이름만, 쓰기 요청·WebSocket 은 같은 출처(Origin)만.
 //   이 PC 의 터미널 창(serve-attach.js)·ak serve 명령: /local/…, /local/ws, /local/events — 루프백 + 열쇠 머리말(x-ak-local), Origin 없음.
 //   위임 작업자(delegate.sh → serve-worker.js): /local/workers — 루프백 + 지휘자 세션의 작업자 띄우기 열쇠(x-ak-spawn), Origin 없음.
-//     이 열쇠로는 그 지휘자 아래 작업자 띄우기·그 작업자 상태 보기만 된다 (입력·화면·다른 /local 요청은 안 됨).
+//     이 열쇠로는 그 지휘자 아래 작업자 띄우기·그 작업자 상태 보기, 그 지휘자 자기 작업 상태 알리기(/local/self/state)만 된다
+//     (입력·화면·다른 /local 요청은 안 됨).
 // 이벤트 통로: 붙으면 { t:'hello', protocol, version } → { t:'sessions', sessions } 를 보내고, 바뀔 때마다 sessions 를 다시 보낸다.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { isAllowedAddress, isAllowedHost } = require('./auth');
@@ -78,7 +79,7 @@ function createServer(o) {
       });
       return;
     }
-    if (p === '/local/workers' || p.startsWith('/local/workers/')) return handleWorkers(req, res, p);
+    if (p === '/local/workers' || p.startsWith('/local/workers/') || p === '/local/self/state') return handleWorkers(req, res, p);
     if (p.startsWith('/local/')) return handleLocal(req, res, p);
     if (!p.startsWith('/api/')) return send(res, 404, '없음');
     if (req.method !== 'GET' && !sameOrigin(req)) return send(res, 403, { error: '다른 출처의 요청은 받지 않습니다' });
@@ -122,6 +123,11 @@ function createServer(o) {
     if ((a !== '127.0.0.1' && a !== '::1') || req.headers.origin) return send(res, 403, { error: '이 PC 의 ak 만 쓸 수 있습니다' });
     const parent = sessions.byCap ? sessions.byCap(String(req.headers['x-ak-spawn'] || '')) : null;
     if (!parent) return send(res, 403, { error: '작업자를 띄울 수 있는 지휘자 세션이 아닙니다' });
+    // 지휘자 자기 작업 상태 (Claude 훅): 화면 표시용. 자기 세션 것만
+    if (p === '/local/self/state' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 200, { agent: sessions.setAgent(parent.id, String(body.state || ''), body.msg) });
+    }
     if (p === '/local/workers' && req.method === 'POST') {
       const body = await readJson(req);
       const cwd = projects.check(body.cwd);

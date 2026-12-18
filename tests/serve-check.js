@@ -356,6 +356,20 @@ async function workerChecks() {
   check('작업자 API: 자기 작업자 상태 보기', r.status === 200 && r.json.status === 'running');
   r = await request(port, 'GET', `/local/workers/${wid}`, { headers: { 'x-ak-spawn': cap } });
   check('작업자 API: 다른 지휘자의 작업자는 안 보임', r.status === 404);
+  // 지휘자 자기 작업 상태 (Claude 훅 → serve-state.js)
+  let ch = 0; const offc = S.subscribe(() => ch++);
+  r = await request(port, 'POST', '/local/self/state', { headers: { ...J, 'x-ak-spawn': cap2 }, body: { state: 'blocked', msg: '권한 확인: Bash\x1b[31m' } });
+  check('자기 상태: 열쇠로 그 지휘자 상태만 바꿈 (사람 필요)', r.status === 200 && S.get(cd2.id).agent.state === 'blocked' && S.get(cd2.id).agent.msg === '권한 확인: Bash [31m' && S.get(cd2.id).agent.app === 'codex' && !S.get(cd.id).agent, JSON.stringify(S.get(cd2.id).agent));
+  check('자기 상태: 바뀌면 목록 알림', ch >= 1);
+  r = await request(port, 'POST', '/local/self/state', { headers: { ...J, 'x-ak-spawn': cap2 }, body: { state: 'hack' } });
+  check('자기 상태: 모르는 상태 거부', r.status === 400 && S.get(cd2.id).agent.state === 'blocked');
+  r = await request(port, 'POST', '/local/self/state', { headers: J, body: { state: 'done' } });
+  check('자기 상태: 열쇠 없으면 403', r.status === 403);
+  r = await request(port, 'POST', '/local/self/state', { headers: { ...J, 'x-ak-spawn': cap2, Origin: `http://127.0.0.1:${port}` }, body: { state: 'done' } });
+  check('자기 상태: 브라우저(Origin) 거부', r.status === 403);
+  r = await request(port, 'POST', '/local/self/state', { headers: { ...J, 'x-ak-spawn': cap2 }, body: { state: 'clear' } });
+  check('자기 상태: clear 면 지움', r.status === 200 && S.get(cd2.id).agent === null);
+  offc();
   r = await request(port, 'GET', `/local/workers/${cd2.id}`, { headers: { 'x-ak-spawn': cap2 } });
   check('작업자 API: 지휘자 세션은 상태 보기 대상 아님', r.status === 404);
   // 열쇠로는 그 밖의 것을 못 함: 입력·목록·끝내기·세션 시작

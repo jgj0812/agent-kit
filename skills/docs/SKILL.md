@@ -1,7 +1,7 @@
 ---
 name: docs
 description: 사용자가 "매뉴얼 써 줘", "CHANGELOG 적어 줘", "매뉴얼 전체 점검", "개발자 문서 만들어" 라고 할 때 쓴다. 사용자 매뉴얼과 CHANGELOG 를 갱신한다 (all 전체 점검, dev 개발자 유지보수 매뉴얼).
-argument-hint: "<기능 id> | all | dev"
+argument-hint: "<기능 id> | all | dev [고칠 내용]"
 ---
 
 # /docs
@@ -10,10 +10,12 @@ argument-hint: "<기능 id> | all | dev"
 
 전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 너는 지휘자다. 작업의 docs가 direct이면 아래 모든 모드에서 프롬프트 파일 생성·위임·대체 호출을 건너뛴다. 지휘자가 `~/.agent-kit/roles/doc-writer.md`(dev는 reference/maintenance.md)와 해당 모드의 작업 지시대로 직접 작성한다. 같은 경로 제한·검증·승인·커밋 절차를 지킨다. delegate이면 아래 위임 절차를 쓴다.
 
-인자가 정확히 `dev` 이거나 사용자가 개발자(유지보수) 문서를 요청했으면 아래 절만 실행하고 끝낸다. 리뷰·버그 수정·자동 진행 중에는 dev 를 호출하지 않는다.
+인자가 `dev` 로 시작하거나 사용자가 개발자(유지보수) 문서를 요청했으면 아래 절만 실행하고 끝낸다. 리뷰·버그 수정·자동 진행 중에는 dev 를 호출하지 않는다.
 
 ## 개발자 유지보수 매뉴얼 (`/docs dev`)
-`~/.agent-kit/reference/docs-dev.md` 를 읽고 그 절차(이어 하기 확인 → 브랜치 → doc-writer 위임 → 검증 → 사용자 승인 뒤 커밋)를 따른다. 작성 형식(화면·팝업별 API 목록·관리 흐름·수정 후 확인, 서버 라우트 기준 API 레퍼런스)과 검증 기준은 직접 작성·위임 모두 `~/.agent-kit/reference/maintenance.md` 와 그 완료 점검표 하나를 쓴다.
+`~/.agent-kit/reference/docs-dev.md` 를 읽고 그 절차(이어 하기 확인 → 브랜치 → doc-writer 위임 → 검증 → 사용자 승인 뒤 커밋)를 따른다.
+- 인자가 `dev` 하나뿐이면 **전체 생성·갱신**.
+- `dev` 뒤에 글이 있으면(예: `/docs dev api.md 로그인 응답 예시를 지금 코드에 맞게 고쳐 줘`) **부분 수정** — docs-dev.md 의 "부분 수정" 절. 요청한 문서·내용만 고치고 전체를 다시 조사하지 않는다. 그 글을 이번 요청 원문으로 그대로 넘긴다. 작성 형식(화면·팝업별 API 목록·관리 흐름·수정 후 확인, 서버 라우트 기준 API 레퍼런스)과 검증 기준은 직접 작성·위임 모두 `~/.agent-kit/reference/maintenance.md` 와 그 완료 점검표 하나를 쓴다.
 
 ## A. 기능 하나 (`/docs <id>`)
 

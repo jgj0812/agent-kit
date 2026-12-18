@@ -477,6 +477,14 @@ g_rules() {
   grep -qF '이어 하기: 예' <<<"$mnt" && grep -qF '**이어 하기 확인**' "$SRC/kit/reference/docs-dev.md" && grep -qF 'reference/docs-dev.md' "$SRC/skills/docs/SKILL.md" && grep -qF '**이어 하기**: 남은 `docs/sync-*`' "$SRC/skills/docs/SKILL.md" \
     && grep -qF '남은 `docs/shots-*` 브랜치' "$SRC/skills/shots/SKILL.md" && grep -qF '**기능 밖 중단 작업**' "$SRC/skills/resume/SKILL.md" \
     && ok "끊긴 작업 이어 하기 절차 (docs dev·all, shots, resume 스킬, maintenance.md)" || bad "끊긴 작업 이어 하기 절차 문구 없음"
+  # 1.85.0 /docs dev <고칠 내용> = 부분 수정 (요청 원문을 넘기고 전체 재조사 안 함)
+  grep -qF 'argument-hint: "<기능 id> | all | dev [고칠 내용]"' "$SRC/skills/docs/SKILL.md" && grep -qF '인자가 `dev` 로 시작하거나' "$SRC/skills/docs/SKILL.md" \
+    && grep -qF '**부분 수정**' "$SRC/skills/docs/SKILL.md" && grep -qF '## 부분 수정 (`/docs dev <고칠 내용>`)' "$SRC/kit/reference/docs-dev.md" \
+    && grep -qF '범위: 부분 수정 — 아래 요청한 내용만 고친다' "$SRC/kit/reference/docs-dev.md" && grep -qF '이번 요청 (사용자 원문):' "$SRC/kit/reference/docs-dev.md" \
+    && grep -qF '**4단계 대신** — 바뀐 부분만 검증' "$SRC/kit/reference/docs-dev.md" && grep -qF '**매뉴얼이 없으면**' "$SRC/kit/reference/docs-dev.md" \
+    && grep -qF '## 부분 수정' <<<"$mnt" && grep -qF '첫 페이지의 분석 날짜·기준 커밋도 바꾸지 않는다' <<<"$mnt" && grep -qF '고치지 말고 보고만 한다' <<<"$mnt" \
+    && grep -qF '`/docs dev <고칠 내용>` = 그 부분만' "$SRC/kit/WORKFLOW.md" \
+    && ok "docs dev 부분 수정: 요청 원문 전달·고칠 문서만·바뀐 부분만 검증 (스킬·docs-dev·maintenance·WORKFLOW)" || bad "docs dev 부분 수정 절차 문구 없음"
   # 1.66.4 드물게 쓰는 긴 절차는 참고 파일에 (스킬은 가리키기만)
   grep -qF 'reference/team-notes.md' "$SRC/skills/team/SKILL.md" && grep -qF '**지휘자별 배정**' "$SRC/kit/reference/team-notes.md" \
     && grep -qF 'reference/autopilot-schedule.md' "$SRC/skills/autopilot/SKILL.md" && grep -qF 'autopilot-task.ps1' "$SRC/kit/reference/autopilot-schedule.md" \

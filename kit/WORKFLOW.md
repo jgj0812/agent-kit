@@ -31,7 +31,7 @@
 | 머지 | `/finish` | main 반영 (team 은 `ready` 표시 후 `/ak:push <id>`) | `done` (team: `ready` → `pushed` → `done`) |
 | 회고 | `/retro` (finish 가 자동 실행) | `.agents/lessons.md`, 규칙·lint·테스트 | - |
 
-개발자 유지보수 매뉴얼은 명시적으로 `/docs dev` 를 요청할 때만 `docs/maintenance/` 에 전체 생성·갱신한다. 기능 상태는 바꾸지 않는다.
+개발자 유지보수 매뉴얼은 명시적으로 `/docs dev` 를 요청할 때만 `docs/maintenance/` 에 쓴다 (`/docs dev` = 전체 생성·갱신, `/docs dev <고칠 내용>` = 그 부분만). 기능 상태는 바꾸지 않는다.
 
 키트 자체는 `ak version`과 `ak update --check`로 확인한다. `ak update`와 `ak update --rollback`은 다른 세션을 닫은 뒤 일반 터미널에서 실행한다. 프로젝트 템플릿은 `/upgrade-project`로 따로 갱신한다.
 

@@ -32,7 +32,9 @@ function conf(name) {
   if (!attachMode && /^(off|0|false|no)$/i.test(conf('SERVE_ATTACH'))) fallback('');
   let WS;
   try { WS = require('module').createRequire(path.join(P.cache, 'package.json'))('ws'); } catch (_) {
-    fallback(attachMode ? 'ak serve 준비물이 없습니다 — ak serve --setup' : 'ak: 폰·다른 창에서 이어 보기 준비물이 없어 이 터미널에서 바로 시작합니다 (켜기: ak serve --setup, 안 보이게: SERVE_ATTACH="off")');
+    // 준비물을 안 깐 PC 에서 ak claude 마다 같은 말을 하지 않게 하루 한 번만 알린다
+    if (attachMode) fallback('ak serve 준비물이 없습니다 — ak serve --setup');
+    fallback(D.hintDue(KIT, 'setup') ? 'ak: 폰·다른 창에서 이어 보기 준비물이 없어 이 터미널에서 바로 시작합니다 (켜기: ak serve --setup, 이 안내 끄기: SERVE_ATTACH="off", 하루 한 번만 알림)' : '');
   }
 
   let d = await D.find(KIT);

@@ -83,4 +83,12 @@ function findDetach(s) {
   return i < 0 ? null : s.slice(0, i);
 }
 
-module.exports = { findDetach, paths, request, find, start, readJson, readToken, cleanEnv, agentVars, AGENT_VARS, DROP_VARS };
+// 알림을 하루 한 번만: 마지막으로 알린 때를 state/serve/hint-<이름> 에 남긴다. 알릴 차례면 true.
+function hintDue(kit, name, now = Date.now(), everyMs = 24 * 3600 * 1000) {
+  const f = path.join(paths(kit).state, `hint-${name}`);
+  try { if (now - fs.statSync(f).mtimeMs < everyMs) return false; } catch (_) {}
+  try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, ''); const t = new Date(now); fs.utimesSync(f, t, t); } catch (_) {}
+  return true;
+}
+
+module.exports = { hintDue, findDetach, paths, request, find, start, readJson, readToken, cleanEnv, agentVars, AGENT_VARS, DROP_VARS };

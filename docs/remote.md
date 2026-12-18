@@ -29,6 +29,7 @@ ak serve autostart on        # (권장) Windows 로그인 때 서버를 뒤에�
 - 엔진을 끝내면(`/exit` 등) 터미널도 끝나고 세션도 목록에서 사라집니다.
 - `ak serve status` — 서버 상태·열린 세션, `ak serve stop` — 서버 끄기 (열린 세션도 끝남).
 - 예전처럼 터미널에서 바로 실행하려면 `~/.agent-kit/agents.conf` 끝에 `SERVE_ATTACH="off"`.
+- 준비물을 설치하지 않은 PC 에서는 `ak claude` 가 예전처럼 바로 실행되고, "준비물이 없어 바로 시작합니다" 안내는 하루 한 번만 나옵니다.
 - 키트를 업데이트한 뒤에는 열린 세션이 없을 때 `ak serve stop` 한 번 → 다음 `ak claude` 부터 새 버전 서버로 뜹니다.
 
 ## 기기 연결 (폰마다 처음 한 번)

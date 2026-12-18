@@ -34,6 +34,16 @@ check('Host: SERVE_HOSTS 로 더한 이름 허용', isAllowedHost('home-pc.lan:7
   check('떼기 키: Ctrl 없는 ] 와 키 뗌·다른 키는 무시', [ '\x1b[221;27;93;1;0;1_', '\x1b[221;27;29;0;8;1_', '\x1b[65;30;97;1;0;1_q', 'abc' ].every((x) => findDetach(x) === null));
 }
 
+// ---------- 하루 한 번 알림 ----------
+{
+  const { hintDue } = require(path.join(APP, 'daemon.js'));
+  const kit = path.join(TMP, 'hintkit'), t0 = Date.parse('2026-01-01T00:00:00Z');
+  check('알림: 처음에는 알림', hintDue(kit, 'setup', t0) === true);
+  check('알림: 같은 날 다시는 안 함', hintDue(kit, 'setup', t0 + 3600e3) === false);
+  check('알림: 하루 지나면 다시', hintDue(kit, 'setup', t0 + 25 * 3600e3) === true);
+  check('알림: 이름이 다르면 따로', hintDue(kit, 'other', t0 + 25 * 3600e3) === true);
+}
+
 // ---------- 짝짓기·토큰 ----------
 {
   const dir = path.join(TMP, 'auth');

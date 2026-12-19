@@ -29,10 +29,10 @@ if ($Conductor -eq 'copilot' -and -not $copilot) { Log "copilot 를 찾지 못�
 $env:AK_CONDUCTOR = $Conductor
 # 키트 규칙·스킬을 이 실행에만 싣는다 (ak claude·ak codex·ak agy 와 같은 인자). 지침 문자열에 따옴표가 있어
 # Windows PowerShell 5.1 로는 그대로 넘길 수 없다 → conductor-launch.js --run 이 엔진을 실행한다 (@KIT@ 자리에 키트 인자)
-$kitHome = if ($env:AGENT_KIT_HOME) { $env:AGENT_KIT_HOME } else { Join-Path $env:USERPROFILE '.agent-kit' }
+$kitHome = if ($env:AGENT_KIT_HOME) { $env:AGENT_KIT_HOME } else { Join-Path $env:USERPROFILE '.aigongbang' }
 $launch = Join-Path $kitHome 'bin\conductor-launch.js'
 & node $launch $Conductor *> $null
-if ($LASTEXITCODE -ne 0) { Log "키트 지휘자 준비가 안 됨 (conductor-launch.js $Conductor 종료코드 $LASTEXITCODE) — node ~/.agent-kit/bin/conductor-setup.js $Conductor"; exit 2 }
+if ($LASTEXITCODE -ne 0) { Log "키트 지휘자 준비가 안 됨 (conductor-launch.js $Conductor 종료코드 $LASTEXITCODE) — node ~/.aigongbang/bin/conductor-setup.js $Conductor"; exit 2 }
 if ($Conductor -eq 'codex') {
   # Codex 샌드박스: 프로젝트 폴더 + worktree 폴더(../<저장소>.worktrees)에 쓰기, 의존 서비스를 쓰면 localhost 네트워크
   $wtd = Join-Path (Split-Path $Project -Parent) ((Split-Path $Project -Leaf) + '.worktrees')

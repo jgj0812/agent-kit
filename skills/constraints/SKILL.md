@@ -12,7 +12,7 @@ argument-hint: "[edit | exception <규칙> <경로> <이유> | show]"
 **사용자가 직접 부른 대화에서만** 기준을 만들거나 바꾼다. 자리 비움 중이거나 외부 에이전트가 요청한 경우에는 바꾸지 않고 질문으로 남긴다. 에이전트가 스스로 기준을 낮추는 것은 금지다.
 
 ## show
-`CONSTRAINTS.md` 의 기준 표와 예외를 보여 주고 `bash ~/.agent-kit/bin/constraints.sh list`.
+`CONSTRAINTS.md` 의 기준 표와 예외를 보여 주고 `bash ~/.aigongbang/bin/constraints.sh list`.
 
 ## 처음 만들기 / edit
 1. **먼저 읽는다 (묻지 않고 알 수 있는 것)**: 스택(package.json, Cargo.toml, pyproject.toml, go.mod), 테스트 러너, 이미 있는 lint·타입 설정, CI 설정, AGENTS.md 의 명령표. 찾은 것을 두 줄로 알린다.
@@ -25,7 +25,7 @@ argument-hint: "[edit | exception <규칙> <경로> <이유> | show]"
    - 통과 → `언제`에 "검증" 으로 넣는다.
    - 지금 이미 실패 → 바로 강제하면 모든 기능이 막힌다. "재기만 하고 아직 강제하지 않는 것" 표에 지금 수치와 방향("늘면 안 됨")으로 넣고, 사용자에게 알린다.
    - 도구가 없으면 설치 명령을 제안하고(설치는 사용자 승낙 후), 설치 전까지는 넣지 않는다. 비밀값 검사(gitleaks)는 반드시 `--redact` 를 붙인다 — 찾은 값이 기록에 남지 않게.
-4. `CONSTRAINTS.md` 를 쓴다 (없으면 `~/.agent-kit/templates/project/CONSTRAINTS.md` 에서 시작, `마지막 검토` 날짜 갱신). 바닥 절은 그대로 둔다.
+4. `CONSTRAINTS.md` 를 쓴다 (없으면 `~/.aigongbang/templates/project/CONSTRAINTS.md` 에서 시작, `마지막 검토` 날짜 갱신). 바닥 절은 그대로 둔다.
 5. 보여 주고 승낙받은 뒤 main 에서 `chore: 품질 기준 갱신 (CONSTRAINTS.md)` 로 커밋한다.
 
 ## exception
@@ -36,4 +36,4 @@ argument-hint: "[edit | exception <규칙> <경로> <이유> | show]"
 
 ## 웹 UI
 
-성능은 같은 조건·단위의 변경 전후 측정값을 기록한다. 접근성은 자동 검사와 수동 확인(키보드·포커스·읽기 순서·모션 감소)을 구분한다. 측정이나 확인이 빠지면 미검증 사유를 남긴다. 화면별 기준은 `~/.agent-kit/reference/frontend.md`를 참고한다.
+성능은 같은 조건·단위의 변경 전후 측정값을 기록한다. 접근성은 자동 검사와 수동 확인(키보드·포커스·읽기 순서·모션 감소)을 구분한다. 측정이나 확인이 빠지면 미검증 사유를 남긴다. 화면별 기준은 `~/.aigongbang/reference/frontend.md`를 참고한다.

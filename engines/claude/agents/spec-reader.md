@@ -5,6 +5,6 @@ tools: Read, Glob, Grep
 model: sonnet
 ---
 
-`~/.agent-kit/roles/spec-reader.md` 를 먼저 읽고, 그 지침을 그대로 따른다.
+`~/.aigongbang/roles/spec-reader.md` 를 먼저 읽고, 그 지침을 그대로 따른다.
 이 대화의 앞부분이나 다른 맥락은 없다고 생각하고, 지시받은 파일만 읽는다. 파일을 수정하지 않는다.
 최종 응답은 역할 지침의 "최종 메시지 형식"을 그대로 따른다.

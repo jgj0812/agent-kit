@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
-# Agent Kit pre-commit
+# AI공방 pre-commit
 #  1) 승인 잠금: spec.md 의 status 를 approved 이거나 -approved 로 끝나는 값(tests-approved 등)으로 바꾸는 커밋은
 #     사용자가 직접 입력한 "/approve <id>" 로 만들어진 토큰(.agents/approvals/<id>, 24시간 유효)이 있어야 한다.
 #     이 이름 규칙은 모든 플레이북에 같다 (ak playbook check 가 지키게 한다). 훅은 플레이북 파일을 읽지 않는다 —
@@ -37,7 +37,7 @@ has_token() {  # 24시간 이내에 만들어진 승인 토큰이 있는지
   local exp; exp="$(current_verified_engine)"
   # Codex·Antigravity·Copilot 지휘자 환경이거나 토큰에 engine=codex|agy|copilot 이 있으면 세션 기록의 사용자 입력과 대조한다 (approval-verify.js)
   if [[ -n "$exp" ]] || grep -qE '^engine=(codex|agy|copilot)' "$APPROVALS/$1"; then
-    local why; why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$APPROVALS/$1" "$1" approve "$exp" 2>&1)" || { TOKEN_WHY="${why:-대조 실패}"; return 1; }
+    local why; why="$(node "${AGENT_KIT_HOME:-$HOME/.aigongbang}/bin/approval-verify.js" "$APPROVALS/$1" "$1" approve "$exp" 2>&1)" || { TOKEN_WHY="${why:-대조 실패}"; return 1; }
   fi
   return 0
 }

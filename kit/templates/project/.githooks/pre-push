@@ -20,7 +20,7 @@ ZERO="0000000000000000000000000000000000000000"
 fail() {
   local first="$1"
   echo "✖ $first" >&2; shift; for l in "$@"; do echo "  $l" >&2; done
-  bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/journal.sh" - pre-push "거부: $first" >/dev/null 2>&1 || true
+  bash "${AGENT_KIT_HOME:-$HOME/.aigongbang}/bin/journal.sh" - pre-push "거부: $first" >/dev/null 2>&1 || true
   exit 1
 }
 
@@ -57,7 +57,7 @@ done
 grep -q '^approved-by=user$' "$TOKEN" || fail "push 토큰 형식이 올바르지 않습니다." "사용자가 직접 /ak:push 또는 \$ak:push 를 입력해 주세요."
 EXP_ENG="$(current_verified_engine)"
 if [[ -n "$feature" || -n "$EXP_ENG" ]] || grep -qE '^engine=(codex|agy|copilot)' "$TOKEN"; then
-  why="$(node "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/approval-verify.js" "$TOKEN" main push "$EXP_ENG" "$feature" 2>&1)" \
+  why="$(node "${AGENT_KIT_HOME:-$HOME/.aigongbang}/bin/approval-verify.js" "$TOKEN" main push "$EXP_ENG" "$feature" 2>&1)" \
     || fail "push 토큰을 확인하지 못했습니다: ${why:-대조 실패}"
 fi
 rm -f "$TOKEN"   # 한 번 = 한 번 사용

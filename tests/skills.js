@@ -82,14 +82,14 @@ for (const skill of skills) {
   }
 }
 
-// 스킬이 가리키는 키트 참고 파일(~/.agent-kit/reference/*.md)도 같은 검사 — 스킬 본문에서 옮긴 절차의 명령이 검사에서 빠지지 않게
+// 스킬이 가리키는 키트 참고 파일(~/.aigongbang/reference/*.md)도 같은 검사 — 스킬 본문에서 옮긴 절차의 명령이 검사에서 빠지지 않게
 for (const ref of [...referenced].sort()) checkBody(ref, read(path.join(kit, ref)));
 
 function checkBody(skill, body) {
-  // ~/.agent-kit/<경로> 가 키트 소스에 있는지
-  for (const [, p] of body.matchAll(/~\/\.agent-kit\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g)) {
+  // ~/.aigongbang/<경로> 가 키트 소스에 있는지
+  for (const [, p] of body.matchAll(/~\/\.(?:agent-kit|aigongbang)\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g)) {
     if (userFiles.test(p)) continue;
-    if (!fs.existsSync(path.join(kit, p))) bad(skill, `없는 경로 ~/.agent-kit/${p}`);
+    if (!fs.existsSync(path.join(kit, p))) bad(skill, `없는 경로 ~/.aigongbang/${p}`);
     else if (/^reference\/[^/]+\.md$/.test(p)) referenced.add(p);
   }
   // ak <도구> [하위 명령] [--옵션 ...]  /  bin/<도구>.sh|.js [하위 명령] [--옵션 ...]
@@ -112,8 +112,8 @@ function checkBody(skill, body) {
       else if (i === 0 && /^[a-z][a-z0-9-]*$/.test(w) && !code.includes(w)) bad(skill, `${c.tool} 에 없는 하위 명령 ${w}  ← ${c.src}`);
     });
   }
-  // 별칭 호출: A="bash $HOME/.agent-kit/bin/autopilot.sh" 뒤의 `$A <하위 명령>`
-  for (const [, v, tool] of body.matchAll(/^([A-Z])="bash \$HOME\/\.agent-kit\/bin\/([a-z0-9-]+)\.sh"/gm)) {
+  // 별칭 호출: A="bash $HOME/.aigongbang/bin/autopilot.sh" 뒤의 `$A <하위 명령>`
+  for (const [, v, tool] of body.matchAll(/^([A-Z])="bash \$HOME\/\.(?:agent-kit|aigongbang)\/bin\/([a-z0-9-]+)\.sh"/gm)) {
     const code = toolSource(tool);
     for (const [src, sub] of body.matchAll(new RegExp('\\$' + v + ' ([a-z][a-z0-9-]*)', 'g')))
       if (!code.includes(sub)) bad(skill, `${tool} 에 없는 하위 명령 ${sub}  ← ${src}`);

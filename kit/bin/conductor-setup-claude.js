@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 function pluginMeta(ctx) {
-  return { name: 'ak', version: ctx.readVersion(), description: 'agent-kit 지휘자 스킬 (ak claude 로 연 세션에만 실림 — /ak:<스킬>)' };
+  return { name: 'ak', version: ctx.readVersion(), description: 'AI공방 지휘자 스킬 (ak claude 로 연 세션에만 실림 — /ak:<스킬>)' };
 }
 
 function pluginHooks(ctx) {

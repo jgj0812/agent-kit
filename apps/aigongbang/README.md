@@ -10,10 +10,12 @@ Tauri 2 (Rust) + 소량 Android Kotlin 백그라운드 알림 서비스로 만�
 
 두 플랫폼의 릴리스 빌드를 마친 뒤에는 [앱 배포 준비 절차](../../docs/releases.md#ai공방-앱을-함께-배포할-때)에 따라 서명과 버전을 확인하고 첨부 파일을 만드세요.
 
+앱 0.1.1부터 **연결 확인**은 서버가 응답하는지와 서버 버전을 보여 줍니다. **연결**을 누르면 기존 기기 인증으로 작업 공간을 열고, 인증이 없을 때만 짝짓기를 안내합니다. 이전 버전에서 연결이 정상인데 확인 결과에 ‘짝짓기 필요’가 표시됐다면 앱을 삭제하지 말고 업데이트하세요.
+
 ## 1. Rust 단위 테스트 (Android SDK 없이 실행 가능)
 ```powershell
 cd apps/aigongbang/src-tauri
-cargo test --lib profiles
+cargo test --lib
 ```
 
 ## 2. PC 데스크톱 앱 (Windows) 실행 · 빌드
@@ -28,7 +30,7 @@ npm.cmd run dev
 npm.cmd run build
 ```
 - 단일 실행 파일: `src-tauri/target/release/aigongbang.exe`
-- Windows 설치 파일: `src-tauri/target/release/bundle/nsis/AI공방_0.1.0_x64-setup.exe`
+- Windows 설치 파일: `src-tauri/target/release/bundle/nsis/AI공방_0.1.1_x64-setup.exe`
 - 상단 메뉴 **`AI공방 → 서버 선택 (Ctrl+Shift+L)`** 로 언제든 다른 서버로 전환할 수 있습니다.
 
 ## 3. Android APK 빌드 준비 (최초 1회)
@@ -51,10 +53,10 @@ npm.cmd run build
    ```
    `android:overlay` 스크립트가 `MainActivity.kt`·`AlertService.kt`·`network_security_config.xml`·`proguard-rules.pro` 복사, `AndroidManifest.xml` 권한/서비스 추가, `build.gradle.kts` OkHttp·릴리스 서명 설정을 자동으로 반영합니다.
 5. **릴리스 서명 키 설정 (최초 1회, 저장소 밖 보관)**:
-   - 키스토어(`%USERPROFILE%\.agent-kit\android-release.keystore`)와 설정 파일(`%USERPROFILE%\.agent-kit\android-keystore.properties`)을 두면 릴리스 빌드 시 자동 서명됩니다.
+   - 키스토어(`%USERPROFILE%\.aigongbang\android-release.keystore`)와 설정 파일(`%USERPROFILE%\.aigongbang\android-keystore.properties`)을 두면 릴리스 빌드 시 자동 서명됩니다.
    - `android-keystore.properties` 형식 (`storeFile` 은 슬래시 `/` 사용):
      ```properties
-     storeFile=C:/Users/<사용자>/.agent-kit/android-release.keystore
+     storeFile=C:/Users/<사용자>/.aigongbang/android-release.keystore
      storePassword=<비밀번호>
      keyAlias=aigongbang
      keyPassword=<비밀번호>

@@ -6,7 +6,7 @@
 
 설정 변경 없이 확인하려면 압축을 푼 폴더에서 Windows는 `.\install.ps1 -CheckOnly`, macOS와 Linux는 `bash install.sh --check-only`를 실행하세요. 설치 후에는 `ak doctor --prerequisites`를 사용합니다.
 
-[최신 정식 릴리스](https://github.com/jgj0812/agent-kit/releases/latest)에서 `agent-kit-<버전>.zip`을 내려받아 압축을 푸세요. 1.47.0 이하에서는 설치 스크립트를 한 번 실행해야 새 업데이트 명령이 생깁니다. 1.48.0부터는 일반 터미널에서 `ak version`으로 설치 버전을 보고 `ak update --check`로 최신 버전을 확인한 뒤 `ak update`로 설치하세요. [다운로드 검증과 롤백](releases.md)
+[최신 정식 릴리스](https://github.com/jgj0812/aigongbang/releases/latest)에서 `agent-kit-<버전>.zip`을 내려받아 압축을 푸세요. 1.47.0 이하에서는 설치 스크립트를 한 번 실행해야 새 업데이트 명령이 생깁니다. 1.48.0부터는 일반 터미널에서 `ak version`으로 설치 버전을 보고 `ak update --check`로 최신 버전을 확인한 뒤 `ak update`로 설치하세요. [다운로드 검증과 롤백](releases.md)
 
 준비물: Git for Windows(Git Bash 포함), Claude Code CLI, Codex CLI, Antigravity CLI(`agy`), GitHub Copilot CLI(`copilot`) 중 쓸 엔진 — 각각 한 번씩 대화형으로 실행해 로그인 완료. 쓰지 않을 엔진은 없어도 됩니다 (`/team disable <엔진>`). GitHub Copilot CLI(`copilot`)도 지휘자(`ak copilot`)와 작업 엔진(`/team implementer copilot`) 모두 지원합니다 → [docs/engines.md](engines.md#github-copilotcopilot-을-지휘자일하는-엔진으로-쓰기).
 
@@ -20,9 +20,9 @@ macOS/Linux/Git Bash: `bash install.sh`
 
 | 설치 위치 | 내용 |
 |---|---|
-| `%USERPROFILE%\.agent-kit\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`, GitHub 절차 `GITHUB.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬(`skills/`, Claude Code 용 `claude-plugin/`, Antigravity 용 `agy-plugin/`, Copilot 용 `copilot-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
+| `%USERPROFILE%\.aigongbang\` | 공통 규칙(`WORKFLOW.md`, 위임 절차 `DELEGATE.md`, GitHub 절차 `GITHUB.md`), 역할 지침(`roles/`), 역할 배정(`agents.conf`), 스크립트(`bin/`, `ak` 명령), 키트 스킬(`skills/`, Claude Code 용 `claude-plugin/`, Antigravity 용 `agy-plugin/`, Copilot 용 `copilot-plugin/`), 프로젝트 템플릿(`templates/`), 참고 자료(`reference/`) |
 | `%USERPROFILE%\.claude\agents\` | 서브에이전트: test-writer, implementer, reviewer, doc-writer, design-reviewer, spec-reader, simplifier, github |
-| 사용자 PATH | `%USERPROFILE%\.agent-kit\bin` (`ak` 명령) |
+| 사용자 PATH | `%USERPROFILE%\.aigongbang\bin` (`ak` 명령) |
 
 - **키트 규칙·스킬은 전역에 넣지 않습니다.** `ak claude` 가 시작할 때 그 세션에만 싣습니다 (`--plugin-dir`, `--append-system-prompt-file`). 그래서 다른 일로 그냥 `claude` 를 열면 키트 없이 원래 Claude Code 입니다. 서브에이전트만 전역에 있고, 불릴 때만 쓰입니다.
 - 1.23 이전 키트가 전역에 넣었던 것(`~/.claude/CLAUDE.md` 의 `@~/.agent-kit` 줄, `~/.claude/skills`·`~/.agents/skills` 의 키트 스킬, `~/.codex/AGENTS.md`·`~/.gemini/GEMINI.md` 의 키트 블록)은 설치가 지웁니다 (`.bak` 백업).
@@ -31,10 +31,10 @@ macOS/Linux/Git Bash: `bash install.sh`
 - 다시 설치하면 규칙·스킬이 최신으로 갱신되고, `agents.conf`·`agents.codex.conf`·`agents.agy.conf`·`agents.copilot.conf`·`LOCAL.md` 는 그대로 남습니다.
 - 설치 중 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다 → [Codex 를 지휘자로 쓰기](engines.md#codex-를-지휘자로-쓰기). agy·copilot 이 설치돼 있으면 Antigravity·Copilot 지휘자도 이어서 묻습니다 → [Antigravity(agy) 를 지휘자로 쓰기](engines.md#antigravityagy-를-지휘자로-쓰기), [GitHub Copilot(copilot) 을 지휘자·일하는 엔진으로 쓰기](engines.md#github-copilotcopilot-을-지휘자일하는-엔진으로-쓰기)
 - 설치(또는 Codex·agy·copilot 재설치) 뒤에는 **`ak claude`**·**`ak agy`**·**`ak copilot`** 에서 **`/ak:doctor`** (`ak codex` 는 **`$ak:doctor`**) 로 한 번 점검하세요. `/ak:doctor` 는 켜진 키트 상태줄(`ak claude`·`ak codex`·`ak agy`·`ak copilot` 세션에서만 표시, `ak statusline` 으로 제어)에 예시 입력을 보내 출력도 확인합니다. 설치 중 지휘자 설정에 실패하면 해당 단계에서 중단됩니다 ([설정 백업과 복구](troubleshooting.md#설정-백업과-복구)).
-- 규칙을 고치고 싶으면 이 폴더의 `kit/WORKFLOW.md` 를 고친 뒤 다시 설치하세요. 내 교훈만 더하려면 `~/.agent-kit/LOCAL.md` 에 쓰면 됩니다.
+- 규칙을 고치고 싶으면 이 폴더의 `kit/WORKFLOW.md` 를 고친 뒤 다시 설치하세요. 내 교훈만 더하려면 `~/.aigongbang/LOCAL.md` 에 쓰면 됩니다.
 
 ### 키트 버전과 기존 프로젝트 올리기 (`/upgrade-project`)
-- 키트 버전은 `~/.agent-kit/VERSION`, 변경 이력은 `KIT_CHANGES.md` 에 있습니다. 프로젝트는 만들 때의 버전을 `.agents/kit-version` 에 기록하고, `/status` 가 둘이 다르면 알려 줍니다.
+- 키트 버전은 `~/.aigongbang/VERSION`, 변경 이력은 `KIT_CHANGES.md` 에 있습니다. 프로젝트는 만들 때의 버전을 `.agents/kit-version` 에 기록하고, `/status` 가 둘이 다르면 알려 줍니다.
 - 키트를 고쳐도 이미 만든 프로젝트의 훅·설정·템플릿은 그대로라서, `/upgrade-project` 로 올립니다:
   - 사용자가 안 고친 키트 파일 → 새 버전으로 교체
   - 사용자가 고친 키트 파일 → 사용자 수정과 키트 수정을 자동으로 합치고, 같은 곳을 둘 다 고쳤으면 합친 안을 보여 주고 물어봄
@@ -71,21 +71,30 @@ ak            # 엔진 선택지 (↑↓·Enter). 바로 열기: ak claude
 
 처음 쓸 때 문제가 생기면 → [docs/troubleshooting.md](troubleshooting.md)
 
+## 기존 설치 이전
+
+1.110.0부터 기본 폴더는 `~/.aigongbang`입니다. `AGENT_KIT_HOME`을 직접 지정한 경우에는 기존처럼 지정한 경로를 우선 사용합니다. 설치 스크립트는 사용자 홈의 기본 폴더만 이전합니다.
+
+1. 진행 중인 작업을 마치고 키트 세션과 AI공방 서버를 닫으세요. 기존 폴더에는 기기 연결 정보와 개인 설정이 있으므로 백업은 본인만 접근할 수 있는 곳에 보관하세요.
+2. 새 설치 스크립트를 실행하면 `~/.agent-kit` 폴더 전체를 `~/.aigongbang`으로 옮깁니다. 설정, `LOCAL.md`, 캐시, 세션 기록, 연결 정보도 함께 이동합니다. 이전 경로에는 Windows 정션 또는 심볼릭 링크를 만들어 기존 프로젝트와 자동 시작 등록이 계속 작동합니다. 두 경로에 별도 폴더가 있으면 자동으로 합치지 않고 중단합니다.
+3. 이전 버전의 `ak update`로 올렸다면 실행 중인 폴더를 옮기지 않고 새 이름을 이전 폴더에 연결합니다. 실제 폴더도 옮기려면 새 설치 스크립트를 한 번 실행하세요. 두 경로가 같은 데이터를 가리키므로 어느 쪽도 백업으로 간주하거나 지우지 마세요.
+4. 새 터미널에서 `ak which`와 `ak version`을 확인하세요. 기존 프로젝트마다 `/ak:upgrade-project`로 새 경로의 서버 접근 금지 규칙과 Git 훅을 반영하세요. Codex에서 변경된 훅의 신뢰 확인이 나오면 내용을 검토하세요.
+
 ## 제거
 
-1. 설정한 지휘자마다 `node ~/.agent-kit/bin/conductor-setup.js <엔진> --remove`를 실행합니다. `<엔진>`에는 `codex`, `agy`, `copilot` 중 해당 이름을 넣습니다.
-2. `%USERPROFILE%\.agent-kit` 폴더를 지웁니다. 사용자 PATH 에서 `%USERPROFILE%\.agent-kit\bin` 을 뺍니다.
+1. 설정한 지휘자마다 `node ~/.aigongbang/bin/conductor-setup.js <엔진> --remove`를 실행합니다. `<엔진>`에는 `codex`, `agy`, `copilot` 중 해당 이름을 넣습니다.
+2. `~/.aigongbang`과 `~/.agent-kit` 중 실제 폴더와 연결 경로를 확인하세요. 필요한 설정과 기록을 백업하고 연결만 먼저 해제한 뒤 실제 설치 폴더를 제거하세요. 사용자 PATH에서 두 경로의 `bin` 항목을 제거하세요.
 3. `%USERPROFILE%\.claude\agents\` 에서 `engines/claude/agents/` 에 있는 이름의 파일들을 지웁니다.
 4. `-RegisterCodexMcp` 를 썼다면 `claude mcp remove codex --scope user`.
 
 ## 폴더 구조
 
 ```
-agent-kit/
+aigongbang/
 ├─ install.ps1 / install.sh
 ├─ README.md, docs/              사용 설명서 (시작 안내와 상세 문서)
 ├─ tests/selftest.sh             키트 자체 시험 (가짜 엔진으로)
-├─ kit/                          → %USERPROFILE%\.agent-kit
+├─ kit/                          → %USERPROFILE%\.aigongbang
 │  ├─ WORKFLOW.md                  작업 규칙 (Claude·Codex·Antigravity·Copilot 공통, ak 로 연 세션에 실림)
 │  ├─ DELEGATE.md                  위임 세부 절차 (호출·진행 보고·종료코드, 맡길 때 읽음)
 │  ├─ GITHUB.md                    GitHub 동기화·설계 확인·/push·/merge 절차
@@ -109,7 +118,7 @@ agent-kit/
 │     ├─ specs/                    PRODUCT.md, _template/(spec.md, bug.md, implementation-plan.md)
 │     ├─ docs/design/, docs/manual/
 │     └─ CHANGELOG.md
-├─ skills/                       → %USERPROFILE%\.agent-kit\skills (ak claude 용 플러그인, ak codex 용 ~/.codex/skills, ak agy·ak copilot 세션용 플러그인)
+├─ skills/                       → %USERPROFILE%\.aigongbang\skills (ak claude 용 플러그인, ak codex 용 ~/.codex/skills, ak agy·ak copilot 세션용 플러그인)
 └─ engines/
    └─ claude/
       └─ agents/                 → %USERPROFILE%\.claude\agents

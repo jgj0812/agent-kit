@@ -32,7 +32,7 @@ if ($old -and $old.Actions.Count -eq 1 -and $old.Actions[0].WorkingDirectory -eq
 if ($Remove) { Unregister-ScheduledTask -TaskPath $folder -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue; "해제: $name"; exit 0 }
 if (-not $At) { throw "-At (예: 01:00) 이 필요합니다" }
 
-$kitHome = if ($env:AGENT_KIT_HOME) { $env:AGENT_KIT_HOME } else { Join-Path $env:USERPROFILE '.agent-kit' }
+$kitHome = if ($env:AGENT_KIT_HOME) { $env:AGENT_KIT_HOME } else { Join-Path $env:USERPROFILE '.aigongbang' }
 $runner = Join-Path $kitHome 'bin\autopilot-run.ps1'
 $psExe = (Get-Command powershell.exe).Source
 $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`" -Project `"$Project`" -Duration $Duration -Conductor $Conductor"

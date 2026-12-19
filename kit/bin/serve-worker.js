@@ -6,7 +6,7 @@
 // 종료코드: 0 됨, 99 띄우지 못함(→ delegate.sh 가 백그라운드로), 3 서버에 닿지 못함, 4 그런 작업자 없음, 2 사용법
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http');
-const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang');
 const INFO = path.join(KIT, 'state', 'serve', 'daemon.json');
 const say = (m) => process.stderr.write(m + '\n');
 

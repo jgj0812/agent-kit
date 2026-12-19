@@ -7,9 +7,9 @@ description: 사용자가 "팀 모드로", "원격 받아 와", "CI 만들어 �
 
 인자: $ARGUMENTS
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 동기화·설계 확인 절차는 `~/.agent-kit/GITHUB.md`.
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 를 따른다. 동기화·설계 확인 절차는 `~/.aigongbang/GITHUB.md`.
 ```bash
-G="bash $HOME/.agent-kit/bin/github.sh"
+G="bash $HOME/.aigongbang/bin/github.sh"
 ```
 메인 체크아웃에서 실행한다 (worktree 안이면 스크립트가 메인 체크아웃을 찾는다).
 
@@ -27,21 +27,21 @@ G="bash $HOME/.agent-kit/bin/github.sh"
 2. `$G mode <값>` — 종료코드 3(원격 없음)이면 이유를 전하고, GitHub 저장소를 만들어 origin 으로 연결하는 방법을 안내한다 (`gh repo create <이름> --private --source . --push` 는 **사용자가 직접** 실행하도록 — 원격 생성·push 는 키트가 하지 않는다).
 3. 스크립트가 낸 안내(ℹ·⚠)를 그대로 전한다. 특히 **solo → team**: 로컬에 안 올린 커밋이 있으면 먼저 `/push` 로 올려 두기를 권한다.
 4. 사용자 확인 후 커밋: `git add .agents/project.conf && git commit -m "chore: GitHub 연동 모드 <값>"` — 팀원도 같은 모드를 쓰게 된다고 알린다.
-5. off 가 아닌 값으로 바꿨으면 바로 `$G sync` 를 한 번 실행해 결과를 `~/.agent-kit/GITHUB.md` 2절대로 전한다 (첫 실행은 설계 확인 기준점만 기록).
+5. off 가 아닌 값으로 바꿨으면 바로 `$G sync` 를 한 번 실행해 결과를 `~/.aigongbang/GITHUB.md` 2절대로 전한다 (첫 실행은 설계 확인 기준점만 기록).
 6. off 가 아닌 값으로 바꿨으면 `$G ci-setup` → `AK_CI_SETUP=ask` 면 `GITHUB.md` 8절대로 CI 를 만들지 묻는다.
 
 ## `/github ci-setup` — CI 만들기 / CI 없이 쓰기
 `$G ci-setup` 결과를 보여 주고 `GITHUB.md` 8절대로 처리한다. `present` 여도 사용자가 원하면 "CI 없이"로 바꿀 수 있다 — 다만 `.github/workflows` 에 파일이 있으면 그 CI 는 GitHub 에서 계속 돌고 `/push` 도 결과를 확인한다고 알린다 (끄려면 파일을 지우는 것은 사용자가 정함).
 
 ## `/github sync` — 지금 동기화
-`$G sync` 를 실행하고 `~/.agent-kit/GITHUB.md` 2~3절대로 처리한다.
+`$G sync` 를 실행하고 `~/.aigongbang/GITHUB.md` 2~3절대로 처리한다.
 
 ## `/github check` — 설계 확인만 (fetch 없이)
 `$G design-check` → `AK_DESIGN=check` 면 `GITHUB.md` 3절.
 
 ## `/github pr [번호|id]`·`/github issue <번호>`·`/github ci [id]` — 읽어서 정리
 1. 자료 받기: `$G gather pr <번호|id>`(생략하면 열린 키트 PR) · `$G gather issue <번호>` · `$G ci [id]` (실패면 `AK_CI_FILE`).
-2. github 역할에 맡긴다 (`~/.agent-kit/GITHUB.md` 7절): 엔진 `bash ~/.agent-kit/bin/team.sh get github` — `claude` 면 `github` 서브에이전트, 그 외는 `delegate.sh github <메인 체크아웃> <프롬프트> .agents/runs/github/<작업>.out.md`. 프롬프트에는 `작업: pr|issue|ci` 와 자료 파일 경로만.
+2. github 역할에 맡긴다 (`~/.aigongbang/GITHUB.md` 7절): 엔진 `bash ~/.aigongbang/bin/team.sh get github` — `claude` 면 `github` 서브에이전트, 그 외는 `delegate.sh github <메인 체크아웃> <프롬프트> .agents/runs/github/<작업>.out.md`. 프롬프트에는 `작업: pr|issue|ci` 와 자료 파일 경로만.
 3. 결과를 보여 준다. 코드 변경이 필요한 항목은 맞는 키트 작업(/spec·/bugfix·/quick·/design-change)을 제안한다. 답글·댓글은 사용자가 직접 올린다 (키트는 GitHub 에 쓰지 않음).
 
 ## 알릴 것

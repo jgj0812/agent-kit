@@ -29,12 +29,14 @@
 
 ## 처음 한 번
 
+Android·Windows 앱 0.1.1부터 **연결 확인**은 서버 응답과 버전을 보여 줍니다. **연결**을 눌러 작업 공간이 열리면 이미 짝지어진 기기입니다. 이전 앱의 연결 확인 결과만 보고 기기 등록을 해제할 필요는 없습니다.
+
 ```powershell
 agb serve                     # 준비물 설치 → 서버를 뒤에서 띄우고 접속 주소를 보여 줌
 agb serve autostart on        # 선택 사항. 다음 로그인부터 서버 자동 시작
 ```
 
-1. 준비물(node-pty·ws·xterm, 약 70MB)을 설치할지 묻습니다. `y` → `~/.agent-kit/cache/serve` 에 설치됩니다 (키트를 다시 설치해도 남음).
+1. 준비물(node-pty·ws·xterm, 약 70MB)을 설치할지 묻습니다. `y` → `~/.aigongbang/cache/serve` 에 설치됩니다 (키트를 다시 설치해도 남음).
 2. 접속 주소가 나옵니다. 예: `이 PC: http://localhost:7317`, `Wi-Fi: http://192.168.0.10:7317`.
 3. 처음 열면 Windows 방화벽 허용 창이 뜰 수 있습니다. **개인 네트워크만** 허용하세요.
 4. `agb serve` 창은 기기 연결 요청을 묻는 창입니다. 닫거나 `Ctrl+C` 해도 서버는 뒤에서 계속 돕니다.
@@ -112,7 +114,7 @@ macOS와 Linux에서 자동 시작한 서버는 터미널의 셸 초기화 파�
 - 엔진을 끝내도(`/exit` 등) **창은 남습니다** — 칸에 "끝남" 이 붙고, `Ctrl+]` `x` 로 닫습니다. 창은 `Ctrl+]` `d` 로만 뗍니다.
 - 칸이 하나도 없는 빈 작업 공간은 서버에 남는 것이 없어, 떼면 왼쪽 목록에서도 사라집니다 (그 폴더에서 다시 `agb`).
 - `agb serve status` — 서버 상태·열린 세션, `agb serve stop` — 서버만 끄기 (칸은 계속 돌고, 서버가 다시 뜨면 다시 붙음), `agb serve stop --all` — 칸까지 모두 끝내기. 서버를 시작하면 지난 세션을 모두 확인한 뒤 터미널에 목록을 표시합니다.
-- 터미널의 `ak claude` 를 예전처럼 바로 실행하려면 `~/.agent-kit/agents.conf` 끝에 `SERVE_ATTACH="off"` (`agb` 명령은 그대로 AI공방).
+- 터미널의 `ak claude` 를 예전처럼 바로 실행하려면 `~/.aigongbang/agents.conf` 끝에 `SERVE_ATTACH="off"` (`agb` 명령은 그대로 AI공방).
 
 ## 기기 연결 (폰마다 처음 한 번)
 
@@ -173,11 +175,11 @@ A− / A+ 로 글자 크기를 바꿉니다. 폰은 가로로 돌리면 훨씬 �
 ### WireGuard (지금 쓰는 VPN 그대로)
 
 폰의 WireGuard 를 켜고 `agb serve` 가 보여 준 주소(집 PC 의 내부망 주소나 WireGuard 주소)로 접속합니다.
-WireGuard 주소에서만 열고 싶으면 `~/.agent-kit/agents.conf` 끝에 `SERVE_BIND="10.8.0.1"` (내 WireGuard 주소)처럼 적습니다.
+WireGuard 주소에서만 열고 싶으면 `~/.aigongbang/agents.conf` 끝에 `SERVE_BIND="10.8.0.1"` (내 WireGuard 주소)처럼 적습니다.
 
 ### Tailscale HTTPS (선택)
 
-Tailscale 이 깔려 있으면 `~/.agent-kit/agents.conf` 끝에 `SERVE_HTTPS="on"` 을 적고 서버를 다시 띄웁니다 (`agb serve stop` → `agb serve`). 한 번만 시험하려면 서버가 꺼진 상태에서 `agb serve --https`.
+Tailscale 이 깔려 있으면 `~/.aigongbang/agents.conf` 끝에 `SERVE_HTTPS="on"` 을 적고 서버를 다시 띄웁니다 (`agb serve stop` → `agb serve`). 한 번만 시험하려면 서버가 꺼진 상태에서 `agb serve --https`.
 
 - `https://<PC이름>.<내 tailnet>.ts.net` 주소가 나옵니다. 내 Tailscale 기기에서만 열립니다.
 - 처음 한 번 Tailscale 관리 화면(DNS)에서 **MagicDNS** 와 **HTTPS Certificates** 를 켜 두세요.
@@ -189,10 +191,10 @@ Tailscale 이 깔려 있으면 `~/.agent-kit/agents.conf` 끝에 `SERVE_HTTPS="o
 
 키트의 승인 잠금은 "사람이 직접 친 `/ak:approve`" 만 믿습니다. `agb serve` 는 이걸 지키려고:
 
-- **폰·브라우저 기기 연결은 PC 의 `agb serve` 창에서 사람이 `y` 를 쳐야만** 됩니다. 기기 토큰은 브라우저 쿠키(HttpOnly)에만 있고, PC 에는 해시만 저장합니다 (`~/.agent-kit/state/serve/devices.json`).
-- 이 PC 의 터미널 창(`ak claude`·`agb attach`)은 서버를 켤 때마다 새로 만드는 열쇠(`~/.agent-kit/state/serve/local.token`)로 붙습니다. 이 PC 에서 온 요청만, 브라우저에서 온 요청은 받지 않습니다.
+- **폰·브라우저 기기 연결은 PC 의 `agb serve` 창에서 사람이 `y` 를 쳐야만** 됩니다. 기기 토큰은 브라우저 쿠키(HttpOnly)에만 있고, PC 에는 해시만 저장합니다 (`~/.aigongbang/state/serve/devices.json`).
+- 이 PC 의 터미널 창(`ak claude`·`agb attach`)은 서버를 켤 때마다 새로 만드는 열쇠(`~/.aigongbang/state/serve/local.token`)로 붙습니다. 이 PC 에서 온 요청만, 브라우저에서 온 요청은 받지 않습니다.
 - **위임 작업자 열쇠**: 지휘자 세션마다 서버가 "작업자 띄우기 전용 열쇠"(환경변수 `AK_SERVE_SPAWN`)를 줍니다. 위임(`delegate.sh`)은 에이전트가 부르는 것이라 에이전트도 이 열쇠를 볼 수 있지만, 이 열쇠로는 **자기 아래 작업자 띄우기·그 상태 보기, 자기 작업 상태 알리기(Claude 훅)만** 됩니다. 작업 상태는 화면 표시일 뿐이라, 에이전트가 거짓으로 알려도 할 수 있는 일은 표시를 바꾸는 것뿐입니다. 어떤 세션에도 글을 넣거나, 화면을 읽거나, 끄거나, 기기를 관리할 수 없습니다. 작업자에게는 열쇠를 주지 않고, 서버는 해시만 기록합니다.
-- 에이전트 세션 안(`AK_CONDUCTOR`·`CLAUDECODE` 등)이나 키 입력 창이 아닌 곳에서는 `agb serve`·`agb attach` 가 거부되고, 네 엔진의 금지 규칙에도 `agb serve`·`agb attach`·열쇠 폴더(`~/.agent-kit/state/serve`) 읽기가 들어 있습니다 (Codex 는 명령 이름만 막을 수 있어 열쇠 읽기는 못 막습니다).
+- 에이전트 세션 안(`AK_CONDUCTOR`·`CLAUDECODE` 등)이나 키 입력 창이 아닌 곳에서는 `agb serve`·`agb attach` 가 거부되고, 네 엔진의 금지 규칙에도 `agb serve`·`agb attach`·열쇠 폴더(`~/.aigongbang/state/serve`) 읽기가 들어 있습니다 (Codex 는 명령 이름만 막을 수 있어 열쇠 읽기는 못 막습니다).
 - **한계**: 같은 PC·같은 Windows 사용자로 도는 프로그램이 작정하고 우회하면(금지 규칙을 피해 열쇠를 읽는 등) 세션에 글을 넣을 수 있습니다. Herdr 처럼 터미널 칸을 관리하는 도구는 모두 같은 한계가 있습니다. 승인 전에 화면의 기능 ID·내용을 꼭 확인하세요.
 - 사설 주소(192.168.x.x·10.x.x.x·172.16~31.x.x·100.64~127.x.x(Tailscale))와 이 PC 에서 온 접속만 받습니다. 다른 사이트에서 보낸 요청(다른 출처)은 거부합니다.
 - 기본 주소는 **HTTP(암호화 없음)** 입니다. VPN 으로 들어오면 VPN 이 암호화하지만, 집 와이파이 안에서는 평문입니다. 공용 와이파이에서는 VPN 이나 HTTPS 로만 쓰세요.

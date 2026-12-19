@@ -11,7 +11,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 # 키트 목록은 원격(HTTP) 서버만 쓴다 — Windows 에서 npx 래핑 문제가 없고, 엔진 샌드박스와 무관하게 동작한다.
 # API 키는 선택. --key 를 주면 환경변수 CONTEXT7_API_KEY 값을 헤더로 넣는다 (키가 각 엔진 설정 파일에 평문으로 저장됨).
 set -uo pipefail
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 [[ -f "$KIT_DIR/bin/env.sh" ]] && source "$KIT_DIR/bin/env.sh" 2>/dev/null
 sub="${1:-status}"; shift || true
 

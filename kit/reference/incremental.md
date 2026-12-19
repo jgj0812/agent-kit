@@ -2,7 +2,7 @@
 
 ## 설계할 때
 
-`specs/_template/implementation-plan.md`를 `specs/<id>/implementation-plan.md`로 복사한다. 기존 프로젝트에 양식이 없으면 `~/.agent-kit/templates/project/specs/_template/implementation-plan.md`를 쓴다. 단일 작업은 스펙에만 적는다.
+`specs/_template/implementation-plan.md`를 `specs/<id>/implementation-plan.md`로 복사한다. 기존 프로젝트에 양식이 없으면 `~/.aigongbang/templates/project/specs/_template/implementation-plan.md`를 쓴다. 단일 작업은 스펙에만 적는다.
 
 - 첫 줄 제목 다음에 `공통 제약:`을 적고 실행 순서대로 `### T1 제목` 형식의 고유한 작업을 둔다. T 다음에는 1 이상의 정수를 쓴다. 각 작업은 독립적으로 검증할 수 있게 나눈다.
 - 각 작업에는 다음 네 줄을 한 번씩 둔다. 선행은 앞에 나온 번호만 쉼표로 구분하고 없으면 ‘없음’으로 쓴다.

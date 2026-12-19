@@ -41,7 +41,7 @@ ak stats --engine codex --export 'codex.json'
 
 `--export`는 조회 조건을 적용한 집계를 새 파일에 저장합니다. JSON은 조회 조건과 집계를 포함하고 CSV는 전체·엔진·역할·기능·서브에이전트별 행을 담습니다. 기존 파일은 덮어쓰지 않습니다.
 
-기본 보관 기간은 무제한입니다. `~/.agent-kit/agents.conf`에 `STATS_RETENTION_DAYS=90`을 넣으면 다음 기록부터 종료 후 90일이 지난 외부 위임 기록을 삭제합니다. 실행 로그와 서브에이전트 파일은 유지됩니다. `0`으로 되돌리면 정리를 중단합니다. `STATS_ENABLED=off`이면 새 기록과 정리가 모두 중단됩니다.
+기본 보관 기간은 무제한입니다. `~/.aigongbang/agents.conf`에 `STATS_RETENTION_DAYS=90`을 넣으면 다음 기록부터 종료 후 90일이 지난 외부 위임 기록을 삭제합니다. 실행 로그와 서브에이전트 파일은 유지됩니다. `0`으로 되돌리면 정리를 중단합니다. `STATS_ENABLED=off`이면 새 기록과 정리가 모두 중단됩니다.
 
 ## 외부 엔진 진행 상황
 - **상태줄 실시간 표시 (`ak claude` · `ak codex` · `ak agy` · `ak copilot` 공통)**: 외부 위임(`delegate.sh`)이 실행 중이면 네 지휘자 상태줄 끝에 `⚙ 구현(codex) 18초 전` (여러 개면 `⚙ 구현·리뷰 2개 12초 전`, 5분 넘게 로그 변화가 없으면 노란색 `⚠`)이 자동으로 표시됩니다.
@@ -49,7 +49,7 @@ ak stats --engine codex --export 'codex.json'
 - 직접 보고 싶으면 다른 PowerShell 창에서:
   ```powershell
   Get-Content .agents\runs\<id>-<역할>.out.md.log -Wait     # 실시간 기록
-  bash ~/.agent-kit/bin/progress.sh                          # 요약
+  bash ~/.aigongbang/bin/progress.sh                          # 요약
   ```
   Codex 는 생각 요약(🤔), 실행한 명령(▶), 중간 메시지(💬)가, agy 는 실행한 도구(▶), 도구 오류·거부(└ 오류), 응답 텍스트(💬)가 찍힙니다. agy 의 실시간 표시는 node 가 필요합니다 (`AGY_STREAM="off"` 로 끔).
 - 시간 제한: Codex 20분, agy 30분(구현 60분). 넘으면 중단하고, 어디까지 했는지 보여 준 뒤 재시도·엔진 교체·건너뛰기를 묻습니다.
@@ -58,7 +58,7 @@ ak stats --engine codex --export 'codex.json'
 ## Herdr 와 같이 쓰기 (추천)
 [Herdr](https://herdr.dev) 칸 안에서 `ak claude` 를 실행하면, 외부 에이전트가 **옆 칸에 자동으로 떠서** 실제 작업 화면이 그대로 보입니다.
 1. Herdr 를 실행하고, 첫 칸에서 프로젝트 폴더로 이동해 `ak claude` 실행
-2. Claude Code 에게 `bash ~/.agent-kit/bin/herdr-check.sh 실행해서 결과 보여줘` → 새 칸에 점검 메시지가 뜨면 준비 완료
+2. Claude Code 에게 `bash ~/.aigongbang/bin/herdr-check.sh 실행해서 결과 보여줘` → 새 칸에 점검 메시지가 뜨면 준비 완료
 3. 이후 설계 검토·테스트 작성·리뷰 때마다 새 칸이 열리고, 끝나면 "종료 — 이 패널은 닫아도 됩니다"가 표시됩니다
 - Herdr 가 Claude Code 칸의 상태를 감지하므로 `/approve` 를 기다릴 때 사이드바에 "Needs you"로 표시됩니다.
 - 칸을 못 열면(Herdr 밖, 점검 실패) 자동으로 백그라운드+로그 방식으로 동작합니다. 끄기: `USE_HERDR="off"`.
@@ -82,7 +82,7 @@ ak stats --engine codex --export 'codex.json'
 - 격자 배치는 터미널용 Herdr(TUI) 기준입니다. Herdr App 은 같은 탭에 모으되 칸 배치는 App 이 정합니다.
 - 칸 제목은 `002-list · 구현 · agy` 처럼 기능 · 역할 · 엔진입니다.
 - 끝난 칸: 성공은 **5분** 뒤 닫힘(Enter 로 바로 닫기), 실패는 Enter 를 누를 때까지 열려 있습니다.
-- 다른 방식: `split`(항상 지휘자 옆), `agents-tab`(항상 agents 탭), `new-tab`(실행마다 새 탭), `child`(App: 사이드바 자식). 미리 보기: `bash ~/.agent-kit/bin/herdr-check.sh --placement split`
+- 다른 방식: `split`(항상 지휘자 옆), `agents-tab`(항상 agents 탭), `new-tab`(실행마다 새 탭), `child`(App: 사이드바 자식). 미리 보기: `bash ~/.aigongbang/bin/herdr-check.sh --placement split`
 
 ## 닫힌 칸 다시 보기 (`/ak:status runs`)
 칸에 나온 화면은 `.agents/runs/<이름>.out.md.screen` 에 그대로 남습니다 (같은 기능·역할의 이전 실행 3개까지 보관).
@@ -92,18 +92,18 @@ ak stats --engine codex --export 'codex.json'
 /ak:status runs 002-list 구현 open  → Herdr 옆 칸에 다시 띄우기 (q 로 닫기)
 /ak:status runs sub                 → Claude 서브에이전트 목록
 ```
-Codex 지휘자는 `$ak:status runs`. 명령줄: `bash ~/.agent-kit/bin/runs.sh list | show <id> [역할] | open <id> [역할]`
+Codex 지휘자는 `$ak:status runs`. 명령줄: `bash ~/.aigongbang/bin/runs.sh list | show <id> [역할] | open <id> [역할]`
 
 ## Claude 서브에이전트 진행 보기
 Claude 가 맡은 역할(서브에이전트)도 외부 엔진처럼 볼 수 있습니다.
 - **Herdr 안**: 서브에이전트가 시작되면 옆 칸(또는 agents 탭)에 진행 화면이 뜹니다 — 실행한 명령, 읽고 고친 파일, 중간 메시지, 끝나면 마지막 보고. 5분 뒤 닫히고, 닫힌 뒤에도 `/ak:status runs sub` 로 다시 볼 수 있습니다.
 - **상태줄**: `🧩 구현·리뷰 2개 12초 전` — 마지막 활동이 5분 넘게 없으면 노란색 ⚠.
-- **다른 창에서**: `bash ~/.agent-kit/bin/runs.sh sub --follow` (가장 최근 것을 실시간으로), `runs.sh sub` (목록), `runs.sh sub implementer` (지금까지 기록).
+- **다른 창에서**: `bash ~/.aigongbang/bin/runs.sh sub --follow` (가장 최근 것을 실시간으로), `runs.sh sub` (목록), `runs.sh sub implementer` (지금까지 기록).
 - Claude Code 자체 기능도 있습니다: 입력창 아래 서브에이전트 패널, `/tasks` 에서 골라 Enter 로 대화 기록 보기.
 - 설정: `SUBAGENT_WATCH`(kit / all / off), `SUBAGENT_PANES`(on / off). 훅(`SubagentStart`·`SubagentStop`)은 `ak claude` 가 싣는 키트 플러그인에 있어, `ak claude` 로 연 세션에서만 동작합니다 (1.25.0 까지는 프로젝트 `.claude/settings.json` 에 있었고, `/upgrade-project` 가 지웁니다).
 
 ## worktree 정리
-`/finish` 가 머지 뒤 그 기능의 키트 칸을 닫고 worktree 를 지웁니다(빈 `<저장소>.worktrees` 폴더까지). 다른 프로그램이 파일을 잡고 있으면 무엇을 닫아야 하는지 알려 줍니다. 남은 폴더 치우기: `bash ~/.agent-kit/bin/wt-clean.sh --list` / `--stale --yes`
+`/finish` 가 머지 뒤 그 기능의 키트 칸을 닫고 worktree 를 지웁니다(빈 `<저장소>.worktrees` 폴더까지). 다른 프로그램이 파일을 잡고 있으면 무엇을 닫아야 하는지 알려 줍니다. 남은 폴더 치우기: `bash ~/.aigongbang/bin/wt-clean.sh --list` / `--stale --yes`
 
 ## 예산과 작업 현황
 
@@ -113,7 +113,7 @@ Claude 가 맡은 역할(서브에이전트)도 외부 엔진처럼 볼 수 있�
 
 `ak budget 003-search`로 기능의 UTC 일일 사용 횟수를 봅니다. `ak budget 003-search --engine codex --check`는 한도에 도달하면 8을 반환합니다. 사용률을 알 수 없는 엔진은 미확인으로 표시합니다.
 
-필요한 설정만 `~/.agent-kit/agents.conf`에 추가하세요. 예를 들어 `BUDGET_CODEX=85`는 Codex 사용률이 85% 이상일 때 차단하고, `BUDGET_DAILY=20`은 한 기능의 외부 위임을 하루 20회로 제한합니다. `BUDGET_RETRIES=1`이면 자동 대체를 한 번까지 허용합니다. 설정을 생략하면 기존 사용량 경고 및 대체 정책을 따릅니다.
+필요한 설정만 `~/.aigongbang/agents.conf`에 추가하세요. 예를 들어 `BUDGET_CODEX=85`는 Codex 사용률이 85% 이상일 때 차단하고, `BUDGET_DAILY=20`은 한 기능의 외부 위임을 하루 20회로 제한합니다. `BUDGET_RETRIES=1`이면 자동 대체를 한 번까지 허용합니다. 설정을 생략하면 기존 사용량 경고 및 대체 정책을 따릅니다.
 
 기능 예산은 `<id>-<역할>.out.md` 이름에서 ID를 읽고 메인 체크아웃의 `.agents/runs/budget`에 실행 직전 자리를 예약합니다. 실패와 재시도도 한 번씩 셉니다. 통계를 꺼도 적용하며 진단과 내부 서브에이전트는 제외합니다. 기능 한도에 도달하면 다음 위임은 종료코드 11로 중단하며 자리 비움에도 중단을 요청합니다.
 

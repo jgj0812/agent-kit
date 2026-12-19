@@ -10,7 +10,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   3) 프로젝트 CONSTRAINTS.md 의 기준 표
 # --list: 어떤 관점을 왜 골랐는지만 출력
 set -uo pipefail
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"; REF="$KIT_DIR/reference/agent-skills"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"; REF="$KIT_DIR/reference/agent-skills"
 BASE="main"; HEAD_REF="HEAD"; LIST=0
 while [[ $# -gt 0 ]]; do case "$1" in --base) BASE="$2"; shift;; --head) HEAD_REF="$2"; shift;; --list) LIST=1;; esac; shift; done
 [[ -f "$KIT_DIR/agents.conf" ]] && source <(tr -d '\r' < "$KIT_DIR/agents.conf")

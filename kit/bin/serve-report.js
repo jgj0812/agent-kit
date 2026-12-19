@@ -18,7 +18,7 @@ function conversationId(h) {
 function postSelfState(state, timeout = 2000) {
   const cap = process.env.AK_SERVE_SPAWN || '', sid = process.env.AK_SERVE_SESSION || '';
   if (!cap || !/^[0-9a-f]{12}$/.test(sid) || process.env.AK_SERVE_WORKER) return Promise.resolve(false);
-  const kit = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+  const kit = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang');
   let info;
   try { info = JSON.parse(fs.readFileSync(path.join(kit, 'state', 'serve', 'daemon.json'), 'utf8')); } catch (_) { return Promise.resolve(false); }
   if (!info?.port) return Promise.resolve(false);

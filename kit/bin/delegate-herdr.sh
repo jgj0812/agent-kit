@@ -44,10 +44,10 @@ herdr_fix_pane() {
   if [[ -n "$same" && $(grep -c . <<<"$same") -eq 1 ]]; then new="$same"
   elif [[ $(grep -c . <<<"$ids") -eq 1 ]]; then new="$ids"; fi
   if [[ -z "$new" ]]; then
-    echo "[agent-kit] Herdr 패널 '$HERDR_PANE_ID' 이 없습니다 (작업공간 id 가 바뀐 듯). 칸 없이 백그라운드로 실행합니다 — 지휘자를 새 패널에서 다시 열면 고쳐집니다." >&2
+    echo "[AI공방] Herdr 패널 '$HERDR_PANE_ID' 이 없습니다 (작업공간 id 가 바뀐 듯). 칸 없이 백그라운드로 실행합니다 — 지휘자를 새 패널에서 다시 열면 고쳐집니다." >&2
     return 1
   fi
-  echo "[agent-kit] Herdr 패널 id 가 바뀌어 있어 맞춤: $HERDR_PANE_ID → $new" >&2
+  echo "[AI공방] Herdr 패널 id 가 바뀌어 있어 맞춤: $HERDR_PANE_ID → $new" >&2
   export HERDR_PANE_ID="$new"; return 0
 }
 
@@ -78,7 +78,7 @@ hc_placement_args() {
   [[ "$mode" == "child" ]] && return 0
   [[ "$mode" == "split" ]] && mode=same-tab
   sp="$(hc_parent_label herdr.space)"; tb="$(hc_parent_label herdr.tab)"
-  [[ -n "$sp" ]] || { echo "[agent-kit] 지휘자 터미널의 herdr.space 라벨을 못 찾아 child 방식으로 엽니다" >&2; return 0; }
+  [[ -n "$sp" ]] || { echo "[AI공방] 지휘자 터미널의 herdr.space 라벨을 못 찾아 child 방식으로 엽니다" >&2; return 0; }
   if [[ "$mode" == "new-tab" ]]; then tb="tb$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"; fi
   # agents 탭: 스페이스마다 고정된 탭 id 를 써서 모든 실행이 같은 탭에 모이게 한다
   if [[ "$mode" == "agents-tab" ]]; then tb="tbagents$(printf '%s' "$sp" | cksum | cut -d' ' -f1)"; fi
@@ -251,7 +251,7 @@ run_in_herdr() {
   set_kv_file "$OUT_FILE.pane" pane "$new"
   if (( LOCK_HELD )); then rmdir "$PLACE_LOCK" 2>/dev/null; LOCK_HELD=0; fi
   log "Herdr 에서 실행 중 — $where"
-  echo "[agent-kit] $ROLE($ENGINE) 실행 중 — $where" >&2
+  echo "[AI공방] $ROLE($ENGINE) 실행 중 — $where" >&2
   local info
   while [[ ! -f "$DONE_FILE" ]]; do
     sleep 2; waited=$((waited+2))
@@ -281,7 +281,7 @@ run_in_serve() {
   [[ ${#id} == 12 ]] || { log "agb serve 작업자 id 를 못 받음: ${out:0:200}"; return 99; }
   set_kv_file "$OUT_FILE.pane" pane "serve:$id"
   log "AI공방 작업자 세션에서 실행 중 — $id"
-  echo "[agent-kit] $ROLE($ENGINE) 실행 중 — AI공방 작업자 세션 $id (폰·웹 목록에서 지휘자 아래, 또는 agb attach $id)" >&2
+  echo "[AI공방] $ROLE($ENGINE) 실행 중 — AI공방 작업자 세션 $id (폰·웹 목록에서 지휘자 아래, 또는 agb attach $id)" >&2
   while [[ ! -f "$DONE_FILE" ]]; do
     sleep 2; waited=$((waited+2))
     if (( waited > limit + 120 )); then log "작업자 세션 완료 신호 없음 (멈춤)"; RC=124; return 0; fi
@@ -353,7 +353,7 @@ if [[ "\$rc" == 0 ]]; then ak_status done "완료"; else ak_status error "종료
 printf '\n\033[1;36m━━ 종료 (코드 %s, %s) ━━\033[0m\n' "\$rc" "\$(date '+%H:%M:%S')" | tee -a $(printf '%q' "$OUT_FILE.screen")
 echo "\$rc" > $(printf '%q' "$DONE_FILE")
 # 결과를 볼 수 있게 칸을 잠시 열어 둔다: 성공은 HERDR_KEEP_OPEN_OK 초(기본 300 = 5분), 실패는 HERDR_KEEP_OPEN_FAIL 초(0 = Enter 를 누를 때까지)
-# 닫힌 뒤에도: bash ~/.agent-kit/bin/runs.sh show $(printf '%q' "$(basename "$OUT_FILE" .out.md)")
+# 닫힌 뒤에도: bash ~/.aigongbang/bin/runs.sh show $(printf '%q' "$(basename "$OUT_FILE" .out.md)")
 keep=\$([[ "\$rc" == 0 ]] && echo ${HERDR_KEEP_OPEN_OK:-300} || echo ${HERDR_KEEP_OPEN_FAIL:-0})
 # agb serve 작업자: 기다리지 않고 끝낸다 (끝난 화면은 목록에 "끝남"으로 남아 다시 볼 수 있다)
 if [[ -t 0 && -z "\${AK_SERVE_WORKER:-}" ]]; then

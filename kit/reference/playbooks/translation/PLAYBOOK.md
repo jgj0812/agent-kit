@@ -6,12 +6,12 @@
 
 - 승인 훅이 순서를 지킨다: 앞으로는 한 단계씩만 갈 수 있고, `-approved` 단계는 사용자가 직접 입력한 `/ak:approve <id>` 토큰이 있어야 한다. 뒤로 되돌리는 것은 된다 (예: 검토 지적으로 `in-review → translating`).
 - 잠금: `approved` 뒤에는 `specs/<id>/translation.json`, `glossary-approved` 뒤에는 `specs/<id>/glossary.csv` 를 바꾸는 커밋이 막힌다. 바꿔야 하면 상태를 그 승인 앞으로 되돌리는 커밋에서 함께 바꾸고, 다시 승인받는다.
-- 역할 배정 확인: `bash ~/.agent-kit/bin/team.sh get translator` (terminologist·loc-reviewer 도 같다). 비어 있으면 번역 = 구현자 엔진, 용어 정리 = 테스트 작성자 엔진, 현지화 검토 = 리뷰어 엔진.
+- 역할 배정 확인: `bash ~/.aigongbang/bin/team.sh get translator` (terminologist·loc-reviewer 도 같다). 비어 있으면 번역 = 구현자 엔진, 용어 정리 = 테스트 작성자 엔진, 현지화 검토 = 리뷰어 엔진.
 - 위임은 개발과 같은 `delegate.sh <역할> <작업 폴더> <프롬프트> <결과>` 와 종료코드 표(`DELEGATE.md` 4절)를 쓴다. 결과 파일 이름은 `.agents/runs/<id>-<역할>.out.md`.
 
 ## 1. 요청서 (draft)
 1. 작업 id 를 정한다 (예: `012-ja`). 목표 언어가 id 에 드러나게.
-2. `~/.agent-kit/reference/playbooks/translation/templates/spec.md` 를 `specs/<id>/spec.md` 로, `templates/translation.json` 을 `specs/<id>/translation.json` 으로 복사해 채운다.
+2. `~/.aigongbang/reference/playbooks/translation/templates/spec.md` 를 `specs/<id>/spec.md` 로, `templates/translation.json` 을 `specs/<id>/translation.json` 으로 복사해 채운다.
    - `files`: 원문·번역 파일 쌍 (작업 폴더 기준 상대 경로, JSON 문자열 파일). 번역 파일이 아직 없으면 경로만 정한다.
    - 글자 수 제한이 있으면 `maxLength`(키별) · `maxLengthRatio`(원문 대비 비율). 없으면 비워 둔다.
 3. 모르는 것(목표 언어, 어투, 인물 말투, 하지 말 것)은 사용자에게 묻는다. 지어내지 않는다.

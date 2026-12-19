@@ -6,9 +6,9 @@
    - 새 브랜치를 만들지 않고 그 브랜치로 옮긴다(이미 그 브랜치면 그대로). 미커밋 문서를 지우거나 되돌리지 않는다. `docs/maintenance/` 밖의 변경이 섞여 있으면 보존하고 중단한다.
    - 기준 커밋은 `.agents/runs/maintenance-doc-writer.prompt.md` 의 `기준 커밋:` 값, 없으면 `git merge-base main HEAD` 다. 브랜치에 그 뒤 커밋이 있으면 추측하지 않고 사용자에게 묻는다.
    - 위임 기록(`.agents/runs/maintenance-doc-writer.out.md` 와 `.log`)을 본다. 종료 코드 0 이고 결과가 프롬프트보다 새것이면 다시 맡기지 않고 4단계 검증부터 한다. 실패·중단·기록 없음이면 남은 파일 목록을 보여 주고 이어서 맡길지 한 번 묻는다. 맡길 때는 2단계 프롬프트에 `이어 하기: 예 — docs/maintenance/ 에 이전 실행이 남긴 문서가 있다` 줄을 더한다.
-   - `bash ~/.agent-kit/bin/journal.sh _ docs-dev "이어 하기 <브랜치>"` 로 남기고 2단계부터 진행한다 (끝낼 때 `"완료 …"` 를 남기는 것은 같다).
-1. 메인 체크아웃이 main 이고 작업 폴더가 깨끗한지 확인한다. 아니면 변경을 보존하고 중단한다. 기준 커밋(`git rev-parse HEAD`)과 날짜를 기록하고 새 브랜치 `docs/maintenance-<YYYYMMDD-HHmmss>` 를 만든다. 기존 프로젝트도 템플릿 업그레이드나 스펙 없이 진행한다. `bash ~/.agent-kit/bin/journal.sh _ docs-dev "시작 <브랜치>"` 로 남긴다. 위임 직전·검증 시작 때도 한 줄씩 남기고, 커밋하거나 변경이 없거나 사용자가 그만두면 `"완료 …"` 로 끝낸다 (중단되면 `/resume` 이 `시작`·`완료` 짝으로 찾는다).
-2. `~/.agent-kit/reference/maintenance.md` 를 읽는다. 아래 첫 두 줄을 그대로 유지해 UTF-8(BOM 없음)으로 `$REPO/.agents/runs/maintenance-doc-writer.prompt.md` 를 쓴다.
+   - `bash ~/.aigongbang/bin/journal.sh _ docs-dev "이어 하기 <브랜치>"` 로 남기고 2단계부터 진행한다 (끝낼 때 `"완료 …"` 를 남기는 것은 같다).
+1. 메인 체크아웃이 main 이고 작업 폴더가 깨끗한지 확인한다. 아니면 변경을 보존하고 중단한다. 기준 커밋(`git rev-parse HEAD`)과 날짜를 기록하고 새 브랜치 `docs/maintenance-<YYYYMMDD-HHmmss>` 를 만든다. 기존 프로젝트도 템플릿 업그레이드나 스펙 없이 진행한다. `bash ~/.aigongbang/bin/journal.sh _ docs-dev "시작 <브랜치>"` 로 남긴다. 위임 직전·검증 시작 때도 한 줄씩 남기고, 커밋하거나 변경이 없거나 사용자가 그만두면 `"완료 …"` 로 끝낸다 (중단되면 `/resume` 이 `시작`·`완료` 짝으로 찾는다).
+2. `~/.aigongbang/reference/maintenance.md` 를 읽는다. 아래 첫 두 줄을 그대로 유지해 UTF-8(BOM 없음)으로 `$REPO/.agents/runs/maintenance-doc-writer.prompt.md` 를 쓴다.
 
 ```
 ROLE: doc-writer
@@ -21,7 +21,7 @@ ROLE: doc-writer
 ```
 
 ```bash
-bash ~/.agent-kit/bin/delegate.sh doc-writer "$REPO" "$REPO/.agents/runs/maintenance-doc-writer.prompt.md" "$REPO/.agents/runs/maintenance-doc-writer.out.md"
+bash ~/.aigongbang/bin/delegate.sh doc-writer "$REPO" "$REPO/.agents/runs/maintenance-doc-writer.prompt.md" "$REPO/.agents/runs/maintenance-doc-writer.out.md"
 ```
 
 3. 종료코드는 DELEGATE.md 4절을 따른다. 3이면 같은 머리말과 작업 내용으로 doc-writer 서브에이전트에 맡긴다. 범위 위반이나 BLOCKED 는 커밋하지 않고 보고한다.

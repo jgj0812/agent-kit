@@ -9,20 +9,20 @@ disable-model-invocation: true
 
 사용자가 만들고 싶은 것: $ARGUMENTS
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 플랫폼·언어·프레임워크를 미리 가정하지 않는다.
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 를 따른다. 플랫폼·언어·프레임워크를 미리 가정하지 않는다.
 
 ## 0. 이어하기 확인 (항상 먼저)
-`~/.agent-kit/reference/setup-resume.md` 를 따른다. 키트 파일이 이미 있으면 처음부터 다시 하지 않고 체크되지 않은 첫 단계부터 잇는다. 키트 파일 없이 소스 코드만 있으면 `/adopt` 를 안내하고 멈춘다.
+`~/.aigongbang/reference/setup-resume.md` 를 따른다. 키트 파일이 이미 있으면 처음부터 다시 하지 않고 체크되지 않은 첫 단계부터 잇는다. 키트 파일 없이 소스 코드만 있으면 `/adopt` 를 안내하고 멈춘다.
 
 ## 0-1. 개발인지 작업 폴더인지
-만들려는 것이 앱·프로그램이 아니라 번역·기획서·보고서 같은 **일**이면(설명으로 애매하면 한 번 묻는다) `~/.agent-kit/reference/new-workspace.md` 를 따르고, 이 아래 1~9단계는 하지 않는다.
+만들려는 것이 앱·프로그램이 아니라 번역·기획서·보고서 같은 **일**이면(설명으로 애매하면 한 번 묻는다) `~/.aigongbang/reference/new-workspace.md` 를 따르고, 이 아래 1~9단계는 하지 않는다.
 
 ## 1. 준비
 - 아직 git 저장소가 아니면 `git init -b main` 한다 (커밋은 7단계에서).
 - 키트 템플릿을 **먼저** 복사해 둔다. 인터뷰 내용을 바로 파일에 남기기 위해서다 (기존 파일은 덮어쓰지 않음):
   ```bash
-  cp -rn ~/.agent-kit/templates/project/. .
-  bash ~/.agent-kit/bin/journal.sh - new-project "시작: $ARGUMENTS"
+  cp -rn ~/.aigongbang/templates/project/. .
+  bash ~/.aigongbang/bin/journal.sh - new-project "시작: $ARGUMENTS"
   ```
 
 ## 1-1. 의도 확인 (먼저)
@@ -40,11 +40,11 @@ disable-model-invocation: true
 - 첫 버전에 꼭 있어야 하는 기능 3~5개 (의도 확인의 성공 기준에 비춰 우선순위를 제안한다)
 
 ## 3. 스택 제안
-`~/.agent-kit/reference/stack-guide.md` 를 참고하되 거기에 묶이지 않는다.
+`~/.aigongbang/reference/stack-guide.md` 를 참고하되 거기에 묶이지 않는다.
 후보 2~3개를 표로 비교한다: 장점, 단점, 테스트 용이성, 배포 난이도, 이 사용자 환경(Windows)에서의 주의점.
 추천안을 하나 표시하고, 사용자가 고르게 한다. **사용자가 고르기 전에는 스캐폴딩하지 않는다.**
 사용자가 고르면 **즉시** `docs/design/decisions/ADR-001-<스택>.md` 를 `status: accepted` 로 만들어 비교한 후보와 선택 이유를 기록하고, 저널에 남긴다:
-`bash ~/.agent-kit/bin/journal.sh - new-project "스택 결정: <스택>"`
+`bash ~/.aigongbang/bin/journal.sh - new-project "스택 결정: <스택>"`
 
 ## 4. 제품 개요 작성
 - `specs/PRODUCT.md` 를 인터뷰 내용으로 채운다. 기능 목록은 `001-xxx` 형식 id, 우선순위(P0/P1/P2)로 나눈다.
@@ -58,7 +58,7 @@ disable-model-invocation: true
 사용자에게 보여주고 승인받는다. 이 설계가 스캐폴딩 구조의 기준이 된다.
 
 ## 5. 스캐폴딩
-시작 전에 저널에 남긴다: `bash ~/.agent-kit/bin/journal.sh - new-project "스캐폴딩 시작: <사용한 명령>"` (중단 시 무엇을 하다 멈췄는지 알 수 있도록)
+시작 전에 저널에 남긴다: `bash ~/.aigongbang/bin/journal.sh - new-project "스캐폴딩 시작: <사용한 명령>"` (중단 시 무엇을 하다 멈췄는지 알 수 있도록)
 1. 선택한 스택의 **공식 생성 도구**로 현재 폴더에 프로젝트를 만든다. 가능한 한 비대화형 옵션을 쓴다. 공식 문서로 현재 권장 명령을 확인한다.
    생성 도구가 빈 폴더를 요구하면 임시 폴더에 만든 뒤 옮긴다.
 2. 테스트 프레임워크를 설치·설정하고, **스모크 테스트 1개**(항상 통과하는 간단한 테스트)를 만들어 테스트 명령이 동작하는지 확인한다.
@@ -73,8 +73,8 @@ disable-model-invocation: true
 - `AGENTS.md` 의 `{{...}}` 자리를 모두 실제 값으로 채운다. (명령어는 실제로 실행해 확인한 것만 적는다.)
 - `.agents/project.conf` 의 `TEST_GLOBS` 를 이 스택의 실제 테스트 파일 규칙에 맞게 좁힌다. 너무 넓으면 일반 파일까지 막히고, 너무 좁으면 테스트 보호가 안 된다.
 - 품질 기준: "타입·lint 오류 0, 비밀값 검사 같은 기준을 지금 정할까요? (나중에 `/constraints` 로도 됩니다)" 를 묻고, 원하면 `constraints` 스킬 절차로 `CONSTRAINTS.md` 를 채운다. 원하지 않으면 템플릿의 바닥 규칙만 둔다.
-- 테스트에 DB·캐시 같은 의존 서비스가 필요한 스택이면 `SERVICES_UP`·`SERVICES_CHECK`·`SERVICES_NOTE` 를 채운다 (보통 `docker compose up -d <서비스>`, 준비 확인 명령, 테스트용 접속 주소). Codex·agy 는 docker 를 쓸 수 없어서 키트가 맡기기 전에 이 명령으로 띄운다. 채운 뒤 `bash ~/.agent-kit/bin/services.sh up` 으로 한 번 확인한다.
-- MCP: `bash ~/.agent-kit/bin/mcp.sh status` 에서 Context7 이 빠진 엔진이 있으면 `/doctor mcp context7` 을 제안한다. DB 를 쓰는 스택이면 "지휘자가 개발 DB 스키마를 직접 볼 수 있게 읽기 전용 DB MCP 를 붙일까요?" 를 한 번 묻는다 (`/doctor mcp project db`, 기본은 붙이지 않음).
+- 테스트에 DB·캐시 같은 의존 서비스가 필요한 스택이면 `SERVICES_UP`·`SERVICES_CHECK`·`SERVICES_NOTE` 를 채운다 (보통 `docker compose up -d <서비스>`, 준비 확인 명령, 테스트용 접속 주소). Codex·agy 는 docker 를 쓸 수 없어서 키트가 맡기기 전에 이 명령으로 띄운다. 채운 뒤 `bash ~/.aigongbang/bin/services.sh up` 으로 한 번 확인한다.
+- MCP: `bash ~/.aigongbang/bin/mcp.sh status` 에서 Context7 이 빠진 엔진이 있으면 `/doctor mcp context7` 을 제안한다. DB 를 쓰는 스택이면 "지휘자가 개발 DB 스키마를 직접 볼 수 있게 읽기 전용 DB MCP 를 붙일까요?" 를 한 번 묻는다 (`/doctor mcp project db`, 기본은 붙이지 않음).
 - 사용자 매뉴얼에 화면 그림이 필요한 앱이면 `SHOT_DRIVER` 등 스크린샷 설정을 제안한다 (`/shots setup` 의 표). 앱이 아직 없으면 값만 적어 두고, 첫 화면이 생긴 뒤 `/shots setup` 으로 시험 한 장을 찍는다.
 - `specs/_template/spec.md` 는 그대로 둔다.
 - **권한 설정**
@@ -86,7 +86,7 @@ disable-model-invocation: true
     { "permissions": { "additionalDirectories": ["<저장소 절대경로의 상위>/<저장소이름>.worktrees"] } }
     ```
     그 폴더가 없으면 만든다. `.gitignore` 에 `.claude/settings.local.json` 을 추가한다.
-  - **agy 권한**: `bash ~/.agent-kit/bin/team.sh show` 에서 agy 에 배정된 역할이 있으면 `~/.agent-kit/reference/agy-perms.md` 절차로 빠진 권한을 확인하고, 묻고, 추가한다 (권한이 없으면 agy 는 조용히 건너뛴다).
+  - **agy 권한**: `bash ~/.aigongbang/bin/team.sh show` 에서 agy 에 배정된 역할이 있으면 `~/.aigongbang/reference/agy-perms.md` 절차로 빠진 권한을 확인하고, 묻고, 추가한다 (권한이 없으면 agy 는 조용히 건너뛴다).
   - 설정을 바꾼 뒤에는 Claude Code 를 다시 시작해야 적용될 수 있다고 사용자에게 알린다.
 
 ## 7. Git 설정
@@ -94,7 +94,7 @@ disable-model-invocation: true
 git init -b main 2>/dev/null || true
 git config core.hooksPath .githooks
 chmod +x .githooks/* .agents/hooks/*.sh
-bash ~/.agent-kit/bin/upgrade-project.sh --init    # 키트 버전·기준점(.agents/kit-version, kit-manifest) 기록
+bash ~/.aigongbang/bin/upgrade-project.sh --init    # 키트 버전·기준점(.agents/kit-version, kit-manifest) 기록
 git add -A && git commit -m "chore: initial scaffold with agent kit"
 ```
 - **GitHub 연동**: 기본은 `GITHUB_FLOW="off"`(로컬만). 원격(origin)이 이미 있으면 혼자(`solo`)·팀(`team`)·그대로(`off`)를 **AskUserQuestion** 으로 묻고 `/github mode <값>` 절차로 바꾼다. 원격이 없으면 "나중에 GitHub 에 올리면 `/github` 으로 켤 수 있다" 고 한 줄만 알린다 (원격 저장소를 키트가 만들지 않는다).
@@ -103,11 +103,11 @@ git add -A && git commit -m "chore: initial scaffold with agent kit"
 - 전체 테스트 명령 실행 → 통과 확인.
 - 훅 확인: `impl/_hooktest` 브랜치에서 테스트 파일을 건드린 커밋이 거부되는지 확인 후 브랜치 삭제.
 - 승인 잠금 확인: 사용자에게 이 프로젝트 폴더에서 `ak claude` 로 다시 시작한 뒤(새 설정·훅·worktree 폴더 적용) `/approve _check` 를 한 번 입력해 보라고 안내한다. `.agents/approvals/_check` 가 생기면 훅이 동작하는 것이다 (확인은 사용자가 탐색기나 터미널에서 직접 하고, 파일은 지워도 된다).
-- agy 에 배정된 역할이 있으면 `bash ~/.agent-kit/bin/doctor.sh` 를 실행해 8번(실제 실행) 항목이 정상인지 확인한다. 실패하면 `/doctor` 의 조치를 따른다.
+- agy 에 배정된 역할이 있으면 `bash ~/.aigongbang/bin/doctor.sh` 를 실행해 8번(실제 실행) 항목이 정상인지 확인한다. 실패하면 `/doctor` 의 조치를 따른다.
 - 사용자에게 승인 방법을 알려 준다: "승인이 필요한 단계에서는 `/approve <id>` 를 직접 입력해야 합니다."
 
 ## 9. 마무리 보고
-저널에 남긴다: `bash ~/.agent-kit/bin/journal.sh - new-project "완료"`
+저널에 남긴다: `bash ~/.aigongbang/bin/journal.sh - new-project "완료"`
 - 선택한 스택, 주요 명령어, 생성된 구조를 짧게 요약한다.
 - 다음 단계를 제안한다: "P0 기능 `001-...` 부터 `/spec 001-...` 로 스펙을 작성할까요?"
   사용자가 동의하면 바로 `spec` 스킬로 진행한다.

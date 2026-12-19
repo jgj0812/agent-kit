@@ -17,7 +17,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   autopilot.sh reports [--unread]           보고서 목록 (--unread: /autopilot end 가 아직 안 본 것)
 #   autopilot.sh ack <보고서>                  /autopilot end 가 봤다고 표시
 set -uo pipefail
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 [[ -f "$KIT_DIR/bin/env.sh" ]] && source "$KIT_DIR/bin/env.sh" 2>/dev/null
 [[ -f "$KIT_DIR/agents.conf" ]] && source <(tr -d '\r' < "$KIT_DIR/agents.conf")
 
@@ -144,9 +144,9 @@ EOF
     case "$i" in
       claude-allow:*) msg+="- ⚠ Claude Code 허용 목록에 없는 명령: $(tr '_' ' ' <<<"${i#claude-allow:}") — 자리 비움 중에는 실행이 거부됨"$'\n';;
       services:*) msg+="- ✖ 의존 서비스를 띄우지 못함: $(tr '_' ' ' <<<"${i#services:}") — 테스트 작성·구현 단계가 종료코드 9 로 멈춤"$'\n';;
-      codex-setup:*) msg+="- ✖ Codex 지휘자 설정 문제: $(tr '_' ' ' <<<"${i#codex-setup:}") — node ~/.agent-kit/bin/conductor-setup.js codex"$'\n';;
-      agy-setup:*) msg+="- ✖ Antigravity 지휘자 설정 문제: $(tr '_' ' ' <<<"${i#agy-setup:}") — node ~/.agent-kit/bin/conductor-setup.js agy"$'\n';;
-      copilot-setup:*) msg+="- ✖ Copilot 지휘자 설정 문제: $(tr '_' ' ' <<<"${i#copilot-setup:}") — node ~/.agent-kit/bin/conductor-setup.js copilot"$'\n';;
+      codex-setup:*) msg+="- ✖ Codex 지휘자 설정 문제: $(tr '_' ' ' <<<"${i#codex-setup:}") — node ~/.aigongbang/bin/conductor-setup.js codex"$'\n';;
+      agy-setup:*) msg+="- ✖ Antigravity 지휘자 설정 문제: $(tr '_' ' ' <<<"${i#agy-setup:}") — node ~/.aigongbang/bin/conductor-setup.js agy"$'\n';;
+      copilot-setup:*) msg+="- ✖ Copilot 지휘자 설정 문제: $(tr '_' ' ' <<<"${i#copilot-setup:}") — node ~/.aigongbang/bin/conductor-setup.js copilot"$'\n';;
       copilot-mode) msg+="- ⚠ ak copilot 으로 열지 않은 세션 (AK_CONDUCTOR=copilot 없음) — 프로젝트 폴더에서 ak copilot 으로 다시 열기"$'\n';;
       agy-mode) msg+="- ⚠ agy 를 'ak agy'(accept-edits 모드)로 시작하지 않았으면 터미널 샌드박스 때문에 키트 도구(ak)·커밋이 막힐 수 있음"$'\n';;
       codex-adddir) msg+="- ⚠ Codex 를 'ak codex' 로 시작하지 않았으면 worktree 폴더(../<저장소>.worktrees)에 쓸 수 없어 테스트·구현 검증이 막힐 수 있음"$'\n';;

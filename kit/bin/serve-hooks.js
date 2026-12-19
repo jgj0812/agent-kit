@@ -7,7 +7,7 @@
 // Windows Claude 의 --settings 는 파일 경로로 넘긴다 (인라인 JSON 은 PowerShell 5.1 이 따옴표를 벗김)
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
-const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang');
 const script = (name) => path.join(KIT, 'bin', name).replace(/\\/g, '/');
 
 function claudeStateHooks(from = 'kit') {

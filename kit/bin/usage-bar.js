@@ -1,12 +1,12 @@
 'use strict';
 // 4개 지휘자(Claude Code · Codex · Antigravity · GitHub Copilot) 상태줄 공통 코어.
-// - 각 지휘자가 넘겨 주는 실시간 사용량을 캐시(~/.agent-kit/cache/*-usage.json)에 저장
+// - 각 지휘자가 넘겨 주는 실시간 사용량을 캐시(~/.aigongbang/cache/*-usage.json)에 저장
 // - 다른 지휘자 캐시 읽기, 만료 창(0%) 보정, 3분 크로스-프로세스 락으로 백그라운드 usage.js 갱신
 // - 자리 비움(autopilot) 배지 및 진행 중 서브에이전트 요약
 const fs = require('fs'), path = require('path'), os = require('os');
 const { spawn } = require('child_process');
 
-function getKit() { return process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit'); }
+function getKit() { return process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang'); }
 function getCache() { return path.join(getKit(), 'cache'); }
 function getWarn() { return Number(process.env.USAGE_WARN_PERCENT || 90); }
 
@@ -451,7 +451,7 @@ function buildStatusData(engine, payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
   const warn = getWarn();
   let cwd = process.cwd();
-  let head = { model: 'Agent Kit', ctx: null, state: null };
+  let head = { model: 'AI공방', ctx: null, state: null };
   let usages = [];
   let subagent = null;
 

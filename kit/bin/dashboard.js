@@ -31,7 +31,7 @@ async function dashboard(){
   return {project,version,plan,budget,stats,roles,errors};
 }
 function render(d){
-  const lines=['Agent Kit '+d.version+' · '+d.project];
+  const lines=['AI공방 '+d.version+' · '+d.project];
   for(const f of d.plan?.features||[]) lines.push(f.id+(f.quota?.limit?' ['+f.quota.used+'/'+f.quota.limit+']':'')+' · '+f.status+' · '+(f.blockers.join(', ')||f.steps[0]?.label||(d.plan.partial?'다음 단계 미확인':'완료')));
   for(const e of d.budget?.engines||[]) lines.push(e.key+' '+(e.used===null?'미확인':e.used+'%')+(e.blocked?' 차단':e.warn?' 경고':''));
   if(d.budget) lines.push('기능별 일일 한도 '+(d.budget.quota.limit||'무제한'));

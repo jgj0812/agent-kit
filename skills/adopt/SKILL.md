@@ -6,9 +6,9 @@ disable-model-invocation: true
 
 # /adopt
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 기존 코드는 이 단계에서 수정하지 않는다.
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 를 따른다. 기존 코드는 이 단계에서 수정하지 않는다.
 
-시작할 때 `bash ~/.agent-kit/bin/journal.sh _ adopt "시작"`, 6단계 보고를 마치면 `"완료"` 를 남긴다 (중단되면 `/resume` 이 이 짝으로 찾는다). 다시 부르면 이미 만든 파일은 덮어쓰지 않고 빠진 단계부터 한다.
+시작할 때 `bash ~/.aigongbang/bin/journal.sh _ adopt "시작"`, 6단계 보고를 마치면 `"완료"` 를 남긴다 (중단되면 `/resume` 이 이 짝으로 찾는다). 다시 부르면 이미 만든 파일은 덮어쓰지 않고 빠진 단계부터 한다.
 
 ## 1. 프로젝트 파악
 - 언어, 프레임워크, 빌드 도구, 패키지 매니저, 폴더 구조를 파악한다.
@@ -18,7 +18,7 @@ disable-model-invocation: true
 
 ## 2. 키트 설치 (덮어쓰지 않기)
 ```bash
-cp -rn ~/.agent-kit/templates/project/. .
+cp -rn ~/.aigongbang/templates/project/. .
 ```
 - 기존 `AGENTS.md` 가 있었다면 템플릿 내용과 **병합**한다 (기존 내용 유지 + "프로젝트 정보" 섹션 추가).
 - 기존 `CLAUDE.md` 가 있었다면 맨 아래에 `@AGENTS.md` 줄만 추가한다.
@@ -30,18 +30,18 @@ cp -rn ~/.agent-kit/templates/project/. .
 - 긴 절차는 `docs/`에 두고 `AGENTS.md`에 작업별로 읽을 문서를 연결한다.
 - `.agents/project.conf` 의 `TEST_GLOBS` 를 실제 테스트 파일 규칙에 맞게 조정.
 - 이미 `.mcp.json`·`.codex/config.toml`·`.agents/mcp_config.json` 이 있으면 무엇이 연결돼 있는지 알리고 그대로 둔다. 운영 DB·쓰기 권한 서버가 보이면 위험을 알린다. Context7 이 빠진 엔진이 있으면 `/doctor mcp context7` 을 제안한다.
-- 테스트가 DB 등 서비스를 쓰면(`docker-compose.yml`, 테스트 설정의 접속 주소, CI 설정의 services 로 확인) `SERVICES_UP`·`SERVICES_CHECK`·`SERVICES_NOTE` 를 채우고 `bash ~/.agent-kit/bin/services.sh up` 으로 확인한다.
+- 테스트가 DB 등 서비스를 쓰면(`docker-compose.yml`, 테스트 설정의 접속 주소, CI 설정의 services 로 확인) `SERVICES_UP`·`SERVICES_CHECK`·`SERVICES_NOTE` 를 채우고 `bash ~/.aigongbang/bin/services.sh up` 으로 확인한다.
 - `specs/PRODUCT.md` 에 현재 기능 목록을 `status: done` 으로 정리하고, 사용자가 말한 다음 작업을 `draft` 로 추가.
 - `.gitignore` 에 `.agents/runs/`, `.claude/settings.local.json` 추가.
 - 권한: 기존 `.claude/settings.json` 이 있었다면 템플릿의 `allow`/`ask`/`deny` 규칙을 **병합**한다 (기존 규칙 유지, 중복 제거, 기존에 더 넓은 allow 가 있으면 사용자에게 알림).
   확인된 빌드·테스트 명령만 좁게 allow 에 추가하고, `.claude/settings.local.json` 에 worktree 폴더(`<저장소 상위>/<저장소이름>.worktrees`)를 `additionalDirectories` 로 넣는다. `npx *`·`python *`·`pwsh *` 처럼 임의 코드를 실행할 수 있는 넓은 규칙은 넣지 않는다.
-- agy 에 배정된 역할이 있으면 agy 권한도 `~/.agent-kit/reference/agy-perms.md` 절차로 확인·추가한다.
+- agy 에 배정된 역할이 있으면 agy 권한도 `~/.aigongbang/reference/agy-perms.md` 절차로 확인·추가한다.
 
 ## 4. Git
 ```bash
 git config core.hooksPath .githooks   # 기존 훅 도구가 없을 때만
 chmod +x .githooks/* .agents/hooks/*.sh
-bash ~/.agent-kit/bin/upgrade-project.sh --init    # 키트 버전·기준점 기록
+bash ~/.aigongbang/bin/upgrade-project.sh --init    # 키트 버전·기준점 기록
 ```
 변경 사항을 사용자에게 보여주고 동의를 받은 뒤 `chore: adopt agent kit` 로 커밋한다.
 

@@ -75,8 +75,7 @@ function readPluginVersion(pj) {
   try { return JSON.parse(fs.readFileSync(pj, 'utf8')).version; } catch (_) { return null; }
 }
 
-function createContext(args = []) {
-  const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+function createContext(args = [], KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang')) {
   const CODEX = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
   const CLAUDE_HOME = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const SKILLS_DST = path.join(CODEX, 'skills');                          // Codex 전용 스킬 폴더 (agy 는 읽지 않음)

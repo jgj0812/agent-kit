@@ -52,7 +52,7 @@
         try {
           const r = await invoke('probe_server', { url: p.url });
           if (r.ok) {
-            showStatus(`${p.name} 연결됨 · agent-kit ${r.version || '?'} (${r.paired ? '짝지음' : '짝짓기 필요'})`, 'ok');
+            showStatus(`${p.name} 서버 응답 확인 · AI공방 ${r.version}`, 'ok');
           } else {
             showStatus(r.error || '연결할 수 없습니다.', 'err');
           }

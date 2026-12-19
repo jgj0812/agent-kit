@@ -8,18 +8,18 @@ argument-hint: "[plan [기능-id ...] [--engine 엔진] | watch | runs [기능 i
 
 인자: $ARGUMENTS — 첫 낱말이 `plan` 이면 "실행 계획", `watch` 면 "계속 보기", `runs` 면 "실행 기록", 그 밖(비어 있음)은 "현황" 절을 따른다. 인자 없이 말로 불렸으면 뜻으로 고른다: 사용자가 실행 계획을 물으면 plan, 계속 지켜보자고 요청하면 watch, 실행 로그·화면·서브에이전트를 물으면 runs.
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. **조회만 한다** — 파일·worktree 를 만들거나 외부 엔진에 위임하거나 배정을 바꾸지 않는다 (`runs open` 이 Herdr 칸에 기록을 띄우는 것은 보기만 하는 것이라 괜찮다).
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 를 따른다. **조회만 한다** — 파일·worktree 를 만들거나 외부 엔진에 위임하거나 배정을 바꾸지 않는다 (`runs open` 이 Herdr 칸에 기록을 띄우는 것은 보기만 하는 것이라 괜찮다).
 
 ## 현황 (인자 없음)
-1. `bash ~/.agent-kit/bin/state.sh` 로 저장소·기능·외부 실행·저널 상태를 한 번에 읽는다. 엔진별 사용률·기능 예산·최근 7일 위임 성과가 필요하면 `ak dashboard --json` 도 한 번 읽는다 (오류 항목은 확인하지 못한 이유를 밝히고 나머지를 보여 준다).
+1. `bash ~/.aigongbang/bin/state.sh` 로 저장소·기능·외부 실행·저널 상태를 한 번에 읽는다. 엔진별 사용률·기능 예산·최근 7일 위임 성과가 필요하면 `ak dashboard --json` 도 한 번 읽는다 (오류 항목은 확인하지 못한 이유를 밝히고 나머지를 보여 준다).
 2. 필요하면 `specs/*/spec.md` 의 frontmatter(depends_on, parallel_safe)를 추가로 본다.
 3. 표로 보여준다: id | 제목 | 상태 | worktree 유무 | 보류 사유 | 다음 행동.
 4. 상태와 실제 git 상태가 어긋나거나 의존성 순환·선행 기능 대기가 있으면 보류 사유와 해결 순서를 함께 표시한다.
 5. `state.sh` 에 확인하지 않은 자리 비움 보고서가 있으면 `/autopilot end` 로 확인하자고 안내한다.
 6. `.agents/lessons.md` 의 "기능별 기록" 최근 5줄로 **하네스 성적표**를 한 줄 요약한다 (예: "최근 5개 기능: 리뷰 평균 1.4회, 설계 변경 2건, 교정 0건 — 개선 중"). `candidate` 교훈이 3개 이상 쌓였으면 `/retro all` 을 제안한다.
-7. `bash ~/.agent-kit/bin/usage.sh` 로 남은 사용량을 한 줄씩 요약한다 (예: "사용량: Claude 5h 34%·7d 12% / Codex 5h 39%·7d 15% / agy 62% 남음"). 90% 이상인 창이 있으면 ⚠ 와 함께 `/quota` 를 제안한다. 위임 통계는 `/quota stats` 로 안내한다.
+7. `bash ~/.aigongbang/bin/usage.sh` 로 남은 사용량을 한 줄씩 요약한다 (예: "사용량: Claude 5h 34%·7d 12% / Codex 5h 39%·7d 15% / agy 62% 남음"). 90% 이상인 창이 있으면 ⚠ 와 함께 `/quota` 를 제안한다. 위임 통계는 `/quota stats` 로 안내한다.
 8. state.sh 의 "키트 버전" 줄을 그대로 보여 준다. 프로젝트 버전이 낡았거나 기록이 없으면 `/upgrade-project` 를 제안한다.
-9. `bash ~/.agent-kit/bin/team.sh show` 로 역할 배정을 한 줄로 요약한다 (예: "배정: 테스트 codex · 구현 agy(neon-high) · 리뷰 codex · 문서 agy(carbon-low)"). 규칙 경고가 있으면 함께 보여 주고 `/team` 을 제안한다.
+9. `bash ~/.aigongbang/bin/team.sh show` 로 역할 배정을 한 줄로 요약한다 (예: "배정: 테스트 codex · 구현 agy(neon-high) · 리뷰 codex · 문서 agy(carbon-low)"). 규칙 경고가 있으면 함께 보여 주고 `/team` 을 제안한다.
 10. 중단된 흔적(외부 실행 중단, 병합 진행 중, 미커밋 변경이 남은 worktree)이 있으면 `/resume` 을 제안한다.
 11. **다음 명령**을 1~3개, 바로 칠 수 있는 모양으로 끝에 적는다 (예: "`002` `003` 은 tests-approved 이고 병렬 안전 → `/implement 002 003`"). 사용자만 입력하는 명령(`/approve`·`/finish`·`/push`·`/merge`)은 "(직접 입력)" 을 붙인다. 진행 중인 기능이 없거나 사용자가 어떤 스킬을 써야 하는지 물으면 아래 "상황별 스킬 지도" 에서 지금 상황에 맞는 줄만 골라 보여 준다.
 
@@ -38,7 +38,7 @@ argument-hint: "[plan [기능-id ...] [--engine 엔진] | watch | runs [기능 i
 세션 안에서 무기한 기다리지 않는다. 터미널에서 `ak dashboard --watch '30'` 을 실행하라고 안내한다 (요청한 초 간격으로 갱신, Ctrl+C 로 끝냄). 지금 한 번 보는 것은 위 "현황" 을 따른다.
 
 ## 실행 기록 (`runs`)
-외부 에이전트·Claude 서브에이전트의 실행 기록과 화면을 다시 보여 준다 (`list`·`<id> [역할]`·`prev N`·`open`·`sub`). `~/.agent-kit/reference/runs.md` 를 읽고 그 절차를 따른다.
+외부 에이전트·Claude 서브에이전트의 실행 기록과 화면을 다시 보여 준다 (`list`·`<id> [역할]`·`prev N`·`open`·`sub`). `~/.aigongbang/reference/runs.md` 를 읽고 그 절차를 따른다.
 
 ## 상황별 스킬 지도
 | 상황 | 명령 |

@@ -9,7 +9,7 @@
 // 종료코드: 90 = 이 방식으로 못 함 → ak·agb 가 예전처럼 터미널에서 바로 실행한다. 3 = 열 수 없음(--attach·--open·셸). 그 밖에는 엔진의 종료코드.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
-const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang');
 const APP = path.join(KIT, 'bin', 'serve-app');
 const D = require(path.join(APP, 'daemon.js'));
 const P = D.paths(KIT);

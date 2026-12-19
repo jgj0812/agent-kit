@@ -169,7 +169,7 @@ PUSH_SYNC="auto"
 
 | 문제 | 고침 |
 |---|---|
-| `.claude/settings.json` 의 `node ~/.agent-kit/bin/subagent-hook.js` 훅이 키트 없는 PC 에서 매번 오류 | 훅 명령을 "키트가 있을 때만" 으로 (없으면 조용히 성공) — **solo·off 에도 해당, 먼저 고칠 것** |
+| `.claude/settings.json` 의 `node ~/.aigongbang/bin/subagent-hook.js` 훅이 키트 없는 PC 에서 매번 오류 | 훅 명령을 "키트가 있을 때만" 으로 (없으면 조용히 성공) — **solo·off 에도 해당, 먼저 고칠 것** |
 | `acceptEdits` 기본 모드·키트용 허용 목록이 팀원에게도 적용 | 공유 파일엔 안전 규칙(deny·ask)만, 키트용 허용·모드는 `ak claude` 가 세션에만 싣는 쪽으로 (가능한지 확인 — 안 되면 `settings.local.json`) |
 | `AGENTS.md` 의 "ak 로 다시 열라" 안내가 키트 없는 팀원의 AI 에게도 보임 | "키트를 쓰는 사람만" 구역으로 분리, 키트 없는 AI 는 프로젝트 정보(빌드·테스트 명령)만 쓰도록 문구 정리 |
 | 키트를 거치지 않은 변경으로 설계 문서가 낡음 | 4절 (작업 전 설계 확인) |

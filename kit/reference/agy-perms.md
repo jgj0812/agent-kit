@@ -6,13 +6,13 @@ agy 는 허용 목록에 없는 명령을 **묻지 않고 조용히 건너뛴다
 
 1. 빠진 규칙을 본다 (`<프로젝트>` 는 메인 체크아웃 경로, 보통 `"$PWD"`):
    ```bash
-   node ~/.agent-kit/bin/agy-perms.js missing --project "<프로젝트>" --why
+   node ~/.aigongbang/bin/agy-perms.js missing --project "<프로젝트>" --why
    ```
-   예전 키트(1.6.0)가 만든 규칙이 남았는지는 `node ~/.agent-kit/bin/agy-perms.js stale` 로 함께 본다.
+   예전 키트(1.6.0)가 만든 규칙이 남았는지는 `node ~/.aigongbang/bin/agy-perms.js stale` 로 함께 본다.
 2. 빠진 것이 없으면 여기서 끝낸다.
 3. 나온 규칙과 이유를 보여 주고 "agy 허용 목록(`~/.gemini/antigravity-cli/settings.json`, 모든 프로젝트 공통)에 추가할까요?" 라고 묻는다.
 4. 승낙하면:
    ```bash
-   node ~/.agent-kit/bin/agy-perms.js add --missing --project "<프로젝트>"
+   node ~/.aigongbang/bin/agy-perms.js add --missing --project "<프로젝트>"
    ```
    빠진 규칙을 더하고 예전 키트 규칙은 새 규칙으로 바꾼다. 설정 파일은 자동으로 백업된다. 규칙은 명령표의 명령과 그 뒤 인자만 허용하는 좁은 형태다 (`&&`·`;`·`|` 로 이어 붙인 다른 명령은 통과하지 않는다).

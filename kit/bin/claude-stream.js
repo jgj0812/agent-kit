@@ -26,7 +26,7 @@ function toolSummary(name, inp) {
 function saveClaudeUsage(info) {
   try {
     const path = require('path'), os = require('os');
-    const cache = path.join(process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit'), 'cache');
+    const cache = path.join(process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang'), 'cache');
     const sec = (t) => (t == null ? null : t > 1e12 ? Math.round(t / 1000) : t);
     const win = {};
     const uw = info.unifiedWindows || {};

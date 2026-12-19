@@ -2,7 +2,7 @@
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # 프로젝트 진행 상태 진단 (읽기 전용). /resume, /status 가 사용한다.
-# 사용: bash ~/.agent-kit/bin/state.sh
+# 사용: bash ~/.aigongbang/bin/state.sh
 set -u
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "git 저장소가 아닙니다: $(pwd)"; exit 1; }
 MAIN="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")"
@@ -15,7 +15,7 @@ echo "- 커밋 안 된 변경: ${DIRTY}개$( [[ $DIRTY -gt 0 ]] && echo ' → '"
 git rev-parse -q --verify MERGE_HEAD >/dev/null && echo "- ⚠ 병합이 진행 중인 상태로 멈춰 있음 (MERGE_HEAD: $(git name-rev --name-only MERGE_HEAD 2>/dev/null))"
 [[ -n "$(git log -1 --format=%h 2>/dev/null)" ]] || echo "- 커밋 없음 (초기 설정 전)"
 
-KV="$(tr -d '\r' 2>/dev/null < "${AGENT_KIT_HOME:-$HOME/.agent-kit}/VERSION")"
+KV="$(tr -d '\r' 2>/dev/null < "${AGENT_KIT_HOME:-$HOME/.aigongbang}/VERSION")"
 PV="$(tr -d '\r' 2>/dev/null < .agents/kit-version)"
 if [[ -d .agents ]]; then
   if [[ -z "$PV" ]]; then echo "- 키트 버전: 설치 ${KV:-?}, 이 프로젝트 기록 없음 → /upgrade-project"
@@ -25,9 +25,9 @@ if [[ -d .agents ]]; then
 fi
 
 if [[ -d .agents ]]; then
-  AP="$(bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/autopilot.sh" status 2>/dev/null | head -1)"
+  AP="$(bash "${AGENT_KIT_HOME:-$HOME/.aigongbang}/bin/autopilot.sh" status 2>/dev/null | head -1)"
   [[ -n "$AP" ]] && echo "- 자리 비움: $AP"
-  UNREAD="$(bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/autopilot.sh" reports --unread 2>/dev/null | wc -l)"
+  UNREAD="$(bash "${AGENT_KIT_HOME:-$HOME/.aigongbang}/bin/autopilot.sh" reports --unread 2>/dev/null | wc -l)"
   (( UNREAD > 0 )) && echo "- ⚠ 아직 안 본 자리 비움 보고서 ${UNREAD}개 → /autopilot end"
 fi
 
@@ -55,14 +55,14 @@ echo
 if [[ $KIND == work ]]; then echo "## 작업별 상태 (/ak:task)"; else echo "## 기능별 상태"; fi
 if ls specs/*/spec.md >/dev/null 2>&1; then
   printf '| id | 종류 | 상태 | worktree | 브랜치 | worktree 미커밋 | 보류 이유 |\n|---|---|---|---|---|---|---|\n'
-  bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/feature-state.sh" state || exit 1
+  bash "${AGENT_KIT_HOME:-$HOME/.aigongbang}/bin/feature-state.sh" state || exit 1
 else
   echo "(스펙 없음)"
 fi
 
 echo
 echo "## 기능 밖 중단된 작업 (/docs dev·all, /shots, quick, main 미커밋, 끝나지 않은 단계, 멈춘 위임)"
-SIDE="$(bash "${AGENT_KIT_HOME:-$HOME/.agent-kit}/bin/side-state.sh")"
+SIDE="$(bash "${AGENT_KIT_HOME:-$HOME/.aigongbang}/bin/side-state.sh")"
 if [[ -n "$SIDE" ]]; then
   while IFS=$'\t' read -r k w d n; do echo "- $k · $w — $d → $n"; done <<<"$SIDE"
 else

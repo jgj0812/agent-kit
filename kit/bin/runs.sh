@@ -8,7 +8,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   runs.sh open <이름|기능id> [역할]       Herdr 에 칸을 열어 기록을 다시 띄움 (Herdr 밖이면 경로만 알려 줌)
 #   runs.sh sub [id|역할] [--follow]       Claude 서브에이전트 — 목록 / 기록 / 실시간 따라가기 (다른 창에서)
 set -u
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 source "$(dirname "${BASH_SOURCE[0]}")/role-meta.sh"   # 역할 이름표 (지침 머리말 label)
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 MAIN="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo "$ROOT/.git")")"
@@ -96,6 +96,6 @@ case "$sub" in
       fi
     fi
     echo "Herdr 칸을 열 수 없어 경로만 알려 드립니다: $f"
-    echo "보기: bash ~/.agent-kit/bin/runs.sh show $(basename "$b" .out.md)";;
+    echo "보기: bash ~/.aigongbang/bin/runs.sh show $(basename "$b" .out.md)";;
   *) sed -n '4,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac

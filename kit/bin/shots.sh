@@ -10,7 +10,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 # 설정: .agents/project.conf 의 SHOT_* (앱이 여럿이면 SHOT_APPS + SHOT_<앱>_*)
 # 종료코드: 0 모두 성공 / 10 확인 필요(빈 화면·오류 화면 의심) / 1 실패 / 3 설정 없음
 set -uo pipefail
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 [[ -f "$KIT_DIR/bin/env.sh" ]] && source "$KIT_DIR/bin/env.sh" 2>/dev/null
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "git 저장소 안에서 실행하세요" >&2; exit 2; }
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
@@ -146,7 +146,7 @@ run)
   configured || { echo "스크린샷 설정 없음 — /shots setup"; exit 3; }
   [[ -f "$MANIFEST" ]] || { echo "캡처 목록이 없습니다: $MANIFEST"; exit 3; }
   ARGS=("$@"); ONLY_APP=""; for ((i=0; i<${#ARGS[@]}; i++)); do [[ "${ARGS[$i]}" == --app ]] && ONLY_APP="${ARGS[$((i+1))]:-}"; done
-  if needs_browser && ! pw_ok; then echo "✖ Playwright 가 없습니다 — 'bash ~/.agent-kit/bin/shots.sh install' (또는 /shots setup)"; exit 1; fi
+  if needs_browser && ! pw_ok; then echo "✖ Playwright 가 없습니다 — 'bash ~/.aigongbang/bin/shots.sh install' (또는 /shots setup)"; exit 1; fi
   bash "$KIT_DIR/bin/services.sh" up >/dev/null 2>&1; [[ $? == 1 ]] && { echo "✖ 의존 서비스를 띄우지 못했습니다 (services.sh up)"; exit 1; }
   overall=0
   for a in "${APPS[@]}"; do

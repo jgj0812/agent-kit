@@ -16,7 +16,7 @@ _rm_bool() { [[ "$1" == true ]] && echo 1 || echo 0; }
 
 # role_file_of <역할> → 역할 지침 경로. 키트 roles/ 가 먼저, 없으면 내장 플레이북의 roles/ (이름은 겹치지 않게 ak playbook check 가 지킴)
 role_file_of() {
-  local kit="${KIT_DIR:-${AGENT_KIT_HOME:-$HOME/.agent-kit}}" f
+  local kit="${KIT_DIR:-${AGENT_KIT_HOME:-$HOME/.aigongbang}}" f
   [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { printf '%s/roles/%s.md' "$kit" "$1"; return 0; }
   if [[ ! -f "$kit/roles/$1.md" ]]; then
     for f in "$kit"/reference/playbooks/*/roles/"$1".md; do [[ -f "$f" ]] && { printf '%s' "$f"; return 0; }; done

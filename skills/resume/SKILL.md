@@ -8,17 +8,17 @@ argument-hint: "[기능 id (여럿이 진행 중일 때)] | checkpoint [list|sav
 
 대상: $ARGUMENTS (비어 있으면 진단 결과로 정한다). 첫 낱말이 `checkpoint` 이거나 사용자가 복구 지점 저장·목록·비교를 요청했으면 맨 아래 "복구 지점" 절만 따른다.
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. **이미 끝난 단계를 다시 하지 않고, 승인을 대신하지 않는다.**
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 를 따른다. **이미 끝난 단계를 다시 하지 않고, 승인을 대신하지 않는다.**
 
 ## 1. 진단
 - 의존 기능이 없거나 완료되지 않았으면 재개를 보류한다. 순환이 표시되면 해당 경로를 사용자에게 보여 주고 선행 관계를 확인한다.
 - 기능 ID가 있으면 `ak resume '003-search'`처럼 해당 ID를 넣어 중단 지점부터 확인한다. ID가 없으면 `ak resume`으로 후보를 본다. 세션 안에서는 `--engine`을 붙이지 않는다. 터미널에서 시작한 경우에도 파일을 다시 확인한다.
 ```bash
-bash ~/.agent-kit/bin/state.sh
+bash ~/.aigongbang/bin/state.sh
 ```
 결과에서 다음을 읽는다: 메인 체크아웃 미커밋 변경, 진행 중인 병합, 초기 설정 체크리스트, 기능별 상태·worktree·미커밋 변경, 외부 실행 상태, 남은 승인 토큰, 최근 저널.
 저널의 마지막 줄들이 **"무엇을 하던 중이었는지"**의 가장 직접적인 단서다. 진단 결과와 저널이 다르면 실제 파일·git 상태를 믿는다.
-이어서 **원격 동기화**: `ak github sync` (`~/.agent-kit/GITHUB.md`, 진행 중인 기능 브랜치는 건드리지 않음).
+이어서 **원격 동기화**: `ak github sync` (`~/.aigongbang/GITHUB.md`, 진행 중인 기능 브랜치는 건드리지 않음).
 동기화로 상태가 바뀌면 다시 진단한다. 기능을 지정했으면 그 기능의 현재 단계와 일치하는 위임 기록만 사용한다. 남은 결과가 현재 프롬프트보다 오래됐거나 실패한 실행의 결과라면 성공으로 처리하지 않는다.
 
 ## 2. 중단 지점 판단 (위에서부터 먼저 해당하는 것)
@@ -28,7 +28,7 @@ bash ~/.agent-kit/bin/state.sh
 | **외부 실행: 아직 실행 중** | 기다린다. Herdr 패널이면 그 패널을 보라고 안내하고, 아니면 `progress.sh` 로 상황을 알린다. 끝나면 아래 "결과는 있음"으로 |
 | **외부 실행: 패널은 끝났는데 결과를 못 받음 / 끝남(코드 0)인데 다음 단계가 진행 안 됨** | 결과 파일(`.agents/runs/<id>-<역할>.out.md`)을 읽어 그 위임을 호출했던 스킬의 **검증 단계부터** 이어간다 (예: test-writer 결과 → `write-tests` 3단계). 다시 위임하지 않는다 |
 | **외부 실행: 중단됨** | 같은 프롬프트 파일(`.agents/runs/<id>-<역할>.prompt.md`)로 다시 위임한다. worktree 에 그 실행이 남긴 미커밋 변경이 있으면 먼저 보여주고 유지/폐기를 묻는다 |
-| **초기 설정 미완료** | `~/.agent-kit/reference/setup-resume.md` 기준으로 된 것·남은 단계를 복원해 보여 주고, 이어 하려면 사용자가 `/new-project` (기존 프로젝트면 `/adopt`) 를 직접 입력하도록 안내한다 (사용자 전용 명령이라 대신 진행하지 않는다) |
+| **초기 설정 미완료** | `~/.aigongbang/reference/setup-resume.md` 기준으로 된 것·남은 단계를 복원해 보여 주고, 이어 하려면 사용자가 `/new-project` (기존 프로젝트면 `/adopt`) 를 직접 입력하도록 안내한다 (사용자 전용 명령이라 대신 진행하지 않는다) |
 | **설계 변경 결정 대기(CHG)** | 변경 요청을 다시 요약하고 `/approve <id>` 입력을 안내한다 |
 | **정리 안 된 quick 브랜치** | 저널의 원래 quick 작업 ID로 설정과 미해결 수정 요구를 확인한다. 그 브랜치의 diff 와 테스트 결과를 보여주고 `/quick` 3단계(확인)부터 |
 | **기능 밖 중단 작업**(`ak resume`·`state.sh` 의 "기능 밖 중단된 작업") | 남은 변경을 지우지 않는다. 작업 브랜치(`docs/maintenance-*`·`docs/sync-*`·`docs/shots-*`)면 안내된 스킬(`/docs dev`·`/docs all`·`/shots`)을 다시 불러 그 스킬의 이어 하기로. main 미커밋 변경이면 `git diff`·새 파일 목록과 저널 마지막 줄을 보여 주고 이어 할지 정리할지 묻는다. 끝나지 않은 단계(저널 `시작` 뒤 `완료` 없음)면 그 스킬을 다시 부른다. 멈춘 위임이면 같은 프롬프트 파일로 다시 맡길지 묻는다 |
@@ -42,12 +42,12 @@ bash ~/.agent-kit/bin/state.sh
 | `approved` | `tests/<id>` worktree 유무와 미커밋 변경 | `write-tests` (worktree 에 변경이 남아 있으면 3단계 검증부터) |
 | `tests-draft` | worktree 미커밋 변경 | 변경이 있으면 테스트 작성이 중간에 멈춘 것 → `write-tests` 3단계부터. 없으면 승인 대기 → 요약을 다시 보여주고 `/approve <id>` 안내 |
 | `tests-approved` | `impl/<id>` 브랜치 유무 | `implement` |
-| `implementing` | 작업별 계획이 있으면 `ak steps '<id>'`와 커밋·관련 테스트·남은 작업 대조, worktree 미커밋 변경, 테스트 통과 여부 | implement 3단계 전체 검증을 통과하고 변경이 커밋돼 있으면 `review` 로. 아니면 구현자에게 "이전 구현이 중단됨. `git status`·`git diff` 로 진행 상황을 확인하고 이어서 완료할 것" 을 덧붙여 `implement` 2단계부터. `ak steps` 에서 진행·통과·실패·통합을 구분해, 진행 중인 작업은 다시 시작하지 않고 실패한 작업만 `~/.agent-kit/reference/incremental.md` 에 따라 재개한다 |
+| `implementing` | 작업별 계획이 있으면 `ak steps '<id>'`와 커밋·관련 테스트·남은 작업 대조, worktree 미커밋 변경, 테스트 통과 여부 | implement 3단계 전체 검증을 통과하고 변경이 커밋돼 있으면 `review` 로. 아니면 구현자에게 "이전 구현이 중단됨. `git status`·`git diff` 로 진행 상황을 확인하고 이어서 완료할 것" 을 덧붙여 `implement` 2단계부터. `ak steps` 에서 진행·통과·실패·통합을 구분해, 진행 중인 작업은 다시 시작하지 않고 실패한 작업만 `~/.aigongbang/reference/incremental.md` 에 따라 재개한다 |
 | `in-review` | 리뷰 결과 파일 | 결과가 있으면 `review` 3단계(결과 처리)부터, 없으면 리뷰 재위임 |
 | `review-passed` / `review-skipped` | `docs/manual`, `CHANGELOG.md` 변경 여부 | `docs` |
 | `documented` | - | "머지할 준비가 됐어요. `/finish <id>` 를 입력해 주세요" |
 | `no-change` | - | 변경 없음으로 닫힌 기능. 할 일 없음 (스펙 미커밋 변경만 있으면 보여 주고 묻는다) |
-| `done` 인데 worktree·브랜치 남음 | - | `~/.agent-kit/reference/worktree-cleanup.md` 의 정리 절차만 (지우기 전에 한 번 묻는다 — 아래 3절) |
+| `done` 인데 worktree·브랜치 남음 | - | `~/.aigongbang/reference/worktree-cleanup.md` 의 정리 절차만 (지우기 전에 한 번 묻는다 — 아래 3절) |
 
 ## 3. 보고 후 진행
 1. 사용자에게 먼저 보여준다:
@@ -59,7 +59,7 @@ bash ~/.agent-kit/bin/state.sh
 3. 아래는 진행 전에 한 번 묻는다. 그 밖에는 바로 이어간다:
    - 되돌리기 어려운 일: 병합 마무리/중단, worktree·브랜치 삭제, 미커밋 변경 폐기
    - 외부 에이전트 재위임 (시간·사용량이 드는 일)
-4. 이어가기 시작할 때 저널에 남긴다: `bash ~/.agent-kit/bin/journal.sh <id> resume "<이어서 할 일>"`
+4. 이어가기 시작할 때 저널에 남긴다: `bash ~/.aigongbang/bin/journal.sh <id> resume "<이어서 할 일>"`
 
 ## 하지 않는 것
 - 남아 있는 승인 토큰을 근거로 승인 처리하지 않는다 (토큰은 `/approve` 스킬만 쓴다. 24시간이 지났으면 무효).

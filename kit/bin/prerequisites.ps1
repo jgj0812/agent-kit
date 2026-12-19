@@ -12,15 +12,30 @@ function Get-FnmRoots {
   @($env:FNM_DIR,"$env:APPDATA\fnm","$env:LOCALAPPDATA\fnm") | Where-Object { $_ } | Select-Object -Unique
 }
 
-function Add-KitUserPath($Folder) {
+function Get-KitUpdatedPath($Raw, $Folder, $PreviousFolder) {
+  $found = $false
+  $parts = foreach ($entry in ($Raw -split ';')) {
+    $expanded = [Environment]::ExpandEnvironmentVariables($entry).TrimEnd('\')
+    if ($PreviousFolder -and $expanded -eq $PreviousFolder) {
+      if (!$found) { $Folder }
+      $found = $true
+    } elseif ($expanded -eq $Folder.TrimEnd('\')) {
+      if (!$found) { $entry }
+      $found = $true
+    } else { $entry }
+  }
+  if ($found) { return ($parts -join ';') }
+  if (!$Raw) { return $Folder }
+  return "$Raw;$Folder"
+}
+
+function Add-KitUserPath($Folder, $PreviousFolder = $null) {
   if (!$Folder -or $Folder -match '[\\/]fnm_multishells[\\/]') { return }
   $key = 'HKCU:\Environment'
   $raw = (Get-Item $key).GetValue('Path','','DoNotExpandEnvironmentNames')
-  $parts = @($raw -split ';' | Where-Object { $_ })
-  foreach ($entry in $parts) {
-    if ([Environment]::ExpandEnvironmentVariables($entry).TrimEnd('\') -eq $Folder.TrimEnd('\')) { return }
-  }
-  Set-ItemProperty -Path $key -Name Path -Value (($parts + $Folder) -join ';') -Type ExpandString
+  $next = Get-KitUpdatedPath $raw $Folder $PreviousFolder
+  if ($next -ceq $raw) { return }
+  Set-ItemProperty -Path $key -Name Path -Value $next -Type ExpandString
   [Environment]::SetEnvironmentVariable('AGENT_KIT_ENV_REFRESH','1','User')
   [Environment]::SetEnvironmentVariable('AGENT_KIT_ENV_REFRESH',$null,'User')
   Write-Host "사용자 PATH에 추가했습니다. 새 터미널에서 확인하세요. $Folder"

@@ -1,6 +1,6 @@
 @echo off
 rem agb - AI Gongbang (session gate) for PowerShell / cmd.
-rem Runs %USERPROFILE%\.agent-kit\bin\agb with Git Bash (not WSL bash). "agb update" goes through ak.cmd (prerequisites).
+rem Runs %USERPROFILE%\.aigongbang\bin\agb with Git Bash (not WSL bash). "agb update" goes through ak.cmd (prerequisites).
 setlocal
 if /i "%~1"=="update" goto update
 set "AK_BASH="

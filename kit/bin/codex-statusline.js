@@ -9,8 +9,8 @@ const { buildStatusData, levelOf } = require('./usage-bar');
 const URI = 'ui://agent-kit/footer';
 const TOOL = {
   name: 'statusline',
-  title: 'agent-kit (Claude·Codex·Agy 사용량)',
-  description: 'agent-kit 상태줄: 자리 비움, 모델, 컨텍스트, Codex·Claude·Agy 사용량.',
+  title: 'AI공방 (Claude·Codex·Agy 사용량)',
+  description: 'AI공방 상태줄: 자리 비움, 모델, 컨텍스트, Codex·Claude·Agy 사용량.',
   inputSchema: { type: 'object', properties: {} },
   _meta: { 'openai/ui': { entrypoints: [{ type: 'statusline', resourceUri: URI }] } },
 };
@@ -45,13 +45,13 @@ function respond(method, params) {
     case 'tools/list': return { tools: [TOOL] };
     case 'tools/call':
       if (!params || params.name !== TOOL.name) throw Object.assign(new Error('Unknown tool'), { code: -32602 });
-      return { content: [{ type: 'text', text: `agent-kit 상태줄입니다. Codex 의 /statusline 에서 제공자로 고르세요 (${URI}).` }] };
+      return { content: [{ type: 'text', text: `AI공방 상태줄입니다. Codex 의 /statusline 에서 제공자로 고르세요 (${URI}).` }] };
     case 'resources/list': return { resources: [{ name: 'footer', uri: URI, mimeType: 'application/json' }] };
     case 'resources/templates/list': return { resourceTemplates: [] };
     case 'resources/read': {
       if (!params || params.uri !== URI) throw Object.assign(new Error('Unknown resource URI'), { code: -32602 });
       const state = (params._meta && params._meta['com.openai/codex-statusline-state']) || {};
-      let tree; try { tree = render(state); } catch (_) { tree = T('agent-kit'); }
+      let tree; try { tree = render(state); } catch (_) { tree = T('AI공방'); }
       return { contents: [{ uri: URI, mimeType: 'application/json', text: JSON.stringify(tree) }] };
     }
     default: throw Object.assign(new Error('Method not found'), { code: -32601 });

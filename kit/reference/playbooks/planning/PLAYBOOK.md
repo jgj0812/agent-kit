@@ -6,12 +6,12 @@
 
 - 승인 훅이 순서를 지킨다: 앞으로는 한 단계씩만, `-approved` 단계는 사용자가 직접 입력한 `/ak:approve <id>` 토큰이 있어야 한다. 뒤로 되돌리는 것은 된다 (예: 검토 지적으로 `in-review → drafting`).
 - 잠금: `approved` 뒤 `specs/<id>/document.json`, `outline-approved` 뒤 `specs/<id>/research.md`·`specs/<id>/outline.md` 를 바꾸는 커밋이 막힌다. 바꿔야 하면 상태를 그 승인 앞으로 되돌리는 커밋에서 함께 바꾸고 다시 승인받는다.
-- 역할 배정 확인: `bash ~/.agent-kit/bin/team.sh get planner` (researcher·plan-reviewer 도 같다). 비어 있으면 기획 = 구현자, 조사 = 테스트 작성자, 기획 검토 = 리뷰어 엔진.
+- 역할 배정 확인: `bash ~/.aigongbang/bin/team.sh get planner` (researcher·plan-reviewer 도 같다). 비어 있으면 기획 = 구현자, 조사 = 테스트 작성자, 기획 검토 = 리뷰어 엔진.
 - 위임은 `delegate.sh <역할> <작업 폴더> <프롬프트> <결과>` 와 종료코드 표(`DELEGATE.md` 4절). 결과 파일은 `.agents/runs/<id>-<역할>.out.md`.
 
 ## 1. 요청서 (draft)
 1. 작업 id 를 정한다 (영문, 예: `021-habit-app-plan`).
-2. `~/.agent-kit/reference/playbooks/planning/templates/spec.md` 를 `specs/<id>/spec.md` 로, `templates/document.json` 을 `specs/<id>/document.json` 으로 복사해 채운다.
+2. `~/.aigongbang/reference/playbooks/planning/templates/spec.md` 를 `specs/<id>/spec.md` 로, `templates/document.json` 을 `specs/<id>/document.json` 으로 복사해 채운다.
    - `output`: 결과 문서 경로 (작업 폴더 기준, `.md`). `sections`: 꼭 있어야 하는 제목 — 사용자와 정한다. `sources`: 사용자가 준 자료.
 3. 목적·독자·조사 질문·제약을 모르면 묻는다 (한 번에 모아서). 지어내지 않는다.
 4. `git add specs/<id> && git commit -m "brief(<id>): draft"` 후 요약해 보여 주고 승인을 요청한다: "확인했으면 `/ak:approve <id>`".

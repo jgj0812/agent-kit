@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
-# GitHub 연동. 설정: 프로젝트 .agents/project.conf 의 GITHUB_FLOW 등. 절차: ~/.agent-kit/GITHUB.md
+# GitHub 연동. 설정: 프로젝트 .agents/project.conf 의 GITHUB_FLOW 등. 절차: ~/.aigongbang/GITHUB.md
 #   github.sh status                 모드·원격·로컬 main 과 원격의 차이·열린 키트 PR (네트워크 안 씀)
 #   github.sh mode [off|solo|team]   모드 보기 / 바꾸기 (project.conf 를 고침 — 커밋은 부른 쪽이)
 #   github.sh sync                   작업 전 동기화: fetch → 로컬 main fast-forward → 설계 확인 1단계

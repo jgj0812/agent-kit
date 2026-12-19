@@ -1,4 +1,4 @@
-# Agent Kit installer for Windows (PowerShell 5.1+ / 7+)
+# AIgongbang installer for Windows (PowerShell 5.1+ / 7+)
 # Usage:  powershell -ExecutionPolicy Bypass -File .\install.ps1 [-RegisterCodexMcp] [-NoStatusLine] [-NoNodePath] [-NoUserPath] [-NoMcp] [-NoCodexConductor] [-NoAgyConductor] [-NoCopilotConductor]
 param(
   [switch]$CheckOnly, [switch]$Json, [switch]$InstallMissing, [switch]$IncludeRecommended,
@@ -16,17 +16,17 @@ $ErrorActionPreference = 'Stop'
 
 $Src     = $PSScriptRoot
 $Home_   = $env:USERPROFILE
-$KitDir  = Join-Path $Home_ '.agent-kit'
+$KitDir  = Join-Path $Home_ '.aigongbang'
 $Claude  = Join-Path $Home_ '.claude'
 $Codex   = Join-Path $Home_ '.codex'
 
-function Info($m) { Write-Host "[agent-kit] $m" -ForegroundColor Cyan }
-function Warn($m) { Write-Host "[agent-kit] $m" -ForegroundColor Yellow }
+function Info($m) { Write-Host "[AIgongbang] $m" -ForegroundColor Cyan }
+function Warn($m) { Write-Host "[AIgongbang] $m" -ForegroundColor Yellow }
 
 # --- 1. Prerequisites -------------------------------------------------------
 . "$Src\kit\bin\prerequisites.ps1"
 if ($Json -and !$CheckOnly) { throw "-Json requires -CheckOnly" }
-if (!$Json) { Info "Agent Kit v$(Get-Content "$Src\kit\VERSION")" }
+if (!$Json) { Info "AIgongbang v$(Get-Content "$Src\kit\VERSION")" }
 if ($CheckOnly) {
   $oldPath = $env:Path
   $oldBash = $env:AK_GIT_BASH
@@ -36,15 +36,17 @@ if ($CheckOnly) {
 }
 Invoke-KitPrerequisites -InstallMissing:$InstallMissing -IncludeRecommended:$IncludeRecommended -NodeMethod $NodeMethod
 $interactive = Test-KitInteractive
+node (Join-Path $Src 'kit\bin\install-home.js')
+if ($LASTEXITCODE -ne 0) { throw "AIgongbang home setup failed." }
 $backupTool = Join-Path $Src 'kit\bin\install-backup.js'
 $snapshot = $null
-if (Test-Path -LiteralPath $KitDir) {
+if (Test-Path -LiteralPath (Join-Path $KitDir 'VERSION')) {
   $snapshot = node $backupTool save
   if ($LASTEXITCODE -ne 0 -or !$snapshot) { throw "Backup failed." }
 }
 try {
 
-# --- 2. Kit files -> ~/.agent-kit -------------------------------------------
+# --- 2. Kit files -> ~/.aigongbang -------------------------------------------
 New-Item -ItemType Directory -Force -Path $KitDir | Out-Null
 $confPath = Join-Path $KitDir 'agents.conf'
 Get-ChildItem -LiteralPath (Join-Path $Src 'kit') -Force | Where-Object {
@@ -84,7 +86,7 @@ Info "Kit skills: $kitSkills (loaded by ak sessions only)"
 $akDir = Join-Path $KitDir 'bin'
 if (-not $NoUserPath) {
   if (-not $NoNodePath) { Add-KitFnmPath }
-  Add-KitUserPath $akDir
+  Add-KitUserPath $akDir (Join-Path $Home_ '.agent-kit\bin')
 }
 if ($env:Path.Split(';') -notcontains $akDir) { $env:Path += ";$akDir" }
 
@@ -147,7 +149,7 @@ if (-not $NoCodexConductor -and (Get-Command codex -ErrorAction SilentlyContinue
       $ans3 = Read-Host "Let Codex ask with clickable choices (request_user_input in default mode; Codex in-development feature)? [y/N]"
       if ($ans3 -match '^[yY]') { Invoke-KitSetup codex --choices }
     }
-  } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js codex" }
+  } else { Info "Skipped. Later: node ~/.aigongbang/bin/conductor-setup.js codex" }
 }
 
 # --- 6-2. Antigravity (agy) as a conductor (kit agent for ak agy, approval hook, permission rules) ---
@@ -163,7 +165,7 @@ if (-not $NoAgyConductor -and ((Get-Command agy -ErrorAction SilentlyContinue) -
   }
   if ($ans -notmatch '^[nN]') {
     Invoke-KitSetup agy
-  } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js agy" }
+  } else { Info "Skipped. Later: node ~/.aigongbang/bin/conductor-setup.js agy" }
 }
 
 # --- 6-3. GitHub Copilot as a conductor (session-only plugin: /ak:* skills, ak:agent-kit, hooks) ---
@@ -177,21 +179,21 @@ if (-not $NoCopilotConductor -and ((Get-Command copilot -ErrorAction SilentlyCon
   }
   if ($ans -notmatch '^[nN]') {
     Invoke-KitSetup copilot
-  } else { Info "Skipped. Later: node ~/.agent-kit/bin/conductor-setup.js copilot" }
+  } else { Info "Skipped. Later: node ~/.aigongbang/bin/conductor-setup.js copilot" }
 }
 
 # --- 7. Context7 MCP (library docs) for Claude Code / Codex / agy ---------
 if (-not $NoMcp -and $interactive) {
   $bashExe = @($env:AK_GIT_BASH, "$env:ProgramFiles\Git\bin\bash.exe", "${env:ProgramFiles(x86)}\Git\bin\bash.exe", "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
   if ($bashExe) {
-    $missing = @(& $bashExe -lc 'bash ~/.agent-kit/bin/mcp.sh missing' 2>$null | Where-Object { $_ -match '^[a-z]+$' })
+    $missing = @(& $bashExe -lc 'bash ~/.aigongbang/bin/mcp.sh missing' 2>$null | Where-Object { $_ -match '^[a-z]+$' })
     if ($missing.Count -gt 0) {
       Write-Host ""
       $ans = 'y'
       if ($interactive) { $ans = Read-Host "Connect Context7 (up-to-date library docs MCP) to: $($missing -join ', ')? [Y/n]" }
       if ($ans -notmatch '^[nN]') {
         $prevEnc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8
-        & $bashExe -lc "bash ~/.agent-kit/bin/mcp.sh setup context7 --engines $($missing -join ',')"
+        & $bashExe -lc "bash ~/.aigongbang/bin/mcp.sh setup context7 --engines $($missing -join ',')"
         [Console]::OutputEncoding = $prevEnc
       } else { Info "Skipped. Later: /ak:doctor mcp in an ak session" }
     } else { Info "Context7 MCP: already connected" }
@@ -211,7 +213,7 @@ if ($interactive) {
   } finally { $env:AGENT_KIT_HOME = $previousKit }
 }
 Write-Host ""
-Info "Done (agent-kit $((Get-Content (Join-Path $KitDir 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1)))."
+Info "Done (AIgongbang $((Get-Content (Join-Path $KitDir 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1)))."
 Info "  Check everything:     run  ak claude / ak agy / ak copilot -> /ak:doctor  (ak codex -> `$ak:doctor)"
 Info "  Existing projects:    /ak:upgrade-project inside each project"
 Info "  Kit sessions:         type  ak  in a project folder and pick an engine (or: ak claude / ak codex / ak agy / ak copilot)"

@@ -8,8 +8,8 @@ argument-hint: "<기능 id> | all | init"
 
 대상: $ARGUMENTS
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 설계 문서는 **메인 체크아웃(main 브랜치)** 에서만 수정한다.
-`init`·`all` 모드는 시작할 때 `bash ~/.agent-kit/bin/journal.sh _ design "시작 <모드>"`, 커밋하거나 사용자가 그만두면 `"완료 <모드>"`(그만두면 `"완료 (취소)"`)를 남긴다. 다시 부를 때 main 에 이 모드로 고치던 미커밋 설계 문서가 있으면 지우지 않고 읽어서 이어 쓴다.
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 를 따른다. 설계 문서는 **메인 체크아웃(main 브랜치)** 에서만 수정한다.
+`init`·`all` 모드는 시작할 때 `bash ~/.aigongbang/bin/journal.sh _ design "시작 <모드>"`, 커밋하거나 사용자가 그만두면 `"완료 <모드>"`(그만두면 `"완료 (취소)"`)를 남긴다. 다시 부를 때 main 에 이 모드로 고치던 미커밋 설계 문서가 있으면 지우지 않고 읽어서 이어 쓴다.
 설계 결정은 사용자와 대화하며 정하므로, 작성은 지휘자인 네가 직접 한다. 독립 검토를 실행할 때만 DESIGN_REVIEWER 에게 맡긴다.
 
 ## 모드
@@ -29,14 +29,14 @@ argument-hint: "<기능 id> | all | init"
 - `migration`은 기존 데이터·파일·설정의 변환이나 호환성에 영향이 있을 때, `library`는 설치 버전에 따라 동작이 다른 외부 API에 적용한다.
 - `operations`는 연동·이관·비동기 작업처럼 장애 구분이나 상태 확인이 필요한 경우에 적용한다.
 - 해당 항목이 있으면 스펙 `## 설계 반영` 바로 아래에 한 줄로 적는다. 예시 `- 설계 점검: decision, api, migration`. `ak design-check '003-search' --guide`에서 실제 ID를 사용해 해당 양식과 기준만 읽는다. 기존 프로젝트도 같은 방식이다. 해당 항목이 없으면 이 줄과 전문 지침을 생략한다.
-- init·all은 기존 문서에 같은 기준을 적용하되 실제 영향이 있는 항목의 `~/.agent-kit/reference/design/<항목>.md`만 읽는다. 점검을 위해 기능이나 별도 문서를 만들지 않는다.
+- init·all은 기존 문서에 같은 기준을 적용하되 실제 영향이 있는 항목의 `~/.aigongbang/reference/design/<항목>.md`만 읽는다. 점검을 위해 기능이나 별도 문서를 만들지 않는다.
 
 결정이 필요한 선택지는 사용자에게 장단점과 함께 묻는다 (스펙 질문과 한 번에 모아서 물어도 된다).
 **설계에 영향이 없으면**(작은 로직 변경 등) 그렇게 판단한 이유를 한 줄로 남기고 구현 순서만 작성한 뒤 4단계로 넘어간다.
 
 ## 2. 작성
 - 화면: `docs/design/screens/_template.md` 를 복사해 `SCR-xxx-<이름>.md` 로 만들거나 기존 화면 문서를 고친다.
-  - 와이어프레임은 `~/.agent-kit/reference/wireframe-guide.md` 규칙에 따라 `wireframes/SCR-xxx.html` 로 만든다.
+  - 와이어프레임은 `~/.aigongbang/reference/wireframe-guide.md` 규칙에 따라 `wireframes/SCR-xxx.html` 로 만든다.
   - 동작 표의 "관련 AC" 칸에 스펙의 AC 번호를 연결한다.
   - `screens/README.md` 의 화면 목록·흐름도를 갱신한다.
 - 아키텍처: `architecture.md` 의 해당 절과 Mermaid 다이어그램을 고친다. 다이어그램 문법이 맞는지 확인한다.
@@ -50,10 +50,10 @@ argument-hint: "<기능 id> | all | init"
 - 선택한 항목이 있으면 `ak design-check '003-search'`를 실행한다. 10은 누락, 2는 입력·경로 오류다. 고친 뒤 다시 확인한다. 값이 채워져 있어도 실제 근거와 일치하는지 따로 대조한다. 결정이 필요하면 기존 스펙 질문과 함께 묻는다.
 
 ### 구현 순서 (<id> 모드)
-단일 작업은 스펙의 구현 계획에 순서, 변경·생성 파일, AC, 테스트·검증, 의존성과 공통 제약을 적는다. 여러 영역 또는 선후 관계가 있으면 `~/.agent-kit/reference/incremental.md`를 읽고 같은 스펙 폴더에 implementation-plan.md를 작성해 연결한다. 승인 요청 전 AC·의존 순서·파일과 검증 방법을 대조한다. 독립 검토를 실행하면 계획 파일 경로도 넘긴다. 새 파일은 git diff에 빠질 수 있어 직접 읽게 한다.
+단일 작업은 스펙의 구현 계획에 순서, 변경·생성 파일, AC, 테스트·검증, 의존성과 공통 제약을 적는다. 여러 영역 또는 선후 관계가 있으면 `~/.aigongbang/reference/incremental.md`를 읽고 같은 스펙 폴더에 implementation-plan.md를 작성해 연결한다. 승인 요청 전 AC·의존 순서·파일과 검증 방법을 대조한다. 독립 검토를 실행하면 계획 파일 경로도 넘긴다. 새 파일은 git diff에 빠질 수 있어 직접 읽게 한다.
 
 ## 3. 설계 검토 (교차 검증)
-WORKFLOW.md의 `design-review`를 먼저 적용한다. 생략이면 아래 위임·재검토 없이 작성자가 위 선택 기준과 `~/.agent-kit/roles/design-reviewer.md`의 검토 항목으로 직접 대조한다. 생략 사유와 자체 점검 결과를 보고한 뒤 4단계로 간다.
+WORKFLOW.md의 `design-review`를 먼저 적용한다. 생략이면 아래 위임·재검토 없이 작성자가 위 선택 기준과 `~/.aigongbang/roles/design-reviewer.md`의 검토 항목으로 직접 대조한다. 생략 사유와 자체 점검 결과를 보고한 뒤 4단계로 간다.
 
 프롬프트 파일 `.agents/runs/<id>-design-reviewer.prompt.md`:
 ```
@@ -64,9 +64,9 @@ ROLE: design-reviewer
 선택 항목(있을 때만): <해당 기준 요약과 근거 문서 경로·절, 아직 추적하지 않는 새 파일>
 ```
 ```bash
-bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/$ID-design-reviewer.prompt.md" "$REPO/.agents/runs/$ID-design-reviewer.out.md"
+bash ~/.aigongbang/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/$ID-design-reviewer.prompt.md" "$REPO/.agents/runs/$ID-design-reviewer.out.md"
 ```
-종료코드 처리는 `~/.agent-kit/DELEGATE.md` 4절을 따른다.
+종료코드 처리는 `~/.aigongbang/DELEGATE.md` 4절을 따른다.
 **독립 반론** (`ak workflow challenge off|auto|on` 설정): 기본 `off` 에서도 첫 검토에서 가정·실패 조건·대안·호환성·복구 가능성을 확인한다. 인증·권한, 데이터 이관, 기존 API 호환성, 핵심 아키텍처, 복구가 어려운 변경, 공통 계약 변경은 고위험이다. auto는 고위험만, on은 모든 설계에 독립 반론을 더한다. design-review off 또는 ask 거절이면 두 호출 모두 생략한다.
 - 첫 결과를 반영하기 전에 `ak workflow check-challenge '<id>' high yes` 로 판정한다 (고위험이 아니면 `high` 대신 `normal`, ask 를 거절했으면 `yes` 대신 `no`. 기능 ID 가 없는 설계는 위 규칙대로 직접 판단). 실행 대상이면 동일한 원본 설계와 제약만 주고 DESIGN_REVIEWER를 새 컨텍스트로 한 번 더 호출한다. 별도 challenge 프롬프트·출력 파일을 쓰고 이전 결론·출력·대화 기록은 전달하거나 읽지 않도록 한다. 가장 강한 반례와 재현 조건을 요청한다. 지휘자가 두 근거를 대조해 중복·오탐을 제거한다. 중대한 의심은 근거 확인 전까지 보류한다. 두 결과를 합쳐 기존 재검토 한도와 사용자 승인을 적용한다.
 - `REVISE` → 지적을 반영하거나, 반영하지 않을 이유가 있으면 그 이유를 정리한다. 다시 검토는 1회까지.
@@ -85,4 +85,4 @@ bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/$I
 
 ## 웹 UI
 
-웹 UI는 `~/.agent-kit/reference/frontend.md`에 따라 기존 디자인 시스템과 공통 토큰을 우선하고 화면 폭·상태별 동작, 키보드와 모션 감소, 시연 시나리오와 기대 결과를 설계한다.
+웹 UI는 `~/.aigongbang/reference/frontend.md`에 따라 기존 디자인 시스템과 공통 토큰을 우선하고 화면 폭·상태별 동작, 키보드와 모션 감소, 시연 시나리오와 기대 결과를 설계한다.

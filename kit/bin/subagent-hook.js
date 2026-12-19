@@ -2,12 +2,12 @@
 // Claude Code 훅 (SubagentStart / SubagentStop) — 서브에이전트가 무엇을 하는지 볼 수 있게 기록하고,
 // Herdr 안이면 외부 엔진처럼 옆 칸에 진행 화면(subwatch.js)을 띄운다.
 //   기록: <프로젝트>/.agents/runs/subagents/<agent_id>.json  {id, type, label, start, end, status, transcript, last}
-//   설정 (~/.agent-kit/agents.conf): SUBAGENT_WATCH="kit"(키트 역할만, 기본) | "all" | "off"
+//   설정 (~/.aigongbang/agents.conf): SUBAGENT_WATCH="kit"(키트 역할만, 기본) | "all" | "off"
 //                                     SUBAGENT_PANES="on"(Herdr 에 칸 띄움, 기본) | "off"
 // 훅은 어떤 경우에도 0 으로 끝나고 아무것도 출력하지 않는다 (Claude Code 동작에 끼어들지 않게).
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync, spawn } = require('child_process');
-const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang');
 const KIT_ROLES = ['test-writer', 'implementer', 'reviewer', 'doc-writer', 'design-reviewer', 'spec-reader', 'simplifier', 'github', 'ak-worker', 'ak-worker-readonly'];
 
 function conf() {

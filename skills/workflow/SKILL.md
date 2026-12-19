@@ -32,4 +32,4 @@ preset은 implementation과 팩을 보존하고 나머지 진행 항목을 덮�
 ## 설정 추천 (`recommend`)
 `ak recommend [workflow|team|pack]` 또는 `ak workflow recommend` 로 조회한다. 기본 30일, 기능·버그를 나누고 AC 번호 수(2개 이하·3~5개·6개 이상)로 규모를 추정한다. 비교군별 완료 작업 5건부터 제안하며 명확한 기술 스택은 예외다. 표본 수와 한계를 함께 보여준다. 같은 조건에서 명시적으로 실행한 `ak eval compare` 결과는 `.agents/runs/eval.json` 에 보관한 경우만 읽는다. 추천은 설정을 자동 변경하지 않는다.
 
-실행·보여 주기·적용·거절 기록은 `~/.agent-kit/reference/recommend.md` 절차를 따른다 (대상을 지정했으면 그 인자를 넣는다).
+실행·보여 주기·적용·거절 기록은 `~/.aigongbang/reference/recommend.md` 절차를 따른다 (대상을 지정했으면 그 인자를 넣는다).

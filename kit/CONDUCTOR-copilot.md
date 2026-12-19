@@ -1,9 +1,9 @@
 # GitHub Copilot 가 지휘자일 때 (스킬 바꿔 읽기)
 
-키트 스킬(원본 `~/.agent-kit/skills/*`)은 Claude Code 기준으로 쓰여 있다. **GitHub Copilot CLI(`copilot`)가 지휘자로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.agent-kit/WORKFLOW.md` 그대로다.
+키트 스킬(원본 `~/.aigongbang/skills/*`)은 Claude Code 기준으로 쓰여 있다. **GitHub Copilot CLI(`copilot`)가 지휘자로 스킬을 따를 때**는 아래처럼 바꿔 읽는다. 파이프라인·규칙·승인 잠금은 `~/.aigongbang/WORKFLOW.md` 그대로다.
 
 ## 시작 방법
-- 사용자는 프로젝트 폴더에서 **`ak copilot`** 로 Copilot CLI 를 연다. `ak copilot` 은 세션 전용 키트 플러그인(`--plugin-dir ~/.agent-kit/copilot-plugin`), 키트 에이전트(`--agent ak:agent-kit`), worktree 폴더(`--add-dir ../<저장소>.worktrees`), 기본 허용·금지 규칙(`--allow-tool`/`--deny-tool`, `--disable-builtin-mcps`)을 이 세션에만 싣는다.
+- 사용자는 프로젝트 폴더에서 **`ak copilot`** 로 Copilot CLI 를 연다. `ak copilot` 은 세션 전용 키트 플러그인(`--plugin-dir ~/.aigongbang/copilot-plugin`), 키트 에이전트(`--agent ak:agent-kit`), worktree 폴더(`--add-dir ../<저장소>.worktrees`), 기본 허용·금지 규칙(`--allow-tool`/`--deny-tool`, `--disable-builtin-mcps`)을 이 세션에만 싣는다.
 - 그냥 `copilot` 으로 열면 키트 플러그인·에이전트·훅이 전혀 실리지 않는다 (전역 `~/.copilot/` 무오염).
 
 ## 스킬 부르기 — `/ak:<스킬>` 자동완성
@@ -14,9 +14,9 @@
 
 ## 명령 실행
 - 키트 도구는 **`ak`** 로 부른다. Windows PowerShell 에서 `bash ~/...` 는 WSL bash 이거나 `~` 가 펼쳐지지 않아 실패한다.
-  - `bash ~/.agent-kit/bin/<도구>.sh <인자>` → `ak <도구> <인자>`
-  - `node ~/.agent-kit/bin/<도구>.js <인자>` → `ak <도구> <인자>`
-  - 예: `bash ~/.agent-kit/bin/delegate.sh implementer "$WT" ...` → `ak delegate implementer 'C:\...\003-search' ...`
+  - `bash ~/.aigongbang/bin/<도구>.sh <인자>` → `ak <도구> <인자>`
+  - `node ~/.aigongbang/bin/<도구>.js <인자>` → `ak <도구> <인자>`
+  - 예: `bash ~/.aigongbang/bin/delegate.sh implementer "$WT" ...` → `ak delegate implementer 'C:\...\003-search' ...`
 - 스킬의 다른 셸 코드(`$WT`, `$(...)`, `&&` 등 bash 문법)는 지금 셸에 맞게 옮겨 쓴다. 경로는 실제 값으로 펼쳐 쓴다. git 명령은 그대로 쓴다.
 - **종료코드는 출력의 `[ak] 종료코드 N` 줄로 판단한다.** PowerShell 을 거치면 0 이 아닌 코드가 모두 1 로 보일 수 있다. 그 줄이 없으면 0 이다.
 
@@ -36,7 +36,7 @@
 | **AskUserQuestion** 으로 묻는다 | **`ask_user`** 도구로 묻는다 (선택지 창이 뜨고 답을 기다린다). 열린 질문은 글로 묻고 그 턴을 끝내 답을 기다린다 |
 | `<역할>` 서브에이전트에게 맡긴다 / Agent 도구 | `ak bg delegate <역할> ...` (엔진이 claude·copilot 여도 같다) |
 | `$ARGUMENTS` | 사용자가 스킬 이름 뒤에 쓴 내용 |
-| "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.agent-kit/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
+| "`/<스킬>` 스킬로 넘어간다", Skill 도구 | 그 스킬의 SKILL.md(`~/.aigongbang/skills/<스킬>/SKILL.md`)를 읽고 이어서 따른다 |
 | 사용자가 `/approve <id>` 를 입력 | 사용자가 **`/ak:approve <id>`** (또는 `/approve <id>`·`$approve <id>`) 를 직접 입력한다. 키트 플러그인의 `userPromptSubmitted` 훅이 승인 토큰을 만든다. **너는 승인 토큰(`.agents/approvals/`)을 만들거나 고치거나 지우지 않는다** — `preToolUse` 훅과 `--deny-tool` 이 막고, 커밋 훅이 Copilot 세션 기록(`~/.copilot/session-state/<id>/events.jsonl`)과 대조해 가짜 토큰을 거부한다 |
 | 사용자가 `/push`·`/merge` 를 입력 | 사용자가 **`/ak:push [id]`**·**`/ak:merge [id] [방식]`** (또는 `/push`·`/merge`) 를 직접 입력한다. 팀 모드에서는 ID가 필수이며 승인한 기능과 일치해야 한다. 같은 훅이 `.agents/approvals/push|merge/main` 토큰을 만들고 `ak github push`·`merge` 가 세션 기록과 대조한다 |
 | `.claude/settings.json` 의 허용·금지 목록 | `ak copilot` 의 `--allow-tool`/`--deny-tool` 과 키트 플러그인 `preToolUse` 훅 (`copilot-guard-hook.js`: `--no-verify`·강제 push·`reset --hard`·`clean`·승인 토큰 쓰기·`gh` 쓰기 차단). 금지된 명령은 우회하지 않는다 |

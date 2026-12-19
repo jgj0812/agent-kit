@@ -6,7 +6,7 @@
 main 에서 새로 갈라지는 작업을 시작하기 전: `/spec`, `/bugfix`, `/quick`, `/design-change`, `/resume`. 진행 중인 기능 브랜치(`impl/*`)는 건드리지 않는다.
 
 ```bash
-ak github sync        # = bash ~/.agent-kit/bin/github.sh sync
+ak github sync        # = bash ~/.aigongbang/bin/github.sh sync
 ```
 
 ## 2. 결과 읽기 (`AK_SYNC=…`, `AK_DESIGN=…` 줄)
@@ -37,9 +37,9 @@ ROLE: design-reviewer
 변경 목록: .agents/runs/external-changes.md
 ```
 ```bash
-bash ~/.agent-kit/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/external-design-reviewer.prompt.md" "$REPO/.agents/runs/external-design-reviewer.out.md"
+bash ~/.aigongbang/bin/delegate.sh design-reviewer "$REPO" "$REPO/.agents/runs/external-design-reviewer.prompt.md" "$REPO/.agents/runs/external-design-reviewer.out.md"
 ```
-종료코드는 `~/.agent-kit/DELEGATE.md` 4절. 판정에 따라:
+종료코드는 `~/.aigongbang/DELEGATE.md` 4절. 판정에 따라:
 - `OK` → `ak github design-check --ack` (기준점 이동), 한 줄 알림.
 - `OK_WITH_NOTES` → 고려할 점을 보여 주고 `--ack`.
 - `REVISE` → "설계 문서와 다름: <문서·절> (커밋 …)" 을 보여 주고 **AskUserQuestion**: ① `/design-change` 로 설계 문서를 맞추기 ② 이번엔 넘어가기(`--ack`) ③ 나중에 (기준점 그대로 — 다음 동기화 때 다시 나옴). 원래 하려던 작업은 사용자가 고른 뒤 이어 간다. 설계 문서를 지휘자가 바로 고치지 않는다.

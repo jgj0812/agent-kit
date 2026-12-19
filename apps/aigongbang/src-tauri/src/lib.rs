@@ -9,18 +9,24 @@ use tauri::{AppHandle, Manager};
 #[derive(Debug, Serialize)]
 pub struct ProbeResult {
     pub ok: bool,
-    pub paired: bool,
-    pub name: Option<String>,
     pub version: Option<String>,
     pub error: Option<String>,
 }
 
+// 이 요청은 WebView의 기기 쿠키를 사용하지 않는다. 짝짓기는 실제 연결 화면에서 확인한다.
 #[derive(Debug, Deserialize)]
 struct MeResponse {
-    #[serde(default)]
-    paired: bool,
-    name: Option<String>,
-    version: Option<String>,
+    version: String,
+}
+
+#[test]
+fn probe_reads_server_version_without_inferring_pairing() {
+    for paired in [false, true] {
+        let data = serde_json::json!({"version": "1.110.0", "paired": paired, "name": null});
+        let me: MeResponse = serde_json::from_value(data).unwrap();
+        assert_eq!(me.version, "1.110.0");
+    }
+    assert!(serde_json::from_str::<MeResponse>("{}").is_err());
 }
 
 fn store_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -89,8 +95,6 @@ async fn probe_server(url: String) -> ProbeResult {
         Err(e) => {
             return ProbeResult {
                 ok: false,
-                paired: false,
-                name: None,
                 version: None,
                 error: Some(e),
             }
@@ -105,8 +109,6 @@ async fn probe_server(url: String) -> ProbeResult {
         Err(e) => {
             return ProbeResult {
                 ok: false,
-                paired: false,
-                name: None,
                 version: None,
                 error: Some(format!("연결 클라이언트 오류: {e}")),
             }
@@ -116,30 +118,22 @@ async fn probe_server(url: String) -> ProbeResult {
         Ok(resp) if resp.status().is_success() => match resp.json::<MeResponse>().await {
             Ok(me) => ProbeResult {
                 ok: true,
-                paired: me.paired,
-                name: me.name,
-                version: me.version,
+                version: Some(me.version),
                 error: None,
             },
             Err(e) => ProbeResult {
                 ok: false,
-                paired: false,
-                name: None,
                 version: None,
                 error: Some(format!("AI공방 서버 응답 형식 오류: {e}")),
             },
         },
         Ok(resp) => ProbeResult {
             ok: false,
-            paired: false,
-            name: None,
             version: None,
             error: Some(format!("서버 응답 오류 ({})", resp.status().as_u16())),
         },
         Err(e) => ProbeResult {
             ok: false,
-            paired: false,
-            name: None,
             version: None,
             error: Some(format!("서버에 연결할 수 없습니다: {e:?}")),
         },

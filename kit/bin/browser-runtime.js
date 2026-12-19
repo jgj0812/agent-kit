@@ -68,7 +68,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const steps = (s) => (Array.isArray(s) ? s : s ? [s] : []).map((x) => (typeof x === 'string' ? { [x]: true } : x));
 
 function loadPlaywright() {
-  const tries = [path.join(process.cwd(), 'package.json'), path.join(process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit'), 'cache', 'shots', 'package.json')];
+  const tries = [path.join(process.cwd(), 'package.json'), path.join(process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang'), 'cache', 'shots', 'package.json')];
   for (const t of tries) { try { return require(require('module').createRequire(t).resolve('playwright')); } catch (_) {} }
   try { return require('playwright'); } catch (_) {}
   return null;

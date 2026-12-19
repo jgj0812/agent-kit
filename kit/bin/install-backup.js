@@ -4,7 +4,7 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const {join,dirname} = path;
 const home = os.homedir();
-const kit = join(home,'.agent-kit');
+const kit = join(home,'.aigongbang');
 const src = dirname(__dirname);
 const stat = f => fs.lstatSync(f,{throwIfNoEntry:false});
 

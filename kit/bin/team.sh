@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
-# 역할 배정(엔진·모델) 보기와 바꾸기. /team 스킬이 쓴다. 설정은 ~/.agent-kit/agents.conf 에 저장된다.
+# 역할 배정(엔진·모델) 보기와 바꾸기. /team 스킬이 쓴다. 설정은 ~/.aigongbang/agents.conf 에 저장된다.
 #
 #   team.sh show [--json|--all]           배정표 (역할 · 엔진 · 모델 · 추론 강도). --all 은 플레이북 역할(번역 등)도
 #   team.sh auto [claude|codex|agy|copilot] [--yes]  실행 환경별 추천 (기본 미리보기)
@@ -21,7 +21,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #           4 확인 필요(리뷰어 = 구현자, 모르는 모델, 설치 안 된 엔진) — --yes 를 붙이면 그대로 저장
 set -uo pipefail
 
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 CONF="$KIT_DIR/agents.conf"
 PRESETS="$KIT_DIR/presets"
 ROLES=(test-writer implementer reviewer doc-writer design-reviewer spec-reader simplifier github)
@@ -376,13 +376,13 @@ apply_change() {   # $1 role $2 engine $3 model(빈 값 = 그대로/기본) $4 y
     [[ $rc == 3 ]] && exit 3
     [[ $rc == 4 ]] && warn=1
   fi
-  installed "$e" || { echo "⚠ '$e' 실행 파일을 찾지 못했습니다. 설치돼 있는지 확인하세요 (bash ~/.agent-kit/bin/herdr-check.sh)." >&2; warn=1; }
+  installed "$e" || { echo "⚠ '$e' 실행 파일을 찾지 못했습니다. 설치돼 있는지 확인하세요 (bash ~/.aigongbang/bin/herdr-check.sh)." >&2; warn=1; }
   if [[ -n "$m" && "$m" != default ]]; then
     m="$(expand_model "$e" "$m")"
     model_known "$e" "$m"; case $? in
       1) local c; c="$(model_hits "$e" "$3" 2>/dev/null | head -8)"
          if [[ -n "$c" ]]; then echo "✖ '$3' 에 맞는 모델이 여럿입니다. 하나를 골라 다시 지정하세요:" >&2; awk -F'\t' '{printf "    %-32s %s\n", $1, $2}' <<<"$c" >&2; exit 4
-         else echo "⚠ '$m' 은(는) $e 모델 목록에 없습니다. 목록: bash ~/.agent-kit/bin/team.sh models $e" >&2; fi
+         else echo "⚠ '$m' 은(는) $e 모델 목록에 없습니다. 목록: bash ~/.aigongbang/bin/team.sh models $e" >&2; fi
          warn=1;;
       2) echo "ℹ $e 모델 목록을 확인하지 못해 이름을 그대로 저장합니다: $m" >&2;;
     esac
@@ -407,7 +407,7 @@ cmd_preset() {
     show) [[ -f "$PRESETS/${2:-}.conf" ]] || { echo "프리셋 없음: ${2:-}" >&2; exit 2; }; tr -d '\r' < "$PRESETS/$2.conf";;
     apply)
       local f="$PRESETS/${2:-}.conf" yes=0; [[ "${3:-}" == --yes ]] && yes=1
-      [[ -f "$f" ]] || { echo "프리셋 없음: ${2:-} (bash ~/.agent-kit/bin/team.sh preset list)" >&2; exit 2; }
+      [[ -f "$f" ]] || { echo "프리셋 없음: ${2:-} (bash ~/.aigongbang/bin/team.sh preset list)" >&2; exit 2; }
       local -A P=(); local line k v
       while IFS= read -r line; do
         line="${line%%#*}"; [[ "$line" =~ ^[[:space:]]*([A-Z_]+)=\"?([^\"]*)\"?[[:space:]]*$ ]] || continue

@@ -4,7 +4,7 @@
 //   ak statusline on|off [claude|codex|agy|copilot|all]
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
-const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang');
 const ENGINES = ['claude', 'codex', 'agy', 'copilot'];
 const LABEL = { claude: 'ak claude', codex: 'ak codex', agy: 'ak agy', copilot: 'ak copilot' };
 

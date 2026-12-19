@@ -38,11 +38,11 @@ git merge --no-ff --no-commit "impl/$ID"
 git commit -m "merge($ID): <기능 제목>"
 ```
 - `specs/<id>/spec.md` 상태 `done`, `PRODUCT.md` 기능 목록 상태 갱신 후 커밋.
-- 배포 대상은 버전·태그 확정 전에 `~/.agent-kit/reference/design/operations.md`의 출시 준비 항목을 점검한다. 미확인 사항과 복구 조건을 보고하고 출시 후 확인할 신호를 남긴다. 배포 권한을 추정하지 않는다.
+- 배포 대상은 버전·태그 확정 전에 `~/.aigongbang/reference/design/operations.md`의 출시 준비 항목을 점검한다. 미확인 사항과 복구 조건을 보고하고 출시 후 확인할 신호를 남긴다. 배포 권한을 추정하지 않는다.
 - 버전을 붙여 배포할 시점이라고 사용자가 말하면, `CHANGELOG.md` 의 `[Unreleased]` 항목을 새 버전 제목(`## [x.y.z] - 날짜`)으로 옮기고 git 태그를 만든다. 버전 번호는 사용자에게 확인한다.
 - **회고**: 정리하기 전에 `retro` 스킬을 이 기능 id 로 실행한다 (실행 기록·리뷰 회차가 지워지기 전에 신호를 모은다). 사용자가 "회고 건너뛰기"라고 하면 기능별 기록 한 줄만 남긴다.
-- 정리: `~/.agent-kit/reference/worktree-cleanup.md` 절차 (worktree·브랜치·실행 기록 지우기, 종료코드별 처리, 의존 서비스 내리기).
+- 정리: `~/.aigongbang/reference/worktree-cleanup.md` 절차 (worktree·브랜치·실행 기록 지우기, 종료코드별 처리, 의존 서비스 내리기).
 
 ## 4. 보고
 머지 결과와 남은 기능 목록(다음 P0/P1)을 보여주고, 다음 기능 `/spec` 또는 이미 준비된 기능의 `/implement` 를 제안한다.
-마지막으로 설정 추천을 한 번 확인한다: `~/.agent-kit/reference/recommend.md` 절차 (회고·통계 수집 뒤 `ak recommend --json`).
+마지막으로 설정 추천을 한 번 확인한다: `~/.aigongbang/reference/recommend.md` 절차 (회고·통계 수집 뒤 `ak recommend --json`).

@@ -111,7 +111,7 @@ if (sub === 'list') {
     const st = m.status === 'running' ? `${C.cy}진행 중${C.x} · 마지막 활동 ${ago(m.lastActivity)}${Date.now() - m.lastActivity > 5 * 60e3 ? ` ${C.yl}(멈췄을 수 있음)${C.x}` : ''}` : m.status === 'stale' ? `${C.yl}응답 없음${C.x}` : `완료 (${dur((m.end || m.lastActivity) - m.start)}, ${ago(m.end || m.lastActivity)})`;
     console.log(`${String(m.id || '').slice(0, 8)}  ${String(m.label || m.type || '?').padEnd(5)} ${hm(m.start).slice(0, 5)} 시작  ${st}`);
   }
-  console.log(`${C.dim}보기: bash ~/.agent-kit/bin/runs.sh sub <id|역할> [--follow]${C.x}`);
+  console.log(`${C.dim}보기: bash ~/.aigongbang/bin/runs.sh sub <id|역할> [--follow]${C.x}`);
   process.exit(0);
 }
 if (sub === 'status') {

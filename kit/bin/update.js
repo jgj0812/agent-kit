@@ -8,7 +8,7 @@ const codex = join(process.env.CODEX_HOME || join(os.homedir(), '.codex'), 'skil
 const agents = join(os.homedir(), '.claude', 'agents');
 const state = join(kit, 'state', 'update');
 const last = join(state, 'last.json');
-const repo = 'jgj0812/agent-kit';
+const repo = 'jgj0812/aigongbang';
 const text = file => fs.readFileSync(file, 'utf8').trim();
 const hash = data => data === null ? null : crypto.createHash('sha256').update(data).digest('hex');
 const stat = f => fs.lstatSync(f, {throwIfNoEntry:false});
@@ -243,7 +243,7 @@ async function main(args) {
       } finally { fs.rmSync(dir,{recursive:true,force:true}); }
     }
   } finally { fs.rmdirSync(lock); }
-  console.log('Agent Kit '+to+' 적용 완료. 새 세션에서 실행하세요.');
+  console.log('AI공방 '+to+' 적용 완료. 새 세션에서 실행하세요.');
 }
 if (require.main === module) main(process.argv.slice(2)).catch(e => {console.error(e.message);process.exitCode=1;});
 module.exports = {newer,unpack,install,restore};

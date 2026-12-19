@@ -3,14 +3,14 @@
 const fs = require('fs');
 const path = require('path');
 
-const NOTE = '\n> **Codex 가 지휘자일 때**: `~/.agent-kit/CONDUCTOR-codex.md`(ak codex 세션에 함께 실림)대로 이 문서의 Claude 전용 표현(AskUserQuestion, 서브에이전트, `bash ~/.agent-kit/bin/...` 등)을 바꿔 읽는다.\n';
+const NOTE = '\n> **Codex 가 지휘자일 때**: `~/.aigongbang/CONDUCTOR-codex.md`(ak codex 세션에 함께 실림)대로 이 문서의 Claude 전용 표현(AskUserQuestion, 서브에이전트, `bash ~/.aigongbang/bin/...` 등)을 바꿔 읽는다.\n';
 
 const RULES_TEXT = `# agent-kit — Codex 지휘자 규칙 (키트가 설치·갱신하는 파일. 직접 고치면 다음 설치 때 덮어씀)
 # 고칠 것은 ~/.codex/rules/default.rules 에 따로 두세요.
 
 # 키트 도구: 외부 에이전트 실행·Docker·Herdr 때문에 샌드박스 밖에서 실행
 prefix_rule(pattern = [["ak", "ak.cmd"]], decision = "allow",
-  justification = "agent-kit 도구 (delegate·services·team 등)",
+  justification = "AI공방 도구 (delegate·services·team 등)",
   match = ["ak delegate implementer . p.md o.md", "ak.cmd team show"], not_match = ["git status"])
 
 # Claude 지휘자의 금지 목록과 같은 것
@@ -62,7 +62,7 @@ function skillBlock(names) {
 }
 
 function codexHook(ctx) {
-  return { hooks: [{ ...ctx.commandHook(ctx.HOOK_JS), statusMessage: 'agent-kit 승인 확인' }] };
+  return { hooks: [{ ...ctx.commandHook(ctx.HOOK_JS), statusMessage: 'AI공방 승인 확인' }] };
 }
 
 // Codex 는 스킬 폴더를 늘 읽는다 → config.toml 에서 키트 스킬을 꺼 두고, ak codex 가 -c skills.config=[...enabled=true] 로 그 세션만 켠다

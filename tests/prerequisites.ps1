@@ -15,6 +15,12 @@ $manifest = "$PSScriptRoot\..\kit\reference\prerequisites.json"
 # 실제 사용자·시스템 PATH를 불러오지 않는다.
 function Update-KitPath {}
 function Assert-KitTest($Ok,$Label) { if (!$Ok) { throw $Label } }
+$newBin = "$Root\.aigongbang\bin"
+$oldBin = "$Root\.agent-kit\bin"
+$moved = Get-KitUpdatedPath 'a;%USERPROFILE%\.agent-kit\bin\;b' $newBin $oldBin
+Assert-KitTest ($moved -eq "a;$newBin;b") '기존 PATH 순서 유지'
+Assert-KitTest ((Get-KitUpdatedPath "$moved;$oldBin" $newBin $oldBin) -eq $moved) '이전 PATH 중복 제거'
+Assert-KitTest ((Get-KitUpdatedPath '' $newBin $oldBin) -eq $newBin) '새 PATH 등록'
 function Write-TestCommand($Name,$Line) {
   Set-Content -LiteralPath "$Root\$Name.cmd" -Value "@echo off`r`n$Line" -Encoding ASCII
 }

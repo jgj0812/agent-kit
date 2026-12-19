@@ -1,10 +1,14 @@
-# Agent Kit
+# AI공방
+
+**AI공방(AIgongbang)**은 여러 AI 엔진의 개발 작업을 한곳에서 관리하고 PC와 휴대폰에서 이어서 작업하는 도구입니다. 이전 이름은 Agent Kit입니다.
 
 Claude Code, Codex, Antigravity, GitHub Copilot 중 하나로 개발을 지휘하고 테스트 작성, 구현, 리뷰, 문서 작업을 역할별로 나눕니다. `ak`로 연 세션에서 키트 규칙과 스킬을 불러옵니다. 프로젝트의 Git 보호 훅은 세션 밖에서도 작동합니다.
 
 ## 설치
 
-[최신 릴리스](https://github.com/jgj0812/agent-kit/releases/latest)의 ZIP을 풀고 해당 폴더에서 실행하세요. Git 2.31 이상, Bash 4 이상, Node.js 18 이상이 필요합니다.
+1.110.0부터 기본 설치 위치는 `~/.aigongbang`입니다. 기존 `ak`·`agb` 명령과 `/ak:*` 스킬은 그대로 사용할 수 있습니다. [기존 설치 이전 안내](docs/setup.md#기존-설치-이전)를 먼저 읽어 주세요.
+
+[최신 릴리스](https://github.com/jgj0812/aigongbang/releases/latest)의 ZIP을 풀고 해당 폴더에서 실행하세요. Git 2.31 이상, Bash 4 이상, Node.js 18 이상이 필요합니다.
 
 | 환경 | 설치 전 확인 | 설치 |
 |---|---|---|

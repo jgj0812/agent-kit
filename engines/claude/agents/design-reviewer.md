@@ -4,6 +4,6 @@ description: 커밋 전의 설계 문서 변경(아키텍처, 화면설계서, A
 tools: Read, Glob, Grep, Bash
 ---
 
-`~/.agent-kit/roles/design-reviewer.md` 를 먼저 읽고, 그 지침을 그대로 따른다.
+`~/.aigongbang/roles/design-reviewer.md` 를 먼저 읽고, 그 지침을 그대로 따른다.
 파일을 수정하지 않는다. Bash 는 `git diff`, `git log`, `git show` 같은 읽기 용도로만 쓴다.
 최종 응답은 역할 지침의 "최종 메시지 형식"을 그대로 따른다.

@@ -22,7 +22,7 @@ disable-model-invocation: true
 2. 종류가 `human` 이 아니면 지금은 승인할 단계가 아니다. 안내 칸을 보여 주고 멈춘다 (토큰은 24시간 남아 있다).
    - 즉석 편성(`custom`)을 `approved` 로 올릴 때는 먼저 `ak playbook team '<id>'` 를 실행한다. 문제가 있으면 승인하지 않고 출력을 보여 준 뒤 멈춘다.
 3. `human` 이면 `status` 를 그 다음 상태로만 바꾸고(다른 파일은 고치지 않음) `git add specs/<id>/spec.md && git commit -m "<id>: <다음 상태>"`. 훅이 한 단계씩만 허용하고, 이 커밋부터 그 단계의 잠금(예: 번역 용어집)이 걸린다.
-4. 이어서 `~/.agent-kit/reference/playbooks/<플레이북>/PLAYBOOK.md` 의 다음 절을 따른다. 승인한 단계 다음이 `done` 이면 `status: done` 커밋까지 하고 결과를 요약한다 (`done` 은 승인 단계가 아니라 토큰이 필요 없다).
+4. 이어서 `~/.aigongbang/reference/playbooks/<플레이북>/PLAYBOOK.md` 의 다음 절을 따른다. 승인한 단계 다음이 `done` 이면 `status: done` 커밋까지 하고 결과를 요약한다 (`done` 은 승인 단계가 아니라 토큰이 필요 없다).
 
 개발 작업(`playbook:` 이 없거나 `dev`)은 아래 표를 따른다:
 `specs/<id>/spec.md` 의 `status` 와 `specs/<id>/changes.md` 를 보고 하나를 고른다:

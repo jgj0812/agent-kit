@@ -7,7 +7,7 @@ function copilotPluginMeta(ctx) {
   return {
     name: 'ak',
     version: ctx.readVersion(),
-    description: 'agent-kit 지휘자 플러그인 (ak copilot 로 연 세션에만 실림 — /ak:<스킬>)',
+    description: 'AI공방 지휘자 플러그인 (ak copilot 로 연 세션에만 실림 — /ak:<스킬>)',
     agents: 'agents/',
     skills: 'skills/',
     hooks: 'hooks.json',
@@ -33,10 +33,10 @@ function copilotAgentText(ctx) {
     try { return fs.readFileSync(path.join(ctx.KIT, f), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim(); }
     catch (_) { return ''; }
   };
-  const parts = ['# agent-kit 지휘자 세션', '이 세션은 `ak copilot` 으로 연 agent-kit 지휘자 세션이다. 아래 규칙을 따른다.', rd('WORKFLOW.md'), rd('LOCAL.md'), rd('CONDUCTOR-copilot.md')].filter(Boolean);
+  const parts = ['# AI공방 지휘자 세션', '이 세션은 `ak copilot` 으로 연 AI공방 지휘자 세션이다. 아래 규칙을 따른다.', rd('WORKFLOW.md'), rd('LOCAL.md'), rd('CONDUCTOR-copilot.md')].filter(Boolean);
   return [
     '---',
-    'description: agent-kit 지휘자 (ak copilot 로 시작). 키트 작업 규칙과 승인·안전 훅을 이 세션에만 싣는다.',
+    'description: AI공방 지휘자 (ak copilot 로 시작). 키트 작업 규칙과 승인·안전 훅을 이 세션에만 싣는다.',
     'disable-model-invocation: true',
     'include-custom-instructions: true',
     '---',
@@ -89,7 +89,7 @@ function copilotStatusLine(ctx) {
   if (ctx.CHECK) {
     if (ours) ctx.ok(`Copilot 상태줄 등록 (${ctx.COPILOT_SETTINGS} — ak copilot 세션에서만 출력)`);
     else if (cur) ctx.ok(`Copilot 상태줄: 사용자 커스텀 설정 유지 (${ctx.COPILOT_SETTINGS})`);
-    else ctx.warn(`Copilot 상태줄 미등록 (${ctx.COPILOT_SETTINGS}) — node ~/.agent-kit/bin/conductor-setup.js copilot`);
+    else ctx.warn(`Copilot 상태줄 미등록 (${ctx.COPILOT_SETTINGS}) — node ~/.aigongbang/bin/conductor-setup.js copilot`);
     return;
   }
   if (ctx.REMOVE) {

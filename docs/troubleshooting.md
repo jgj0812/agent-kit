@@ -18,9 +18,9 @@
 키트 규칙·스킬은 **`ak claude`**·`ak codex`·`ak agy` 로 연 세션에만 실립니다. 그냥 `claude`·`codex`·`agy` 로 열면 키트 없이 원래 동작입니다. 프로젝트 폴더에서 `ak`(엔진 고르기) 또는 `ak claude` 로 다시 여세요. `ak` 가 없다고 나오면 새 터미널을 열거나(설치가 PATH 에 추가함) `install.ps1` 을 다시 실행하세요. 준비가 덜 됐으면 `ak` 가 무엇을 실행할지(`conductor-setup.js …`) 알려 줍니다.
 
 ## agy 에서 `/ak:doctor` 같은 키트 스킬이 안 보여요
-- `ak agy` 로 연 세션에서는 키트 스킬 플러그인(`~/.agent-kit/agy-plugin`)이 함께 실려 **`/ak:doctor`**, `/ak:spec 003 검색`, `/ak:approve 003` 처럼 `/` 자동완성(`Tab` 완성 포함)으로 부를 수 있습니다 (`agy` 내장 `/plan`·`/resume`·`/status` 와 충돌하지 않게 `ak:` 접두사 사용, 기존 `$doctor`·`$approve` 도 호환).
+- `ak agy` 로 연 세션에서는 키트 스킬 플러그인(`~/.aigongbang/agy-plugin`)이 함께 실려 **`/ak:doctor`**, `/ak:spec 003 검색`, `/ak:approve 003` 처럼 `/` 자동완성(`Tab` 완성 포함)으로 부를 수 있습니다 (`agy` 내장 `/plan`·`/resume`·`/status` 와 충돌하지 않게 `ak:` 접두사 사용, 기존 `$doctor`·`$approve` 도 호환).
 - 그냥 `agy` 로 열면 키트 플러그인이 실리지 않으므로 `Unknown command` 가 납니다 → 프로젝트 폴더에서 **`ak agy`** 로 다시 여세요.
-- `ak agy` 로 열었는데도 `/ak:` 가 안 보이면 `node ~/.agent-kit/bin/conductor-setup.js agy` 또는 `ak doctor --fix` 로 플러그인을 다시 만들고 새 창을 여세요.
+- `ak agy` 로 열었는데도 `/ak:` 가 안 보이면 `node ~/.aigongbang/bin/conductor-setup.js agy` 또는 `ak doctor --fix` 로 플러그인을 다시 만들고 새 창을 여세요.
 
 ## Codex 샌드박스
 Codex 의 Windows 샌드박스 동작은 버전에 따라 다를 수 있습니다. `/write-tests` 첫 실행에서 샌드박스 관련 오류가 나면 Codex 설정 문서를 확인하고 `agents.conf` 의 `CODEX_EXTRA_ARGS` 로 조정하세요. 해결 전까지는 `/team test-writer claude` 로 바꿔 써도 됩니다.
@@ -36,8 +36,8 @@ Codex 의 Windows 샌드박스 동작은 버전에 따라 다를 수 있습니�
 
 ```powershell
 git -C "C:/dev/app" rev-parse --show-toplevel
-node "$HOME/.agent-kit/agy-plugin/tools/agy-query.js" "C:/dev/app" stats --json
-node "$HOME/.agent-kit/agy-plugin/tools/agy-query.js" "C:/dev/app" checkpoint list
+node "$HOME/.aigongbang/agy-plugin/tools/agy-query.js" "C:/dev/app" stats --json
+node "$HOME/.aigongbang/agy-plugin/tools/agy-query.js" "C:/dev/app" checkpoint list
 ```
 
 **`ak.cmd`에서 액세스가 거부되거나 `.git/index.lock: Permission denied`가 표시될 때**
@@ -53,7 +53,7 @@ Auto의 터미널 샌드박스가 명령 실행이나 Git 쓰기를 제한할 �
 ## fnm·nvm 으로 Node 를 설치한 경우
 버전 관리자가 창마다 임시 PATH 를 만들기 때문에, Herdr 칸이나 Claude Code 의 Git Bash 에서 `node`·`npm`·`codex` 가 안 보일 수 있습니다. 두 겹으로 대응합니다.
 - `install.ps1` 이 fnm 의 기본 버전 폴더(`<FNM_DIR>\aliases\default`)를 **사용자 PATH 끝에** 등록합니다. fnm 이 켜진 창에서는 여전히 fnm 이 고른 버전이 우선합니다. 원치 않으면 `-NoNodePath`.
-- 호출 스크립트(`bin/env.sh`)도 node 를 못 찾으면 같은 경로를 찾아 PATH 에 붙입니다. 진단: `bash ~/.agent-kit/bin/env.sh --check`
+- 호출 스크립트(`bin/env.sh`)도 node 를 못 찾으면 같은 경로를 찾아 PATH 에 붙입니다. 진단: `bash ~/.aigongbang/bin/env.sh --check`
 - Codex 는 **독립 설치를 권장**합니다 (`powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"`). npm 으로 설치했다면 codex 가 fnm 기본 버전에 설치돼 있어야 하고, 기본 버전을 바꾸면 다시 설치해야 합니다. 경로를 직접 지정하려면 `CODEX_BIN` (fnm 임시 경로 말고 `aliases\default` 아래).
 - 설치 후 Herdr 와 Claude Code 를 **다시 시작**해야 새 PATH 가 적용됩니다.
 
@@ -62,7 +62,7 @@ Codex 는 Windows 에서 PowerShell 5.1 로 파일을 읽는데, 5.1 은 UTF-8 �
 
 ## `ak codex` 안에서 Codex 업데이트가 "tar: Cannot connect to C:" 로 실패해요
 
-1.80.1 에서 고쳤습니다. Git Bash 에서 뜬 엔진이 PowerShell 로 `tar` 를 부르면 Git 의 tar 가 잡혀 `C:\` 경로를 원격 주소로 읽었습니다. 이제 키트가 엔진을 띄울 때 Windows `tar` 를 먼저 쓰게 합니다 (`~/.agent-kit/bin/winshim`). 예전 버전이면 일반 PowerShell 창에서 `codex` 를 실행해 업데이트하세요.
+1.80.1 에서 고쳤습니다. Git Bash 에서 뜬 엔진이 PowerShell 로 `tar` 를 부르면 Git 의 tar 가 잡혀 `C:\` 경로를 원격 주소로 읽었습니다. 이제 키트가 엔진을 띄울 때 Windows `tar` 를 먼저 쓰게 합니다 (`~/.aigongbang/bin/winshim`). 예전 버전이면 일반 PowerShell 창에서 `codex` 를 실행해 업데이트하세요.
 
 ## 작업이 중간에 끊겼어요
 

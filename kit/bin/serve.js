@@ -8,7 +8,7 @@
 //   agb serve autostart on|off|status Windows·macOS·Linux(systemd) 로그인 때 서버 자동 시작
 //   agb serve devices                 연결된 기기 목록
 //   agb serve revoke <이름>           기기 연결 해제
-//   agb serve --setup                 준비물만 설치 (~/.agent-kit/cache/serve)
+//   agb serve --setup                 준비물만 설치 (~/.aigongbang/cache/serve)
 //   agb attach [세션]                  (터미널에서) 열린 세션에 다시 붙기
 // 터미널에서 친 ak claude·ak codex·ak agy·ak copilot 은 이 서버 아래에서 뜬다 (serve-attach.js). Ctrl+] 로 창만 떼기.
 // 설정(agents.conf): SERVE_PORT(기본 7317), SERVE_BIND(예: WireGuard 주소만), SERVE_HOSTS(주소창에 쓸 이름, 쉼표),
@@ -17,7 +17,7 @@
 // 종료코드: 0 정상, 1 서버 없음(status·stop), 2 사용법, 3 열 수 없음(에이전트 안·터미널 아님·준비물 없음·Tailscale 없음)
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), crypto = require('crypto');
-const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang');
 const APP = path.join(KIT, 'bin', 'serve-app');   // 웹앱·서버 (bin 아래: 예전 ak update 가 아는 설치 경로)
 const D = require(path.join(APP, 'daemon.js'));
 const P = D.paths(KIT);
@@ -182,7 +182,7 @@ async function printStatus(d) {
     d = await D.waitForRestore(d);
   }
   const s = d.status;
-  say(`agent-kit ${s.version} — agb serve 실행 중 (pid ${s.pid}, 포트 ${d.port}${s.https ? ', Tailscale HTTPS' : ''})`);
+  say(`AI공방 ${s.version} — agb serve 실행 중 (pid ${s.pid}, 포트 ${d.port}${s.https ? ', Tailscale HTTPS' : ''})`);
   if (s.url) say(`  주소: ${s.url}   (Tailscale HTTPS — 내 Tailscale 기기에서만)`);
   else {
     say(`  이 PC: http://localhost:${d.port}`);

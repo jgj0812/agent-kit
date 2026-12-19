@@ -10,7 +10,7 @@ process.stdin.on('end', () => {
     const res = evaluate(buf);
     process.stdout.write(JSON.stringify(res) + '\n');
   } catch (e) {
-    process.stdout.write(JSON.stringify({ permissionDecision: 'deny', permissionDecisionReason: 'agent-kit 안전 훅 파싱 오류' }) + '\n');
+    process.stdout.write(JSON.stringify({ permissionDecision: 'deny', permissionDecisionReason: 'AI공방 안전 훅 파싱 오류' }) + '\n');
   }
   process.exit(0);
 });
@@ -52,7 +52,7 @@ function evaluate(input) {
     // 절대 금지 (deny)
     const denyRules = [
       [/\bgit\s+commit\b[\s\S]*?(?:^|\s)(--no-verify|-n)(?:\s|$)/i, '커밋 훅(승인 잠금·품질 바닥)을 건너뛰는 --no-verify/-n 은 금지되어 있습니다.'],
-      [/\bgit\s+push\b[\s\S]*?(?:^|\s)(--force|-f|--force-with-lease)(?:\s|$)/i, '강제 push 는 agent-kit 에서 금지되어 있습니다.'],
+      [/\bgit\s+push\b[\s\S]*?(?:^|\s)(--force|-f|--force-with-lease)(?:\s|$)/i, '강제 push 는 AI공방에서 금지되어 있습니다.'],
       [/\bgit\s+reset\s+--hard\b/i, '되돌릴 수 없는 git reset --hard 는 사용자가 직접 실행해야 합니다.'],
       [/\bgit\s+clean\b/i, '추적 안 되는 파일을 삭제하는 git clean 은 사용자가 직접 실행해야 합니다.'],
       [/\bgh\s+api\b/i, 'GitHub 쓰기 가능한 gh api 는 금지되어 있습니다 (읽기는 ak github gather 사용).'],
@@ -60,7 +60,7 @@ function evaluate(input) {
       [/\bgh\s+issue\s+(create|close|reopen|edit|comment|delete|transfer)\b/i, 'GitHub 이슈 쓰기는 사용자가 직접 합니다.'],
       [/\bgh\s+(release|repo|workflow|secret|variable|label|gist)\b/i, 'GitHub 저장소 설정·릴리스 쓰기는 사용자가 직접 합니다.'],
       [/\bgh\s+run\s+(rerun|cancel|delete)\b/i, 'GitHub Actions 실행 변경은 사용자가 직접 합니다.'],
-      [/\bak(?:\.cmd)?\s+(?:serve|attach)\b|\bserve-attach\b|\.agent-kit[\/\\]+(?:bin|state)[\/\\]+serve|(?:^|[\s;&|(`'"\/\\])agb(?:\.cmd)?(?=\s|$|[;&|)'"])/i, 'AI공방(agb)·ak serve·ak attach(원격 조종)는 사용자가 직접 씁니다 (승인 잠금 보호).'],
+      [/\bak(?:\.cmd)?\s+(?:serve|attach)\b|\bserve-attach\b|\.(?:agent-kit|aigongbang)[\/\\]+(?:bin|state)[\/\\]+serve|(?:^|[\s;&|(`'"\/\\])agb(?:\.cmd)?(?=\s|$|[;&|)'"])/i, 'AI공방(agb)·ak serve·ak attach(원격 조종)는 사용자가 직접 씁니다 (승인 잠금 보호).'],
     ];
     for (const [re, reason] of denyRules) {
       if (re.test(cmd)) return { permissionDecision: 'deny', permissionDecisionReason: reason };

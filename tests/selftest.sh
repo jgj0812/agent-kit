@@ -122,7 +122,8 @@ trap cleanup EXIT
 
 # ---- 격리된 환경 ------------------------------------------------------------------------
 REAL_PATH="$PATH"
-REAL_SERVE_DEPS="${AGENT_KIT_HOME:-$HOME/.agent-kit}/cache/serve"   # ak serve 준비물 (있으면 serve 묶음이 실제 터미널까지 시험, 읽기만)
+REAL_SERVE_DEPS="${AGENT_KIT_HOME:-$HOME/.aigongbang}/cache/serve"   # ak serve 준비물 (있으면 serve 묶음이 실제 터미널까지 시험, 읽기만)
+if [[ -z "${AGENT_KIT_HOME:-}" && ! -d "$HOME/.aigongbang" ]]; then REAL_SERVE_DEPS="$HOME/.agent-kit/cache/serve"; fi
 # 실제로 설치된 copilot 은 빼 둔다: 다른 묶음은 엔진 셋(codex·agy·claude) 기준이고, Copilot 시험은 가짜를 따로 PATH 에 넣는다
 # 실제 agy 도 뺀다: 가짜 agy 는 확장자 없는 bash 스크립트라 node·cmd 는 못 보고 PATH 뒤의 진짜 agy.exe 를 실행한다
 #   (상태줄 → usage.js → agy usage). 진짜 agy 는 자체 업데이트 점검으로 Windows 에 터미널 창을 띄운다 (1.69.14)
@@ -370,7 +371,7 @@ g_update() {
   run env PATH="$T/no-node:$PATH" HOME="$T/no-node" bash "$SRC/install.sh" --check-only
   expect_rc 1 "Node 실행 불가 시 설치 전 중단"
   has "Node 수동 설치 안내" "Node.js LTS" -
-  [[ ! -d "$T/no-node/.agent-kit" ]] && ok "점검 전용은 파일을 만들지 않음" || bad "점검 중 설치 발생"
+  [[ ! -d "$T/no-node/.agent-kit" && ! -d "$T/no-node/.aigongbang" ]] && ok "점검 전용은 파일을 만들지 않음" || bad "점검 중 설치 발생"
   run bash "$KIT/bin/ak" doctor --prerequisites --json
   expect_rc 0 "doctor JSON 점검"
   has "필수 환경 정상" '"ok":true' -
@@ -1789,6 +1790,8 @@ g_install() {
   run node "$SRC/tests/skill-sync.js" "$(winp "$T/skill-sync")"
   expect_rc 0 "스킬 재설치 중 읽기·변경 감지·실패 시 원본 보존·정리"
   section "설치·재설치·업그레이드"
+  run node "$SRC/tests/install-home.js" "$T"
+  expect_rc 0 "새 설치·이전 경로 연결·기존 폴더 이전·충돌 거부"
   local mode root cfg bin engine script
   local -a installer isolated
   for mode in bash powershell.exe pwsh; do
@@ -1803,8 +1806,9 @@ g_install() {
     mkdir -p "$root"
     isolated=(env -u AGENT_KIT_HOME -u CODEX_HOME HOME="$root" USERPROFILE="$(winp "$root")")
     run "${isolated[@]}" "${installer[@]}"; expect_rc 0 "$mode 새 설치"
-    bin="$root/.agent-kit/bin"
-    [[ -f "$bin/ak" && -f "$root/.agent-kit/claude-plugin/.claude-plugin/plugin.json" ]] || { bad "$mode 설치 결과 누락"; continue; }
+    bin="$root/.aigongbang/bin"
+    [[ "$root/.agent-kit/VERSION" -ef "$root/.aigongbang/VERSION" ]] && ok "$mode 이전 경로 호환" || bad "$mode 이전 경로 링크 누락"
+    [[ -f "$bin/ak" && -f "$root/.aigongbang/claude-plugin/.claude-plugin/plugin.json" ]] || { bad "$mode 설치 결과 누락"; continue; }
     if [[ $mode == bash ]]; then
       run "${isolated[@]}" bash "$bin/ak" doctor --fix --dry-run
     else
@@ -1812,9 +1816,9 @@ g_install() {
     fi
     expect_rc 0 "$mode 설치본 복구 미리보기"
     has "$mode 새 설치 직후 복구할 항목 없음" '복구 예정 0건' -
-    printf '# custom' > "$root/.agent-kit/agents.conf"
-    echo lesson > "$root/.agent-kit/LOCAL.md"
-    echo 1.23.0 > "$root/.agent-kit/VERSION"
+    printf '# custom' > "$root/.aigongbang/agents.conf"
+    echo lesson > "$root/.aigongbang/LOCAL.md"
+    echo 1.23.0 > "$root/.aigongbang/VERSION"
     mkdir -p "$root/.codex"
     cfg="$root/.codex/config.toml"
     cat > "$cfg" <<'EOF'
@@ -1830,15 +1834,15 @@ EOF
     cp "$cfg" "$root/original"
     run "${isolated[@]}" "${installer[@]}"; expect_rc 0 "$mode 업그레이드"
     cmp -s "$cfg" "$root/original" && ok "$mode 사용자 설정 전체 보존" || bad "$mode 사용자 설정 변경"
-    cmp -s "$SRC/kit/VERSION" "$root/.agent-kit/VERSION" && ok "$mode 버전 갱신" || bad "$mode 버전 미갱신"
+    cmp -s "$SRC/kit/VERSION" "$root/.aigongbang/VERSION" && ok "$mode 버전 갱신" || bad "$mode 버전 미갱신"
     sed '/^# custom/,$d' "$root/original" > "$cfg"
     cp "$cfg" "$root/old"
     run "${isolated[@]}" "${installer[@]}"; expect_rc 0 "$mode 재설치"
     hasnt "$mode 전역 상태줄 제거" 'agent-kit-statusline' "$cfg"
     run "${isolated[@]}" node "$bin/conductor-setup.js" codex --choices; expect_rc 0 "$mode 추가 설정"
     cmp -s "$cfg.bak" "$root/old" && ok "$mode 설치 전 원본 보존" || bad "$mode 원본 백업 변경"
-    is "$mode 사용자 설정 크기 유지" "$(wc -c < "$root/.agent-kit/agents.conf" | tr -d ' ')" 8
-    has "$mode 교훈 유지" lesson "$root/.agent-kit/LOCAL.md"
+    is "$mode 사용자 설정 크기 유지" "$(wc -c < "$root/.aigongbang/agents.conf" | tr -d ' ')" 8
+    has "$mode 교훈 유지" lesson "$root/.aigongbang/LOCAL.md"
     for engine in claude agy codex; do
       run "${isolated[@]}" node "$bin/check-statusline.js" "$engine"; expect_rc 0 "$mode $engine 상태줄 출력"
       script="$bin/statusline.js"
@@ -1848,12 +1852,12 @@ EOF
       run "${isolated[@]}" node "$bin/check-statusline.js" "$engine"; expect_rc 1 "$mode $engine 잘못된 출력 감지"
       mv "$script.orig" "$script"
     done
-    mkdir -p "$root/.agent-kit/state/claude-statusline.off"
-    echo 1.48.0 > "$root/.agent-kit/VERSION"
+    mkdir -p "$root/.aigongbang/state/claude-statusline.off"
+    echo 1.48.0 > "$root/.aigongbang/VERSION"
     run "${isolated[@]}" "${installer[@]}"
     [[ $RC != 0 ]] && ok "$mode 설정 실패 시 중단" || bad "$mode 설정 오류 무시"
     hasnt "$mode 실패 시 완료 메시지 없음" 'Done .*agent-kit' -
-    is "$mode 실패 시 이전 키트 복구" "$(tr -d '\r\n' < "$root/.agent-kit/VERSION")" "1.48.0"
+    is "$mode 실패 시 이전 키트 복구" "$(tr -d '\r\n' < "$root/.aigongbang/VERSION")" "1.48.0"
   done
 }
 
@@ -2250,7 +2254,7 @@ g_session() {
   mkdir -p "$HOME/.claude"
   printf '{"statusLine":{"type":"command","command":"bash \\"%s/bin/statusline.sh\\""}}\n' "$(winp "$KIT" | sed 's/\\/\//g')" > "$HOME/.claude/settings.json"
   local SPF; SPF="$(cygpath -u "${LA[3]}" 2>/dev/null || echo "${LA[3]}")"
-  has "지침 파일: 지휘자 세션 머리말" "^# agent-kit 지휘자 세션" "$SPF"
+  has "지침 파일: 지휘자 세션 머리말" "^# AI공방 지휘자 세션" "$SPF"
   has "지침 파일: WORKFLOW.md 내용" "^## 1\. 파이프라인" "$SPF"
   has "지침 파일: LOCAL.md 교훈" "L-T1" "$SPF"
   rm -rf "$KIT/state"
@@ -2311,7 +2315,7 @@ EOF
     const a=process.argv.slice(1), miss=[];
     if(!a[0].startsWith("developer_instructions=")) miss.push("developer_instructions 아님");
     else { let v; try { v=JSON.parse(a[0].slice(23)); } catch(e){ miss.push("지침 값이 TOML/JSON 문자열이 아님"); }
-      if(v){ for(const w of ["# agent-kit 지휘자 세션","## 1. 파이프라인","L-T1","Codex 가 지휘자일 때"]) if(!v.includes(w)) miss.push("지침에 없음: "+w); } }
+      if(v){ for(const w of ["# AI공방 지휘자 세션","## 1. 파이프라인","L-T1","Codex 가 지휘자일 때"]) if(!v.includes(w)) miss.push("지침에 없음: "+w); } }
     if(/[\n\r]/.test(a[0])) miss.push("지침 인자에 줄바꿈이 그대로 있음");
     if(!/^skills\.config=\[\{name="ak:[a-z-]+",enabled=true\}(,\{name="ak:[a-z-]+",enabled=true\})*\]$/.test(a[1])) miss.push("skills.config 형식: "+a[1].slice(0,80));
     if(!a[1].includes("{name=\"ak:review\",enabled=true}")) miss.push("ak:review 를 켜지 않음");
@@ -2429,7 +2433,7 @@ EOF
   : > "$FAKE_LOG"
   run bash -c "cd '$PROJ' && printf 'q\\n' | AK_MENU=1 bash '$KIT/bin/ak'"; expect_rc 0 "메뉴: q 는 그만"
   has "메뉴: 준비된 엔진(claude)에 번호" "1\\) Claude Code +ak claude" -
-  has "메뉴: 준비 안 된 엔진은 이유와 함께 (번호 없음)" "Codex +\\(준비 안 됨 — node ~/.agent-kit/bin/conductor-setup.js codex\\)" -
+  has "메뉴: 준비 안 된 엔진은 이유와 함께 (번호 없음)" "Codex +\\(준비 안 됨 — node ~/.aigongbang/bin/conductor-setup.js codex\\)" -
   run bash -c "cd '$PROJ' && printf '2\\n' | AK_MENU=1 bash '$KIT/bin/ak'"; expect_rc 2 "메뉴: 고를 수 없는 번호는 거부"
   run bash -c "cd '$PROJ' && printf '\\n' | AK_MENU=1 bash '$KIT/bin/ak'"; expect_rc 0 "메뉴: Enter 로 기본 엔진 시작"
   has "고른 엔진을 키트 인자로 실행 (ak claude)" "claude-fake" -
@@ -2793,6 +2797,18 @@ g_upgrade() {
   echo "# 키트 위쪽 변경" > "$T/head.txt"; { head -1 "$KIT/templates/project/.githooks/post-commit"; cat "$T/head.txt"; tail -n +2 "$KIT/templates/project/.githooks/post-commit"; } > "$T/pc" && cp "$T/pc" "$KIT/templates/project/.githooks/post-commit"
   run "${UP[@]}"; has "기준점 없이 서로 다르면 충돌로 (덮어쓰지 않음)" "\[충돌\] .githooks/post-commit — 기준점 없음" -
 
+  section "업그레이드 — 1.110.0: 기존 안내와 서버 보호 규칙"
+  fresh_kit; new_project; UP=(node "$KIT/bin/upgrade-project.js" --project "$PROJ")
+  sed -i '4s/AI공방으로 관리/agent-kit 로 관리/;4s/\.aigongbang/.agent-kit/' "$PROJ/AGENTS.md"
+  echo "사용자 메모" >> "$PROJ/AGENTS.md"
+  sed -i '/\.aigongbang/d' "$PROJ/.claude/settings.json"
+  git -C "$PROJ" commit -qam "이전 설치 경로" >/dev/null
+  run "${UP[@]}" --apply; expect_rc 0 "브랜드·설치 경로 갱신"
+  has "AI공방 안내 갱신" "AI공방으로 관리.*aigongbang/WORKFLOW" "$PROJ/AGENTS.md"
+  has "사용자 메모 유지" "사용자 메모" "$PROJ/AGENTS.md"
+  has "새 경로 서버 보호" "aigongbang/state/serve" "$PROJ/.claude/settings.json"
+  has "이전 경로 서버 보호 유지" "agent-kit/state/serve" "$PROJ/.claude/settings.json"
+
   section "업그레이드 — 1.24: 승인 훅 조건, AGENTS.md 의 키트 줄"
   fresh_kit; new_project; UP=(node "$KIT/bin/upgrade-project.js" --project "$PROJ")
   run "${UP[@]}" --init; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "기준점" >/dev/null
@@ -2817,6 +2833,7 @@ g_upgrade() {
   fresh_kit; new_project; UP=(node "$KIT/bin/upgrade-project.js" --project "$PROJ")
   run "${UP[@]}" --init; git -C "$PROJ" add -A; git -C "$PROJ" commit -qm "기준점" >/dev/null
   # 1.69.6 프로젝트 흉내: copilot 이 빠진 키트 줄 + 사용자가 더한 줄
+  sed -i '4s/AI공방으로 관리/agent-kit 로 관리/;4s/\.aigongbang/.agent-kit/' "$PROJ/AGENTS.md"
   sed -i "4s/\`ak agy\`·\`ak copilot\` 으로 연/\`ak agy\` 로 연/; 4s/\`ak agy\`·\`ak copilot\`)로/\`ak agy\`)로/" "$PROJ/AGENTS.md"
   echo "- 사용자: 우리 팀 메모" >> "$PROJ/AGENTS.md"
   hasnt "흉내: 예전 줄에 copilot 없음" "ak copilot" "$PROJ/AGENTS.md"
@@ -3324,6 +3341,8 @@ g_serve() {
   has "ak serve status: 준비물이 예전 것이면 알림" "준비물이 예전 것입니다" "$KIT/bin/serve.js"
 
   section "ak serve — 열 수 없는 곳"
+  run node "$SRC/tests/app-probe.js"
+  expect_rc 0 "앱 연결 확인은 서버 응답과 오류만 표시하고 짝짓기 상태를 추정하지 않음"
   run env AK_CONDUCTOR=claude bash "$KIT/bin/ak" serve; expect_rc 3 "지휘자 세션 안에서 거부"
   has "거부 이유 안내" "에이전트 세션 안에서 쓸 수 없습니다" -
   run env CLAUDECODE=1 bash "$KIT/bin/ak" serve --https; expect_rc 3 "Claude Code 안에서 거부 (--https 도)"
@@ -3407,12 +3426,14 @@ g_serve() {
   done
   has "Claude 금지: ak serve" '"Bash\(\*ak serve\*\)"' "$KIT/templates/project/.claude/settings.json"
   has "Claude 금지: 키트의 serve 프로그램" '"Bash\(\*.agent-kit/bin/serve\*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "Claude 금지: 새 경로 키트의 serve 프로그램" '"Bash\(\*.aigongbang/bin/serve\*\)"' "$KIT/templates/project/.claude/settings.json"
   hasnt "Claude 금지가 프로젝트의 serve.js·state/server 까지 막지 않음" '"Bash\(\*serve.js\*\)"|"Bash\(\*state/serve\*\)"' "$KIT/templates/project/.claude/settings.json"
   has "ak: Herdr 칸 안에서는 바로 실행" 'HERDR_ENV \|\| process.env.HERDR_PANE_ID\)\) fallback' "$KIT/bin/serve-attach.js"
   has "ak: 엔진의 종료코드 90 은 91 로 (바로 실행 신호와 겹치지 않게)" 'code === FALLBACK\) code = FALLBACK \+ 1' "$KIT/bin/serve-attach.js"
   has "Codex 규칙: ak serve 금지" 'pattern = \[\["ak", "ak.cmd"\], "serve"\], decision = "forbidden"' "$KIT/bin/conductor-setup-codex.js"
   has "agy 권한: ak serve·attach 금지" '\(serve|attach\)' "$KIT/bin/conductor-setup-agy.js"
   has "Claude 금지: ak attach·열쇠 읽기" '"Read\(~/.agent-kit/state/serve/\*\*\)"' "$KIT/templates/project/.claude/settings.json"
+  has "Claude 금지: 새 경로 ak attach·열쇠 읽기" '"Read\(~/.aigongbang/state/serve/\*\*\)"' "$KIT/templates/project/.claude/settings.json"
   has "Codex 규칙: ak attach 금지" '"attach"\], decision = "forbidden"' "$KIT/bin/conductor-setup-codex.js"
   local hook_in='{"toolName":"powershell","toolArgs":"{\"command\":\"ak serve --https\"}"}'
   run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
@@ -3423,6 +3444,8 @@ g_serve() {
   hook_in='{"toolName":"powershell","toolArgs":"{\"command\":\"type ~/.agent-kit/state/serve/local.token\"}"}'
   run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"
   has "Copilot 훅: ak serve 열쇠 읽기 거부" 'deny' -
+  run node "$KIT/bin/copilot-guard-hook.js" <<<"${hook_in/.agent-kit/.aigongbang}"
+  has "Copilot 훅: 새 경로 서버 열쇠 읽기 거부" 'deny' -
   for cmd in 'node scripts/serve.js' 'cat src/state/server.ts' 'git add src/state/serverSlice.ts'; do
     hook_in="{\"toolName\":\"powershell\",\"toolArgs\":\"{\\\"command\\\":\\\"$cmd\\\"}\"}"
     run node "$KIT/bin/copilot-guard-hook.js" <<<"$hook_in"

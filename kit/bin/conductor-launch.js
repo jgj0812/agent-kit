@@ -11,7 +11,7 @@
 // 준비가 안 돼 있으면(설치·conductor-setup 전) 종료코드 3 과 안내.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
-const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang');
 const engine = process.argv[2];
 const read = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n'); } catch (_) { return ''; } };
 const fail = (m) => { console.error(m); process.exit(3); };
@@ -19,7 +19,7 @@ const fail = (m) => { console.error(m); process.exit(3); };
 function instructions(extra) {
   const wf = read(path.join(KIT, 'WORKFLOW.md'));
   if (!wf) fail(`WORKFLOW.md 없음: ${path.join(KIT, 'WORKFLOW.md')} (키트를 다시 설치하세요)`);
-  const parts = ['# agent-kit 지휘자 세션\n이 세션은 `ak` 로 연 agent-kit 지휘자 세션이다. 아래 규칙을 따른다.', wf, read(path.join(KIT, 'LOCAL.md'))];
+  const parts = ['# AI공방 지휘자 세션\n이 세션은 `ak` 로 연 AI공방 지휘자 세션이다. 아래 규칙을 따른다.', wf, read(path.join(KIT, 'LOCAL.md'))];
   if (extra) parts.push(read(path.join(KIT, extra)));
   return parts.filter((x) => x && x.trim()).join('\n\n');
 }
@@ -28,7 +28,7 @@ const showUsage = !process.argv.includes('--run') && !fs.existsSync(path.join(KI
 const script = name => path.join(KIT, 'bin', name).replace(/\\/g, '/');
 if (engine === 'claude') {
   const plugin = path.join(KIT, 'claude-plugin');
-  if (!fs.existsSync(path.join(plugin, '.claude-plugin', 'plugin.json'))) fail(`키트 스킬 플러그인이 없음: ${plugin} — node ~/.agent-kit/bin/conductor-setup.js claude`);
+  if (!fs.existsSync(path.join(plugin, '.claude-plugin', 'plugin.json'))) fail(`키트 스킬 플러그인이 없음: ${plugin} — node ~/.aigongbang/bin/conductor-setup.js claude`);
   const dir = path.join(KIT, 'state'); fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'conductor-claude.md'); fs.writeFileSync(f, instructions() + '\n');
   out.push('--plugin-dir', plugin, '--append-system-prompt-file', f);
@@ -50,7 +50,7 @@ if (engine === 'claude') {
   // 한글은 그대로 둔다 (\\u 이스케이프하면 Windows 명령줄 길이 한도 약 3.2만 자를 넘음)
   const dir = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'skills');
   const folders = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => /^[a-z0-9-]+$/.test(n) && fs.existsSync(path.join(dir, n, '.agent-kit-skill'))).sort() : [];
-  if (!folders.length) fail(`Codex 용 키트 스킬이 없음: ${dir} — node ~/.agent-kit/bin/conductor-setup.js codex`);
+  if (!folders.length) fail(`Codex 용 키트 스킬이 없음: ${dir} — node ~/.aigongbang/bin/conductor-setup.js codex`);
   const names = folders.map((n) => {
     const md = read(path.join(dir, n, 'SKILL.md'));
     const m = md.match(/^---\n[\s\S]*?^name:[ \t]*(?:"([^"]+)"|'([^']+)'|([^\s#]+))/m);
@@ -58,7 +58,7 @@ if (engine === 'claude') {
   });
   const devInstr = JSON.stringify(instructions('CONDUCTOR-codex.md'));
   if (process.platform === 'win32' && devInstr.length > 28000) {
-    console.error(`⚠ Codex 지침 길이(${devInstr.length}자)가 Windows 명령줄 한도(약 32,767자)에 가깝습니다 — ~/.agent-kit/LOCAL.md 를 줄이세요`);
+    console.error(`⚠ Codex 지침 길이(${devInstr.length}자)가 Windows 명령줄 한도(약 32,767자)에 가깝습니다 — ~/.aigongbang/LOCAL.md 를 줄이세요`);
   }
   out.push('-c', `developer_instructions=${devInstr}`);
   out.push('-c', `skills.config=[${names.map((n) => `{name=${JSON.stringify(n)},enabled=true}`).join(',')}]`);
@@ -69,10 +69,10 @@ if (engine === 'claude') {
     '-c', 'tui.status_line_provider={server="agent-kit-statusline",tool="statusline"}');
 } else if (engine === 'agy') {
   const agent = path.join(process.env.AGY_CONFIG_HOME || path.join(os.homedir(), '.gemini', 'config'), 'agents', 'agent-kit.md');
-  if (!fs.existsSync(agent)) fail(`키트 에이전트가 없음: ${agent} — node ~/.agent-kit/bin/conductor-setup.js agy`);
+  if (!fs.existsSync(agent)) fail(`키트 에이전트가 없음: ${agent} — node ~/.aigongbang/bin/conductor-setup.js agy`);
   const agyPluginWs = path.join(KIT, 'agy-plugin');
   if (!fs.existsSync(path.join(agyPluginWs, '.agents', 'plugins', 'ak', 'plugin.json'))) {
-    fail(`agy 키트 스킬 플러그인이 없음: ${agyPluginWs} — node ~/.agent-kit/bin/conductor-setup.js agy`);
+    fail(`agy 키트 스킬 플러그인이 없음: ${agyPluginWs} — node ~/.aigongbang/bin/conductor-setup.js agy`);
   }
   // agy는 첫 번째 명시된 작업 공간을 터미널 시작 폴더로 선택할 수 있다.
   out.push('--agent', 'agent-kit', '--add-dir', process.cwd(), '--add-dir', agyPluginWs);
@@ -97,14 +97,14 @@ if (engine === 'claude') {
   }
 } else if (engine === 'copilot') {
   const plugin = path.join(KIT, 'copilot-plugin');
-  if (!fs.existsSync(path.join(plugin, 'plugin.json'))) fail(`Copilot 키트 플러그인이 없음: ${plugin} — node ~/.agent-kit/bin/conductor-setup.js copilot`);
+  if (!fs.existsSync(path.join(plugin, 'plugin.json'))) fail(`Copilot 키트 플러그인이 없음: ${plugin} — node ~/.aigongbang/bin/conductor-setup.js copilot`);
   // LOCAL.md 변경이 재설치 없이 바로 반영되도록 에이전트 지침 파일을 매 시작 시 최신화한다
   const agentFile = path.join(plugin, 'agents', 'agent-kit.agent.md');
   fs.mkdirSync(path.dirname(agentFile), { recursive: true });
   const body = instructions('CONDUCTOR-copilot.md');
   fs.writeFileSync(agentFile, [
     '---',
-    'description: agent-kit 지휘자 (ak copilot 로 시작). 키트 작업 규칙과 승인·안전 훅을 이 세션에만 싣는다.',
+    'description: AI공방 지휘자 (ak copilot 로 시작). 키트 작업 규칙과 승인·안전 훅을 이 세션에만 싣는다.',
     'disable-model-invocation: true',
     'include-custom-instructions: true',
     '---',

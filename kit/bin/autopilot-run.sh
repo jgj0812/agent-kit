@@ -33,7 +33,7 @@ done
 PROJECT="$(cd "$PROJECT" && pwd)"
 cd "$PROJECT" || exit 2
 
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 # launchd·cron 은 최소 PATH 로 실행되므로 흔한 사용자 경로를 보충한다
 for d in "$KIT_DIR/bin" "$HOME/.local/bin" "/opt/homebrew/bin" "/usr/local/bin" "$HOME/.npm-global/bin" "$HOME/.fnm/aliases/default/bin" "$HOME/.nvm/current/bin"; do
   [[ -d "$d" ]] || continue
@@ -61,7 +61,7 @@ export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
 
 LAUNCH="$KIT_DIR/bin/conductor-launch.js"
 if ! node "$LAUNCH" "$CONDUCTOR" >/dev/null 2>&1; then
-  log "키트 지휘자 준비가 안 됨 (conductor-launch.js $CONDUCTOR) — node ~/.agent-kit/bin/conductor-setup.js $CONDUCTOR"
+  log "키트 지휘자 준비가 안 됨 (conductor-launch.js $CONDUCTOR) — node ~/.aigongbang/bin/conductor-setup.js $CONDUCTOR"
   rm -f "$DIR/runner.pid"
   exit 2
 fi

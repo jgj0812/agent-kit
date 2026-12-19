@@ -75,7 +75,7 @@ Claude Code·Antigravity·Copilot에서는 **/ak:status**, Codex에서는 **$ak:
 
 ```text
 $ ak dashboard
-Agent Kit <버전> · sample
+AI공방 <버전> · sample
 003-search [4/20] · implementing · 구현
 7일 · 시도 28 · 실패 2 · 성공률 92.9%
 

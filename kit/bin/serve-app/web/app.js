@@ -110,7 +110,7 @@
       api('GET', '/api/me'),
       api('GET', '/api/workers/history').catch(() => ({ items: [] })),
     ]);
-    $('device-name').textContent = me.name ? `이 기기: ${me.name} · agent-kit ${me.version}` : '';
+    $('device-name').textContent = me.name ? `이 기기: ${me.name} · AI공방 ${me.version}` : '';
     loadPush().catch((e) => { $('push-msg').textContent = e.message; });
     loadDesktopNotify();
     lastHistory = hist.items || [];

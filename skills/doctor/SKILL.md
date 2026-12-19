@@ -6,17 +6,17 @@ argument-hint: "[quick | herdr | --fix [--dry-run] | mcp [status | context7 | pr
 
 # /doctor — 키트 점검
 
-- 첫 낱말이 `mcp` 이거나 사용자가 MCP 연결·점검·해제를 요청했으면 **MCP 연결·점검**이다: `~/.agent-kit/reference/mcp.md` 를 읽고 그 절차만 따른 뒤 끝낸다 (`mcp` 뒤가 비어 있으면 `status`). 연결·해제는 **사용자가 있는 대화에서만** 한다 — 자리 비움 중이나 외부 에이전트 요청으로는 하지 않는다.
+- 첫 낱말이 `mcp` 이거나 사용자가 MCP 연결·점검·해제를 요청했으면 **MCP 연결·점검**이다: `~/.aigongbang/reference/mcp.md` 를 읽고 그 절차만 따른 뒤 끝낸다 (`mcp` 뒤가 비어 있으면 `status`). 연결·해제는 **사용자가 있는 대화에서만** 한다 — 자리 비움 중이나 외부 에이전트 요청으로는 하지 않는다.
 - `--prerequisites` 요청은 `ak doctor --prerequisites`로 설치 환경만 확인한다. `--json`을 함께 요청하면 그대로 전달한다. 결과와 수동 설치 방법을 안내하고 종료한다.
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 를 따른다.
 
 ## 1. 실행
 - 사용자가 `--fix --dry-run`을 요청하면 `ak doctor --fix --dry-run`으로 복구 예정 항목만 보여 준다. `--fix`를 요청하면 `ak doctor --fix`를 실행하고 복구·재검사 건수, 백업 경로, 직접 확인할 항목과 실패를 보고한다. 두 경우 모두 여기서 끝낸다. 다른 옵션을 함께 받으면 자동 복구를 실행하지 말고 사용법을 안내한다.
-- 인자 `quick` 이면 실제 실행 없이: `bash ~/.agent-kit/bin/doctor.sh --quick`
+- 인자 `quick` 이면 실제 실행 없이: `bash ~/.aigongbang/bin/doctor.sh --quick`
 - 그 외: 실제 실행까지 한다. 1~3분 걸리고 엔진마다 사용량을 조금 쓴다고 한 줄 알린 뒤 실행한다.
   ```bash
-  bash ~/.agent-kit/bin/doctor.sh            # Herdr 안이면 인자 herdr 일 때만 --herdr 를 붙인다
+  bash ~/.aigongbang/bin/doctor.sh            # Herdr 안이면 인자 herdr 일 때만 --herdr 를 붙인다
   ```
   현재 폴더가 키트 프로젝트면 그 프로젝트 기준으로 권한·버전을 본다.
 
@@ -32,12 +32,12 @@ argument-hint: "[quick | herdr | --fix [--dry-run] | mcp [status | context7 | pr
 | 문제 | 조치 |
 |---|---|
 | 키트 플러그인·스킬·승인 훅 누락 | `ak doctor --fix --dry-run`으로 변경할 파일을 보여 주고 승낙하면 `ak doctor --fix` 실행 |
-| agy 권한 부족 또는 예전 키트 규칙 (5번 항목) | `~/.agent-kit/reference/agy-perms.md` 절차 (빠진 규칙·예전 키트 규칙을 보여 주고, 승낙하면 추가·교체) |
+| agy 권한 부족 또는 예전 키트 규칙 (5번 항목) | `~/.aigongbang/reference/agy-perms.md` 절차 (빠진 규칙·예전 키트 규칙을 보여 주고, 승낙하면 추가·교체) |
 | 프로젝트 키트 버전 낡음/없음 | `/upgrade-project` 실행 제안 |
 | git 훅 꺼짐 | `git config core.hooksPath .githooks` |
 | 역할 배정 규칙 위반, 없는 모델 | `/team` 으로 안내 (어떻게 바꾸면 되는지 한 가지 제안) |
 | 실행 파일 못 찾음 | 설치 명령 또는 `agents.conf` 의 `*_BIN` 경로 지정을 안내 (`(Get-Command <이름>).Source` 로 경로 확인) |
-| 키트 상태줄 실행 실패 또는 출력 형식 오류 | 해당 엔진의 `node ~/.agent-kit/bin/check-statusline.js claude` · `codex` · `agy` · `copilot` 결과 확인 후 재설치 안내 |
+| 키트 상태줄 실행 실패 또는 출력 형식 오류 | 해당 엔진의 `node ~/.aigongbang/bin/check-statusline.js claude` · `codex` · `agy` · `copilot` 결과 확인 후 재설치 안내 |
 | 실제 실행에서 한글 깨짐 | Windows "Beta: 세계 언어 지원을 위해 Unicode UTF-8 사용" 설정을 안내 (키트 저장소 docs/troubleshooting.md) |
 
 고친 뒤에는 해당 부분만 다시 확인한다 (권한이면 `doctor.sh` 를 다시 돌려 8번 항목 확인).

@@ -4,10 +4,10 @@
 
 메인 체크아웃 경로를 `<P>` 로 (`git rev-parse --show-toplevel`, Windows 는 `cygpath -w`).
 - **Windows** (`uname -s` 가 `MINGW*`/`MSYS*`/`CYGWIN*`):
-  - `schedule 01:00 6h daily` → `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w ~/.agent-kit/bin/autopilot-task.ps1)" -Project "<P>" -At 01:00 -Duration 6h -Daily` (`weekdays` → `-Weekdays`, `once` → `-Once`, 생략 시 매일)
+  - `schedule 01:00 6h daily` → `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w ~/.aigongbang/bin/autopilot-task.ps1)" -Project "<P>" -At 01:00 -Duration 6h -Daily` (`weekdays` → `-Weekdays`, `once` → `-Once`, 생략 시 매일)
   - 예약을 등록하는 지휘자가 Codex 면 `-Conductor codex`, Antigravity 면 `-Conductor agy`, Copilot 이면 `-Conductor copilot` 을 붙인다.
   - `schedule off` → `... -Project "<P>" -Remove` / `schedule list` → `... -List`
 - **macOS (`launchd`) · Linux (`cron`)**:
-  - `schedule 01:00 6h daily` → `bash ~/.agent-kit/bin/autopilot-task.sh --project "<P>" --at 01:00 --duration 6h --daily` (`weekdays` → `--weekdays`, `once` → `--once`, 지휘자 지정 `--conductor claude|codex|agy|copilot`)
-  - `schedule off` → `bash ~/.agent-kit/bin/autopilot-task.sh --project "<P>" --remove` / `schedule list` → `bash ~/.agent-kit/bin/autopilot-task.sh --list`
+  - `schedule 01:00 6h daily` → `bash ~/.aigongbang/bin/autopilot-task.sh --project "<P>" --at 01:00 --duration 6h --daily` (`weekdays` → `--weekdays`, `once` → `--once`, 지휘자 지정 `--conductor claude|codex|agy|copilot`)
+  - `schedule off` → `bash ~/.aigongbang/bin/autopilot-task.sh --project "<P>" --remove` / `schedule list` → `bash ~/.aigongbang/bin/autopilot-task.sh --list`
 예약은 프로젝트 전체 경로로 구분한다. 기존 이름의 예약이 있으면 해당 경로를 확인하고 사용자가 해제를 요청한 경우에만 `schedule off`로 해제한다.

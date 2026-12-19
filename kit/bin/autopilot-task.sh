@@ -53,7 +53,7 @@ if [[ "$BACKEND" == auto ]]; then
   esac
 fi
 
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 RUNNER="$KIT_DIR/bin/autopilot-run.sh"
 TASK_SH="$KIT_DIR/bin/autopilot-task.sh"
 LA_DIR="${AK_LAUNCHAGENTS_DIR:-$HOME/Library/LaunchAgents}"

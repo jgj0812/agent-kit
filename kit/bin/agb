@@ -14,7 +14,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   작업 공간 화면: Ctrl+] 다음 c 셸 칸 · w 작업 공간 고르기 · ( ) 이전·다음 · x 닫기 · d 창 떼기 · ? 도움말
 # Windows PowerShell 에서는 같은 폴더의 agb.cmd 가 Git Bash 로 이 파일을 실행한다.
 set -u
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 BIN="$KIT_DIR/bin"
 cmd="${1:-}"; shift || true
 
@@ -44,7 +44,7 @@ case "$cmd" in
   serve) exec node "$BIN/serve.js" "$@";;
   attach) exec node "$BIN/serve-attach.js" --attach "$@";;
   update) exec bash "$BIN/ak" update "$@";;
-  version) echo "AI공방 $(cat "$KIT_DIR/VERSION" 2>/dev/null || echo ?) (agent-kit 과 함께 설치)";;
+  version) echo "AI공방 $(cat "$KIT_DIR/VERSION" 2>/dev/null || echo ?)";;
   -h|--help|help) show_help;;
   ""|claude|codex|agy|copilot|ak)
     # 칸 안·에이전트 안에서는 새 칸을 열지 않는다 (사람이 일반 터미널에서 직접)

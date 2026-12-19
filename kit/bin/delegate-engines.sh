@@ -31,7 +31,7 @@ delegate_stream_cmd_q() {
 run_engine_codex() {
   local CODEX SANDBOX EFFORT_VAR EFFORT EFFORT_ARGS=() NET_VAR NET NET_NOTE=""
   local MODEL_ARGS=() MODEL_Q="" TO_VAR TIMEOUT ARGS_Q
-  CODEX="$(resolve_bin codex "${CODEX_BIN:-}")" || fail "codex 실행 파일을 찾지 못했습니다. bash ~/.agent-kit/bin/herdr-check.sh 또는 env.sh --check 로 확인하고, 필요하면 ~/.agent-kit/agents.conf 의 CODEX_BIN 을 지정하세요."
+  CODEX="$(resolve_bin codex "${CODEX_BIN:-}")" || fail "codex 실행 파일을 찾지 못했습니다. bash ~/.aigongbang/bin/herdr-check.sh 또는 env.sh --check 로 확인하고, 필요하면 ~/.aigongbang/agents.conf 의 CODEX_BIN 을 지정하세요."
   SANDBOX="workspace-write"
   [[ $IS_REVIEWER == 1 ]] && SANDBOX="read-only"
   # 역할별 추론 강도: CODEX_EFFORT_<ROLE> (설정이 없으면 가벼운 역할(머리말 light: 되읽기·GitHub 정리)은 low, 다른 검토 역할은 medium, 나머지는 codex 기본값)
@@ -78,7 +78,7 @@ run_engine_agy() {
   # 위임 실행에서는 agy 자체 업데이트 점검을 끈다: 점검기가 Windows 에서 새 터미널 창을 띄운다 (usage.js 참고).
   # 업데이트는 사용자가 직접 여는 ak agy 지휘자 세션에서 받는다. 값은 'true' 여야 한다
   local -x AGY_CLI_DISABLE_AUTO_UPDATE=true
-  AGY="$(resolve_bin agy "${AGY_BIN:-}")" || fail "agy 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command agy).Source 로 경로를 확인해 ~/.agent-kit/agents.conf 의 AGY_BIN 에 넣어 주세요."
+  AGY="$(resolve_bin agy "${AGY_BIN:-}")" || fail "agy 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command agy).Source 로 경로를 확인해 ~/.aigongbang/agents.conf 의 AGY_BIN 에 넣어 주세요."
   # 역할별 제한시간: AGY_TIMEOUT_<ROLE>, 없으면 AGY_TIMEOUT (머리말 long_running 인 구현은 테스트를 여러 번 돌리므로 기본 60m)
   TO_VAR="AGY_TIMEOUT_${KEY}"; TO_DEF=30m; [[ $RM_LONG_RUNNING == 1 ]] && TO_DEF=60m
   agy_to="${!TO_VAR:-${AGY_TIMEOUT:-$TO_DEF}}"
@@ -122,7 +122,7 @@ run_engine_copilot() {
   local COPILOT CP_ARGS=() EFFORT_VAR EFFORT MODEL_ARGS=() MODEL_Q="" TO_VAR TO_DEF CTIMEOUT
   local APPR_MAIN APPR_DIR APPR_STAMP CP_EXTRA=() CP_Q STREAM_Q PROMPT_Q CMD t
   # GitHub Copilot CLI: copilot -p (비대화형). 권한은 허용 목록으로만 연다 (copilot-args.js — --allow-all-tools 는 쓰지 않음)
-  COPILOT="$(resolve_bin copilot "${COPILOT_BIN:-}")" || fail "copilot 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command copilot).Source 로 경로를 확인해 ~/.agent-kit/agents.conf 의 COPILOT_BIN 에 넣어 주세요."
+  COPILOT="$(resolve_bin copilot "${COPILOT_BIN:-}")" || fail "copilot 실행 파일을 찾지 못했습니다. PowerShell 에서 (Get-Command copilot).Source 로 경로를 확인해 ~/.aigongbang/agents.conf 의 COPILOT_BIN 에 넣어 주세요."
   mapfile -t CP_ARGS < <(node "$KIT_DIR/bin/copilot-args.js" "$ROLE" "$WORKDIR" $( (( SERVICES_ON )) && echo --services) | tr -d '\r')
   [[ ${#CP_ARGS[@]} -gt 0 ]] || fail "copilot 권한 인자를 만들지 못했습니다 (node $KIT_DIR/bin/copilot-args.js)"
   # 역할별 추론 강도: COPILOT_EFFORT_<ROLE> (none|minimal|low|medium|high|xhigh|max, 없으면 가벼운 역할(머리말 light)은 low, 나머지는 모델 기본)

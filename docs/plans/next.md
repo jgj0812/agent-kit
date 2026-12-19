@@ -1,13 +1,16 @@
 # 다음 작업 인계 — 다른 에이전트가 이어받을 때 먼저 읽기
 
-> 마지막 정리: 2026-12-20, **1.109.0 로그인 자동 시작 확장 구현** (설치 전), **1.108.0 정식 공개 완료** (GitHub Actions 통과, Android·Windows 앱 실기기 확인 완료), 이전 **1.107.4** (xterm 6.0 TUI 잔상 스크롤바 숨김 + 1.107.2 새로고침 후 SGR 마우스 휠 복원 + 1.107.0 채팅 오래된 기록 더 보기) + **AI공방 Android · Windows 앱 (`apps/aigongbang/`, Tauri 2 · Rust)** Android 릴리스 APK(7.08MB) 및 Windows 릴리스 빌드(`aigongbang.exe` 4.30MB, NSIS 1.67MB, `f651bbe`) 완료. Tailscale 확인과 웹 푸시 실기기 시험은 보류. 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
+> 마지막 정리: 2026-12-20, AI공방(AIgongbang) **1.110.1** 소스와 Android·Windows 앱 **0.1.1** 연결 확인 표시 수정. GitHub 저장소와 로컬 origin은 [jgj0812/aigongbang](https://github.com/jgj0812/aigongbang)으로 변경 완료. Windows 키트 1.110.0 설치·이전 완료. 현재 공개 릴리스는 1.108.0.
 > 개발 규칙은 [`CLAUDE.md`](../../CLAUDE.md) (Codex 도 같음). 이 문서와 다르면 CLAUDE.md 가 먼저다.
 
 ## 0. 새 에이전트가 이어 할 작업
 
-- **현재 소스 1.109.0, 설치 키트 1.108.0** (`v1.108.0`은 `9efe266`). 로컬 설치본은 같은 버전이지만 Linux에서 Windows 경로를 시험할 때의 셸 이름 판별 수정 전이다.
-  - **1.109.0** macOS LaunchAgent와 Linux systemd 사용자 서비스 등록·해제·상태 조회 구현. `kit/bin/serve-app/autostart.js`, [사용 안내](../remote.md#로그인-자동-시작). Windows에서 임시 홈과 모의 systemctl로 등록·해제·오류 복구 검증. `rules serve` 647개 통과, 기존 일반 터미널 CLI 시험 4개는 CODEX_SANDBOX_NETWORK_DISABLED 감지로 실패. 실제 macOS·Linux 로그인과 전체 시험은 미확인.
-  - **1.108.0** [정식 릴리스](https://github.com/jgj0812/agent-kit/releases/tag/v1.108.0) 공개 완료. [태그 CI](https://github.com/jgj0812/agent-kit/actions/runs/50506361194) Ubuntu 자체 시험 1,877개와 Windows 환경 점검 통과. 키트 ZIP·AI공방 0.1.0 Android ARM64 APK·Windows x64 설치 파일과 체크섬 2개 첨부, 재다운로드 검증 완료. 사용자가 두 앱 실기기 확인 및 정식 공개 완료. [다음 배포 절차](../releases.md) 참고.
+- **현재 소스 1.110.1, 설치 키트 1.110.0**. Windows 사용자 PATH와 ak which·version 확인 완료. 이전 경로는 새 폴더를 가리키는 정션이다.
+  - **1.110.1 / 앱 0.1.1** 이전 후 기기 연결과 앱 업데이트 후 ‘연결 확인’ 정상 표시를 사용자가 확인했다. 앱의 연결 확인은 WebView 쿠키가 없는 별도 HTTP 요청이므로 서버 응답과 버전만 표시하고 짝짓기는 실제 연결 화면에서 판단한다. Rust 4개 및 모의 화면 시험 통과. rules·serve 651개 통과, 기존 Codex 환경 제한으로 4개 실패. 키트 재설치 불필요.
+  - **1.110.0** 제품 이름·저장소·기본 설치 폴더 변경. 명령·스킬·AGENT_KIT_HOME과 배포 ZIP 형식은 유지. 설치 스크립트가 기존 폴더를 옮기고 예전 위치를 연결한다. 구버전에서 ak update만 하면 반대 방향으로 연결한다. [이전 절차](../setup.md#기존-설치-이전) 참고. 이전 주소로 릴리스 조회·체크섬 다운로드와 새 주소로 ZIP 다운로드 확인. 기존 GitHub 저장소 이름은 리디렉션을 위해 재사용하지 않는다.
+  - **1.110.0 시험** 전체 2,069개 통과. 기존 CLI 시험 4개는 CODEX_SANDBOX_NETWORK_DISABLED 감지로 거부됨. 임시 Windows 홈에서 이전 후 정션, 설정·세션 보존, ak which 확인. PowerShell 5.1·7 PATH 시험과 Android 서명 설정의 신구 경로 호환 시험 통과. Windows 실제 설치에서 서버·칸 종료 후 이전 성공. 설정 파일 5개 내용과 state·cache·state/serve·서명 키 식별자 유지 확인. macOS/Linux 이전·푸시 후 CI는 미확인.
+  - **1.109.0** macOS LaunchAgent와 Linux systemd 사용자 서비스 등록·해제·상태 조회 구현. `kit/bin/serve-app/autostart.js`, [사용 안내](../remote.md#로그인-자동-시작). Windows에서 임시 홈과 모의 systemctl로 등록·해제·오류 복구 검증. `rules serve` 647개 통과, 기존 일반 터미널 CLI 시험 4개는 CODEX_SANDBOX_NETWORK_DISABLED 감지로 실패. 이후 dc21857 커밋과 푸시 완료, GitHub Actions에서 Ubuntu 1,878개와 Windows 점검 통과. 실제 macOS·Linux 로그인은 미확인.
+  - **1.108.0** [정식 릴리스](https://github.com/jgj0812/aigongbang/releases/tag/v1.108.0) 공개 완료. [태그 CI](https://github.com/jgj0812/aigongbang/actions/runs/50506361194) Ubuntu 자체 시험 1,877개와 Windows 환경 점검 통과. 키트 ZIP·AI공방 0.1.0 Android ARM64 APK·Windows x64 설치 파일과 체크섬 2개 첨부, 재다운로드 검증 완료. 사용자가 두 앱 실기기 확인 및 정식 공개 완료. [다음 배포 절차](../releases.md) 참고.
   - `1.107.0 ~ 1.107.4` (`5caa471`): 채팅 오래된 기록 더 보기(`chat.js` 바이트 오프셋 커서, `server.js` `?before=`, 웹/앱 `이전 대화 더 보기` + 스크롤 유지), 터미널 스크롤바 튀김 수정(`scrollOnUserInput: false`), 새로고침 시 스냅샷 SGR 마우스 모드(`\x1b[?1006h`) 복원(`screen.js`), 마우스 추적 TUI에서 xterm 6.0 잔상 스크롤바(`.xterm-scrollable-element > .scrollbar`) 숨김(`app.js`, `style.css`).
   - `1.105.1 ~ 1.106.0` (`ed72a11`): 작업자 기록 URL 인코딩 `%3A` ID 조회 404 수정(`server.js`), 터미널 `Ctrl+] Ctrl+r` 단축키(`keys.js`), 지난 작업자 기록 삭제(터미널 `x`→`y`, 앱 `삭제` 버튼, 메모리·`.agents/runs` 파일 모두 지원).
   - `1.103.2 ~ 1.105.0` (`f315d47`): `ak 키트`/`일반` 뱃지, 작업자 칸 유지(`WORKER_KEEP_MS=0`) 및 지난 작업자 기록 보기, 작업 공간당 키트 지휘자 1개 제한(앱 `409`·`+ 새 칸` 비활성화, 터미널 기존 지휘자 안내/연결).
@@ -17,12 +20,13 @@
   - **AI공방 Windows 데스크톱 앱** (`f651bbe`): 릴리스 빌드 완료(`aigongbang.exe` **4.30 MB**, NSIS `AI공방_0.1.0_x64-setup.exe` **1.67 MB**), 상단 메뉴(`서버 선택 Ctrl+Shift+L`, `새로고침 F5`, `끝내기 Ctrl+Q`), Rust 단위 테스트 3/3 통과, 실행 확인 완료.
   - **키트 `1.100.1 ~ 1.103.1`** (`61177c2`, `5f0aca0`, `38f6ccd`, `491cb51`): Claude 다중 질문·체크박스 복수 선택·`Type something else` 직접 입력 카드, 백그라운드 복귀 갱신, `AskUserQuestion` 말풍선·진행 요약(`· summary`), 터미널 터치 스크롤, 채팅 마크다운·표 렌더링, 스킬 팝업·빠른 채우기 칩, 서버 재시작 시 작업 상태 유지, Android `▶︎` 기호 치환, 집 PC Windows Toast 알림 + 원격 PC/브라우저 알림 토글, 채팅창 `작업 중` 표시기, PC `Enter` 전송 모두 실기기·PC 확인 완료.
 - **다음 작업 후보**:
-  1. **1.109.0 확인**: macOS·Linux에서 `agb serve autostart on` → 재로그인 후 `agb serve status` → `agb serve autostart off` 후 기존 서버 유지와 다음 로그인 때 자동 시작 해제 확인.
-  2. **앱에서 일반 에이전트(`plain`) 열기** (보류 중 — 현재 보안 정책상 앱은 키트 지휘자만, 일반 엔진·셸은 PC 터미널 전용).
-  3. **쓰면서 확인 항목 (구현·설치 완료)**: Copilot 권한 카드(`1.98.2`), Codex 재부팅 후 훅 신뢰 유지(`1.96.3`), Tailscale 재개 시 웹 푸시(`1.93.0`).
-  4. **기타 장기 후보**: 대문(AI공방) 단독 배포, 키트 이름 바꾸기, Herdr 대체 큰 계획([session-host.md](session-host.md)).
+  1. **1.110.1과 앱 0.1.1** — GitHub Actions 결과 확인 후 사용자 요청 시 릴리스 준비.
+  2. **1.109.0 확인**: macOS·Linux에서 `agb serve autostart on` → 재로그인 후 `agb serve status` → `agb serve autostart off` 후 기존 서버 유지와 다음 로그인 때 자동 시작 해제 확인.
+  3. **앱에서 일반 에이전트(`plain`) 열기** (보류 중 — 현재 보안 정책상 앱은 키트 지휘자만, 일반 엔진·셸은 PC 터미널 전용).
+  4. **쓰면서 확인 항목 (구현·설치 완료)**: Copilot 권한 카드(`1.98.2`), Codex 재부팅 후 훅 신뢰 유지(`1.96.3`), Tailscale 재개 시 웹 푸시(`1.93.0`).
+  5. **기타 장기 후보**: Herdr 대체 큰 계획([session-host.md](session-host.md)).
 
-Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash.exe`, 사용자 폴더의 `.agent-kit\cache\serve` 및 `.agent-kit\cache\shots`에 설치된 시험 준비물이다. Chrome 화면 시험은 `node tests/serve-web-check.js "$env:USERPROFILE\.agent-kit\cache\serve" "$env:USERPROFILE\.agent-kit\cache\shots" 'C:\Program Files\Google\Chrome\Application\chrome.exe'`로 실행한다.
+Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash.exe`, 사용자 폴더의 `.aigongbang\cache\serve` 및 `.aigongbang\cache\shots`에 설치된 시험 준비물이다. Chrome 화면 시험은 `node tests/serve-web-check.js "$env:USERPROFILE\.aigongbang\cache\serve" "$env:USERPROFILE\.aigongbang\cache\shots" 'C:\Program Files\Google\Chrome\Application\chrome.exe'`로 실행한다.
 
 설치·커밋·푸시는 사용자 요청을 기다린다. 키트 자체 소스의 개발 규칙과 보안 경계는 아래 2·3절 및 `CLAUDE.md`를 따른다.
 
@@ -52,7 +56,7 @@ Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash
 - 한 번에 한 버전. 흐름: 구현 → 문법 검사·자체 시험 → **결과를 한국어로 보고하고 "설치할까요?"** → 사용자가 "설치해줘" → 사용자가 직접 써 보고 "잘 되네 커밋해줘" → 커밋 → "푸시해줘" 일 때만 푸시. 설치·커밋·푸시는 사용자가 말할 때만.
 - 사용자에게 보이는 글은 쉬운 한국어. 보고에는 "바뀐 것 / 직접 확인해 주실 것(번호 목록) / 확인하지 못한 것" 을 나눠 적는다. 확인 못 한 것은 숨기지 않는다.
 - 큰 방향 결정은 먼저 묻는다 (선택지 2~4개, 추천 표시). 폰 화면처럼 사용자가 "따로 고민" 하자고 한 것은 인터뷰부터.
-- 시험 숫자: 전체 `bash tests/selftest.sh` 약 7분 (1.92.0 기준 1910개 통과). 묶음만 `bash tests/selftest.sh session serve`. `node tests/serve-check.js kit "$(ls -d ~/.agent-kit/cache/serve)"`, `node tests/mux-check.js …` 도 같은 방식. `node tests/no-window-check.js kit/bin kit/bin/serve-app`.
+- 시험 숫자: 전체 `bash tests/selftest.sh` 약 7분 (1.92.0 기준 1910개 통과). 묶음만 `bash tests/selftest.sh session serve`. `node tests/serve-check.js kit "$(ls -d ~/.aigongbang/cache/serve)"`, `node tests/mux-check.js …` 도 같은 방식. `node tests/no-window-check.js kit/bin kit/bin/serve-app`.
 - 1.93.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 261개 통과, 실제 `web-push`로 VAPID 서명·암호화 요청 생성 확인. 전체 자체 시험은 1897개 통과, 4개 실패 (Codex의 `CODEX_SANDBOX_NETWORK_DISABLED` 때문에 일반 사용자 터미널을 가정한 기존 CLI 시험이 거부됨. 실제 서버의 거부 규칙은 그대로). 휴대폰 실제 수신은 확인 전.
 - 1.94.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 262개 통과. `tests/serve-web-check.js`를 Chrome 헤드리스에서 실행하여 작업 공간 묶기·실시간 정렬·세션 진입/복귀·세션별 답변 입력·새 칸 시작·알림 설정·320/390/1000px 화면 확인. 전체 자체 시험 1899개 통과, 4개 실패 (1.93.0과 같은 Codex CLI 환경 제한). 실제 휴대폰 확인 전.
 - 1.95.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 281개 통과. 임시 환경 실제 CLI에서 Codex 로그인·Copilot 폴더 신뢰가 `blocked`로 감지됨 (종료 시 Windows `node-pty`의 AttachConsole 오류 발생). Codex 폴더 신뢰는 공식 소스·가짜 화면으로 확인. 전체 자체 시험 1918개 통과, 4개 실패 (기존 Codex CLI 환경 제한). 실제 사용자 서버에서 확인할 것.
@@ -72,7 +76,7 @@ Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash
 ## 3. 하지 말 것 (보안 — 깨면 안 됨)
 
 - 승인 잠금(`/ak:approve`)·push·merge 는 사람이 직접 친 것만. 에이전트가 토큰을 만들 길을 만들지 않는다.
-- 에이전트는 `agb`·`agb serve`·`agb attach`·`ak serve` 를 쓰지 못한다 (금지 규칙 + 프로그램이 거부). 시험은 `Mux`·임시 서버로 직접 돌린다. 이 거부를 우회하지 않는다. `agb serve status` 도 에이전트는 부르지 않고, `~/.agent-kit/state/serve` 의 열쇠 파일을 읽지 않는다.
+- 에이전트는 `agb`·`agb serve`·`agb attach`·`ak serve` 를 쓰지 못한다 (금지 규칙 + 프로그램이 거부). 시험은 `Mux`·임시 서버로 직접 돌린다. 이 거부를 우회하지 않는다. `agb serve status` 도 에이전트는 부르지 않고, `~/.aigongbang/state/serve (이전 경로 ~/.agent-kit/state/serve 포함)` 의 열쇠 파일을 읽지 않는다.
 - **기기 짝짓기는 사람이 "y" 를 쳐야 한다.** 자동으로 "y" 를 넣는 시험 장치를 만들지 않는다 (예전에 막혔다).
 - 작업자 열쇠(`AK_SERVE_SPAWN`)로 되는 일은 자기 작업자 띄우기·보기·자기 상태 알리기뿐. 다른 칸에 입력을 넣는 길을 만들지 않는다.
 - 셸·키트 없는 칸은 이 PC 터미널(`/local`)에서만 만든다. 웹 `/api` 는 키트 지휘자만, 웹에서 셸·plain 다시 시작은 403.
@@ -106,7 +110,10 @@ Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash
 - 실제 폰에서 카드 순서, 상태 변경, 뒤로 가기, 새 칸 만들기를 확인할 것. 1.93.0 알림은 사용자가 Tailscale을 사용할 때 시험한다.
 
 ### 그 밖에 미뤄 둔 것
-- 대문(AI공방) 따로 배포, 키트 이름 바꾸기, Herdr 대체 큰 계획([session-host.md](session-host.md)).
+- Herdr 대체 큰 계획([session-host.md](session-host.md)).
+
+### 배포 방향
+- 사용자 결정에 따라 AI공방을 agent-kit에서 분리해 단독 배포하는 작업은 이번 계획에서 제외한다.
 
 ## 5. 코드 지도 (대문)
 

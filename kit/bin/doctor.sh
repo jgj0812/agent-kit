@@ -2,14 +2,14 @@
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # agent-kit 종합 점검. /doctor 스킬이 쓴다.
-#   bash ~/.agent-kit/bin/doctor.sh            전체 점검 (외부 엔진마다 실제로 작은 일을 맡겨 본다: 1~3분, 사용량 조금 씀)
-#   bash ~/.agent-kit/bin/doctor.sh --quick    실제 실행 없이 설치·설정만 확인
+#   bash ~/.aigongbang/bin/doctor.sh            전체 점검 (외부 엔진마다 실제로 작은 일을 맡겨 본다: 1~3분, 사용량 조금 씀)
+#   bash ~/.aigongbang/bin/doctor.sh --quick    실제 실행 없이 설치·설정만 확인
 #   ak doctor --fix [--dry-run]               로컬 복구·재검사 (미리보기)
-#   bash ~/.agent-kit/bin/doctor.sh --herdr    실제 실행을 Herdr 탭/터미널로 띄워서 (Herdr 안에서 실행할 때)
+#   bash ~/.aigongbang/bin/doctor.sh --herdr    실제 실행을 Herdr 탭/터미널로 띄워서 (Herdr 안에서 실행할 때)
 #   --project <dir>  권한·버전을 확인할 프로젝트 (기본: 현재 폴더의 git 저장소)
 # 종료코드: 0 문제 없음, 10 경고만, 1 실패 있음
 set -u
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 BIN="$KIT_DIR/bin"
 QUICK=0; VIA_HERDR=0; PROJ=""; FIX=0; PREVIEW=0
 while [[ $# -gt 0 ]]; do case "$1" in
@@ -53,7 +53,7 @@ else rc=$?; [[ $rc == 3 ]] && bad "역할 배정 규칙" "$(echo "$out" | first)
 check_statusline() {
   if [[ -f "$KIT_DIR/state/$1-statusline.off" ]]; then ok "ak $1 상태줄" "꺼짐"
   elif node "$BIN/check-statusline.js" "$1" >/dev/null 2>&1; then ok "ak $1 상태줄" "켜짐 · 출력 정상"
-  else warn "ak $1 상태줄" "실행 실패 또는 출력 형식 오류" "node ~/.agent-kit/bin/check-statusline.js $1 로 확인 후 키트를 다시 설치하세요"; fi
+  else warn "ak $1 상태줄" "실행 실패 또는 출력 형식 오류" "node ~/.aigongbang/bin/check-statusline.js $1 로 확인 후 키트를 다시 설치하세요"; fi
 }
 check_statusline claude
 # 키트 세션(ak claude): 키트 스킬 플러그인. 키트 규칙·스킬은 ak 로 연 세션에만 실린다
@@ -61,7 +61,7 @@ while IFS= read -r l; do
   case "$l" in "✔ ak 명령"*|"✔ ak claude 상태줄 "*) ;; "✔ "*) ok "키트 세션 (ak claude)" "${l#✔ }";; "⚠ "*) warn "키트 세션 (ak claude)" "${l#⚠ }" "install.ps1 다시 실행";; "✖ "*) bad "키트 세션 (ak claude)" "${l#✖ }" "install.ps1 다시 실행";; esac
 done < <(node "$BIN/conductor-setup.js" claude --check 2>&1)
 while IFS= read -r l; do
-  case "$l" in "⚠ "*) warn "예전 전역 설치" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js legacy (또는 install.ps1 다시 실행)";; esac
+  case "$l" in "⚠ "*) warn "예전 전역 설치" "${l#⚠ }" "node ~/.aigongbang/bin/conductor-setup.js legacy (또는 install.ps1 다시 실행)";; esac
 done < <(node "$BIN/conductor-setup.js" legacy --check 2>&1)
 if [[ -z "${AK_CONDUCTOR:-}" ]]; then
   if [[ "${CLAUDECODE:-}" == 1 ]]; then warn "키트 세션" "이 Claude Code 는 ak claude 로 열지 않은 것 같음 (AK_CONDUCTOR 없음)" "프로젝트 폴더에서 ak claude 로 다시 열기"
@@ -79,11 +79,11 @@ for e in codex agy copilot; do
     v="$("$p" --version 2>/dev/null | first)"
     ok "$e 실행 파일" "$p ${v:+($v)}"
     [[ $e == codex && "$p" == *.cmd ]] && warn "codex 설치 방식" "npm 버전을 쓰고 있음 (Node 버전을 바꾸면 영향받음)" "독립 설치로 바꾸려면: powershell -ExecutionPolicy ByPass -c \"irm https://chatgpt.com/codex/install.ps1 | iex\" 후 npm uninstall -g @openai/codex"
-  elif [[ " $used_engines " == *" $e "* ]]; then bad "$e 실행 파일" "못 찾음 (배정된 역할 있음)" "설치하거나 agents.conf 의 $(echo "$e" | tr a-z A-Z)_BIN 에 경로 지정. 당분간 못 쓰면: bash ~/.agent-kit/bin/team.sh disable $e (역할을 규칙대로 다른 엔진으로)"
+  elif [[ " $used_engines " == *" $e "* ]]; then bad "$e 실행 파일" "못 찾음 (배정된 역할 있음)" "설치하거나 agents.conf 의 $(echo "$e" | tr a-z A-Z)_BIN 에 경로 지정. 당분간 못 쓰면: bash ~/.aigongbang/bin/team.sh disable $e (역할을 규칙대로 다른 엔진으로)"
   else ok "$e 실행 파일" "없음 (배정된 역할 없음)"; fi
 done
 DIS="$(bash "$BIN/team.sh" disabled 2>/dev/null)"
-[[ -n "$DIS" ]] && warn "꺼진 엔진" "$DIS — 그 엔진의 역할은 다른 엔진이 맡는 중" "다시 쓸 수 있으면: bash ~/.agent-kit/bin/team.sh enable <엔진>"
+[[ -n "$DIS" ]] && warn "꺼진 엔진" "$DIS — 그 엔진의 역할은 다른 엔진이 맡는 중" "다시 쓸 수 있으면: bash ~/.aigongbang/bin/team.sh enable <엔진>"
 ok "엔진 장애 대체" "AUTO_FALLBACK=$(. <(tr -d '\r' < "$KIT_DIR/agents.conf" 2>/dev/null); echo "${AUTO_FALLBACK:-autopilot}") · 순서 $(. <(tr -d '\r' < "$KIT_DIR/agents.conf" 2>/dev/null); echo "${FALLBACK_ORDER:-codex agy claude}")"
 AGY_LIST="$(bash "$BIN/team.sh" models --ids agy 2>/dev/null)"
 for row in "${ROWS[@]}"; do
@@ -138,7 +138,7 @@ else
   if [[ -n "$PROJ" && -f "$PROJ/AGENTS.md" ]]; then
     MISS="$(node "$BIN/agy-perms.js" missing --project "$PROJ" 2>/dev/null)"
     if [[ -z "$MISS" ]]; then ok "agy 권한 ($(basename "$PROJ"))" "프로젝트 명령과 git 명령 모두 허용됨"
-    else warn "agy 권한 ($(basename "$PROJ"))" "허용 목록에 없는 규칙 $(grep -c . <<<"$MISS")개: $(tr '\n' ' ' <<<"$MISS" | cut -c1-160)" "/doctor 가 추가할지 묻습니다 (직접: node ~/.agent-kit/bin/agy-perms.js add --missing --project \"$PROJ\")"; fi
+    else warn "agy 권한 ($(basename "$PROJ"))" "허용 목록에 없는 규칙 $(grep -c . <<<"$MISS")개: $(tr '\n' ' ' <<<"$MISS" | cut -c1-160)" "/doctor 가 추가할지 묻습니다 (직접: node ~/.aigongbang/bin/agy-perms.js add --missing --project \"$PROJ\")"; fi
   else ok "agy 권한" "프로젝트 밖에서 실행해 프로젝트 명령은 확인 안 함 (git 기본 명령만 실제 실행으로 확인)"; fi
 fi
 
@@ -149,10 +149,10 @@ if command -v codex >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which codex >/d
      grep -q '^# agent-kit:skills:start' "${CODEX_HOME:-$HOME/.codex}/config.toml" 2>/dev/null; then
     check_statusline codex
     while IFS= read -r l; do
-      case "$l" in "✔ ak codex 상태줄 "*) ;; "✔ "*) ok "Codex 지휘자" "${l#✔ }";; "⚠ "*) warn "Codex 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; "✖ "*) bad "Codex 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js codex";; esac
+      case "$l" in "✔ ak codex 상태줄 "*) ;; "✔ "*) ok "Codex 지휘자" "${l#✔ }";; "⚠ "*) warn "Codex 지휘자" "${l#⚠ }" "node ~/.aigongbang/bin/conductor-setup.js codex";; "✖ "*) bad "Codex 지휘자" "${l#✖ }" "node ~/.aigongbang/bin/conductor-setup.js codex";; esac
     done < <(node "$BIN/conductor-setup.js" codex --check 2>&1)
     ok "Codex 지휘자" "시작은 프로젝트 폴더에서 ak codex (키트 규칙·스킬은 이 세션에만)"
-  else ok "Codex 지휘자" "설정 안 함 (Codex 로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js codex)"; fi
+  else ok "Codex 지휘자" "설정 안 함 (Codex 로도 지휘하려면: node ~/.aigongbang/bin/conductor-setup.js codex)"; fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -162,10 +162,10 @@ if command -v agy >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which agy >/dev/n
      grep -q 'agy-approve-hook.js' "${AGY_CONFIG_HOME:-$HOME/.gemini/config}/hooks.json" 2>/dev/null; then
     check_statusline agy
     while IFS= read -r l; do
-      case "$l" in "✔ ak agy 상태줄 "*) ;; "✔ "*) ok "Antigravity 지휘자" "${l#✔ }";; "⚠ "*) warn "Antigravity 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; "✖ "*) bad "Antigravity 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js agy";; esac
+      case "$l" in "✔ ak agy 상태줄 "*) ;; "✔ "*) ok "Antigravity 지휘자" "${l#✔ }";; "⚠ "*) warn "Antigravity 지휘자" "${l#⚠ }" "node ~/.aigongbang/bin/conductor-setup.js agy";; "✖ "*) bad "Antigravity 지휘자" "${l#✖ }" "node ~/.aigongbang/bin/conductor-setup.js agy";; esac
     done < <(node "$BIN/conductor-setup.js" agy --check 2>&1)
     ok "Antigravity 지휘자" "시작은 프로젝트 폴더에서 ak agy (키트 에이전트 agent-kit · /ak: 스킬, accept-edits 모드 — auto 모드의 샌드박스에서는 ak·커밋이 막힘)"
-  else ok "Antigravity 지휘자" "설정 안 함 (Antigravity 로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js agy)"; fi
+  else ok "Antigravity 지휘자" "설정 안 함 (Antigravity 로도 지휘하려면: node ~/.aigongbang/bin/conductor-setup.js agy)"; fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -174,22 +174,22 @@ if command -v copilot >/dev/null 2>&1 || bash "$BIN/delegate.sh" --which copilot
   if [[ -f "$KIT_DIR/copilot-plugin/plugin.json" ]]; then
     check_statusline copilot
     while IFS= read -r l; do
-      case "$l" in "✔ ak copilot 상태줄 "*) ;; "✔ "*) ok "Copilot 지휘자" "${l#✔ }";; "⚠ "*) warn "Copilot 지휘자" "${l#⚠ }" "node ~/.agent-kit/bin/conductor-setup.js copilot";; "✖ "*) bad "Copilot 지휘자" "${l#✖ }" "node ~/.agent-kit/bin/conductor-setup.js copilot";; esac
+      case "$l" in "✔ ak copilot 상태줄 "*) ;; "✔ "*) ok "Copilot 지휘자" "${l#✔ }";; "⚠ "*) warn "Copilot 지휘자" "${l#⚠ }" "node ~/.aigongbang/bin/conductor-setup.js copilot";; "✖ "*) bad "Copilot 지휘자" "${l#✖ }" "node ~/.aigongbang/bin/conductor-setup.js copilot";; esac
     done < <(node "$BIN/conductor-setup.js" copilot --check 2>&1)
     ok "Copilot 지휘자" "시작은 프로젝트 폴더에서 ak copilot (플러그인 ak:agent-kit · /ak: 스킬 · 승인/안전 훅 · 상태줄)"
-  else ok "Copilot 지휘자" "설정 안 함 (GitHub Copilot 으로도 지휘하려면: node ~/.agent-kit/bin/conductor-setup.js copilot)"; fi
+  else ok "Copilot 지휘자" "설정 안 함 (GitHub Copilot 으로도 지휘하려면: node ~/.aigongbang/bin/conductor-setup.js copilot)"; fi
 fi
 
 sec "5-1. MCP"
 mj="$(cd "${PROJ:-.}" 2>/dev/null && bash "$BIN/mcp.sh" status --json 2>/dev/null)"
-if [[ -z "$mj" ]]; then warn "MCP" "확인 실패" "bash ~/.agent-kit/bin/mcp.sh status"
+if [[ -z "$mj" ]]; then warn "MCP" "확인 실패" "bash ~/.aigongbang/bin/mcp.sh status"
 else
   for eng in claude codex agy; do
     st="$(node -e 'const j=JSON.parse(process.argv[1]);const e=j.engines[process.argv[2]];process.stdout.write(e.state+"|"+e.perm)' "$mj" "$eng" 2>/dev/null)"
     case "$st" in
-      연결됨\|허용\ 목록에\ 없음) warn "MCP context7 · $eng" "연결됐지만 허용 목록에 없음 (자리 비움·맡긴 실행에서 멈출 수 있음)" "$([[ $eng == claude ]] && echo 'bash ~/.agent-kit/bin/mcp.sh setup --engines claude  (사용자 허용 목록에 추가)' || echo 'bash ~/.agent-kit/bin/mcp.sh setup --engines agy')";;
+      연결됨\|허용\ 목록에\ 없음) warn "MCP context7 · $eng" "연결됐지만 허용 목록에 없음 (자리 비움·맡긴 실행에서 멈출 수 있음)" "$([[ $eng == claude ]] && echo 'bash ~/.aigongbang/bin/mcp.sh setup --engines claude  (사용자 허용 목록에 추가)' || echo 'bash ~/.aigongbang/bin/mcp.sh setup --engines agy')";;
       연결됨*) ok "MCP context7 · $eng" "연결됨";;
-      없음*) warn "MCP context7 · $eng" "연결 안 됨 — 라이브러리 최신 문서를 못 봄" "bash ~/.agent-kit/bin/mcp.sh setup --engines $eng  (또는 /doctor mcp)";;
+      없음*) warn "MCP context7 · $eng" "연결 안 됨 — 라이브러리 최신 문서를 못 봄" "bash ~/.aigongbang/bin/mcp.sh setup --engines $eng  (또는 /doctor mcp)";;
       *) ok "MCP context7 · $eng" "엔진 없음 (건너뜀)";;
     esac
   done
@@ -209,7 +209,7 @@ else
       3) if grep -qsE 'postgres|mysql|redis|mongo' "$PROJ"/docker-compose.y*ml "$PROJ"/compose.y*ml 2>/dev/null; then
            warn "의존 서비스" "설정 없음 — docker compose 파일에 DB 가 보입니다. Codex·agy 는 docker 를 쓸 수 없어 테스트가 DB 에 접속하지 못할 수 있음" ".agents/project.conf 의 SERVICES_UP·SERVICES_CHECK·SERVICES_NOTE 를 채우세요"
          else ok "의존 서비스" "설정 없음 (쓰지 않는 프로젝트)"; fi;;
-      *) warn "의존 서비스" "설정은 있지만 지금 준비 안 됨" "Docker Desktop 을 켜고: bash ~/.agent-kit/bin/services.sh up";;
+      *) warn "의존 서비스" "설정은 있지만 지금 준비 안 됨" "Docker Desktop 을 켜고: bash ~/.aigongbang/bin/services.sh up";;
     esac
   fi
   if [[ -d "$PROJ/.agents" ]]; then
@@ -218,12 +218,12 @@ else
       if [[ -d "$PROJ/docs/manual" ]] && grep -rqs 'SCREENSHOT:' "$PROJ/docs/manual"; then
         warn "스크린샷" "매뉴얼에 직접 찍어야 할 자리가 있지만 자동 캡처 설정이 없음" "/shots setup"
       else ok "스크린샷" "자동 캡처 설정 없음"; fi
-    elif grep -q 'Playwright: 없음' <<< "$sh_out"; then warn "스크린샷" "설정은 있지만 Playwright 가 없음" "bash ~/.agent-kit/bin/shots.sh install"
+    elif grep -q 'Playwright: 없음' <<< "$sh_out"; then warn "스크린샷" "설정은 있지만 Playwright 가 없음" "bash ~/.aigongbang/bin/shots.sh install"
     else ok "스크린샷" "$(sed -n 's/^\[\([^]]*\)\] 방식=\([^ ]*\).*/\1:\2/p' <<< "$sh_out" | tr '\n' ' ')"; fi
   fi
   if [[ -d "$PROJ/.agents" ]]; then
     st="$(cd "$PROJ" && bash "$BIN/wt-clean.sh" --stale 2>/dev/null | grep -c '^  ')"
-    (( st > 0 )) && warn "worktree 찌꺼기" "끝난 기능이나 git 에 등록되지 않은 worktree 폴더 ${st}개" "bash ~/.agent-kit/bin/wt-clean.sh --stale --yes"
+    (( st > 0 )) && warn "worktree 찌꺼기" "끝난 기능이나 git 에 등록되지 않은 worktree 폴더 ${st}개" "bash ~/.aigongbang/bin/wt-clean.sh --stale --yes"
   fi
   [[ -d "$PROJ/.agents" ]] && { [[ "$(git -C "$PROJ" config core.hooksPath)" == ".githooks" ]] && ok "git 훅" "켜짐" || bad "git 훅" "core.hooksPath 가 .githooks 가 아님 (승인 잠금이 동작 안 함)" "git config core.hooksPath .githooks"; }
   if [[ -f "$PROJ/.agents/project.conf" ]]; then
@@ -294,7 +294,7 @@ EOF
     if [[ ${#problems[@]} -eq 0 ]]; then ok "$name" "파일 쓰기·한글·명령 실행·응답 모두 정상 (${secs}초)"; rm -rf "$T" "$T".*
     else
       hint="기록: $T.out.md.log"
-      [[ $eng == agy ]] && hint+=" / agy 권한: node ~/.agent-kit/bin/agy-perms.js show"
+      [[ $eng == agy ]] && hint+=" / agy 권한: node ~/.aigongbang/bin/agy-perms.js show"
     [[ $eng == claude ]] && hint+=" / Claude Code 로그인 확인: claude 실행 후 /login"
     [[ $eng == copilot ]] && hint+=" / Copilot 로그인: copilot login (거부된 명령은 기록의 'tool error' 줄)"
       joined="$(printf '%s; ' "${problems[@]}")"; bad "$name" "${joined%; } (${secs}초)" "$hint"

@@ -8,7 +8,7 @@ argument-hint: "[무엇에 대한 인터뷰인지 (비우면 지금 대화의 �
 
 대상: $ARGUMENTS
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 의 "의도 확인" 절을 따른다. 목적은 요청한 것과 실제로 필요한 것 사이의 간극을, 스펙·코드가 생기기 전에 찾는 것이다.
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 의 "의도 확인" 절을 따른다. 목적은 요청한 것과 실제로 필요한 것 사이의 간극을, 스펙·코드가 생기기 전에 찾는 것이다.
 
 ## 0. 원본 스킬이 있으면
 `~/.claude/skills/interview-me/SKILL.md` (Addy Osmani 의 agent-skills) 가 설치돼 있으면 그 파일을 읽고 그 절차로 진행한다. 단, 아래 **3. 한도**와 **4. 기록**은 키트 규칙이므로 함께 지킨다. 없으면 아래 절차로 진행한다.
@@ -58,4 +58,4 @@ argument-hint: "[무엇에 대한 인터뷰인지 (비우면 지금 대화의 �
 ## 5. 마무리
 - 최종 가설·확신·성공 기준을 3~5줄로 보여 주고, 처음 요청과 달라진 점이 있으면 강조한다.
 - 불렀던 스킬로 돌아가 다음 단계를 이어 간다 (`/spec` 이면 수용 기준 작성은 성공 기준에서 출발한다).
-- 저널: `bash ~/.agent-kit/bin/journal.sh <id 또는 -> interview "확신 NN%, 질문 N개, 목적: <한 줄>"`
+- 저널: `bash ~/.aigongbang/bin/journal.sh <id 또는 -> interview "확신 NN%, 질문 N개, 목적: <한 줄>"`

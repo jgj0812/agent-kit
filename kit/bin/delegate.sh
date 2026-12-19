@@ -21,7 +21,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 # 진행 기록: <out_file>.log  (사람이 읽는 한 줄 요약. 다른 창에서 실시간으로 볼 수 있다)
 #            <out_file>.jsonl (codex 원본 이벤트)
 #   PowerShell:  Get-Content .agents\runs\<파일>.log -Wait
-#   요약 보기:   bash ~/.agent-kit/bin/progress.sh
+#   요약 보기:   bash ~/.aigongbang/bin/progress.sh
 set -u
 
 # 진단용: delegate.sh --which <codex|agy|copilot|hc> → 키트가 실제로 쓸 실행 파일 경로 (못 찾으면 종료코드 1)
@@ -38,7 +38,7 @@ fi
 [[ -n "$WHICH" || -f "$PROMPT_FILE" ]] || { echo "prompt file not found: $PROMPT_FILE" >&2; exit 2; }
 
 DELEGATE_BIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 CONF="$KIT_DIR/agents.conf"
 # Windows 메모장 등으로 저장해 CRLF 가 섞여도 동작하도록 \r 제거 후 읽는다
 [[ -f "$CONF" ]] && source <(tr -d '\r' < "$CONF")
@@ -52,7 +52,7 @@ source "$DELEGATE_BIN/delegate-engines.sh"
 source "$DELEGATE_BIN/role-meta.sh"
 
 # --- 역할 지침과 성질(머리말) -------------------------------------------------
-# 외부 에이전트는 작업 폴더 밖(~/.agent-kit)을 못 읽을 수 있으므로 지침 내용을 프롬프트에 직접 넣는다.
+# 외부 에이전트는 작업 폴더 밖(~/.aigongbang)을 못 읽을 수 있으므로 지침 내용을 프롬프트에 직접 넣는다.
 # 읽기 전용·쓰기 범위·의존 서비스·기본 엔진 같은 성질은 지침 머리말에서 읽는다 (role-meta.sh)
 ROLE_FILE="$(role_file_of "$ROLE")"   # 키트 roles/ → 없으면 내장 플레이북 roles/
 # 작업 전 머리말로 범위를 고정한다. 본문에 인용된 모드는 무시한다.
@@ -181,7 +181,7 @@ if [[ -z "${SKIP_SERVICES:-}" && -z "$WHICH" ]]; then
 $(cd "$WORKDIR" && bash "$KIT_DIR/bin/services.sh" note 2>/dev/null)" ;;
     3) ;;   # 서비스를 쓰지 않는 프로젝트
     *) echo "$svc_out" >&2
-       echo "[agent-kit] 의존 서비스를 준비하지 못해 $ROLE 실행을 멈춥니다 (종료코드 9). Docker 가 켜져 있는지, .agents/project.conf 의 SERVICES_UP 을 확인하세요." >&2
+       echo "[AI공방] 의존 서비스를 준비하지 못해 $ROLE 실행을 멈춥니다 (종료코드 9). Docker 가 켜져 있는지, .agents/project.conf 의 SERVICES_UP 을 확인하세요." >&2
        SERVICES_FAIL_MSG="$svc_out" ;;
   esac
 fi
@@ -312,7 +312,7 @@ if [[ ( "$ENGINE" != "claude" || $CLAUDE_CLI == 1 ) && "$ENGINE" != watch && "${
     if (( $(slot_count) < ${MAX_PARALLEL:-4} )); then echo $$ > "$SLOT_FILE"; got=1; fi
     rmdir "$SLOT_DIR.lock" 2>/dev/null
     (( got )) && break
-    (( waited_slot == 0 )) && { log "동시 실행 ${MAX_PARALLEL:-4}개가 차서 자리가 날 때까지 대기"; echo "[agent-kit] 동시 실행 ${MAX_PARALLEL:-4}개가 차서 대기 중: $ROLE($ENGINE)" >&2; }
+    (( waited_slot == 0 )) && { log "동시 실행 ${MAX_PARALLEL:-4}개가 차서 자리가 날 때까지 대기"; echo "[AI공방] 동시 실행 ${MAX_PARALLEL:-4}개가 차서 대기 중: $ROLE($ENGINE)" >&2; }
     sleep 5; waited_slot=$((waited_slot+5))
   done
   (( waited_slot > 0 )) && log "대기 끝 (${waited_slot}초)"

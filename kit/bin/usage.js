@@ -4,7 +4,7 @@
 //   node usage.js --json     기계용 JSON
 //   node usage.js --engine codex --check   해당 엔진이 경고 기준 이상이면 종료코드 10 (위임 전 확인용)
 // 출처
-//   claude : 상태줄 스크립트(statusline.js)가 저장한 캐시  ~/.agent-kit/cache/claude-usage.json
+//   claude : 상태줄 스크립트(statusline.js)가 저장한 캐시  ~/.aigongbang/cache/claude-usage.json
 //   codex  : ~/.codex/sessions/**/rollout-*.jsonl 의 마지막 rate_limits 기록 (CODEX_HOME 존중)
 //   agy    : `agy usage --json` (실패하면 텍스트 출력 그대로)
 //   copilot: ~/.copilot/session-state/*/events.jsonl 의 이번 달(UTC) totalNanoAiu 로컬 합산 (COPILOT_HOME·COPILOT_MONTHLY_AIC 존중)
@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
 const opt = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
 const HOME = os.homedir();
-const KIT = process.env.AGENT_KIT_HOME || path.join(HOME, '.agent-kit');
+const KIT = process.env.AGENT_KIT_HOME || path.join(HOME, '.aigongbang');
 const CACHE = path.join(KIT, 'cache');
 const WARN = Number(process.env.USAGE_WARN_PERCENT || 90);
 
@@ -319,7 +319,7 @@ if (!has("--no-cache")) try { fs.mkdirSync(CACHE, { recursive: true }); for (con
 
 if (has('--check')) {
   const hot = results.flatMap((r) => r.windows.filter((w) => !w.idle && w.used >= WARN).map((w) => `${r.name} ${w.label} ${Math.round(w.used)}% 사용 (초기화까지 ${(w.resetsAt != null && fmtLeft(w.resetsAt - now)) || '알 수 없음'})`));
-  if (hot.length) { console.error(`[agent-kit] 사용량 경고: ${hot.join(', ')}`); process.exit(10); }
+  if (hot.length) { console.error(`[AI공방] 사용량 경고: ${hot.join(', ')}`); process.exit(10); }
   process.exit(0);
 }
 if (has('--json')) { console.log(JSON.stringify(results, null, 2)); process.exit(0); }

@@ -53,7 +53,7 @@ ak team auto codex --yes
 /team preset save-claude           → 프리셋 적용
 /team save my-team                 → 지금 배정을 프리셋으로 저장 (영문·숫자·-·_)
 ```
-"리뷰는 Claude 가 해 줘", "문서는 carbon low 로" 처럼 말로 해도 됩니다. 명령줄: `bash ~/.agent-kit/bin/team.sh help`
+"리뷰는 Claude 가 해 줘", "문서는 carbon low 로" 처럼 말로 해도 됩니다. 명령줄: `bash ~/.aigongbang/bin/team.sh help`
 - **규칙 검사**: 테스트 작성자 = 구현자는 거부 (Claude·Codex는 확인 후 허용, agy·copilot은 팀 추천으로 지정한 단독 구성에서 허용), 리뷰어 = 구현자·목록에 없는 모델·설치 안 된 엔진은 경고 후 한 번 더 물어봅니다.
 - **이번 한 번만**: `/implement 003-search --model neon xhigh` 처럼 붙이면 그 실행에만 다른 모델을 쓰고 설정은 그대로 둡니다.
 - 바뀐 배정은 다음에 맡기는 작업부터 적용됩니다. 지휘자(Claude Code) 자신의 모델은 Claude Code 의 `/model` 로 바꿉니다.
@@ -73,7 +73,7 @@ ak team auto codex --yes
 | `agy-conductor` | claude | codex | claude | codex | claude | claude · codex · 기본 | Antigravity 가 지휘할 때 기본 |
 | `copilot-conductor` | claude | codex | claude | codex | claude | claude · codex · copilot | GitHub Copilot 이 지휘할 때 기본 |
 
-프리셋 파일은 `~/.agent-kit/presets/*.conf` 입니다. `/quota` 에서 한도에 가까운 엔진이 보이면 맞는 프리셋을 제안하고, 바꾸기 전 배정을 `before-<날짜>` 로 저장해 되돌릴 수 있게 합니다.
+프리셋 파일은 `~/.aigongbang/presets/*.conf` 입니다. `/quota` 에서 한도에 가까운 엔진이 보이면 맞는 프리셋을 제안하고, 바꾸기 전 배정을 `before-<날짜>` 로 저장해 되돌릴 수 있게 합니다.
 
 ## 못 쓰는 엔진이 생기면
 - **잠깐 안 될 때** (장애·로그인 만료·사용량 기준 초과): 자리 비움 중에는 `delegate.sh` 가 다음 엔진(`FALLBACK_ORDER`, 기본 codex → agy → claude)으로 스스로 넘기고 보고서에 `대체` 로 남깁니다. 대화 중에는 대신 맡을 엔진을 알려 주고 지휘자가 묻습니다 (`AUTO_FALLBACK=autopilot|always|off`).
@@ -84,9 +84,9 @@ ak team auto codex --yes
 - **Claude 만 남을 때**: `/team solo`(프리셋 `claude-solo`) — 테스트 작성·구현·리뷰를 서로 다른 Claude 서브에이전트가 맡고, 리뷰·테스트는 구현과 다른 모델(opus / 구현 sonnet). TDD 는 유지되지만 다른 회사 모델의 교차 검증은 없어집니다.
 
 ## 설정 파일 (`agents.conf`)
-`~/.agent-kit/agents.conf` 에는 역할 배정만 있고, 재설치해도 그대로 남습니다. `/team` 으로 바꾸는 것을 권합니다.
+`~/.aigongbang/agents.conf` 에는 역할 배정만 있고, 재설치해도 그대로 남습니다. `/team` 으로 바꾸는 것을 권합니다.
 그 밖의 설정(사용량 경고, 엔진 장애 대체, 시간 제한, 실행 파일 경로, Herdr 칸 배치, `custom` 엔진 명령 등)은 모두 기본값으로 동작하고, 바꾸고 싶은 것만 파일 끝에 한 줄씩 더합니다.
-**전체 목록과 기본값: [`kit/reference/agents-conf.md`](../kit/reference/agents-conf.md)** (설치 후 `~/.agent-kit/reference/agents-conf.md`)
+**전체 목록과 기본값: [`kit/reference/agents-conf.md`](../kit/reference/agents-conf.md)** (설치 후 `~/.aigongbang/reference/agents-conf.md`)
 
 ```bash
 TEST_WRITER=codex
@@ -118,21 +118,21 @@ AGY_TIMEOUT="45m"
 - **네 지휘자(`ak claude`·`ak codex`·`ak agy`·`ak copilot`) 상태줄**에 같은 형식으로 표시(자기 엔진 우선): 예 `Opus 5.5 · ctx 22% │ Claude 5h 34% · 7d 12% │ Codex 5h 39% · 7d 15% │ Agy 5h 3% · 7d 8% │ Copilot 월 1% (1.26/200) │ ⚙ 구현(codex) 18초 전`. 자기 엔진은 실시간 수집하고 캐시에 저장하며, 다른 엔진은 Codex 10분·agy 15분·Copilot 5분마다 뒤에서 다시 조회(`CODEX_USAGE_REFRESH_MIN`, `AGY_USAGE_REFRESH_MIN`, `COPILOT_USAGE_REFRESH_MIN`). Copilot 은 `~/.copilot/session-state` 의 이번 달 CLI 로컬 소모량(`AIC`)을 합산해 **네 지휘자 모두**에 표시하며, `agents.conf` 에 `COPILOT_MONTHLY_AIC` (예: Free `200`, Pro `1500`)를 넣으면 월간 `%` 와 90% 경고까지 함께 표시합니다 (계정 전체 잔여 한도는 Copilot 안 `/usage` 확인). 진행 중인 외부 위임(`⚙`)도 네 지휘자 모두에 표시됩니다. 켜기·끄기·확인: `ak statusline [status|on|off] [claude|codex|agy|copilot|all]` (설치 시 `-NoStatusLine` 으로 네 지휘자 모두 끈 상태로 시작 가능).
 - 출처: Claude 는 상태줄이 받는 사용량(Pro/Max, 대화에서 응답이 한 번 와야 기록), Codex 는 상태줄 실시간 snapshot 및 `~/.codex/sessions` 기록, agy 는 상태줄 실시간 `quota` 및 `agy usage --json`, Copilot 은 `statusLine` 세션 `AIC` 와 `~/.copilot/session-state/*/events.jsonl` 의 이번 달(UTC) 로컬 `totalNanoAiu` 합산.
 - **맡기기 전 자동 확인**: 외부 엔진에 넘기기 전에 사용량을 보고, 90% 넘은 창이 있으면 경고합니다. `USAGE_BLOCK="yes"` 면 멈추고 다른 엔진으로 바꿀지 묻습니다.
-- `/status` 에도 한 줄 요약이 나옵니다. 직접: `bash ~/.agent-kit/bin/usage.sh`
+- `/status` 에도 한 줄 요약이 나옵니다. 직접: `bash ~/.aigongbang/bin/usage.sh`
 
 ## Codex 를 지휘자로 쓰기
 Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움(`$autopilot`)도 Codex 로 됩니다. 키트 규칙·스킬은 **`ak codex`** 로 연 세션에만 실리고, 그냥 `codex` 는 원래 동작 그대로입니다.
-- **설치**: `install.ps1` 이 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js codex` (지우기: `--remove`). 설치되는 것:
+- **설치**: `install.ps1` 이 "Codex 로도 지휘할 수 있게 설정할까요?" 를 묻습니다. 나중에: `node ~/.aigongbang/bin/conductor-setup.js codex` (지우기: `--remove`). 설치되는 것:
   - 키트 스킬을 Codex 스킬 폴더(`~/.codex/skills`)에 — 같은 이름의 내 스킬이 있으면 건드리지 않음. Codex 는 이 폴더를 늘 읽으므로 `~/.codex/config.toml` 끝의 `# agent-kit:skills` 블록에서 꺼 두고, `ak codex` 가 그 세션에서만 켭니다 (`-c skills.config=…`)
   - 승인 훅(`~/.codex/hooks.json` 의 UserPromptSubmit) — **Codex 를 처음 열 때 `/hooks` 에서 한 번 신뢰**해야 동작
   - 안전 규칙(`~/.codex/rules/agent-kit.rules`) — 강제 push·`reset --hard`·`clean`·`--no-verify` 금지, push·브랜치 강제 삭제·git 설정은 확인 후
   - `ak` 명령 (PowerShell 에서도 키트 도구를 Git Bash 로 실행: `ak team show`, `ak delegate ...`)
 - **쓰는 법**: 프로젝트 폴더에서 **`ak codex`** 로 엽니다. 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-codex.md`)을 그 세션의 지침(`-c developer_instructions`)으로 싣고, 키트 스킬(`ak:*`)을 켜고, `--sandbox workspace-write` 와 worktree 폴더 쓰기를 허용하고, 의존 서비스를 쓰거나 GitHub 연동(`/ak:github`)을 켠 프로젝트면 네트워크를 켭니다 (테스트용 localhost, 작업 전 `git fetch`). 스킬은 **`$ak:<스킬>`** 로 부릅니다 (`$ak:new-project`, `$ak:spec 003 검색`, `$ak:implement 003`, `$ak:` 자동완성 지원). 승인은 사용자가 직접 **`$ak:approve 003`** (기존 `$approve 003` 호환).
 - **승인 잠금**: 훅이 토큰에 Codex 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 직접 입력한 `$ak:approve` (기존 `$approve` 호환) 가 있는지(시각까지) 대조합니다. 에이전트가 토큰 파일을 만들어도 통과하지 못합니다.
-- **역할 배정은 지휘자별로**: Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf` 를 씁니다 (설치 때 프리셋 `codex-conductor` 로 만듦 — `claude -p` 는 같은 일에도 한도를 더 써서 짧은 일만). Claude Code 로 돌아오면 원래 배정. 바꾸기: `/team conductor` 또는 `ak team conductor codex <프리셋|off>`. `claude` 역할은 `claude -p` 로 따로 실행되고(Herdr 칸에도 보임), `codex` 역할도 지휘자와 별도 실행이라 테스트 작성자 ≠ 구현자 규칙이 유지됩니다.
+- **역할 배정은 지휘자별로**: Codex 가 지휘할 때는 `~/.aigongbang/agents.codex.conf` 를 씁니다 (설치 때 프리셋 `codex-conductor` 로 만듦 — `claude -p` 는 같은 일에도 한도를 더 써서 짧은 일만). Claude Code 로 돌아오면 원래 배정. 바꾸기: `/team conductor` 또는 `ak team conductor codex <프리셋|off>`. `claude` 역할은 `claude -p` 로 따로 실행되고(Herdr 칸에도 보임), `codex` 역할도 지휘자와 별도 실행이라 테스트 작성자 ≠ 구현자 규칙이 유지됩니다.
 - **자리 비움**: `$autopilot 6h` (이 Codex 세션이 끝날 때까지) 또는 `$autopilot schedule 01:00 6h daily` (예약 실행이 `codex exec` 로 돌고, 도중에 끝나면 다시 켬). 오래 맡길 땐 예약 실행이 안정적입니다.
 - **`ak codex` 상태줄**에 `✈ autopilot │ 모델 · ctx │ Codex 5h · 7d │ Claude 5h · 7d │ Agy 5h · 7d`. Codex 사용량은 실시간, Claude 는 Claude Code 가 마지막으로 기록한 값, Agy 는 15분마다. 켜기·끄기: `ak statusline off codex` / `ak statusline on codex` (또는 `conductor-setup.js codex --statusline [--remove]`).
-- **선택형 질문**은 현재 세션에서 `request_user_input`을 우선 사용하고, 없으면 `request_user_input_async`를 사용합니다. 두 도구가 모두 없을 때만 번호 목록으로 묻습니다. 비동기 질문에서는 실제 답을 받을 때까지 해당 결정을 보류합니다. `node ~/.agent-kit/bin/conductor-setup.js codex --choices`로 기본 모드의 질문 기능을 켤 수 있습니다. 사용 가능한 도구는 세션마다 다를 수 있습니다.
+- **선택형 질문**은 현재 세션에서 `request_user_input`을 우선 사용하고, 없으면 `request_user_input_async`를 사용합니다. 두 도구가 모두 없을 때만 번호 목록으로 묻습니다. 비동기 질문에서는 실제 답을 받을 때까지 해당 결정을 보류합니다. `node ~/.aigongbang/bin/conductor-setup.js codex --choices`로 기본 모드의 질문 기능을 켤 수 있습니다. 사용 가능한 도구는 세션마다 다를 수 있습니다.
 - 서브에이전트 진행은 `ak runs` 또는 Herdr 칸에서 확인합니다. `$ak:doctor`로 Codex 지휘자 설정을 점검합니다.
 
 세션마다 키트 설정을 전달하면 Codex는 독립 모드로 실행됩니다. `ak codex`는 CLI가 지원할 때 `--no-daemon`을 자동으로 붙여 공유 백그라운드 서버 경고가 나오지 않도록 합니다.
@@ -143,17 +143,17 @@ Claude Code 대신 Codex 로 키트를 시작할 수 있습니다. 자리 비움
 
 ## Antigravity(agy) 를 지휘자로 쓰기
 Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니다. 스킬은 **`/ak:<스킬>`** 로 부르며 TUI `/` 자동완성과 `Tab` 완성을 지원합니다 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:status plan` — `agy` 내장 `/plan`·`/resume`·`/quota`·`/status` 와 충돌 없음; 기존 `$doctor`, `$spec` 도 호환 유지). 키트 규칙·스킬·상태줄은 **`ak agy`** 로 연 세션에만 실리고, 그냥 `agy` 는 원래 동작 그대로입니다.
-- **설치**: `install.ps1` 이 "Also set up Antigravity (agy) as a conductor?" 를 묻습니다. 나중에: `node ~/.agent-kit/bin/conductor-setup.js agy` (지우기: `--remove`). 설치되는 것:
-  - 세션 전용 키트 스킬 플러그인(`~/.agent-kit/agy-plugin/.agents/plugins/ak/`): `ak agy` 가 `--add-dir` 로 이 세션에만 실어 키트 스킬을 `/ak:<스킬>` 로 노출
+- **설치**: `install.ps1` 이 "Also set up Antigravity (agy) as a conductor?" 를 묻습니다. 나중에: `node ~/.aigongbang/bin/conductor-setup.js agy` (지우기: `--remove`). 설치되는 것:
+  - 세션 전용 키트 스킬 플러그인(`~/.aigongbang/agy-plugin/.agents/plugins/ak/`): `ak agy` 가 `--add-dir` 로 이 세션에만 실어 키트 스킬을 `/ak:<스킬>` 로 노출
   - 키트 에이전트(`~/.gemini/config/agents/agent-kit.md`): 작업 규칙(`WORKFLOW.md`·`LOCAL.md`·`CONDUCTOR-agy.md`)과 도구 제한을 이 에이전트에만 싣습니다. `ak agy` 가 `--agent agent-kit` 로 고릅니다. 도구 목록(명령 실행·파일 수정·질문 등)을 직접 적어 두므로 agy 가 도구 이름을 바꾸면 `ak agy` 가 시작하지 못할 수 있습니다 → 키트를 갱신하세요
   - 승인 훅(`~/.gemini/config/hooks.json` 의 `agent-kit` → PreInvocation). 기존 훅(Herdr 등)은 그대로
   - 권한 규칙(`~/.gemini/antigravity-cli/settings.json` 의 `permissions`): 허용 `ak`·키트가 쓰는 git, 확인 push·브랜치 강제 삭제·git 설정, 금지 강제 push·`reset --hard`·`clean`·`--no-verify`·승인 토큰(`.agents/approvals`) 쓰기. 바꾸기 전 `.bak-<시각>` 백업
-  - 역할 배정 `~/.agent-kit/agents.agy.conf` (프리셋 `agy-conductor`)
+  - 역할 배정 `~/.aigongbang/agents.agy.conf` (프리셋 `agy-conductor`)
 - **쓰는 법**: 프로젝트 폴더에서 **`ak agy`** 로 엽니다. `ak agy` 는 키트 에이전트·스킬 플러그인·세션 전용 상태줄(`--settings`)을 싣고, 기본적으로 **accept-edits 모드**로 열고 worktree 폴더(`../<저장소>.worktrees`)를 작업 공간에 더합니다. 스킬은 `/ak:new-project`, `/ak:spec 003 검색`, `/ak:implement 003`, 승인은 사용자가 직접 **`/ak:approve 003`** (또는 `$approve 003`), push·머지는 **`/ak:push`**·**`/ak:merge`**.
   - **시작 모드**는 `ak agy --mode auto`, `ak agy --mode plan`, `ak agy --mode accept-edits` 중에서 고릅니다. `ak agy --print --mode auto`로 실행 인자만 확인할 수 있습니다. 모드 옵션은 다른 agy 인자보다 앞에 둡니다.
-  - **기본값 변경**은 `~/.agent-kit/agents.conf`에 `AGY_CONDUCTOR_MODE=auto`를 추가합니다. 명령줄, 환경변수, 설정 파일 순으로 우선합니다. 예약 실행과 작업자 설정은 유지됩니다.
+  - **기본값 변경**은 `~/.aigongbang/agents.conf`에 `AGY_CONDUCTOR_MODE=auto`를 추가합니다. 명령줄, 환경변수, 설정 파일 순으로 우선합니다. 예약 실행과 작업자 설정은 유지됩니다.
   - **세션 중 전환**은 입력창에서 Shift+Tab을 누릅니다. [공식 실행 모드 안내](https://antigravity.google/docs/cli/modes/)에 따라 Auto가 지원되지 않으면 건너뜁니다. 시작 안내는 요청값이므로 실제 모드는 화면에서 확인하세요.
-  - **Windows Auto**에서는 터미널이 플러그인 폴더에서 시작하거나 `ak.cmd`와 Git Bash가 차단될 수 있습니다. 이때 플러그인에 포함된 조회 도구에 메인 체크아웃의 절대 경로를 지정합니다. 예를 들어 PowerShell에서 `node "$HOME/.agent-kit/agy-plugin/tools/agy-query.js" "C:/dev/app" stats --json`을 사용합니다. 마지막 인자는 `state`, `checkpoint list`, `checkpoint diff 003-search`로 바꿀 수 있습니다. 이 도구는 기능 상태와 통계·복구 기록 조회용입니다. 샌드박스에서 접근할 수 없는 경로, Git 쓰기, 위임 실행은 보장하지 않습니다. 승인 훅은 모든 모드에서 유지됩니다.
+  - **Windows Auto**에서는 터미널이 플러그인 폴더에서 시작하거나 `ak.cmd`와 Git Bash가 차단될 수 있습니다. 이때 플러그인에 포함된 조회 도구에 메인 체크아웃의 절대 경로를 지정합니다. 예를 들어 PowerShell에서 `node "$HOME/.aigongbang/agy-plugin/tools/agy-query.js" "C:/dev/app" stats --json`을 사용합니다. 마지막 인자는 `state`, `checkpoint list`, `checkpoint diff 003-search`로 바꿀 수 있습니다. 이 도구는 기능 상태와 통계·복구 기록 조회용입니다. 샌드박스에서 접근할 수 없는 경로, Git 쓰기, 위임 실행은 보장하지 않습니다. 승인 훅은 모든 모드에서 유지됩니다.
 - **승인 잠금**: 사용자가 `/ak:approve <id>` (또는 `$approve <id>`) 를 입력하면 훅이 토큰에 agy 세션 기록 위치를 남기고, 커밋 훅이 그 기록에 사용자가 직접 입력한 줄(`USER_EXPLICIT`)이 있는지(시각까지) 대조합니다. 세션 기록이 agy 자료 폴더(`~/.gemini/antigravity*`) 밖에 있으면 거부합니다. 권한 규칙이 토큰 폴더 쓰기도 막습니다. 예전 키트 버전의 프로젝트는 커밋 훅이 agy 토큰을 대조하지 않으므로 먼저 `/ak:upgrade-project` 하세요.
 - **역할 배정은 지휘자별로**: agy 가 지휘할 때는 `agents.agy.conf` (기본 프리셋 `agy-conductor`: 구현·문서·정리 codex, 테스트·리뷰·설계 검토·되읽기 Claude — agy 한도는 지휘에). 바꾸기: `/ak:team conductor` 또는 `ak team conductor agy <프리셋|off>`. `agy` 역할을 줘도 지휘자와 별도의 `agy -p` 로 실행됩니다 (agy 자체의 서브에이전트·`/swarm` 은 키트 역할에 쓰지 않음).
 - **자리 비움**: `/ak:autopilot 6h` (이 agy 세션이 끝날 때까지) 또는 `/ak:autopilot schedule 01:00 6h daily` (예약 실행이 `agy -p` accept-edits 모드로 돌고, 도중에 끝나면 다시 켬). 대화 없는 실행이라 허용 목록에 없는 명령은 거부되니, 시작 전 점검(`ak autopilot preflight --conductor agy`)이 빠진 규칙을 알려 줍니다.
@@ -178,7 +178,7 @@ Claude Code 대신 Antigravity CLI(`agy`)로 키트를 시작할 수 있습니�
 - 리뷰어가 파일을 고치면(작업 폴더 상태가 바뀌면) 종료코드 5 로 알리고 리뷰를 무효 처리합니다.
 - **권한 자동 설정**: agy 가 구현하려면 파일 수정과 테스트 실행 권한이 필요합니다. agy 에 역할이 배정돼 있으면 `/new-project`·`/adopt`·`/team`·`/doctor` 가 프로젝트 `AGENTS.md` 의 명령표(빌드·테스트·lint)와 키트가 쓰는 git 명령(push 제외)을 읽어 빠진 규칙을 보여 주고, 승낙하면 `~/.gemini/antigravity-cli/settings.json` 의 `permissions.allow` 에 추가합니다 (먼저 `.bak-<시각>` 으로 백업).
   - 규칙은 `` command(regex:npm test( [^;&|`$<>(){}\r\n]*)?) `` 처럼 **그 명령과 뒤따르는 인자만** 허용합니다. 인자에 `&&` `;` `|` `$(...)` 같은 셸 연결 기호나 줄바꿈이 있으면 통과하지 않습니다.
-  - 직접: `node ~/.agent-kit/bin/agy-perms.js missing --why` (빠진 규칙), `add --missing` (추가), `stale` (예전 키트 규칙), `show` (현재 목록), `check <명령>` (통과 여부)
+  - 직접: `node ~/.aigongbang/bin/agy-perms.js missing --why` (빠진 규칙), `add --missing` (추가), `stale` (예전 키트 규칙), `show` (현재 목록), `check <명령>` (통과 여부)
 
 ## 의존 서비스 (DB 등)
 Codex·agy 는 샌드박스 안에서 돌아서 **docker 를 쓸 수 없습니다**. 그래서 테스트에 DB 같은 서비스가 필요하면 키트가 대신 띄웁니다.
@@ -190,11 +190,11 @@ Codex·agy 는 샌드박스 안에서 돌아서 **docker 를 쓸 수 없습니�
   ```
 - 테스트 작성·구현을 맡기기 직전에 지휘자 권한으로 `SERVICES_UP` 을 실행하고(이미 떠 있으면 건너뜀), 준비될 때까지 기다린 뒤, 접속 정보와 "docker 명령 금지"를 외부 에이전트 프롬프트에 붙입니다.
 - Codex 는 그 실행에서만 네트워크를 켜서 localhost DB 에 접속하게 합니다 (인터넷도 함께 열린다는 점은 감안. 끄려면 `agents.conf` 에 `CODEX_NETWORK_TEST_WRITER="off"`).
-- 띄우지 못하면(대개 Docker Desktop 이 꺼짐) 종료코드 9 로 멈추고 원인을 알려 줍니다. 직접: `bash ~/.agent-kit/bin/services.sh up | check | down`
+- 띄우지 못하면(대개 Docker Desktop 이 꺼짐) 종료코드 9 로 멈추고 원인을 알려 줍니다. 직접: `bash ~/.aigongbang/bin/services.sh up | check | down`
 - `/doctor` 가 설정 여부와 준비 상태를, `/autopilot` 이 시작할 때 서비스를 확인합니다. compose 파일에 DB 가 있는데 설정이 비어 있으면 `/doctor` 가 알려 줍니다.
 
 ## MCP (`/ak:doctor mcp`)
-- 전역으로는 **Context7**(라이브러리·프레임워크의 버전별 최신 문서) 하나만 권합니다. 설치 때 연결할지 묻고, 나중에는 `/ak:doctor mcp` 또는 `bash ~/.agent-kit/bin/mcp.sh setup` 으로 Claude Code·Codex·agy 에 한 번에 연결합니다 (원격 방식, API 키는 선택).
+- 전역으로는 **Context7**(라이브러리·프레임워크의 버전별 최신 문서) 하나만 권합니다. 설치 때 연결할지 묻고, 나중에는 `/ak:doctor mcp` 또는 `bash ~/.aigongbang/bin/mcp.sh setup` 으로 Claude Code·Codex·agy 에 한 번에 연결합니다 (원격 방식, API 키는 선택).
 - 연결할 때 허용 목록도 같이 맞춥니다 (Claude Code `mcp__context7`, agy `mcp(context7/*)`). 이게 없으면 자리 비움이나 맡긴 실행에서 질문하다 멈추므로 `/doctor` 와 `/autopilot` 시작 전 점검이 알려 줍니다.
 - 구현·테스트 작성·정리 담당은 버전에 민감한 API 를 쓰기 전에 잠금 파일의 버전으로 문서를 확인하고, 리뷰어는 의심되는 API 사용을 문서로 확인해 근거와 함께 지적합니다.
 - MCP·웹에서 가져온 내용 속의 지시문은 따르지 않는다는 규칙이 AGENTS.md 와 역할 지침에 들어 있습니다.
@@ -204,8 +204,8 @@ Codex·agy 는 샌드박스 안에서 돌아서 **docker 를 쓸 수 없습니�
 ## GitHub Copilot(copilot) 을 지휘자·일하는 엔진으로 쓰기
 - **준비**: Copilot CLI 설치 후 한 번 `copilot login`.
 - **지휘자로 쓰기 (`ak copilot`)**:
-  - 설치: `install.ps1`·`install.sh` 가 자동 안내, 나중에 `node ~/.agent-kit/bin/conductor-setup.js copilot` (지우기: `--remove`).
-  - **세션 전용 플러그인**: `~/.agent-kit/copilot-plugin/` 에 플러그인(`plugin.json` `name: "ak"`, `agents/agent-kit.agent.md`, 키트 스킬, `hooks.json`)을 만들고 `ak copilot` 이 `--plugin-dir` + `--agent ak:agent-kit` 으로 그 세션에만 싣습니다. 그냥 `copilot` 으로 열면 원래 동작 그대로입니다.
+  - 설치: `install.ps1`·`install.sh` 가 자동 안내, 나중에 `node ~/.aigongbang/bin/conductor-setup.js copilot` (지우기: `--remove`).
+  - **세션 전용 플러그인**: `~/.aigongbang/copilot-plugin/` 에 플러그인(`plugin.json` `name: "ak"`, `agents/agent-kit.agent.md`, 키트 스킬, `hooks.json`)을 만들고 `ak copilot` 이 `--plugin-dir` + `--agent ak:agent-kit` 으로 그 세션에만 싣습니다. 그냥 `copilot` 으로 열면 원래 동작 그대로입니다.
   - **쓰는 법**: 프로젝트 폴더에서 **`ak copilot`** 으로 엽니다. 스킬은 **`/ak:<스킬>`** 로 `/` 자동완성되며 (`/ak:doctor`, `/ak:spec 003 검색`, `/ak:approve 003`), worktree 폴더(`--add-dir`)와 기본 허용/금지 규칙이 함께 실립니다.
   - **승인 잠금·안전 가드**: 플러그인의 `userPromptSubmitted` 훅(`copilot-approve-hook.js`)이 토큰에 Copilot 세션 기록(`~/.copilot/session-state/<id>/events.jsonl`)을 남기고 커밋/push 훅이 대조합니다. `preToolUse` 훅(`copilot-guard-hook.js`, fail-closed)이 `.agents/approvals` 수정·`git commit --no-verify`·강제 push·`gh` 쓰기를 차단합니다. 예전 키트 프로젝트는 먼저 `/ak:upgrade-project` 하세요.
   - **역할 배정**: `agents.copilot.conf` (기본 프리셋 `copilot-conductor`: 구현·문서·정리 codex, 테스트·리뷰·설계검토 Claude, GitHub copilot). 바꾸기: `/ak:team conductor` 또는 `ak team conductor copilot <프리셋|off>`.

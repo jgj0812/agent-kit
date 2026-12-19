@@ -3,9 +3,9 @@
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # ak — 키트 도구 실행기. 어느 지휘자(Claude Code·Codex·Antigravity·Copilot)나 어느 셸(Git Bash·PowerShell)에서도 같은 모양으로 부른다.
 #   ak                           (터미널에서) 엔진 선택지 창(↑↓·Enter)으로 키트 시작 → ak claude·ak codex·ak agy·ak copilot
-#   ak <도구> [인자...]          = bash ~/.agent-kit/bin/<도구>.sh [인자...]  또는  node ~/.agent-kit/bin/<도구>.js [인자...]
+#   ak <도구> [인자...]          = bash ~/.aigongbang/bin/<도구>.sh [인자...]  또는  node ~/.aigongbang/bin/<도구>.js [인자...]
 #   ak bg <도구> [인자...]       백그라운드로 시작하고 바로 돌아온다 (지휘자가 기다리는 동안 다른 일을 할 수 있게)
-#                                → "작업 번호" 출력. 기록: ~/.agent-kit/state/bg/<번호>.{log,rc}
+#                                → "작업 번호" 출력. 기록: ~/.aigongbang/state/bg/<번호>.{log,rc}
 #   ak wait <번호|결과파일> [초]   끝날 때까지 최대 N초(기본 600) 기다리고 상태를 출력
 #                                종료코드: 끝났으면 그 작업의 종료코드, 아직이면 124 (다시 wait 하면 된다)
 #   ak which                     키트 위치·버전
@@ -42,7 +42,7 @@ case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; e
 #   키트 규칙·스킬은 이렇게 연 세션에만 실린다. 그냥 claude·codex·agy·copilot 으로 열면 키트 없이 원래 동작 그대로.
 # Windows PowerShell 에서는 같은 폴더의 ak.cmd 가 Git Bash 로 이 파일을 실행한다.
 set -u
-KIT_DIR="${AGENT_KIT_HOME:-$HOME/.agent-kit}"
+KIT_DIR="${AGENT_KIT_HOME:-$HOME/.aigongbang}"
 BIN="$KIT_DIR/bin"
 BG="$KIT_DIR/state/bg"
 tool="${1:-}"; shift || true
@@ -57,7 +57,7 @@ run_tool() {   # $1 도구 이름
   [[ "$t" =~ ^[a-z0-9-]+$ ]] || { echo "ak: 도구 이름이 올바르지 않음: $t" >&2; return 2; }
   if [[ -f "$BIN/$t.sh" ]]; then bash "$BIN/$t.sh" "$@"
   elif [[ -f "$BIN/$t.js" ]]; then node "$BIN/$t.js" "$@"
-  else echo "ak: 그런 도구가 없습니다: $t  (ls ~/.agent-kit/bin)" >&2; return 2; fi
+  else echo "ak: 그런 도구가 없습니다: $t  (ls ~/.aigongbang/bin)" >&2; return 2; fi
 }
 
 # 지휘자 시작 공통: 키트 규칙·스킬을 싣는 인자(conductor-launch.js), worktree 폴더, PowerShell 용 출력
@@ -95,12 +95,12 @@ pick_engine() {
     e="${E[i]}"; why=""
     if [[ $e == claude ]]; then command -v claude >/dev/null 2>&1 || why="설치 안 됨"
     else bash "$BIN/delegate.sh" --which "$e" >/dev/null 2>&1 || command -v "$e" >/dev/null 2>&1 || why="설치 안 됨"; fi
-    [[ -z "$why" ]] && ! node "$BIN/conductor-launch.js" "$e" >/dev/null 2>&1 && why="준비 안 됨 — node ~/.agent-kit/bin/conductor-setup.js $e"
+    [[ -z "$why" ]] && ! node "$BIN/conductor-launch.js" "$e" >/dev/null 2>&1 && why="준비 안 됨 — node ~/.aigongbang/bin/conductor-setup.js $e"
     items+=("$e|${N[i]}|$why")
   done
   local n=0; for e in "${items[@]}"; do [[ "$e" == *"|" ]] && n=$((n+1)); done   # 이유가 빈 항목 = 고를 수 있음
   (( n )) || { printf '  %s\n' "${items[@]}" >&2; echo "ak: 시작할 수 있는 엔진이 없습니다 — /doctor 또는 install.ps1 다시 실행" >&2; exit 3; }
-  PICK="$(node "$BIN/ak-menu.js" "agent-kit $(tr -d '\r\n' 2>/dev/null < "$KIT_DIR/VERSION") — 어느 엔진으로 키트를 시작할까요?" "$last" "${items[@]}")"; rc=$?
+  PICK="$(node "$BIN/ak-menu.js" "AI공방 $(tr -d '\r\n' 2>/dev/null < "$KIT_DIR/VERSION") — 어느 엔진으로 키트를 시작할까요?" "$last" "${items[@]}")"; rc=$?
   (( rc == 1 )) && exit 0
   (( rc == 0 )) && [[ -n "$PICK" ]] || exit 2
   mkdir -p "$KIT_DIR/state" && echo "$PICK" > "$KIT_DIR/state/ak-last"

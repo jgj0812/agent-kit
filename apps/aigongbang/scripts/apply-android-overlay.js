@@ -69,11 +69,15 @@ if (!gradle.includes('com.squareup.okhttp3:okhttp:')) {
   gradle = gradle.replace(/dependencies\s*\{/, 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")');
 }
 gradle = gradle.replace(/rootDirRel\s*=\s*"\.\.\/\.\.\/\.\.\/"/, 'rootDirRel = "../../../../"');
+const oldKey = 'file(System.getProperty("user.home") + "/.agent-kit/android-keystore.properties")';
+const newKey = oldKey.replace('.agent-kit/', '.aigongbang/');
+if (!gradle.includes(newKey)) gradle = gradle.replace(oldKey, newKey + ',\n        ' + oldKey);
 if (!gradle.includes('keystorePropsFile')) {
   const signingBlock = [
     '    val keystorePropsFile = listOf(',
     '        file("keystore.properties"),',
-    '        file(System.getProperty("user.home") + "/.agent-kit/android-keystore.properties")',
+    '        ' + newKey + ',',
+    '        ' + oldKey,
     '    ).firstOrNull { it.exists() }',
     '    if (keystorePropsFile != null) {',
     '        val keystoreProps = Properties().apply {',

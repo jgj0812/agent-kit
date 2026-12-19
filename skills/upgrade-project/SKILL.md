@@ -5,15 +5,15 @@ description: 사용자가 "프로젝트 키트 올려 줘", "프로젝트 업그
 
 # /upgrade-project — 프로젝트를 새 키트로 올리기
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다.
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 를 따른다.
 ```bash
-U="bash $HOME/.agent-kit/bin/upgrade-project.sh"
+U="bash $HOME/.aigongbang/bin/upgrade-project.sh"
 ```
 
 ## 0. 준비
 - 메인 체크아웃의 메인 브랜치에서 한다 (worktree 안이면 메인 체크아웃 경로로 옮겨 실행). 스크립트가 아니면 거부한다.
 - 키트 관리 파일에 커밋 안 된 변경이 있으면 스크립트가 거부한다. 그 변경을 보여 주고 커밋할지 되돌릴지 사용자에게 묻는다.
-- `bash ~/.agent-kit/bin/journal.sh - upgrade-project "시작"`
+- `bash ~/.aigongbang/bin/journal.sh - upgrade-project "시작"`
 
 ## 1. 계획 보여 주기
 `$U` (바꾸지 않고 계획만). 결과를 사용자에게 정리해 보여 준다:
@@ -32,7 +32,7 @@ U="bash $HOME/.agent-kit/bin/upgrade-project.sh"
 - 훅 파일(`.githooks/*`, `.agents/hooks/*`)과 `.claude/settings.json` 은 편집 승인을 묻는 설정이 있을 수 있다. 사용자가 승인하면 된다.
 
 ## 3. 확인 항목 처리
-- `AGENTS.md`·`specs/PRODUCT.md` 에 새로 생긴 절이 있으면, 템플릿의 그 절(`~/.agent-kit/templates/project/` 의 같은 파일)과 이 프로젝트에 맞게 채운 안을 보여 주고 추가할지 묻는다. `{{...}}` 자리는 실제 값으로 채우거나, 모르면 사용자에게 묻는다. `PRODUCT.md` 의 `## 의도` 처럼 인터뷰가 필요한 절은 채우지 말고 빈 절만 넣은 뒤, 원하면 `/interview` 로 채울 수 있다고 알린다.
+- `AGENTS.md`·`specs/PRODUCT.md` 에 새로 생긴 절이 있으면, 템플릿의 그 절(`~/.aigongbang/templates/project/` 의 같은 파일)과 이 프로젝트에 맞게 채운 안을 보여 주고 추가할지 묻는다. `{{...}}` 자리는 실제 값으로 채우거나, 모르면 사용자에게 묻는다. `PRODUCT.md` 의 `## 의도` 처럼 인터뷰가 필요한 절은 채우지 말고 빈 절만 넣은 뒤, 원하면 `/interview` 로 채울 수 있다고 알린다.
 
 ## 4. 마무리
 - 검증: `bash -n .githooks/pre-commit .githooks/post-commit .githooks/pre-push .agents/hooks/record-approval.sh`, `node -e "JSON.parse(require('fs').readFileSync('.claude/settings.json','utf8'))"`, `git config core.hooksPath` 가 `.githooks` 인지.
@@ -42,4 +42,4 @@ U="bash $HOME/.agent-kit/bin/upgrade-project.sh"
   - `.claude/settings.json` 이 바뀌었으면 Claude Code 를 다시 시작해야(`ak claude`) 적용된다.
   - agy 에 배정된 역할이 있으면 `/doctor` 로 권한을 확인할지 제안한다.
   - 이번 업그레이드로 `GITHUB_FLOW` 가 새로 생겼고(`off`) 원격(origin)이 있으면, 켤지(`solo`·`team`) **AskUserQuestion** 으로 한 번 묻는다. 켜면 `/github mode <값>` 절차 (별도 커밋).
-- `bash ~/.agent-kit/bin/journal.sh - upgrade-project "완료: <버전>"`
+- `bash ~/.aigongbang/bin/journal.sh - upgrade-project "완료: <버전>"`

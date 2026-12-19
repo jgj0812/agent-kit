@@ -2,8 +2,8 @@
 # Git 의 usr\bin\bash.exe 를 바로 실행하면 PATH 에 /usr/bin 이 없어 tr·sed 같은 기본 명령을 못 찾는다 → 보충
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # Herdr 패널 모드 점검: Claude Code 안에서 실행해야 Claude Code 가 받는 환경을 그대로 확인할 수 있다.
-#   Claude Code 에게:  "bash ~/.agent-kit/bin/herdr-check.sh 실행해서 결과 보여줘"
-[[ -f "$HOME/.agent-kit/agents.conf" ]] && source <(tr -d '\r' < "$HOME/.agent-kit/agents.conf")
+#   Claude Code 에게:  "bash ~/.aigongbang/bin/herdr-check.sh 실행해서 결과 보여줘"
+[[ -f "$HOME/.aigongbang/agents.conf" ]] && source <(tr -d '\r' < "$HOME/.aigongbang/agents.conf")
 source "$(dirname "$0")/env.sh"
 source "$(dirname "$0")/delegate-herdr.sh"
 # 사용: herdr-check.sh [--placement split|agents-tab|new-tab|child]   (Herdr App 에서 자식 터미널 배치 방식 시험)
@@ -61,7 +61,7 @@ echo "2) herdr CLI"
 command -v herdr >/dev/null || { echo "   ✖ herdr 명령을 PATH 에서 찾지 못했습니다."; exit 1; }
 echo "   $(herdr --version 2>&1 | head -1)"
 echo "3) 패널 목록 (api snapshot 에서 찾은 id)"
-[[ -f "$HOME/.agent-kit/agents.conf" ]] && source <(tr -d '\r' < "$HOME/.agent-kit/agents.conf")
+[[ -f "$HOME/.aigongbang/agents.conf" ]] && source <(tr -d '\r' < "$HOME/.aigongbang/agents.conf")
 source "$(dirname "$0")/env.sh"
 PANE_RE="$(printf '%s' "$HERDR_PANE_ID" | sed -E 's/[][\\.^$*+?(){}|]/\\&/g; s/[0-9]+/[0-9]+/g')"
 IDS="$(herdr api snapshot 2>/dev/null | grep -oE "\"($PANE_RE|[A-Za-z0-9_-]+:p[0-9]+)\"" | tr -d '"' | sort -u)"

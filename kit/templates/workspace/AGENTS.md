@@ -1,7 +1,7 @@
 # AGENTS.md
 
 이 파일은 이 작업 폴더에서 일하는 모든 에이전트(Claude Code, Codex 등)의 공통 지침이다.
-이 폴더는 agent-kit 로 관리하는 **작업 폴더**다 (프로그램 개발이 아님). 일은 `/ak:task` 로 시작하고, 작업 유형(번역·기획서·보고서)마다 `~/.agent-kit/reference/playbooks/<유형>/PLAYBOOK.md` 절차를 따른다. 키트 규칙과 스킬은 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 으로 연 세션에만 실린다. 지시에 그 규칙이 없고 프롬프트가 `ROLE:` 로 시작하지도 않는데 사용자가 키트 작업을 요청하면, `ak claude`(또는 다른 엔진)로 다시 열라고 한 줄 알린다.
+이 폴더는 AI공방으로 관리하는 **작업 폴더**다 (프로그램 개발이 아님). 일은 `/ak:task` 로 시작하고, 작업 유형(번역·기획서·보고서)마다 `~/.aigongbang/reference/playbooks/<유형>/PLAYBOOK.md` 절차를 따른다. 키트 규칙과 스킬은 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 으로 연 세션에만 실린다. 지시에 그 규칙이 없고 프롬프트가 `ROLE:` 로 시작하지도 않는데 사용자가 키트 작업을 요청하면, `ak claude`(또는 다른 엔진)로 다시 열라고 한 줄 알린다.
 
 ## 작업 폴더 정보
 - 이름: {{PROJECT_NAME}}

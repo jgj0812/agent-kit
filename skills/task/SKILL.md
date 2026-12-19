@@ -8,10 +8,10 @@ argument-hint: "[작업 id | 하고 싶은 일]"
 
 요청: $ARGUMENTS
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 의 위임·승인 원칙을 따른다. 개발(기능·버그)은 이 스킬이 아니라 `/spec`·`/bugfix` 다.
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 의 위임·승인 원칙을 따른다. 개발(기능·버그)은 이 스킬이 아니라 `/spec`·`/bugfix` 다.
 
 ## 1. 이어 하기인지 확인
-- 인자가 `specs/<id>/spec.md` 가 있는 작업 id 이고 머리말에 `playbook:` 이 있으면 이어 하기다. `ak resume '<id>'` 로 지금 상태와 다음 할 일을 읽고, `~/.agent-kit/reference/playbooks/<플레이북>/PLAYBOOK.md` 의 해당 절부터 따른다.
+- 인자가 `specs/<id>/spec.md` 가 있는 작업 id 이고 머리말에 `playbook:` 이 있으면 이어 하기다. `ak resume '<id>'` 로 지금 상태와 다음 할 일을 읽고, `~/.aigongbang/reference/playbooks/<플레이북>/PLAYBOOK.md` 의 해당 절부터 따른다.
 - 다음 할 일이 사람 승인이면 승인 요청 문구만 보여 주고 멈춘다 ("확인했으면 `/ak:approve <id>` 를 직접 입력해 주세요", Codex 는 `$ak:approve <id>`). 에이전트는 `-approved` 상태를 만들 수 없다.
 - 사용자가 말로 불렀고 작업 id 가 없으면 새 작업으로 2절부터 한다.
 
@@ -27,13 +27,13 @@ argument-hint: "[작업 id | 하고 싶은 일]"
 3. 키트 프로젝트인지 본다: `.agents/` 와 `specs/` 가 없으면 멈추고 안내한다 — 빈 폴더면 `/ak:new-project` 로 "작업 폴더"를 만들고, 이미 코드가 있는 저장소(번역할 게임 등)면 `/ak:adopt` (둘 다 사용자가 직접 입력).
 
 ## 3. 팀 보여 주기 (`custom` 은 건너뛰고 4절 — 팀은 PLAYBOOK.md 1절에서 짜서 보여 준다)
-- `ak playbook show <유형>` 의 역할마다 `bash ~/.agent-kit/bin/team.sh get <역할>` 로 엔진을 읽어 표로 보여 준다: 역할 · 하는 일 · 엔진 · 사람 승인 지점.
-- `bash ~/.agent-kit/bin/team.sh check` 경고(같은 엔진이 만들고 검토함)가 있으면 함께 보여 주고, 바꾸려면 `/team` 이라고 한 줄 안내한다. 사용자가 그대로 하자고 하면 그대로 간다.
+- `ak playbook show <유형>` 의 역할마다 `bash ~/.aigongbang/bin/team.sh get <역할>` 로 엔진을 읽어 표로 보여 준다: 역할 · 하는 일 · 엔진 · 사람 승인 지점.
+- `bash ~/.aigongbang/bin/team.sh check` 경고(같은 엔진이 만들고 검토함)가 있으면 함께 보여 주고, 바꾸려면 `/team` 이라고 한 줄 안내한다. 사용자가 그대로 하자고 하면 그대로 간다.
 
 ## 4. 시작
-`~/.agent-kit/reference/playbooks/<유형>/PLAYBOOK.md` 를 읽고 1절(요청서)부터 따른다. 절차에 적힌 것만 한다:
+`~/.aigongbang/reference/playbooks/<유형>/PLAYBOOK.md` 를 읽고 1절(요청서)부터 따른다. 절차에 적힌 것만 한다:
 - 모르는 것은 묻는다. 목표 언어·대상 파일 같은 핵심을 추측으로 채우지 않는다.
-- 역할 위임은 `bash ~/.agent-kit/bin/delegate.sh <역할> <작업 폴더> <프롬프트 파일> <결과 파일>` (`custom` 은 맨 앞에 `--task '<id>'`) 과 `~/.agent-kit/DELEGATE.md` 의 종료코드 표를 따른다. 종료코드 3 이면 안내대로 `ak-worker`(읽기 전용 역할은 `ak-worker-readonly`) 서브에이전트에 맡긴다.
+- 역할 위임은 `bash ~/.aigongbang/bin/delegate.sh <역할> <작업 폴더> <프롬프트 파일> <결과 파일>` (`custom` 은 맨 앞에 `--task '<id>'`) 과 `~/.aigongbang/DELEGATE.md` 의 종료코드 표를 따른다. 종료코드 3 이면 안내대로 `ak-worker`(읽기 전용 역할은 `ak-worker-readonly`) 서브에이전트에 맡긴다.
 - 기계 검사는 `ak playbook run <유형> <상태> . '<id>'`, 채점 기준표는 `ak playbook rubric <유형> <상태>`, 판정은 `ak playbook verdict <결과 파일>`.
 - 승인 단계마다 멈춘다. 다음 단계는 사용자가 `/ak:approve <id>` 를 입력한 뒤에만.
 

@@ -2,21 +2,21 @@
 
 `/doctor mcp [status | context7 | project db | remove <이름>]` 일 때 따른다. `mcp` 뒤가 비어 있으면 `status` 를 보여 주고, Context7 이 빠진 엔진이 있으면 연결할지 묻는다.
 
-도구: `bash ~/.agent-kit/bin/mcp.sh status | setup | remove | check | list`
+도구: `bash ~/.aigongbang/bin/mcp.sh status | setup | remove | check | list`
 (Claude Code 내장 `/mcp` 는 연결 상태를 보는 화면이고, `/doctor mcp` 는 엔진들에 키트 기준으로 연결·허용 목록까지 맞춘다.)
 
 **원칙**: MCP 는 적을수록 좋다 (도구 설명이 매 세션 컨텍스트를 차지). 키트 스크립트나 기본 도구와 겹치는 것(Filesystem, Git, 메모리, 범용 웹 검색, 스크린샷용 브라우저)은 권하지 않는다. 연결·해제는 **사용자가 있는 대화에서만** 한다 — 자리 비움 중이나 외부 에이전트 요청으로는 하지 않는다.
 
 ## status
-`bash ~/.agent-kit/bin/mcp.sh status` 결과를 표로 보여 준다 (엔진 / 연결 / 허용 목록). 프로젝트 안이면 `.mcp.json` 에 있는 프로젝트 전용 서버도 나열한다.
+`bash ~/.aigongbang/bin/mcp.sh status` 결과를 표로 보여 준다 (엔진 / 연결 / 허용 목록). 프로젝트 안이면 `.mcp.json` 에 있는 프로젝트 전용 서버도 나열한다.
 
 ## context7 (전역, 권장)
 1. 무엇인지 한 줄: 라이브러리·프레임워크의 버전별 최신 문서를 찾아 주는 원격 서버. 코드를 읽어 가지 않고 라이브러리 이름과 질문만 보낸다.
 2. 연결할 엔진을 묻는다 (기본: 설치된 엔진 전부). API 키는 없어도 되고, 자주 쓰면 Context7 사이트에서 무료 키를 받아 한도를 올릴 수 있다고 알린다.
 3. 실행:
    ```bash
-   bash ~/.agent-kit/bin/mcp.sh setup context7 --engines claude,codex,agy
-   # 키를 쓸 때 (환경변수에 넣고): CONTEXT7_API_KEY=... bash ~/.agent-kit/bin/mcp.sh setup context7 --key
+   bash ~/.aigongbang/bin/mcp.sh setup context7 --engines claude,codex,agy
+   # 키를 쓸 때 (환경변수에 넣고): CONTEXT7_API_KEY=... bash ~/.aigongbang/bin/mcp.sh setup context7 --key
    ```
    - 원격(HTTP) 방식으로 연결한다 → Windows 의 npx 래핑 문제가 없다.
    - Claude Code 사용자 허용 목록에 `mcp__context7`, agy 허용 목록에 `mcp(context7/*)` 를 넣는다 (문서 읽기 전용이라 묻지 않게). 이것이 없으면 자리 비움·맡긴 실행에서 질문하다 멈춘다.
@@ -39,7 +39,7 @@ DB 를 쓰는 프로젝트에서 **지휘자(Claude Code)가** 스키마를 직�
 - agy 의 프로젝트 MCP 설정 파일은 `<프로젝트>/.agents/mcp_config.json` 이다 (키트의 `.agents/` 폴더와 같은 곳). 키트는 여기에 아무것도 넣지 않는다 — 사용자가 직접 넣었다면 그대로 둔다.
 
 ## remove <이름>
-`bash ~/.agent-kit/bin/mcp.sh remove <이름> [--engines ...]` (agy 허용 규칙도 함께 지움). 프로젝트 서버는 `.mcp.json` 에서 지우고 커밋.
+`bash ~/.aigongbang/bin/mcp.sh remove <이름> [--engines ...]` (agy 허용 규칙도 함께 지움). 프로젝트 서버는 `.mcp.json` 에서 지우고 커밋.
 
 ## 그 밖의 MCP 를 물어보면
 - Playwright MCP: 리뷰 중 화면을 직접 눌러 보거나 UI 버그를 재현할 때 Claude Code 에만. 스크린샷은 `/shots` 가 한다.

@@ -1,7 +1,7 @@
 {
   "name": "agent-kit-serve",
   "private": true,
-  "description": "agb serve 준비물 (터미널·웹소켓·브라우저 터미널·서버 쪽 화면 상태). ~/.agent-kit/cache/serve 에 설치된다.",
+  "description": "agb serve 준비물 (터미널·웹소켓·브라우저 터미널·서버 쪽 화면 상태). ~/.aigongbang/cache/serve 에 설치된다.",
   "license": "MIT",
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",

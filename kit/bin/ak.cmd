@@ -1,6 +1,6 @@
 @echo off
 rem ak - agent-kit tool runner for PowerShell / cmd (Codex conductor on Windows).
-rem Runs %USERPROFILE%\.agent-kit\bin\ak with Git Bash (not WSL bash).
+rem Runs %USERPROFILE%\.aigongbang\bin\ak with Git Bash (not WSL bash).
 setlocal
 if /i "%~1"=="update" goto prerequisites
 if /i "%~1"=="doctor" if "%~2"=="--prerequisites" goto prerequisites
@@ -30,7 +30,7 @@ exit /b %ERRORLEVEL%
 
 :prerequisites
 if not exist "%~dp0bootstrap.ps1" (
-  echo ak: Reinstall from the latest Agent Kit ZIP. 1>&2
+  echo ak: Reinstall from the latest AIgongbang ZIP. 1>&2
   exit /b 2
 )
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap.ps1" %*

@@ -1,6 +1,6 @@
 # agents.conf 설정 목록
 
-`~/.agent-kit/agents.conf` 에는 **역할 배정만** 들어 있고, 나머지는 아래 기본값으로 동작합니다.
+`~/.aigongbang/agents.conf` 에는 **역할 배정만** 들어 있고, 나머지는 아래 기본값으로 동작합니다.
 바꾸고 싶은 항목만 파일 끝에 `이름="값"` 한 줄로 더하세요. 재설치해도 이 파일은 그대로 남습니다.
 역할·모델·엔진 켜고 끄기는 직접 고치지 말고 `/team` 으로 바꿉니다 (규칙 검사와 모델 이름 확인을 거칩니다).
 
@@ -23,7 +23,7 @@
 
 엔진 뜻: `claude` = Claude Code 서브에이전트 (Codex·Antigravity·Copilot 이 지휘하면 `claude -p`), `codex` = `codex exec`, `agy` = `agy -p`, `copilot` = GitHub Copilot CLI `copilot -p` (커밋은 지휘자가 함), `custom` = `CUSTOM_<역할>_CMD` 명령.
 규칙: 테스트 작성자 ≠ 구현자 (Codex 끼리는 확인 후 허용), 리뷰어도 구현자와 다르게.
-Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지휘할 때는 `~/.agent-kit/agents.agy.conf` 의 배정이 이 파일보다 우선합니다 (`/team conductor`).
+Codex 가 지휘할 때는 `~/.aigongbang/agents.codex.conf`, Antigravity 가 지휘할 때는 `~/.aigongbang/agents.agy.conf` 의 배정이 이 파일보다 우선합니다 (`/team conductor`).
 
 ## 리뷰 뒤 정리
 

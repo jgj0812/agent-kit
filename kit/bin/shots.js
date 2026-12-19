@@ -36,7 +36,7 @@ const outPath = (shot) => {
 };
 async function browserDriver(list, setup) {
   const pw = loadPlaywright();
-  if (!pw) throw new Error('Playwright 가 없습니다 — /shots setup 으로 설치하세요 (bash ~/.agent-kit/bin/shots.sh install)');
+  if (!pw) throw new Error('Playwright 가 없습니다 — /shots setup 으로 설치하세요 (bash ~/.aigongbang/bin/shots.sh install)');
   if (!BASE) throw new Error('SHOT_URL 이 비어 있습니다 (.agents/project.conf)');
   const browser = await launchBrowser(pw);
   try {

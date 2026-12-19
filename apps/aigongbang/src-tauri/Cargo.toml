@@ -1,6 +1,6 @@
 [package]
 name = "aigongbang"
-version = "0.1.0"
+version = "0.1.1"
 description = "AI공방(agb serve) Android · PC 클라이언트"
 authors = ["agent-kit"]
 edition = "2021"

@@ -3,7 +3,7 @@
 //   ak playbook list                      내장 플레이북 목록
 //   ak playbook show <이름>               단계·관문 표
 //   ak playbook check <이름|폴더 경로>    형식과 최소 규칙 검사 (통과 0 / 위반 1 / 사용법 2)
-// 내장 플레이북은 ~/.agent-kit/reference/playbooks/<이름>/ 에 있다 (예전 ak update 가 reference 아래만 복사하므로).
+// 내장 플레이북은 ~/.aigongbang/reference/playbooks/<이름>/ 에 있다 (예전 ak update 가 reference 아래만 복사하므로).
 const fs = require('fs');
 const path = require('path');
 const roleMeta = require('./role-meta');

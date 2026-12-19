@@ -21,7 +21,7 @@ const { execFileSync } = require('child_process');
 const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
 const opt = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
-const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
+const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.aigongbang');
 const TPL = path.join(KIT, 'templates', 'project');
 const KV = (fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8') || '').trim();
 
@@ -156,7 +156,8 @@ const headings = (s) => (s.match(/^#{2,3} .+$/gm) || []).map((h) => h.replace(/\
 
 // 사용자 문서지만 키트가 쓴 줄이 그대로 남아 있으면 새 문구로 바꾸는 것들 (줄 전체가 같을 때만)
 const LINE_MIGRATIONS = {
-  'AGENTS.md': [['전역 작업 규칙(스펙 → 테스트 → 구현 → 리뷰 파이프라인)은 `~/.agent-kit/WORKFLOW.md` 를 따른다.', 4],   // 1.24: 키트 규칙은 ak 세션에만
+  'AGENTS.md': [["이 프로젝트는 agent-kit 로 관리한다. 키트 작업 규칙(`~/.agent-kit/WORKFLOW.md` — 스펙 → 테스트 → 구현 → 리뷰)과 스킬은 `ak claude`·`ak codex`·`ak agy`·`ak copilot` 으로 연 세션에만 실린다. 지시에 그 규칙이 없고 프롬프트가 `ROLE:` 로 시작하지도 않는데 사용자가 키트 작업(스펙·승인·구현 위임 등)을 요청하면, `ak claude`(또는 `ak codex`·`ak agy`·`ak copilot`)로 다시 열라고 한 줄 알린다.", 4],  // 1.110.0: 제품 이름과 설치 폴더
+    ['전역 작업 규칙(스펙 → 테스트 → 구현 → 리뷰 파이프라인)은 `~/.agent-kit/WORKFLOW.md` 를 따른다.', 4],   // 1.24: 키트 규칙은 ak 세션에만
     ['이 프로젝트는 agent-kit 로 관리한다. 키트 작업 규칙(`~/.agent-kit/WORKFLOW.md` — 스펙 → 테스트 → 구현 → 리뷰)과 스킬은 `ak claude`·`ak codex`·`ak agy` 로 연 세션에만 실린다. 지시에 그 규칙이 없고 프롬프트가 `ROLE:` 로 시작하지도 않는데 사용자가 키트 작업(스펙·승인·구현 위임 등)을 요청하면, `ak claude`(또는 `ak codex`·`ak agy`)로 다시 열라고 한 줄 알린다.', 4]],   // 1.69.7: ak copilot 추가
 };
 function migrateLines(rel, cur, tpl) {

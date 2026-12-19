@@ -107,8 +107,8 @@ Codex·Antigravity 지휘자의 승인은 [Codex](engines.md#codex-를-지휘자
 `no-change` 는 끝난 기능으로 다뤄 `ak resume`·`ak plan`·자동 작업 대기열에 나오지 않고, 이 기능에 기대는 `depends_on` 도 막지 않습니다. 다시 고치려면 `/spec <id>` 로 `draft` 부터 시작합니다. 커밋 훅은 `draft` 일 때만 `no-change` 로 닫게 하고, `no-change` 에서 스펙 승인 없이 테스트 단계로 넘어가는 것도 막습니다. `/quick` 에서 바꿀 것이 없으면 만든 `quick/` 브랜치만 지웁니다.
 
 ## 품질 기준과 리뷰 관점
-(Addy Osmani agent-skills 기반. 가져온 체크리스트와 원칙: `~/.agent-kit/reference/agent-skills/`, MIT)
-- **품질 바닥 감시**: 에이전트가 테스트를 통과시키려고 기준을 몰래 낮추는 변경을 diff 에서 기계적으로 찾습니다 — `@ts-ignore`·`eslint-disable`·`# noqa`·`#[allow(..)]` 같은 검사 끄기 주석, `todo!()`·"Not implemented"·빈 `catch {}` 같은 빈 구현, `.skip`·`.only`·`#[ignore]`, 비밀값, lint·타입·커버리지 설정 완화. 걸리면 리뷰 전에 작성자에게 되돌립니다. 직접: `bash ~/.agent-kit/bin/floor-guard.sh`
+(Addy Osmani agent-skills 기반. 가져온 체크리스트와 원칙: `~/.aigongbang/reference/agent-skills/`, MIT)
+- **품질 바닥 감시**: 에이전트가 테스트를 통과시키려고 기준을 몰래 낮추는 변경을 diff 에서 기계적으로 찾습니다 — `@ts-ignore`·`eslint-disable`·`# noqa`·`#[allow(..)]` 같은 검사 끄기 주석, `todo!()`·"Not implemented"·빈 `catch {}` 같은 빈 구현, `.skip`·`.only`·`#[ignore]`, 비밀값, lint·타입·커버리지 설정 완화. 걸리면 리뷰 전에 작성자에게 되돌립니다. 직접: `bash ~/.aigongbang/bin/floor-guard.sh`
 - **`CONSTRAINTS.md` + `/constraints`**: 프로젝트의 "머지해도 될 만큼"을 숫자와 확인 명령으로 적은 계약입니다. `/constraints` 가 스택을 읽고 한 질문씩(모두 기본값 있음) 물어 채우고, 지금 이미 실패하는 기준은 바로 강제하지 않고 "재기만 함"으로 둡니다. 구현 검증 때 `언제`가 "검증"인 명령을 실행합니다. 예외는 경로·이유·만료일과 함께 표에 적습니다. 기준을 바꾸는 것은 사용자뿐입니다.
 - **리뷰 관점**: 리뷰를 맡길 때 diff 를 보고 보안(인증·입력·쿼리·업로드), 성능(쿼리·반복·캐시), 접근성(화면 파일), 테스트 패턴(테스트 파일) 체크리스트 중 해당하는 것을 (최대 3개, `REVIEW_LENS_MAX`) 품질 바닥 결과·CONSTRAINTS.md 와 함께 프롬프트에 붙입니다. 리뷰 결과에 `## 관점별 점검` 이 생깁니다.
 - **`/review simplify` (Refactor)**: TDD 의 마지막 단계. 리뷰가 통과했고 `[정리]` 제안이 있으면 동작·테스트는 그대로 두고 정리합니다. 테스트·품질 바닥·기준을 다시 통과하지 못하면 정리를 되돌립니다. 정리가 150줄을 넘으면 한 번 더 리뷰합니다. 리뷰 직후 정리할지는 `SIMPLIFY_AFTER_REVIEW`: `ask`(기본, 자리 비움 중이면 건너뛰고 보고) / `auto` / `off`.
@@ -146,7 +146,7 @@ Codex·Antigravity 지휘자의 승인은 [Codex](engines.md#codex-를-지휘자
 | 안드로이드 / iOS | `android` / `ios` | adb / simctl 로 실행·탭·캡처 — 기본 캡처 수준 |
 
 - `/shots setup`: 앱 종류를 읽어 `SHOT_*` 값을 제안하고, 시연 데이터(`SHOT_SEED`)와 가짜 응답을 준비하고, 시험으로 한 장 찍어 보여 줍니다. 처음 한 번만.
-- Playwright 는 프로젝트가 아니라 키트 캐시(`~/.agent-kit/cache/shots`)에 설치하고, 브라우저는 이미 있는 Edge·Chrome 을 씁니다.
+- Playwright 는 프로젝트가 아니라 키트 캐시(`~/.aigongbang/cache/shots`)에 설치하고, 브라우저는 이미 있는 Edge·Chrome 을 씁니다.
 - 찍은 뒤 빈 화면·오류 화면·깨진 글자로 보이면 "확인 필요"(종료코드 10)로 알리고, 지휘자가 그림을 직접 열어 확인·다시 찍기를 합니다.
 - 직접 찍기: `/shots run`, `/shots missing`(아직 없는 것), `/shots screens S-03`(그 화면이 바뀌었을 때), `/shots check`(매뉴얼의 이미지 자리와 목록·파일 대조).
 - 실제 데이터가 찍히지 않게: 시연 데이터 명령과 `mask`(가릴 부분). 자리 비움 중에는 설치·설정 변경 없이, 이미 설정된 프로젝트에서만 찍습니다.
@@ -187,7 +187,7 @@ Codex·Antigravity 지휘자의 승인은 [Codex](engines.md#codex-를-지휘자
   - 2번 이상 반복됐거나 심각한 실수는 막을 장치를 제안합니다. **기계가 막는 장치를 우선**합니다: lint 규칙 > 테스트 > 훅·CI > `AGENTS.md` 규칙 > 리뷰 체크리스트 > 전역 규칙
   - 이미 장치를 둔 실수가 또 나면, 더 강한 장치로 올리는 안을 냅니다.
   - 적용할 번호만 고르면 반영하고, lint·테스트는 실제로 돌려서 확인합니다.
-- **전역 규칙**: 모든 프로젝트에 해당하는 교훈은 `~/.agent-kit/LOCAL.md` 에 쌓입니다. 재설치해도 유지되고, Claude Code·Codex·agy 모두 읽습니다.
+- **전역 규칙**: 모든 프로젝트에 해당하는 교훈은 `~/.aigongbang/LOCAL.md` 에 쌓입니다. 재설치해도 유지되고, Claude Code·Codex·agy 모두 읽습니다.
 - **성적표**: 기능마다 리뷰 회차·설계 변경·훅 거부·실패·교정 수가 장부에 남고, `/status` 가 추세를 한 줄로 보여 줍니다.
 - **정기 점검**: `/retro all` — 흩어진 교훈 묶기, 규칙이 너무 많아지면(30개+) 통합·정리.
 

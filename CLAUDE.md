@@ -1,9 +1,9 @@
-# agent-kit 소스 저장소 — 개발 안내 (Claude Code·Codex 공통)
+# AI공방(AIgongbang) 소스 저장소 — 개발 안내 (Claude Code·Codex 공통)
 
 이 저장소는 **키트 자체의 소스**다. 여기서 하는 일은 키트를 고치는 것이다.
 
 ## 이 저장소에서는 키트 파이프라인을 쓰지 않는다
-- 전역 규칙(`~/.agent-kit/WORKFLOW.md`)의 스펙·승인·worktree·위임 파이프라인은 **키트로 만드는 프로젝트**용이다. 이 저장소에는 적용하지 않는다: `/spec`, `/approve`, `/implement`, `delegate.sh` 위임을 쓰지 않고 직접 고친다.
+- 전역 규칙(`~/.aigongbang/WORKFLOW.md`)의 스펙·승인·worktree·위임 파이프라인은 **키트로 만드는 프로젝트**용이다. 이 저장소에는 적용하지 않는다: `/spec`, `/approve`, `/implement`, `delegate.sh` 위임을 쓰지 않고 직접 고친다.
 - 대신 아래 "바꿀 때마다"를 지킨다.
 
 ## 이어서 할 작업
@@ -12,12 +12,12 @@
 ## 구조
 | 경로 | 설치 위치 | 내용 |
 |---|---|---|
-| `kit/` | `~/.agent-kit/` | 스크립트(`bin/`), 역할 지침(`roles/`), 프리셋, 프로젝트 템플릿(`templates/project/`), `WORKFLOW.md`(ak 로 연 지휘자 세션마다 실림 — 짧게 유지), `DELEGATE.md`(위임 세부), `GITHUB.md`(작업 전 동기화·설계 확인), `CONDUCTOR-codex.md`, `CONDUCTOR-agy.md`, `CONDUCTOR-copilot.md`, `VERSION`, `KIT_CHANGES.md` |
-| `skills/` | `~/.agent-kit/skills/` → `ak claude` 용 플러그인(`~/.agent-kit/claude-plugin`), Codex 용 `~/.codex/skills/`, `ak agy` 용 플러그인(`~/.agent-kit/agy-plugin`), `ak copilot` 용 플러그인(`~/.agent-kit/copilot-plugin`) | 스킬 (`ak` 로 연 세션에만 실림, 이름은 `ak:<스킬>` 로 통일) |
+| `kit/` | `~/.aigongbang/` | 스크립트(`bin/`), 역할 지침(`roles/`), 프리셋, 프로젝트 템플릿(`templates/project/`), `WORKFLOW.md`(ak 로 연 지휘자 세션마다 실림 — 짧게 유지), `DELEGATE.md`(위임 세부), `GITHUB.md`(작업 전 동기화·설계 확인), `CONDUCTOR-codex.md`, `CONDUCTOR-agy.md`, `CONDUCTOR-copilot.md`, `VERSION`, `KIT_CHANGES.md` |
+| `skills/` | `~/.aigongbang/skills/` → `ak claude` 용 플러그인(`~/.aigongbang/claude-plugin`), Codex 용 `~/.codex/skills/`, `ak agy` 용 플러그인(`~/.aigongbang/agy-plugin`), `ak copilot` 용 플러그인(`~/.aigongbang/copilot-plugin`) | 스킬 (`ak` 로 연 세션에만 실림, 이름은 `ak:<스킬>` 로 통일) |
 | `engines/claude/agents/` | `~/.claude/agents/` | Claude 서브에이전트 |
 | `install.ps1`, `install.sh` | — | 설치. `agents.conf`·`agents.codex.conf`·`agents.agy.conf`·`agents.copilot.conf`·`LOCAL.md` 는 사용자 것이라 보존 |
 
-설치된 곳(`~/.agent-kit`, `~/.claude/agents`)을 직접 고치지 않는다 — 다음 설치 때 덮어써진다. **이 저장소를 고치고 `pwsh .\install.ps1` 로 설치해서 시험**한다.
+설치된 곳(`~/.aigongbang`, `~/.claude/agents`)을 직접 고치지 않는다 — 다음 설치 때 덮어써진다. **이 저장소를 고치고 `pwsh .\install.ps1` 로 설치해서 시험**한다.
 
 ## 바꿀 때마다
 1. `kit/VERSION` 을 올린다 (기능 추가 = 둘째 자리, 고침 = 셋째 자리).

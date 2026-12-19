@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
-# Agent Kit installer for macOS / Linux / Git Bash
+# AI공방 installer for macOS / Linux / Git Bash
 # Usage: bash install.sh [--register-codex-mcp]
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
-KIT_DIR="$HOME/.agent-kit"
+KIT_DIR="$HOME/.aigongbang"
 CLAUDE_DIR="$HOME/.claude"
 CODEX_DIR="$HOME/.codex"
 
-info() { printf '\033[36m[agent-kit]\033[0m %s\n' "$*"; }
-warn() { printf '\033[33m[agent-kit]\033[0m %s\n' "$*"; }
+info() { printf '\033[36m[AI공방]\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m[AI공방]\033[0m %s\n' "$*"; }
 
 bash "$SRC/kit/bin/prerequisites.sh" install
 if [[ " $* " == *" --check-only "* ]]; then exit 0; fi
+node "$SRC/kit/bin/install-home.js"
 snapshot=''
-if [[ -d "$KIT_DIR" ]]; then
+if [[ -f "$KIT_DIR/VERSION" ]]; then
   backup_tool="$SRC/kit/bin/install-backup.js"
   snapshot="$(node "$backup_tool" save)"
   trap 'node "$backup_tool" restore "$snapshot"' EXIT
@@ -71,20 +72,20 @@ if [[ "${*:-}" != *--no-codex-conductor* ]] && command -v codex >/dev/null 2>&1;
       read -r -p "Codex 가 선택지 창(request_user_input, 개발 중 기능)으로 질문하게 할까요? [y/N] " ans3
       [[ "$ans3" =~ ^[yY] ]] && node "$KIT_DIR/bin/conductor-setup.js" codex --choices
     fi
-  else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js codex"; fi
+  else info "건너뜀. 나중에: node ~/.aigongbang/bin/conductor-setup.js codex"; fi
 fi
-case ":$PATH:" in *":$KIT_DIR/bin:"*) ;; *) warn "ak 명령(키트 세션 시작: ak claude)을 쓰려면 PATH 에 추가: export PATH=\"\$HOME/.agent-kit/bin:\$PATH\" (~/.bashrc)";; esac
+case ":$PATH:" in *":$KIT_DIR/bin:"*) ;; *) warn "ak 명령(키트 세션 시작: ak claude)을 쓰려면 PATH 에 추가: export PATH=\"\$HOME/.aigongbang/bin:\$PATH\" (~/.bashrc)";; esac
 
 # 5-2. Antigravity(agy) 를 지휘자로도 (ak agy 용 키트 에이전트·승인 훅·권한 규칙)
 if [[ "${*:-}" != *--no-agy-conductor* ]] && command -v agy >/dev/null 2>&1; then
   ans=y; [[ -z "${CI:-}" && -t 0 ]] && ! grep -q 'agy-approve-hook.js' "$HOME/.gemini/config/hooks.json" 2>/dev/null && read -r -p "Antigravity(agy) 로도 지휘할 수 있게 설정할까요 (ak agy 용 키트 에이전트·승인 훅·안전 규칙)? [Y/n] " ans
-  if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" agy; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js agy"; fi
+  if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" agy; else info "건너뜀. 나중에: node ~/.aigongbang/bin/conductor-setup.js agy"; fi
 fi
 
 # 5-3. GitHub Copilot 을 지휘자로도 (ak copilot 용 세션 전용 플러그인 — 전역 ~/.copilot 무오염)
 if [[ "${*:-}" != *--no-copilot-conductor* ]] && command -v copilot >/dev/null 2>&1; then
   ans=y; [[ -z "${CI:-}" && -t 0 ]] && [[ ! -f "$KIT_DIR/copilot-plugin/plugin.json" ]] && read -r -p "GitHub Copilot 으로도 지휘할 수 있게 설정할까요 (ak copilot 용 세션 전용 플러그인)? [Y/n] " ans
-  if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" copilot; else info "건너뜀. 나중에: node ~/.agent-kit/bin/conductor-setup.js copilot"; fi
+  if [[ ! "$ans" =~ ^[nN] ]]; then node "$KIT_DIR/bin/conductor-setup.js" copilot; else info "건너뜀. 나중에: node ~/.aigongbang/bin/conductor-setup.js copilot"; fi
 fi
 
 # 6. Context7 MCP (라이브러리 최신 문서) — 설치된 엔진 중 빠진 곳에
@@ -101,6 +102,6 @@ if [[ -n "${snapshot:-}" ]]; then
   node "$backup_tool" discard "$snapshot"
 fi
 if [[ -z "${CI:-}" && -t 0 ]]; then AGENT_KIT_HOME="$KIT_DIR" bash "$KIT_DIR/bin/team.sh" auto || true; fi
-info "Done (agent-kit $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with ak claude/agy/copilot -> /ak:doctor (ak codex -> \$ak:doctor); existing projects: /ak:upgrade-project; new: empty folder -> ak -> /ak:new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy·ak copilot 로 시작 (그냥 claude 등은 키트 없이 원래대로)"
+info "Done (AI공방 $(cat "$KIT_DIR/VERSION" 2>/dev/null)). Check with ak claude/agy/copilot -> /ak:doctor (ak codex -> \$ak:doctor); existing projects: /ak:upgrade-project; new: empty folder -> ak -> /ak:new-project. 키트 세션은 ak(엔진 고르기) 또는 ak claude·ak codex·ak agy·ak copilot 로 시작 (그냥 claude 등은 키트 없이 원래대로)"
 
 info "감지한 엔진으로 팀 추천 보기: ak team auto"

@@ -57,11 +57,11 @@ jobs:
           export HOME="$RUNNER_TEMP/ak-home"
           mkdir -p "$HOME"
           bash agent-kit/install.sh --no-mcp --no-codex-conductor --no-agy-conductor --no-copilot-conductor
-          test "$(bash "$HOME/.agent-kit/bin/ak" version)" = "${TAG#v}"
+          test "$(bash "$HOME/.aigongbang/bin/ak" version)" = "${TAG#v}"
       - name: 릴리스 초안 생성
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --verify-tag --draft --title "Agent Kit $TAG" \
+          gh release create "$TAG" --verify-tag --draft --title "AI공방 $TAG" \
             --notes-file "dist/$TAG/notes.md" "dist/$TAG/agent-kit-${TAG#v}.zip" "dist/$TAG/SHA256SUMS.txt"

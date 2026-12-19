@@ -21,4 +21,4 @@
 - `no-change` 는 끝난 기능으로 다룬다 (`ak resume`·`ak plan`·자동 작업 대기열에서 빠지고, 이 기능에 기대는 `depends_on` 도 막지 않는다). 나중에 다시 고치려면 `/spec <id>` 로 `draft` 부터 다시 시작한다.
 
 ## 기록
-`bash ~/.agent-kit/bin/journal.sh <id> spec "변경 없음: <가|다> — <근거 한 줄>"` (id 를 지운 (가)는 생략).
+`bash ~/.aigongbang/bin/journal.sh <id> spec "변경 없음: <가|다> — <근거 한 줄>"` (id 를 지운 (가)는 생략).

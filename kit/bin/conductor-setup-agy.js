@@ -33,6 +33,7 @@ const AGY_PERMS = {
     'command(regex:.*\\bserve-attach\\b.*)',
     'command(regex:.*\\bagb(\\.cmd)?(\\s.*)?)',                                                       // agb(AI공방)는 사용자가 직접 (하위 명령 가리지 않음)
     'command(regex:.*\\.agent-kit[/\\\\]+(bin|state)[/\\\\]+serve.*)',                       // ak serve 프로그램·열쇠(local.token). 프로젝트의 serve.js 등은 막지 않음
+    'command(regex:.*\\.aigongbang[/\\\\]+(bin|state)[/\\\\]+serve.*)',                       // ak serve 프로그램·열쇠(local.token). 프로젝트의 serve.js 등은 막지 않음
     // GitHub 에 쓰는 gh 명령 (push·PR·머지는 사용자가 입력한 /push·/merge 뒤 ak github 이, 읽기는 ak github gather)
     'command(regex:gh api(\\s.*)?)',
     'command(regex:gh pr (create|merge|close|reopen|edit|comment|review|ready)(\\s.*)?)',
@@ -49,7 +50,7 @@ const AGY_OLD_RULES = [
 ];
 
 // 키트 에이전트: ak agy 가 --agent agent-kit 로 고른다. 규칙(WORKFLOW·LOCAL·CONDUCTOR-agy)과 도구 제한을 이 에이전트에만 싣는다.
-// 스킬은 ak agy 가 --add-dir ~/.agent-kit/agy-plugin 으로 실어 /ak:<스킬> 슬래시 자동완성을 제공한다.
+// 스킬은 ak agy 가 --add-dir ~/.aigongbang/agy-plugin 으로 실어 /ak:<스킬> 슬래시 자동완성을 제공한다.
 // tools 를 빼면 기본 도구(명령 실행·파일 수정·질문)가 빠지므로 직접 적는다. 없는 도구 이름이 있으면 agy 가 시작하지 못한다.
 // 하위 에이전트·swarm·run_workflow 는 넣지 않는다 (위임은 ak delegate 로). MCP 도구(context7 등)는 따로 적지 않아도 붙는다.
 const AGY_TOOLS = ['read_file', 'run_command', 'manage_task', 'update_steps', 'send_message', 'write_file', 'edit_file', 'search_web', 'ask_question'];
@@ -61,7 +62,7 @@ const AGY_PLUGIN_TOOLS = [
 ];
 
 function agyPluginMeta(ctx) {
-  return { name: 'ak', version: ctx.readVersion(), description: 'agent-kit 지휘자 스킬 (ak agy 로 연 세션에만 실림 — /ak:<스킬>)' };
+  return { name: 'ak', version: ctx.readVersion(), description: 'AI공방 지휘자 스킬 (ak agy 로 연 세션에만 실림 — /ak:<스킬>)' };
 }
 
 function agyCrossDrive(ctx) {
@@ -113,14 +114,14 @@ function agyAgentText(ctx) {
   // agy 는 에이전트 파일 기준 상대 경로만 읽는다 (절대 경로는 무시됨 — agy 1.5.28 에서 확인)
   const rel = (p) => path.relative(path.dirname(ctx.AGY_AGENT), p).replace(/\\/g, '/');
   if (agyCrossDrive(ctx)) {
-    return ['---', 'name: agent-kit', 'description: agent-kit 지휘자 (ak agy 로 시작). 키트 도구 제한을 싣는다 (규칙·스킬은 ak 플러그인이 싣는다).',
+    return ['---', 'name: agent-kit', 'description: AI공방 지휘자 (ak agy 로 시작). 키트 도구 제한을 싣는다 (규칙·스킬은 ak 플러그인이 싣는다).',
       `tools: [${AGY_TOOLS.join(', ')}]`, '---',
-      '이 세션은 `ak agy` 로 연 agent-kit 지휘자 세션이다. ak 플러그인의 규칙(WORKFLOW.md·CONDUCTOR-agy.md)을 따른다.', ''].join('\n');
+      '이 세션은 `ak agy` 로 연 AI공방 지휘자 세션이다. ak 플러그인의 규칙(WORKFLOW.md·CONDUCTOR-agy.md)을 따른다.', ''].join('\n');
   }
   const rules = AGY_RULE_FILES.filter((f) => fs.existsSync(path.join(ctx.KIT, f)));
-  return ['---', 'name: agent-kit', 'description: agent-kit 지휘자 (ak agy 로 시작). 키트 작업 규칙과 도구 제한을 싣는다.',
+  return ['---', 'name: agent-kit', 'description: AI공방 지휘자 (ak agy 로 시작). 키트 작업 규칙과 도구 제한을 싣는다.',
     `tools: [${AGY_TOOLS.join(', ')}]`, 'rules:', ...rules.map((f) => `  - ${rel(path.join(ctx.KIT, f))}`), '---',
-    '이 세션은 `ak agy` 로 연 agent-kit 지휘자 세션이다. rules 의 키트 작업 규칙(WORKFLOW.md)과 CONDUCTOR-agy.md 를 따른다.', ''].join('\n');
+    '이 세션은 `ak agy` 로 연 AI공방 지휘자 세션이다. rules 의 키트 작업 규칙(WORKFLOW.md)과 CONDUCTOR-agy.md 를 따른다.', ''].join('\n');
 }
 
 function agyAgent(ctx) {

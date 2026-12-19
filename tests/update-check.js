@@ -120,7 +120,8 @@ update('--yes');
 assert.equal(read(version),v);
 assert.equal(JSON.parse(read(plugin)).version,v);
 assert.doesNotMatch(read(calls),/gh release/, 'gh 없이 업데이트해야 하는데 gh 로 받음');
-assert.match(read(calls),/fetch https:\/\/github\.com\/jgj0812\/agent-kit\/releases\/download\/v[\d.]+\/agent-kit-[\d.]+\.zip/);
+assert.equal(fs.realpathSync(join(home,'.aigongbang')), fs.realpathSync(kit));
+assert.match(read(calls),/fetch https:\/\/github\.com\/jgj0812\/aigongbang\/releases\/download\/v[\d.]+\/agent-kit-[\d.]+\.zip/);
 const guide=join(kit,'reference','packs','documents','PACK.md');
 assert.ok(fs.existsSync(guide));
 const splitModules = [
@@ -177,9 +178,9 @@ fs.mkdirSync(zipInstall); fs.mkdirSync(zipHome);
 run(bash,['-c','unzip -q "$1"','ak',zip],{cwd:zipInstall});
 run(bash,[join(zipInstall,'agent-kit','install.sh'),'--no-mcp','--no-codex-conductor','--no-agy-conductor','--no-copilot-conductor'],{
   cwd:zipInstall,
-  env:{...env, HOME:zipHome, USERPROFILE:zipHome, AGENT_KIT_HOME:join(zipHome,'.agent-kit'),
+  env:{...env, HOME:zipHome, USERPROFILE:zipHome, AGENT_KIT_HOME:join(zipHome,'.aigongbang'),
     CODEX_HOME:join(zipHome,'.codex'), CLAUDE_CONFIG_DIR:join(zipHome,'.claude')},
 });
 assert.ok(fs.existsSync(join(zipInstall,'agent-kit','LICENSE')), '배포 ZIP 에 LICENSE 없음');
-assert.ok(fs.existsSync(join(zipHome,'.agent-kit','skills','team','SKILL.md')));
+assert.ok(fs.existsSync(join(zipHome,'.aigongbang','skills','team','SKILL.md')));
 assert.ok(fs.existsSync(join(zipHome,'.claude','agents','doc-writer.md')));

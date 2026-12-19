@@ -5,10 +5,10 @@ description: 사용자가 "구현은 claude 로", "리뷰를 agy 에게", "모�
 
 # /team — 역할·모델 배정
 
-전역 규칙 `~/.agent-kit/WORKFLOW.md` 를 따른다. 배정은 `~/.agent-kit/agents.conf` 에 저장되고, **설정 파일은 직접 고치지 말고 항상 아래 스크립트로 바꾼다** (규칙 검사와 모델 이름 확인을 거친다).
+전역 규칙 `~/.aigongbang/WORKFLOW.md` 를 따른다. 배정은 `~/.aigongbang/agents.conf` 에 저장되고, **설정 파일은 직접 고치지 말고 항상 아래 스크립트로 바꾼다** (규칙 검사와 모델 이름 확인을 거친다).
 
 ```bash
-T="bash $HOME/.agent-kit/bin/team.sh"
+T="bash $HOME/.aigongbang/bin/team.sh"
 ```
 
 ## 설치 환경에 맞추기 (`/team auto`)
@@ -17,7 +17,7 @@ T="bash $HOME/.agent-kit/bin/team.sh"
 
 ## 인자 없이 (`/team`)
 1. `$T show` 결과를 표로 보여 준다 (역할 · 엔진 · 모델 · 추론 강도). 괄호 안 모델은 역할별 지정이 없어 엔진 기본값을 쓴다는 뜻이다.
-2. `bash ~/.agent-kit/bin/usage.sh` 로 사용량을 한 줄 요약해 덧붙인다 (어느 엔진이 여유 있는지 판단 근거).
+2. `bash ~/.aigongbang/bin/usage.sh` 로 사용량을 한 줄 요약해 덧붙인다 (어느 엔진이 여유 있는지 판단 근거).
 3. 무엇을 바꿀지 **AskUserQuestion** 으로 묻는다:
    - "역할의 엔진 바꾸기" / "역할의 모델 바꾸기" / "프리셋 적용" / "지금 배정을 프리셋으로 저장"
    - "역할의 엔진 바꾸기"·"역할의 모델 바꾸기" 는 역할을 **두 단계**로 고른다. 역할 8개를 한 질문에 넣지 않는다 — 선택지 수 제한으로 뒤쪽 역할(GitHub 등)이 빠진다.
@@ -59,8 +59,8 @@ copilot 모델 고르기: Copilot CLI 는 모델 목록 명령이 없어 `$T mod
 
 ## 알릴 것
 - 바뀐 배정은 **다음에 맡기는 작업부터** 적용된다. 이미 돌고 있는 외부 실행은 원래 엔진·모델로 끝난다.
-- 진행 중인 기능이 있으면(`bash ~/.agent-kit/bin/state.sh`) 어느 단계부터 새 배정이 쓰이는지 한 줄로 알린다.
-- 어떤 역할을 `agy` 로 바꿨고 지금 폴더가 키트 프로젝트면 `~/.agent-kit/reference/agy-perms.md` 절차로 빠진 권한을 확인·추가한다 (agy 는 권한 없는 명령을 조용히 건너뛴다). 이어서 `/doctor` 로 실제 실행을 확인할지 제안한다.
+- 진행 중인 기능이 있으면(`bash ~/.aigongbang/bin/state.sh`) 어느 단계부터 새 배정이 쓰이는지 한 줄로 알린다.
+- 어떤 역할을 `agy` 로 바꿨고 지금 폴더가 키트 프로젝트면 `~/.aigongbang/reference/agy-perms.md` 절차로 빠진 권한을 확인·추가한다 (agy 는 권한 없는 명령을 조용히 건너뛴다). 이어서 `/doctor` 로 실제 실행을 확인할지 제안한다.
 - 지휘자(이 세션) 자신의 모델은 이 스킬로 바꿀 수 없다. 사용자가 원하면 지금 쓰는 엔진의 `/model` 을 쓰라고 안내한다.
 - 사용량 때문에 바꾼 거라면, 초기화 시각 이후 되돌릴 수 있게 원래 배정을 `$T preset save before-<날짜>` 로 먼저 저장할지 묻는다.
-- 아래 경우에 해당하면 `~/.agent-kit/reference/team-notes.md` 에서 그 항목을 읽고 알린다: 역할을 `copilot` 으로 바꿈 · 엔진 끄기(`disable`)·켜기 · Claude 만 남음 · 단독 구성을 새로 적용함 · Codex·agy·Copilot 지휘자용 배정을 바꿈.
+- 아래 경우에 해당하면 `~/.aigongbang/reference/team-notes.md` 에서 그 항목을 읽고 알린다: 역할을 `copilot` 으로 바꿈 · 엔진 끄기(`disable`)·켜기 · Claude 만 남음 · 단독 구성을 새로 적용함 · Codex·agy·Copilot 지휘자용 배정을 바꿈.

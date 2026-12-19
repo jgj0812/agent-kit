@@ -3,8 +3,8 @@
 case ":$PATH:" in *:/usr/bin:*) ;; *) PATH="/usr/bin:/bin:/mingw64/bin:$PATH"; export PATH ;; esac
 # agent-kit 공통 환경: node 를 PATH 에서 못 찾으면 Node 버전 관리자(fnm, nvm-windows, volta)의
 # "기본 버전" 고정 경로나 일반 설치 경로를 찾아 PATH 앞에 붙인다.
-# 사용: source ~/.agent-kit/bin/env.sh    (delegate.sh, herdr-check.sh 가 자동으로 source 한다)
-# 진단: bash ~/.agent-kit/bin/env.sh --check
+# 사용: source ~/.aigongbang/bin/env.sh    (delegate.sh, herdr-check.sh 가 자동으로 source 한다)
+# 진단: bash ~/.aigongbang/bin/env.sh --check
 
 _ak_upath() { cygpath -u "$1" 2>/dev/null || printf '%s' "$1"; }
 

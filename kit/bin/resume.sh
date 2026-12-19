@@ -83,7 +83,7 @@ while IFS=$'\t' read -r id st ty branch dirty spec_dirty reason; do
       esac
     fi
     if [[ -n "$reason" ]]; then echo "  ⚠ $reason"; hold="$reason"; else echo "  다음 단계  $next"; fi
-    echo "  절차  ~/.agent-kit/reference/playbooks/$ty/PLAYBOOK.md"
+    echo "  절차  ~/.aigongbang/reference/playbooks/$ty/PLAYBOOK.md"
     continue
   fi
   case "$st" in

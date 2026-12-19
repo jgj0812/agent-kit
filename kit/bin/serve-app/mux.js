@@ -110,6 +110,7 @@ class Mux {
     this.side = null;                      // 목록: null = 저절로, true·false = Ctrl+] b 로 정함
     this.pick = null;                      // Ctrl+] w 고르기 중인 목록 자리
     this.confirm = null;                   // 도는 셸 닫기 확인 { id }
+    this.historyView = null;               // Ctrl+] r 지난 작업자 기록 보기
     this.focus = null; this.zoom = null;
     this.prefix = false; this.help = false; this.scrollMode = false;
     this.sel = null; this.drag = null;   // 마우스 선택 { id, a:{row,col}, b:{row,col} }, 끄는 중
@@ -298,6 +299,7 @@ class Mux {
       if (t.key === 'mouse') { flush(); this._mouse(t.mouse); continue; }
       if (t.up) { if (this.swallow.has(t.id)) this.swallow.delete(t.id); else fwd += t.raw; continue; }
       if (this.help) { if (t.key !== null) { this.help = false; this.swallow.add(t.id); this.prev = []; this.schedule(); } continue; }
+      if (this.historyView) { if (t.key !== null) { this.swallow.add(t.id); this._historyKey(shortcutKey(t)); } continue; }
       if (this.scrollMode) { if (t.key !== null) { this.swallow.add(t.id); this._scrollKey(shortcutKey(t)); } continue; }
       if (this.confirm) { if (t.key !== null) { this.swallow.add(t.id); this._confirmKey(shortcutKey(t)); } continue; }
       if (this.pick !== null) { if (t.key !== null) { this.swallow.add(t.id); this._pickKey(shortcutKey(t)); } continue; }
@@ -366,10 +368,72 @@ class Mux {
       const p = this.panes.get(this.focus);
       if (!p || this._maxScroll(p) === 0) return this.flash('스크롤할 기록이 없습니다');
       this.scrollMode = true;
-    } else if (k === 'd') { this.a.detach(); }
+    } else if (k === 'r') { this._openHistory(); }
+    else if (k === 'd') { this.a.detach(); }
     else if (k === '?') { this.help = true; this.prev = []; }
     else if (k === 'esc') { /* 그만두기 */ }
     else this.flash(`모르는 키입니다 — Ctrl+] ? 도움말`);
+  }
+
+  // Ctrl+] r: 지난 작업자 기록 목록 및 출력 전문 열람
+  _openHistory() {
+    if (!this.a.listHistory) return this.flash('이 서버에서는 작업자 기록을 지원하지 않습니다');
+    Promise.resolve(this.a.listHistory(this.wsPath)).then((items) => {
+      if (this.closed) return;
+      if (!items || !items.length) { this.flash('지난 작업자 기록이 없습니다'); this.schedule(); return; }
+      this.historyView = { mode: 'list', items, idx: 0 };
+      this.prev = []; this.schedule();
+    }).catch(() => { if (!this.closed) { this.flash('작업자 기록을 불러오지 못했습니다'); this.schedule(); } });
+  }
+  _historyKey(k) {
+    const hv = this.historyView;
+    if (!hv) return;
+    if (hv.mode === 'list') {
+      if (k === 'up' || k === 'k') hv.idx = (hv.idx + hv.items.length - 1) % hv.items.length;
+      else if (k === 'down' || k === 'j' || k === '\t') hv.idx = (hv.idx + 1) % hv.items.length;
+      else if (k === '\r') {
+        const it = hv.items[hv.idx];
+        if (!it || !this.a.readHistory) return;
+        Promise.resolve(this.a.readHistory(it.id)).then((full) => {
+          if (this.closed || !this.historyView) return;
+          const text = (full && full.text) || '(출력 내용이 없습니다)';
+          const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+          this.historyView = { mode: 'text', items: hv.items, idx: hv.idx, title: (full && full.title) || it.title || it.engine, lines, scroll: Math.max(0, lines.length - Math.max(1, this.H - 2)) };
+          this.prev = []; this.schedule();
+        }).catch(() => { if (!this.closed) { this.flash('기록을 읽지 못했습니다'); this.schedule(); } });
+        return;
+      } else if (k === 'esc' || k === 'q') { this.historyView = null; }
+    } else {
+      const page = Math.max(1, this.H - 3), maxS = Math.max(0, hv.lines.length - Math.max(1, this.H - 2));
+      if (k === 'up' || k === 'k') hv.scroll = Math.max(0, hv.scroll - 1);
+      else if (k === 'down' || k === 'j') hv.scroll = Math.min(maxS, hv.scroll + 1);
+      else if (k === 'pgup') hv.scroll = Math.max(0, hv.scroll - page);
+      else if (k === 'pgdn') hv.scroll = Math.min(maxS, hv.scroll + page);
+      else if (k === 'g') hv.scroll = 0;
+      else if (k === 'G') hv.scroll = maxS;
+      else if (k === 'b' || k === '\x7f' || k === '\b') this.historyView = { mode: 'list', items: hv.items, idx: hv.idx };
+      else if (k === 'esc' || k === 'q') this.historyView = null;
+    }
+    this.prev = []; this.schedule();
+  }
+  _historyRow(y, W) {
+    const hv = this.historyView;
+    if (y === 0) {
+      const head = hv.mode === 'list' ? ` 지난 작업자 기록 (${hv.items.length}건) · ${this.wsName}` : ` 작업자 기록 · ${hv.title}`;
+      return '\x1b[0;1;37;44m' + fit(head, W) + '\x1b[0m';
+    }
+    const rowIdx = y - 1;
+    if (hv.mode === 'list') {
+      const it = hv.items[rowIdx];
+      if (!it) return ' '.repeat(W);
+      const sel = rowIdx === hv.idx;
+      const tag = it.source === 'disk' ? '[파일]' : '[닫음]';
+      const code = it.exitCode != null ? ` 코드 ${it.exitCode}` : '';
+      const line = ` ${sel ? '▶' : ' '} ${rowIdx + 1}. ${it.title || it.engine}  ${tag}${code}`;
+      return (sel ? '\x1b[0;30;46m' : '\x1b[0;37m') + fit(line, W) + '\x1b[0m';
+    }
+    const text = hv.lines[hv.scroll + rowIdx] ?? '';
+    return '\x1b[0;37m' + fit(text, W) + '\x1b[0m';
   }
 
   // 도는 셸 닫기 확인: y = 끝내기, 다른 키 = 그대로
@@ -566,7 +630,8 @@ class Mux {
   _status() {
     const W = this.W;
     let s, hot = true;
-    if (this.prefix) s = ' Ctrl+] → ←↑↓→ 칸 이동 · Tab 다음 · 1-9 칸 · c 셸 · w 작업 공간 · ( ) 이전·다음 · z 크게 · x 닫기 · b 목록 · [ 스크롤 · d 떼기 · ? 도움말';
+    if (this.prefix) s = ' Ctrl+] → ←↑↓→ 칸 이동 · Tab 다음 · 1-9 칸 · c 셸 · r 기록 · w 작업 공간 · ( ) 이전·다음 · z 크게 · x 닫기 · b 목록 · [ 스크롤 · d 떼기 · ? 도움말';
+    else if (this.historyView) s = this.historyView.mode === 'list' ? ' 지난 작업자 기록: ↑↓ 고르기 · Enter 열기 · Esc/q 닫기' : ' 기록 보기: ↑↓/PgUp/PgDn 스크롤 · g/G 맨 위·아래 · b 목록 · Esc/q 닫기';
     else if (this.scrollMode) s = ' 스크롤: ↑↓ 한 줄 · PgUp/PgDn 한 쪽 · g 맨 위 · G 맨 아래 · q 끝';
     else if (this.confirm) { const p = this.panes.get(this.confirm.id); s = ` ${p ? p.num : '?'}번 셸 칸을 끝낼까요? y = 끝내기 · 다른 키 = 그대로`; }
     else if (this.pick !== null) s = ' 작업 공간 고르기: ↑↓ 고르기 · Enter 바꾸기 · Esc 그만 ("창" = 다른 터미널 창에 떠 있음)';
@@ -613,6 +678,7 @@ class Mux {
       '  z                    고른 칸 크게 보기 / 되돌리기',
       '  x                    끝난 칸 닫기 · 도는 셸은 물어보고 끝내기 · 도는 엔진은 숨기기',
       '  c                    이 작업 공간 폴더에서 셸 칸 열기',
+      '  r                    지난 작업자 기록 보기 (닫은 칸·위임 로그)',
       '  w                    작업 공간 고르기 (↑↓ Enter)   ( )  이전·다음 작업 공간',
       '  b                    왼쪽 작업 공간 목록 펴기·접기',
       '  [                    스크롤 (↑↓ PgUp PgDn g G, q 끝)',
@@ -645,6 +711,7 @@ class Mux {
     for (let y = 0; y < H; y++) {
       let row;
       if (y === H - 1) row = this._status();
+      else if (this.historyView) row = this._historyRow(y, W);
       else if (empty && !help) {
         const i = y - ey, text = i >= 0 && i < empty.length ? empty[i] : '';
         const aw = W - off, tw = textWidth(text), pad = Math.max(0, Math.floor((aw - tw) / 2));
@@ -670,7 +737,7 @@ class Mux {
     // 고른 칸의 커서와 키 방식
     const f = this.panes.get(this.focus), r = f && this.lay.rects.get(f.id);
     let cursor = '\x1b[?25l';
-    if (f && r && !help && !this.scrollMode && !f.scroll) {
+    if (f && r && !help && !this.historyView && !this.scrollMode && !f.scroll) {
       const b = f.term.buffer.active;
       const cy = b.baseY + b.cursorY - starts.get(f.id), cx = b.cursorX;
       const hiddenCur = f.term._core && f.term._core.coreService && f.term._core.coreService.isCursorHidden;

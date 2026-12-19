@@ -151,8 +151,8 @@ async function restoreStatusChecks() {
     const initial = await request(port, 'GET', '/local/status', { headers: { 'x-ak-local': token } });
     check('서버 재시작: 아직 확인 중이면 남은 세션 수를 알려 줌', initial.json.restoring === 2 && initial.json.sessions.length === 1);
     const complete = waitForRestore({ port, token, status: initial.json });
-    const first = setTimeout(() => { sessions.create({ engine: 'codex', cwd: TMP }); restoring--; }, 50);
-    const second = setTimeout(() => { sessions.create({ engine: 'agy', cwd: TMP }); restoring--; }, 300);
+    const first = setTimeout(() => { sessions.create({ engine: 'codex', cwd: path.join(TMP, 'restore-2') }); restoring--; }, 50);
+    const second = setTimeout(() => { sessions.create({ engine: 'agy', cwd: path.join(TMP, 'restore-3') }); restoring--; }, 300);
     try {
       const final = await complete;
       check('서버 재시작: 시작 목록은 복구 완료 후 세 세션 모두 표시', final.status.restoring === 0 && final.status.sessions.length === 3);
@@ -279,7 +279,7 @@ async function promptChecks() {
   check('질문 카드: 승인할 명령·권한 내용이 없으면 터미널', !parsePrompt('codex', codexApproval.filter((l) => !l.startsWith('$'))) && !parsePrompt('claude', claudeApproval.filter((l) => !l.includes('cat sample.txt'))) && !parsePrompt('codex', codexApproval.map((l) => l.replace('run the following command', 'grant these permissions'))) && !parsePrompt('copilot', ['Do you want to run this command?', '❯ 1. Yes', '  2. No', 'Confirm with number keys or ↑↓ keys and Enter, Cancel with Esc']));
   check('질문 카드: 명령에 포함된 세로줄 문자를 보존', parsePrompt('codex', codexApproval.map((l) => l.replace('cat sample.txt', 'echo │')))?.detail.includes('echo │'));
   const ptys = [], S = new Sessions({ startPty: fakeSpawner(ptys), command: () => ({ file: 'fake', args: [] }) });
-  const one = S.create({ engine: 'codex', cwd: TMP }), two = S.create({ engine: 'claude', cwd: TMP });
+  const one = S.create({ engine: 'codex', cwd: TMP }), two = S.create({ engine: 'claude', cwd: path.join(TMP, 'prompt-two') });
   let lines = codexApproval;
   const s = S.get(one.id);
   s.scr = { visibleLines: (cb) => setImmediate(() => cb(lines)), write() {}, resize() {}, dispose() {} };
@@ -564,8 +564,8 @@ async function chatChecks() {
   const ptys = [], S = new Sessions({ conv, discoverAfter: [], startPty: fakeSpawner(ptys), command: () => ({ file: 'bash', args: [] }) });
   const claude = S.create({ engine: 'claude', cwd, baseEnv: env });
   const codexId = '01234567-89ab-cdef-0123-456789abcdef';
-  const codex = S.create({ engine: 'codex', cwd, baseEnv: env, args: ['resume', codexId] });
-  const copilot = S.create({ engine: 'copilot', cwd, baseEnv: env });
+  const codex = S.create({ engine: 'codex', cwd, run: 'plain', baseEnv: env, args: ['resume', codexId] });
+  const copilot = S.create({ engine: 'copilot', cwd, run: 'plain', baseEnv: env });
   const c = S.get(claude.id), d = S.get(codex.id), p = S.get(copilot.id);
   const cfile = path.join(env.CLAUDE_CONFIG_DIR, 'projects', conv.claudeSlug(cwd), `${c.convId}.jsonl`);
   const dfile = path.join(env.CODEX_HOME, 'sessions', '2026', '12', '19', `rollout-test-${codexId}.jsonl`);
@@ -639,19 +639,19 @@ async function chatChecks() {
     check('채팅 HTTP: 직접 친 글을 같은 터미널로 보내고 Enter', (await request(port, 'POST', route, { headers, body: { text: '좋아', revision } })).status === 200 && ptys[0].written === '좋아\r' && !ptys[1].written);
     check('채팅 HTTP: 중복 클릭 전송 거부', (await request(port, 'POST', route, { headers, body: { text: '좋아', revision } })).status === 409 && ptys[0].written === '좋아\r');
     check('채팅: 시작 훅은 다른 엔진·다른 칸 번호를 바꾸지 않음', !S.bindConversation(c.id, 'codex', codexId) && c.convId !== codexId);
-    const fresh = S.create({ engine: 'claude', cwd, baseEnv: env }); const f = S.get(fresh.id);
+    const fresh = S.create({ engine: 'claude', cwd, run: 'plain', baseEnv: env }); const f = S.get(fresh.id);
     S.setAgent(f.id, 'idle');
     const empty = chat.read(f);
     check('채팅: 첫 대화 기록을 기다리는 중에도 입력 가능', empty.waiting && (await request(port, 'GET', `/api/sessions/${f.id}/chat`, { headers })).json.inputReady === true);
     S.bindConversation(f.id, 'claude', f.convId);
     check('채팅: 시작 훅 뒤 첫 메시지 전송', (await request(port, 'POST', `/api/sessions/${f.id}/chat`, { headers, body: { text: '첫 질문', revision: empty.revision } })).status === 200 && ptys[3].written === '첫 질문\r');
-    const multi = S.create({ engine: 'claude', cwd, baseEnv: env }); const ms = S.get(multi.id);
+    const multi = S.create({ engine: 'claude', cwd, run: 'plain', baseEnv: env }); const ms = S.get(multi.id);
     ms.scr = { bracketedPaste: () => true }; S.setAgent(multi.id, 'idle'); S.chatInput(multi.id, '한 줄\n두 줄'); ms.scr = null;
     check('채팅: 여러 줄은 붙여넣기 한 번으로 전송하고 Enter', ptys[4].written === '\x1b[200~한 줄\r두 줄\x1b[201~\r');
-    const duplicate = S.create({ engine: 'claude', cwd, baseEnv: env, args: ['--resume', c.convId] });
+    const duplicate = S.create({ engine: 'claude', cwd, run: 'plain', baseEnv: env, args: ['--resume', c.convId] });
     check('채팅 HTTP: 같은 대화가 두 칸에 열려 있으면 조회 거부', (await request(port, 'GET', route, { headers })).status === 409);
     S.remove(duplicate.id);
-    const newCodex = S.create({ engine: 'codex', cwd, baseEnv: env });
+    const newCodex = S.create({ engine: 'codex', cwd, run: 'plain', baseEnv: env });
     const newId = '01234567-89ab-cdef-0123-456789abcdee';
     const own = { 'x-ak-spawn': ptys[ptys.length - 1].opts.env.AK_SERVE_SPAWN };
     const newRoute = `/api/sessions/${newCodex.id}/chat`;
@@ -680,7 +680,7 @@ async function chatChecks() {
       (await request(port, 'POST', pRoute, { headers, body: { text: 'Copilot 이어 질문', revision: pGet.json.revision } })).status === 200 && ptys[2].written === 'Copilot 이어 질문\r');
     S.setAgent(p.id, 'working');
     check('채팅 HTTP: Copilot 작업 중 입력 거부', (await request(port, 'POST', pRoute, { headers, body: { text: '대기', revision: pGet.json.revision } })).status === 409);
-    const contCopilot = S.create({ engine: 'copilot', cwd, baseEnv: env, args: ['--continue'] });
+    const contCopilot = S.create({ engine: 'copilot', cwd, run: 'plain', baseEnv: env, args: ['--continue'] });
     const contId = '11223344-5566-7788-99aa-bbccddeeff00';
     const contOwn = { 'x-ak-spawn': ptys[ptys.length - 1].opts.env.AK_SERVE_SPAWN };
     const cpHook = require('child_process').spawn(process.execPath, [path.join(KIT, 'bin', 'copilot-approve-hook.js')], { env: { ...process.env, AGENT_KIT_HOME: tempKit, AK_SERVE_SPAWN: contOwn['x-ak-spawn'], AK_SERVE_SESSION: contCopilot.id, AK_SERVE_WORKER: '' }, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
@@ -693,7 +693,7 @@ async function chatChecks() {
     check('채팅: Copilot --continue 입력 훅 연결 및 workspace.yaml 일치 검증', cpExit === 0 && S.get(contCopilot.id).chatBound && contRes.messages?.[0]?.text === '이어서 질문');
     check('채팅: Copilot sessionId 및 events.jsonl 경로에서 번호 추출', conversationId({ sessionId: contId }) === contId && conversationId({ transcriptPath: path.join(contDir, 'events.jsonl') }) === contId);
     const agyId = '22334455-6677-8899-aabb-ccddeeff0011';
-    const agy = S.create({ engine: 'agy', cwd, baseEnv: env });
+    const agy = S.create({ engine: 'agy', cwd, run: 'plain', baseEnv: env });
     const agyOwn = { 'x-ak-spawn': ptys[ptys.length - 1].opts.env.AK_SERVE_SPAWN };
     const agyRoute = `/api/sessions/${agy.id}/chat`;
     const agyWait = (await request(port, 'GET', agyRoute, { headers })).json;
@@ -740,14 +740,14 @@ async function workerChecks() {
   check('열쇠: 지휘자 세션에만 작업자 띄우기 열쇠 (환경변수)', typeof cap === 'string' && cap.length >= 30 && !/KEY|SECRET|TOKEN/.test('AK_SERVE_SPAWN'));
   check('열쇠: 기록에는 해시만 (원문 없음)', !JSON.stringify([...saved.values()]).includes(cap) && saved.get(cd.id).capHash === crypto.createHash('sha256').update(cap).digest('hex'));
   check('열쇠: 열쇠 → 그 지휘자', S.byCap(cap) && S.byCap(cap).id === cd.id && S.byCap('x'.repeat(40)) === null && S.byCap('') === null);
-  const cd2 = S.create({ engine: 'codex', cwd: TMP }); const cap2 = ptys[ptys.length - 1].opts.env.AK_SERVE_SPAWN;
+  const cd2 = S.create({ engine: 'codex', cwd: path.join(TMP, 'worker-cd2') }); const cap2 = ptys[ptys.length - 1].opts.env.AK_SERVE_SPAWN;
   check('열쇠: 지휘자마다 다름', cap2 && cap2 !== cap && S.byCap(cap2).id === cd2.id);
   const wk = S.create({ kind: 'worker', parent: cd.id, engine: 'agy', runner: '/p/.agents/runs/001-x-implementer.out.md.run.sh', title: '001-x · 구현 · agy', cwd: TMP, baseEnv: { PATH: 'p', AK_SERVE_SPAWN: cap, HERDR_PANE_ID: 'w1:p1' } });
   const wp = ptys[ptys.length - 1];
   check('작업자: runner 를 bash 로 실행', wp.args.join(' ') === '/p/.agents/runs/001-x-implementer.out.md.run.sh' && wp.file === 'bash');
   check('작업자: 열쇠를 받지 않음 (AK_SERVE_WORKER=1)', wp.opts.env.AK_SERVE_SPAWN === undefined && wp.opts.env.AK_SERVE_WORKER === '1' && wp.opts.env.AK_SERVE_SESSION === wk.id);
   check('agy 상태 알림: 지휘자 칸은 AGY_CLI_OSC7501=on, 작업자는 안 켬', cdPty.opts.env.AGY_CLI_OSC7501 === 'on' && wp.opts.env.AGY_CLI_OSC7501 === undefined);
-  const cdx = S.create({ engine: 'agy', cwd: TMP, baseEnv: { PATH: 'p', AGY_CLI_OSC7501: 'off' } });
+  const cdx = S.create({ engine: 'agy', cwd: path.join(TMP, 'worker-cdx'), baseEnv: { PATH: 'p', AGY_CLI_OSC7501: 'off' } });
   check('agy 상태 알림: 사용자가 정한 값은 그대로', ptys[ptys.length - 1].opts.env.AGY_CLI_OSC7501 === 'off');
   ptys[ptys.length - 1].end(0); S.remove && S.remove(cdx.id);
   check('작업자: 제목·부모·엔진 표시', wk.title === '001-x · 구현 · agy' && wk.parent === cd.id && wk.engine === 'agy' && wk.kind === 'worker');
@@ -764,6 +764,15 @@ async function workerChecks() {
   check('작업자: 끝나면 잠시 목록에 남음', S.get(wk.id) && S.get(wk.id).status === 'exited');
   await wait(150);
   check('작업자: 잠시 뒤 목록에서 정리', !S.get(wk.id));
+  const memHist = S.listWorkerHistory({ ws: TMP });
+  check('작업자 기록: 닫힌 작업자 화면을 메모리 기록에 보관', memHist.some((h) => h.id === `mem:${wk.id}` && h.source === 'memory'));
+  const runsDir = path.join(TMP, '.agents', 'runs');
+  fs.mkdirSync(runsDir, { recursive: true });
+  fs.writeFileSync(path.join(runsDir, '001-demo-reviewer.out.md.screen'), '\x1b[32m리뷰 통과\x1b[0m\n');
+  const withDisk = S.listWorkerHistory({ wsPaths: [TMP], ws: TMP });
+  const diskItem = withDisk.find((h) => h.source === 'disk' && h.title === '001-demo-reviewer');
+  const diskFull = diskItem && S.readWorkerHistory(diskItem.id);
+  check('작업자 기록: .agents/runs 위임 로그 파일도 함께 읽고 ANSI 제거', !!diskFull && diskFull.text === '리뷰 통과');
 
   // HTTP: /local/workers
   const LOCAL = 'L'.repeat(43);
@@ -1119,11 +1128,11 @@ async function screenChecks() {
   check('진짜 화면 상태: 스냅숏으로 지난 화면·스크롤 기록·한글이 그대로', snap && lines.some((l) => l.startsWith('줄 0 빨강 한글')) && lines.some((l) => l.startsWith('끝 커서')) && b.cursorX === 7 /* 끝(2)+공백+커(2)+서(2) */, JSON.stringify({ n: lines.length, first: lines.slice(0, 2), cx: b.cursorX, has0: lines.some((l) => l.startsWith("줄 0 ")) }));
   check('진짜 화면 상태: 출력 전체보다 작음 (화면 한 장)', snap && snap.d.length < big.length * 2);
   // 실제 headless 화면의 현재 줄로만 판단하며 엔진 자체 신호와 중복되지 않는다.
-  const c = S3.create({ engine: 'copilot', cwd: TMP, cols: 100, rows: 30 });
+  const c = S3.create({ engine: 'copilot', cwd: path.join(TMP, 'sc-cp'), cols: 100, rows: 30 });
   const cp = ptys[ptys.length - 1];
   const current = () => S3.list().find((x) => x.id === c.id).agent;
   const draw = (rows) => '\x1b[2J\x1b[H' + rows.join('\r\n');
-  const cardSession = S3.create({ engine: 'codex', cwd: TMP, cols: 100, rows: 30 });
+  const cardSession = S3.create({ engine: 'codex', cwd: path.join(TMP, 'sc-card'), cols: 100, rows: 30 });
   const cardPty = ptys.at(-1);
   cardPty.emit('\x1b]7501;state=blocked:app=codex:kind=permission\x07' + draw(['Would you like to run the following command?', '$ echo example', '› 1. Yes, proceed (y)', '  2. No, continue without running it', 'Press enter to confirm or esc to cancel']));
   const actualCard = await S3.readPrompt(cardSession.id);
@@ -1146,7 +1155,7 @@ async function screenChecks() {
   check('시작 화면: 다시 시작하면 새로 감지', current()?.state === 'blocked');
   cp2.emit('\x1b]7501;state=blocked:app=copilot:kind=permission\x07'); await wait(250);
   check('시작 화면: 엔진 자체 질문 신호가 우선', current()?.msg === '권한 확인');
-  const cdLogin = S3.create({ engine: 'codex', cwd: TMP, cols: 100, rows: 30 });
+  const cdLogin = S3.create({ engine: 'codex', cwd: path.join(TMP, 'sc-login'), cols: 100, rows: 30 });
   ptys[ptys.length - 1].emit(draw(codexLogin)); await wait(250);
   check('시작 화면: 상태 신호 없는 Codex 로그인 감지', S3.list().find((x) => x.id === cdLogin.id).agent?.msg === '로그인 필요');
   const shell = S3.create({ engine: 'shell', run: 'shell', cwd: TMP, cols: 100, rows: 30 });
@@ -1205,6 +1214,10 @@ async function runChecks() {
   const dirA = path.join(TMP, 'projA', 'sub');
   const k = S.create({ engine: 'claude', cwd: dirA, run: 'kit', from: 'terminal' });
   check('실행 종류: kit 은 ak <엔진> (기본)', k.run === 'kit' && ptys[0].args.join(' ') === 'ak claude' && k.ws === W.norm(path.join(TMP, 'projA')) && k.wsName === 'projA', JSON.stringify(k));
+  threw = false; try { S.create({ engine: 'codex', cwd: path.join(TMP, 'projA', 'sub2'), run: 'kit', from: 'web' }); } catch (e) { threw = e.status === 409 && e.existing && e.existing.id === k.id; }
+  check('지휘자 1개 제한: 같은 작업 공간에 키트 지휘자 중복 생성 거부 (409)', threw);
+  const kReuse = S.create({ engine: 'codex', cwd: path.join(TMP, 'projA', 'sub2'), run: 'kit', from: 'terminal', reuse: true });
+  check('지휘자 1개 제한: reuse=true 면 엔진이 달라도 기존 키트 지휘자 반환', kReuse.existing === true && kReuse.id === k.id && ptys.length === 1, JSON.stringify(kReuse));
   const pl = S.create({ engine: 'claude', cwd: dirA, run: 'plain', from: 'terminal', args: ['--model', 'x'], reuse: true });
   check('실행 종류: plain 은 agb __exec <엔진> (키트 없이), 같은 폴더에 키트 지휘자가 있어도 새 칸', !pl.existing && pl.run === 'plain' && ptys[1].args.join(' ') === 'agb __exec claude --model x' && ptys.length === 2, JSON.stringify(pl));
   check('실행 종류: plain 도 작업자 열쇠를 받음 (상태 알리기용)', !!ptys[1].opts.env.AK_SERVE_SPAWN && !ptys[1].opts.env.AK_SERVE_WORKER);
@@ -1213,7 +1226,7 @@ async function runChecks() {
   const other = S.create({ engine: 'claude', cwd: dirA, run: 'plain', from: 'terminal', args: [], reuse: true });
   check('같은 명령: 인자가 다르면 새 칸', !other.existing && other.id !== pl.id && ptys.length === 3);
   const noReuse = S.create({ engine: 'claude', cwd: dirA, run: 'plain', from: 'terminal', args: ['--model', 'x'] });
-  check('같은 명령: reuse 없이 부르면(ak claude) 늘 새 칸', !noReuse.existing && ptys.length === 4);
+  check('같은 명령: plain 은 reuse 없이 부르면 새 칸', !noReuse.existing && ptys.length === 4);
   ptys[1].end(0); ptys[3].end(0);   // 같은 명령으로 띄운 칸 둘 다 끝냄
   const after = S.create({ engine: 'claude', cwd: dirA, run: 'plain', from: 'terminal', args: ['--model', 'x'], reuse: true });
   check('같은 명령: 끝난 칸은 다시 쓰지 않음', !after.existing && after.id !== pl.id);
@@ -1262,7 +1275,10 @@ async function runChecks() {
   const shid = r.json && r.json.session.id;
   check('local: 셸 세션', r.status === 200 && r.json.session.run === 'shell' && hp[1].args[0] === 'shell');
   r = await request(port, 'POST', '/local/sessions', { headers: L, body: { engine: 'claude', cwd: TMP } });
+  const kitId = r.json && r.json.session.id;
   check('local: run 없으면 예전처럼 키트 지휘자', r.status === 200 && r.json.session.run === 'kit');
+  r = await request(port, 'POST', '/local/sessions', { headers: L, body: { engine: 'codex', cwd: TMP, reuse: true } });
+  check('local: 같은 작업 공간 키트 지휘자 reuse=true 면 기존 칸 반환', r.status === 200 && r.json.existing === true && r.json.session.id === kitId);
   auth.decide(auth.startPairing({ name: 'p' }).pairId, true);
   const dev = auth.listDevices ? null : null; void dev;
   const pr = auth.startPairing({ name: '폰2' }); auth.decide(pr.pairId, true);
@@ -1270,8 +1286,16 @@ async function runChecks() {
   r = await request(port, 'GET', `/api/pair/${pr.pairId}`);
   const cookie = String((r.headers['set-cookie'] || [''])[0]).split(';')[0];
   const authed = { ...origin, Cookie: cookie };
-  r = await request(port, 'POST', '/api/sessions', { headers: authed, body: { run: 'shell', engine: 'claude', cwd: TMP } });
+  r = await request(port, 'POST', '/api/sessions', { headers: authed, body: { engine: 'codex', cwd: TMP } });
+  check('웹: 같은 작업 공간에 키트 지휘자 이미 실행 중이면 409 거부', r.status === 409 && /이미 키트 지휘자/.test(r.json && r.json.error));
+  const webDir2 = path.join(TMP, 'web-kit-only'); fs.mkdirSync(webDir2, { recursive: true });
+  r = await request(port, 'POST', '/api/sessions', { headers: authed, body: { run: 'shell', engine: 'claude', cwd: webDir2 } });
   check('웹: run 을 보내도 키트 지휘자만 (셸·plain 은 못 만듦)', r.status === 200 && r.json.session.run === 'kit' && hp[hp.length - 1].args[0] === 'kit', JSON.stringify(r.json && r.json.session));
+  hp[2].end(0);
+  const kNext = HS.create({ engine: 'codex', cwd: TMP, run: 'kit' });
+  check('지휘자 1개 제한: 기존 키트 지휘자가 끝나면 새 키트 지휘자 생성 가능', kNext.id !== kitId && kNext.status === 'running');
+  r = await request(port, 'POST', `/api/sessions/${kitId}/restart`, { headers: authed });
+  check('지휘자 1개 제한: 다른 키트 지휘자가 돌고 있으면 끝난 지휘자 다시 시작 거부 (409)', r.status === 409);
   hp[1].end(0);
   r = await request(port, 'POST', `/api/sessions/${shid}/restart`, { headers: authed });
   check('웹: 끝난 셸 칸 다시 시작 거부', r.status === 403 && HS.get(shid).status === 'exited', String(r.status));

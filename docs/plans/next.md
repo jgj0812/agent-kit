@@ -1,26 +1,26 @@
 # 다음 작업 인계 — 다른 에이전트가 이어받을 때 먼저 읽기
 
-> 마지막 정리: 2026-12-19, 키트 **1.103.1** (채팅창 작업 중 표시기 추가, 1.103.0 집 PC 서버 Windows Toast 알림·원격 PC 앱/브라우저 알림 토글·Claude `Type something else` 직접 입력 카드 — 1.103.0 사용자 확인 완료) + **AI공방 Android · Windows 앱 (`apps/aigongbang/`, Tauri 2 · Rust)** Android 릴리스 APK(7.08MB, 완료 알림 실기기 확인) 및 Windows 릴리스 빌드(`aigongbang.exe` 4.30MB, NSIS `AI공방_0.1.0_x64-setup.exe` 1.67MB) 완료. 1.102.0 커밋 완료(`38f6ccd`). 로컬 미푸시 커밋 7개(`1d122f2`~`38f6ccd`). Tailscale 확인과 웹 푸시 실기기 시험은 보류. 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
+> 마지막 정리: 2026-12-19, 키트 **1.105.0** (작업 공간당 키트 지휘자 1개 제한 + 1.104.0 작업자 칸 유지 및 닫은 작업자·`.agents/runs` 기록 보기 + 1.103.2 `ak 키트`/`일반` 뱃지) + **AI공방 Android · Windows 앱 (`apps/aigongbang/`, Tauri 2 · Rust)** Android 릴리스 APK(7.08MB) 및 Windows 릴리스 빌드(`aigongbang.exe` 4.30MB, NSIS 1.67MB, `f651bbe`) 완료. Tailscale 확인과 웹 푸시 실기기 시험은 보류. 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
 > 개발 규칙은 [`CLAUDE.md`](../../CLAUDE.md) (Codex 도 같음). 이 문서와 다르면 CLAUDE.md 가 먼저다.
 
 ## 0. 새 에이전트가 이어 할 작업
 
-- 현재 소스와 설치된 키트는 모두 **1.100.0** (마지막 커밋 `e430d7b`, 로컬 미푸시 커밋 3개: `1d122f2`, `b6ade20`, `e430d7b`).
-- **AI공방 Android · PC 앱 (`apps/aigongbang/`, Tauri 2 · Rust, `com.aigongbang.app`)**:
-  - **Android 앱**: 갤럭시 실기기 동작 확인 완료(서버 프로필 저장·전환, Android 17 `ACCESS_LOCAL_NETWORK` 권한, 전체 화면, 뒤로 가기 2회 `moveTaskToBack`, 배터리 제한 없음 안내창, `ServiceCompat.startForeground` 잠금 상태 백그라운드 '사람 필요' 및 '작업 완료' 알림). **릴리스 APK** 7.08 MB (`apksigner` 검증 통과).
-  - **Windows 데스크톱 앱**: 릴리스 빌드 완료(`aigongbang.exe`, NSIS 설치 파일 `AI공방_0.1.0_x64-setup.exe` 1.67 MiB, 상단 메뉴 `AI공방 → 서버 선택 Ctrl+Shift+L`·`새로고침 F5`·`끝내기 Ctrl+Q`, Rust 단위 테스트 3/3 통과; 사용자 직접 실행 확인 대기). 상세: [`docs/plans/android-app.md`](android-app.md).
-- 다음 작업 후보: (1) Windows 데스크톱 앱 실행 확인 후 커밋 및 로컬 미푸시 커밋 원격 푸시 (사용자 요청 시), (2) 쓰면서 확인 항목(Copilot 권한 카드, Codex 재부팅 훅 신뢰 유지, Tailscale 재개 시 웹 푸시).
-- 1.100.0 Antigravity 권한·질문 카드 설치·사용자 동작 확인 완료. 서버 시작 목록과 Codex 재부팅 후 훅 신뢰 유지에 대한 최종 사용자 확인도 남아 있다.
+- **현재 소스·설치 키트 버전**: 모두 **1.105.0**
+  - **최근 완료·설치·커밋 항목 (`1.103.2` ~ `1.105.0`)**:
+    - `1.103.2`: 작업 공간 목록·세션 상단 `ak 키트` / `일반` 구분 뱃지 (`app.js`, `style.css`, `serve-web-check.js`)
+    - `1.104.0`: 끝난 위임 작업자 자동 삭제 제거(`WORKER_KEEP_MS=0`) + 닫은 작업자 메모리 스냅샷 및 `.agents/runs/` 위임 로그 조회 API(`/api/workers/history`, `/local/history`), 앱 작업 공간 카드 하단 `지난 작업자 기록` 목록, 터미널 `agb` `Ctrl+] r` 기록 열람 (`screen.js`, `sessions.js`, `server.js`, `mux.js`, `serve-attach.js`, `web/`, `serve-check.js`).
+    - `1.105.0`: 작업 공간당 실행 중인 키트 지휘자(`run === 'kit'`) 1개 제한 — 중복 생성·다시 시작 `409` 차단, 터미널(`ak <엔진>`·`agb ak <엔진>`)은 기존 지휘자 칸으로 안내/바로 연결, 앱 작업 공간 카드 `+ 새 칸` 비활성화 (`sessions.js`, `serve-attach.js`, `web/app.js`, `web/style.css`, `serve-check.js`, `serve-web-check.js`).
+    - 검증 완료: `no-window-check.js` 통과, Chrome 헤드리스 `serve-web-check.js` 통과, `bash tests/selftest.sh serve` **607개 모두 통과 (실패 0개)**.
+- **이번 세션에서 완료·확인·커밋된 주요 항목**:
+  - **AI공방 Android 앱** (`9542e4a`, `38f6ccd`): 릴리스 APK 경량화(308MB → **7.08 MB**, LTO·strip·R8 `@JavascriptInterface` 보호, `~/.agent-kit/android-release.keystore` 자동 서명), 작업 완료(`working` → `done`) 알림 실기기 확인 완료.
+  - **AI공방 Windows 데스크톱 앱** (`f651bbe`): 릴리스 빌드 완료(`aigongbang.exe` **4.30 MB**, NSIS `AI공방_0.1.0_x64-setup.exe` **1.67 MB**), 상단 메뉴(`서버 선택 Ctrl+Shift+L`, `새로고침 F5`, `끝내기 Ctrl+Q`), Rust 단위 테스트 3/3 통과, 실행 확인 완료.
+  - **키트 `1.100.1 ~ 1.103.1`** (`61177c2`, `5f0aca0`, `38f6ccd`, `491cb51`): Claude 다중 질문·체크박스 복수 선택·`Type something else` 직접 입력 카드, 백그라운드 복귀 갱신, `AskUserQuestion` 말풍선·진행 요약(`· summary`), 터미널 터치 스크롤, 채팅 마크다운·표 렌더링, 스킬 팝업·빠른 채우기 칩, 서버 재시작 시 작업 상태 유지, Android `▶︎` 기호 치환, 집 PC Windows Toast 알림 + 원격 PC/브라우저 알림 토글, 채팅창 `작업 중` 표시기, PC `Enter` 전송 모두 실기기·PC 확인 완료.
+- **다음 작업 후보**:
+  1. `1.105.0` 설치 후 실사용 확인(`1.103.2`~`1.105.0`: 지휘자 1개 제한, `Ctrl+] r` 및 앱 지난 작업자 기록) → 커밋 및 로컬 미푸시 커밋 원격 푸시 (사용자 요청 시).
+  2. 쓰면서 확인 항목: Copilot 권한 카드(`1.98.2`), Codex 재부팅 후 훅 신뢰 유지(`1.96.3`), Tailscale 재개 시 웹 푸시(`1.93.0`).
+  3. 중장기 후보: 채팅 오래된 기록 더 보기, GitHub 릴리스·CI 정리, macOS/Linux 자동 시작.
 
-### Copilot 채팅 모드 인계
-
-1. Copilot CLI의 실제 대화 기록 형식과 세션 ID 연결 방식을 확인한다. `conv.js`에는 이미 Copilot의 신규 UUID 지정(`--session-id`), 이어 열기, `~/.copilot/session-state/<uuid>/workspace.yaml`의 `cwd`·`updated_at` 기반 대화 발견 동작이 있다. 채팅 메시지 기록의 실제 형식과 예외는 아직 조사하지 않았다. 공식 문서·실제 설치 버전의 기록 형식을 확인하되 사용자 대화 내용을 도구 출력에 노출하지 않는다.
-2. `serve-app/chat.js`의 `supported`, `confirmed`, `transcript`, 엔진별 메시지 읽기 부분을 검토한다. 세션이 스스로 확인한 대화 번호나 명시적으로 지정한 대화 번호로만 기록을 공개한다. 폴더·시각만으로 추정한 번호는 채팅 기록 확인에 쓰지 않는다. Copilot이 실제로 사용하는 경로와 기록의 프로젝트 일치 여부를 검증한다.
-3. 같은 칸의 채팅/터미널 전환, 사용자 메시지·에이전트 답변·도구 상태 표시, 약 1.5초 자동 갱신, 메시지 전송을 기존 흐름에 연결한다. `web/app.js`의 `canChat`, 서버의 `/api/sessions/:id/chat`, `sessions.js`의 `chatInput`이 주요 연결 지점이다. 기존 Claude·Codex 동작과 작업 중·사람 필요 상태 입력 제한도 확인한다.
-4. Copilot의 실제 사람 필요 화면과 선택 방식까지 확인되면 기존 질문·승인 카드에 연결한다. `prompt.js`, `sessions.js`의 `readPrompt`·`answerPrompt`, `/api/sessions/:id/prompt`를 참고한다. 사용자는 선택지를 보고 선택한 뒤 별도의 확인 버튼으로 제출하는 방식을 골랐다. 실제 선택 표시와 현재 화면을 재확인하고 오래된 화면·중복 응답을 거부한다. 지원할 수 없는 화면은 터미널에서 응답한다.
-5. `tests/serve-check.js`, `tests/serve-web-check.js`에서 가짜 Copilot 기록·터미널·HTTP 서버로 정확한 칸 연결, 기존 세션·이어 열기, 메시지 표시 및 전송, 인증·상태 제한, 지원하는 카드 동작과 기존 엔진 회귀를 검증한다. 사용자 실기기 확인 전에는 실제 동작 완료라고 기록하지 않는다.
-
-Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash.exe`, 사용자 폴더의 `.agent-kit\cache\serve` 및 `.agent-kit\cache\shots`에 설치된 시험 준비물이다. Chrome 화면 시험은 `node tests/serve-web-check.js "$env:USERPROFILE\.agent-kit\cache\serve" "$env:USERPROFILE\.agent-kit\cache\shots" 'C:\Program Files\Google\Chrome\Application\chrome.exe'`로 실행했다. 전체 자체 시험은 약 7~10분이 걸렸고, 직전 전체 시험에서 1987개 통과·기존 Codex 환경 제한으로 4개 실패했다. 최신 질문 카드 보완 뒤 `serve` 묶음 568개·`serve-check.js` 335개 통과, 같은 4개 실패. 실패 우회를 위해 금지 규칙을 바꾸지 않는다.
+Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash.exe`, 사용자 폴더의 `.agent-kit\cache\serve` 및 `.agent-kit\cache\shots`에 설치된 시험 준비물이다. Chrome 화면 시험은 `node tests/serve-web-check.js "$env:USERPROFILE\.agent-kit\cache\serve" "$env:USERPROFILE\.agent-kit\cache\shots" 'C:\Program Files\Google\Chrome\Application\chrome.exe'`로 실행한다.
 
 설치·커밋·푸시는 사용자 요청을 기다린다. 키트 자체 소스의 개발 규칙과 보안 경계는 아래 2·3절 및 `CLAUDE.md`를 따른다.
 

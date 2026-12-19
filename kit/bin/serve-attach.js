@@ -96,21 +96,37 @@ function conf(name) {
     const [engine, ...args] = akPath ? argv : argv.slice(2);
     const who = akPath ? 'ak' : 'agb';
     const r = await D.request(d.port, 'POST', '/local/sessions', { token: d.token, timeout: 10000, body: {
-      run, engine: run === 'shell' ? 'shell' : engine, args: run === 'shell' ? [] : args, reuse: !akPath && run !== 'shell',
+      run, engine: run === 'shell' ? 'shell' : engine, args: run === 'shell' ? [] : args, reuse: run === 'kit' || (!akPath && run !== 'shell'),
       cwd: process.cwd(), env: D.cleanEnv(process.env), cols: process.stdout.columns, rows: process.stdout.rows } });
-    if (r.status !== 200) fallback(`${who}: AI공방에서 시작하지 못했습니다 (${(r.json && r.json.error) || r.error || r.status})${noDirect ? '' : ' — 이 터미널에서 바로 시작합니다'}`);
-    const session = r.json.session;
-    if (r.json.existing) {   // 같은 폴더·같은 명령이 이미 돎 → 이 창으로 끌고 오지 않고 알리기만
-      const what = run === 'kit' ? `ak ${session.engine}` : `${session.engine} (키트 없음)`;
-      say(`agb: 이 폴더에서 같은 명령(${what})이 이미 다른 창에서 돌고 있어 새로 열지 않았습니다.\n     그 창을 닫았다면 다시 붙기: agb attach ${session.id}`);
+    if (r.status === 409) {
+      say(`${who}: ${(r.json && r.json.error) || '이 작업 공간에 이미 키트 지휘자가 실행 중입니다.'}`);
       process.exit(1);
     }
-    // 그 작업 공간이 다른 터미널 창에 떠 있으면 새 칸은 그 창에 생긴다 → 이 터미널은 알리고 끝
-    if (busy(session.ws)) {
-      say(`${who}: ${wsLabel(session)} 작업 공간이 다른 터미널 창에 떠 있어 그 창에 칸을 열었습니다 (${label(session)}).`);
-      process.exit(0);
+    if (r.status !== 200) fallback(`${who}: AI공방에서 시작하지 못했습니다 (${(r.json && r.json.error) || r.error || r.status})${noDirect ? '' : ' — 이 터미널에서 바로 시작합니다'}`);
+    const session = r.json.session;
+    if (r.json.existing) {
+      if (run === 'kit') {
+        if (busy(session.ws)) {
+          say(`${who}: ${wsLabel(session)} 작업 공간에 이미 키트 지휘자(ak ${session.engine})가 다른 터미널 창에서 돌고 있어 새로 열지 않았습니다.\n     그 창에서 보세요 (창을 닫았다면: agb attach ${session.id}).`);
+          process.exit(1);
+        }
+        target = {
+          ws: session.ws, wsName: session.wsName, focus: session,
+          reusedNote: `이미 키트 지휘자(ak ${session.engine})가 실행 중이어서 기존 칸으로 열었습니다.`,
+        };
+      } else {   // plain: 같은 폴더·같은 명령이 이미 돎 → 이 창으로 끌고 오지 않고 알리기만
+        const what = `${session.engine} (키트 없음)`;
+        say(`agb: 이 폴더에서 같은 명령(${what})이 이미 다른 창에서 돌고 있어 새로 열지 않았습니다.\n     그 창을 닫았다면 다시 붙기: agb attach ${session.id}`);
+        process.exit(1);
+      }
+    } else {
+      // 그 작업 공간이 다른 터미널 창에 떠 있으면 새 칸은 그 창에 생긴다 → 이 터미널은 알리고 끝
+      if (busy(session.ws)) {
+        say(`${who}: ${wsLabel(session)} 작업 공간이 다른 터미널 창에 떠 있어 그 창에 칸을 열었습니다 (${label(session)}).`);
+        process.exit(0);
+      }
+      target = { ws: session.ws, wsName: session.wsName, focus: session };
     }
-    target = { ws: session.ws, wsName: session.wsName, focus: session };
   }
   writeLast(target.ws);
   const M = loadMux();
@@ -207,6 +223,8 @@ function runMux(WS, d, target, M) {
     },
     disconnect: (id) => { const w = socks.get(id); socks.delete(id); try { w && w.close(); } catch (_) {} },
     remove: (id) => D.request(d.port, 'DELETE', `/local/sessions/${id}`, { token: d.token }),
+    listHistory: (ws) => D.request(d.port, 'GET', `/local/history?ws=${encodeURIComponent(ws || '')}`, { token: d.token }).then((r) => (r.status === 200 && r.json && r.json.items) || []).catch(() => []),
+    readHistory: (id) => D.request(d.port, 'GET', `/local/history/${encodeURIComponent(id)}`, { token: d.token }).then((r) => (r.status === 200 && r.json && r.json.item) || null).catch(() => null),
     spawnShell: (cwd) => shellSession(d, cwd),
     switched: (ws) => writeLast(ws),
     detach: () => {
@@ -222,7 +240,7 @@ function runMux(WS, d, target, M) {
   mux = new M.Mux({ Terminal: M.Terminal, Unicode11Addon: M.U11, cols: out.columns || 100, rows: out.rows || 30,
     ws: target.ws, wsName: target.wsName, focus: target.focus, list: d.status.sessions || [], actions, mouse });
   mux.relayout();
-  mux.flash(`작업 공간 ${mux.wsName} — Ctrl+] ? 도움말 · c 셸 칸 · w 작업 공간 · d 창 떼기${mouse ? ' · 끌기 = 복사, 오른쪽 클릭 = 붙여넣기' : ''}`, 8000);
+  mux.flash(target.reusedNote || `작업 공간 ${mux.wsName} — Ctrl+] ? 도움말 · c 셸 칸 · w 작업 공간 · d 창 떼기${mouse ? ' · 끌기 = 복사, 오른쪽 클릭 = 붙여넣기' : ''}`, 8000);
   // 진단: AK_ATTACH_DEBUG=1 이면 받은 키 처음 30개를 임시 폴더 ak-attach-keys.log 에 남긴다 (키 문제 조사용)
   let dbg = process.env.AK_ATTACH_DEBUG ? 30 : 0;
   const dlog = path.join(require('os').tmpdir(), 'ak-attach-keys.log');

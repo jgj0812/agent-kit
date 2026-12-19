@@ -35,6 +35,19 @@ function screenFactory(mods, opts = {}) {
           cb(lines);
         });
       },
+      // 닫힌 작업자 기록 저장용: 스크롤백 포함 전체 텍스트를 동기 추출한다.
+      plainText() {
+        const lines = [];
+        try {
+          const buf = term.buffer.active;
+          for (let i = 0; i < buf.length; i++) {
+            const line = buf.getLine(i);
+            lines.push(line ? line.translateToString(true) : '');
+          }
+        } catch (_) {}
+        while (lines.length && !lines.at(-1).trim()) lines.pop();
+        return lines.join('\n');
+      },
       dispose() { try { term.dispose(); } catch (_) {} },
     };
   };

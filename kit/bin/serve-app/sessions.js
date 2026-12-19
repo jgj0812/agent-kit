@@ -31,8 +31,12 @@ const KINDS = ['conductor', 'worker'];
 const RUNS = ['kit', 'plain', 'shell'];
 const { wsKey, wsNames, norm } = require('./workspace');
 const DEFAULT_BUFFER = 2 * 1024 * 1024;
-const WORKER_KEEP_MS = 30 * 60 * 1000;   // 끝난 작업자를 목록에 남겨 두는 시간
+const WORKER_KEEP_MS = 0;                // 0 = 자동 삭제 안 함 (직접 지우거나 부모·작업 공간 삭제 시 정리)
 const MAX_WORKERS = 8;                   // 지휘자 하나 아래 동시에 도는 작업자 수
+const MAX_HISTORY_PER_WS = 20;
+const MAX_HISTORY_TOTAL = 100;
+const MAX_HISTORY_BYTES = 256 * 1024;
+const stripAnsi = (s) => String(s || '').replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g, '').replace(/\r\n?/g, '\n');
 const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
 // 화면(웹·터미널·앱)과 서버 사이 통신 방식의 버전. 메시지 모양을 바꾸면 올린다
 //   1: 1.78~1.80  2: 1.81 — 붙을 때 스냅숏(out.snap), 세션 kind·parent·agent, 이벤트 통로
@@ -79,6 +83,8 @@ class Sessions {
     this.onChange = opts.onChange || (() => {});
     this.listeners = new Set();
     this.map = new Map();
+    this.workerHistory = [];
+    this._diskRuns = new Map();
   }
 
   // 바뀜 알림 받기 → 그만 받기 함수
@@ -102,6 +108,7 @@ class Sessions {
   // args: 엔진 뒤에 붙일 인자 (터미널에서 친 ak claude --resume 등), baseEnv: 터미널 창의 환경 (없으면 agb serve 의 환경)
   // from: 'web' | 'terminal' | 'delegate', kind: 'conductor' | 'worker' (worker 는 parent·runner 필요, engine 은 표시용 이름)
   // run: kit | plain | shell (맨 위 칸). reuse: 같은 폴더·같은 실행 종류·엔진·인자로 돌고 있는 칸이 있으면 새로 만들지 않고 그것을 돌려준다 (existing: true)
+  // 키트 지휘자(kind === 'conductor', run === 'kit')는 작업 공간당 실행 중인 칸 1개로 제한한다 (reuse 면 기존 칸 반환, 아니면 409).
   create({ engine, cwd, cols, rows, args = [], baseEnv = null, from = 'web', kind = 'conductor', parent = null, runner = null, title = '', run = 'kit', reuse = false }) {
     if (kind !== 'worker' && !RUNS.includes(run)) throw Object.assign(new Error(`모르는 실행 종류: ${run}`), { status: 400 });
     if (kind === 'worker') run = 'kit';
@@ -117,6 +124,17 @@ class Sessions {
     if (!KINDS.includes(kind)) throw Object.assign(new Error(`모르는 세션 종류: ${kind}`), { status: 400 });
     if (kind === 'worker' && !this.map.has(parent)) throw Object.assign(new Error('작업자의 지휘자 세션이 없습니다'), { status: 404 });
     if (kind !== 'worker') parent = null;
+    if (kind !== 'worker' && run === 'kit') {
+      let ws; try { ws = this.workspace(cwd); } catch (_) { ws = norm(cwd); }
+      const sameKit = this._runningKitInWorkspace(ws);
+      if (sameKit) {
+        if (reuse) return { ...this.info(sameKit), existing: true };
+        throw Object.assign(
+          new Error(`이 작업 공간에 이미 키트 지휘자(${sameKit.engine})가 실행 중입니다. 기존 지휘자 칸을 사용하거나 끝낸 뒤 다시 열어 주세요.`),
+          { status: 409, existing: this.info(sameKit) }
+        );
+      }
+    }
     if (reuse && kind !== 'worker' && run !== 'shell') {
       const k = wsKey(cwd), a = JSON.stringify(args);
       const same = [...this.map.values()].find((x) => x.kind !== 'worker' && x.status === 'running' && x.run === run && x.engine === engine
@@ -130,6 +148,11 @@ class Sessions {
     if (title) s.title = String(title).slice(0, 120);
     this._start(s);
     return this.info(s);
+  }
+
+  _runningKitInWorkspace(ws, excludeId = null) {
+    const k = wsKey(ws);
+    return [...this.map.values()].find((x) => x.id !== excludeId && x.kind !== 'worker' && x.run === 'kit' && x.status === 'running' && wsKey(x.ws) === k) || null;
   }
 
   _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, chatBound = false, cols, rows, restored = false, kind = 'conductor', parent = null, runner = null, capHash = null, run = 'kit', userArgs = null }) {
@@ -328,10 +351,10 @@ class Sessions {
     });
     pty.onExit(({ exitCode }) => {
       if (s.pty !== pty) return;
-      s.status = 'exited'; s.exitCode = exitCode == null ? null : exitCode;
+      s.status = 'exited'; s.exitCode = exitCode == null ? null : exitCode; s.endedAt = Date.now();
       this._drop(s);   // 끝난 세션은 서버를 다시 켜도 되살리지 않는다
-      // 끝난 작업자는 잠시 목록에 두었다가 정리한다 (화면은 그동안 다시 볼 수 있다)
-      if (s.kind === 'worker') s.timers.push(setTimeout(() => { if (this.map.get(s.id) === s && s.status === 'exited') this.remove(s.id); }, this.workerKeepMs));
+      // workerKeepMs > 0 이 지정된 경우에만 일정 시간 뒤 목록에서 정리한다 (기본 0 = 수동 또는 부모 삭제 시 정리)
+      if (s.kind === 'worker' && this.workerKeepMs > 0) s.timers.push(setTimeout(() => { if (this.map.get(s.id) === s && s.status === 'exited') this.remove(s.id); }, this.workerKeepMs));
       const msg = `\r\n[agb serve] 끝남 (종료코드 ${s.exitCode})\r\n`;
       this._push(s, msg); this._send(s, { t: 'out', d: msg }); this._send(s, { t: 'exit', code: s.exitCode });
       this._changed();
@@ -342,6 +365,15 @@ class Sessions {
     const s = this._need(id);
     if (s.status === 'running') throw Object.assign(new Error('아직 실행 중입니다'), { status: 409 });
     if (s.kind === 'worker') throw Object.assign(new Error('작업자는 다시 시작할 수 없습니다 (지휘자가 다시 위임합니다)'), { status: 400 });
+    if (s.run === 'kit') {
+      const sameKit = this._runningKitInWorkspace(s.ws, s.id);
+      if (sameKit) {
+        throw Object.assign(
+          new Error(`이 작업 공간에 이미 키트 지휘자(${sameKit.engine})가 실행 중입니다. 기존 지휘자 칸을 사용하거나 끝낸 뒤 다시 시작해 주세요.`),
+          { status: 409, existing: this.info(sameKit) }
+        );
+      }
+    }
     // Codex·Antigravity의 새 실행은 이전 대화의 번호로 계속 표시하지 않는다. 명시적으로 이어 연 경우만 유지한다.
     if (this.conv && (s.engine === 'codex' || s.engine === 'agy')) s.convId = this.conv.prepare(s.engine, s.args).convId;
     this._send(s, { t: 'reset' });
@@ -353,6 +385,7 @@ class Sessions {
 
   remove(id) {
     const s = this._need(id);
+    if (s.kind === 'worker') this._archiveWorker(s);
     if (s.pty && s.status === 'running') s.pty.kill();
     s.pty = null;
     this._drop(s);
@@ -361,7 +394,121 @@ class Sessions {
     this.map.delete(id);
     // 지휘자를 지우면 끝난 작업자도 같이 (돌고 있는 작업자는 그대로 — 목록 맨 위로)
     for (const w of [...this.map.values()]) if (w.parent === id && w.status === 'exited') this.remove(w.id);
+    // 이 작업 공간에 살아 있는 지휘자/셸이 모두 사라졌으면 남아 있는 끝난 작업자도 함께 정리한다.
+    if (s.kind !== 'worker') {
+      const k = wsKey(s.ws);
+      const hasConductor = [...this.map.values()].some((x) => x.kind !== 'worker' && wsKey(x.ws) === k);
+      if (!hasConductor) {
+        for (const w of [...this.map.values()]) if (w.kind === 'worker' && w.status === 'exited' && wsKey(w.ws) === k) this.remove(w.id);
+      }
+    }
     this._changed();
+  }
+
+  _archiveWorker(s) {
+    let raw = '';
+    try { raw = s.scr?.plainText ? s.scr.plainText() : (s.buf ? s.buf.text() : ''); } catch (_) {}
+    const text = stripAnsi(raw).slice(-MAX_HISTORY_BYTES).trim();
+    const entry = {
+      id: `mem:${s.id}`,
+      ws: s.ws, wsName: s.wsName, engine: s.engine,
+      title: s.title || s.engine,
+      exitCode: s.exitCode,
+      startedAt: s.startedAt, endedAt: s.endedAt || Date.now(), closedAt: Date.now(),
+      source: 'memory', text,
+    };
+    this.workerHistory = [entry, ...this.workerHistory.filter((x) => x.id !== entry.id)];
+    // 작업 공간별 상한 및 전체 상한 유지
+    const counts = new Map();
+    this.workerHistory = this.workerHistory.filter((x) => {
+      const k = wsKey(x.ws), n = (counts.get(k) || 0) + 1;
+      counts.set(k, n);
+      return n <= MAX_HISTORY_PER_WS;
+    }).slice(0, MAX_HISTORY_TOTAL);
+  }
+
+  _scanDiskRuns(wsPaths) {
+    const fs = require('fs'), path = require('path');
+    const out = [];
+    const seenWs = new Set();
+    for (const rawWs of wsPaths || []) {
+      if (!rawWs || typeof rawWs !== 'string') continue;
+      const key = wsKey(rawWs);
+      if (seenWs.has(key)) continue;
+      seenWs.add(key);
+      const runsDir = path.join(rawWs, '.agents', 'runs');
+      let names;
+      try { names = fs.readdirSync(runsDir); } catch (_) { continue; }
+      // 같은 실행(<base>.out.md.*) 중 .screen > .log > .out.md 순으로 대표 파일 선택
+      const groups = new Map();
+      for (const n of names) {
+        const m = n.match(/^(.+?)\.out\.md(\.screen|\.log)?$/);
+        if (!m) continue;
+        const base = m[1], ext = m[2] || '';
+        const prio = ext === '.screen' ? 3 : ext === '.log' ? 2 : 1;
+        const cur = groups.get(base);
+        if (!cur || prio > cur.prio) groups.set(base, { base, file: path.join(runsDir, n), prio });
+      }
+      const wsName = path.basename(rawWs) || rawWs;
+      const items = [];
+      for (const g of groups.values()) {
+        try {
+          const st = fs.statSync(g.file);
+          if (!st.isFile() || st.size === 0) continue;
+          const id = 'run:' + sha(`${key}:${g.base}`).slice(0, 12);
+          const item = {
+            id, ws: rawWs, wsName, engine: 'worker',
+            title: g.base, exitCode: null,
+            startedAt: st.birthtimeMs || st.mtimeMs, endedAt: st.mtimeMs, closedAt: st.mtimeMs,
+            source: 'disk',
+          };
+          this._diskRuns.set(id, { ...item, file: g.file });
+          items.push(item);
+        } catch (_) {}
+      }
+      items.sort((a, b) => b.endedAt - a.endedAt);
+      out.push(...items.slice(0, MAX_HISTORY_PER_WS));
+    }
+    return out;
+  }
+
+  listWorkerHistory({ wsPaths = [], ws = null } = {}) {
+    const allWs = [...wsPaths, ...[...this.map.values()].map((s) => s.ws), ...this.workerHistory.map((h) => h.ws)];
+    const disk = this._scanDiskRuns(allWs);
+    const mem = this.workerHistory.map(({ text, ...meta }) => meta);
+    const merged = [...mem, ...disk].sort((a, b) => (b.closedAt || b.endedAt || 0) - (a.closedAt || a.endedAt || 0));
+    if (!ws) return merged.slice(0, MAX_HISTORY_TOTAL);
+    const target = wsKey(ws);
+    return merged.filter((x) => wsKey(x.ws) === target).slice(0, MAX_HISTORY_PER_WS);
+  }
+
+  readWorkerHistory(id) {
+    if (typeof id !== 'string') return null;
+    const mem = this.workerHistory.find((x) => x.id === id);
+    if (mem) return { ...mem };
+    const disk = this._diskRuns.get(id);
+    if (!disk) return null;
+    const fs = require('fs');
+    try {
+      const st = fs.statSync(disk.file);
+      if (!st.isFile()) return null;
+      const start = Math.max(0, st.size - MAX_HISTORY_BYTES);
+      const fd = fs.openSync(disk.file, 'r');
+      let text = '';
+      try {
+        const buf = Buffer.alloc(st.size - start);
+        const len = fs.readSync(fd, buf, 0, buf.length, start);
+        text = stripAnsi(buf.subarray(0, len).toString('utf8')).trim();
+      } finally { fs.closeSync(fd); }
+      const { file, ...meta } = disk;
+      return { ...meta, text, truncated: start > 0 };
+    } catch (_) { return null; }
+  }
+
+  deleteWorkerHistory(id) {
+    const before = this.workerHistory.length;
+    this.workerHistory = this.workerHistory.filter((x) => x.id !== id);
+    return this.workerHistory.length !== before;
   }
 
   // 지휘자 자기 작업 상태 (엔진 훅 → serve-state.js → /local/self/state). 화면 표시용 — 입력과는 상관없다

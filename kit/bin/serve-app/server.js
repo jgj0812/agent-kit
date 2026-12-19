@@ -159,6 +159,19 @@ function createServer(o) {
       if (req.method === 'DELETE' && !sm[2]) { sessions.remove(sm[1]); return send(res, 200, { ok: true }); }
     }
     if (p === '/api/projects' && req.method === 'GET') return send(res, 200, { projects: projects.list() });
+    if (p === '/api/workers/history' && req.method === 'GET') {
+      return send(res, 200, { items: sessions.listWorkerHistory ? sessions.listWorkerHistory({ wsPaths: projects.list(), ws: url.searchParams.get('ws') || null }) : [] });
+    }
+    const hm = p.match(/^\/api\/workers\/history\/((?:mem|run):[0-9a-f]{12})$/);
+    if (hm) {
+      if (req.method === 'GET') {
+        const item = sessions.readWorkerHistory ? sessions.readWorkerHistory(hm[1]) : null;
+        return item ? send(res, 200, { item }) : send(res, 404, { error: '작업자 기록을 찾을 수 없습니다' });
+      }
+      if (req.method === 'DELETE' && hm[1].startsWith('mem:')) {
+        return send(res, 200, { ok: !!(sessions.deleteWorkerHistory && sessions.deleteWorkerHistory(hm[1])) });
+      }
+    }
     return send(res, 404, { error: '없는 요청' });
   }
 
@@ -197,6 +210,15 @@ function createServer(o) {
     if (!isLocal(req)) return send(res, 403, { error: '이 PC 의 ak 만 쓸 수 있습니다' });
     if (p === '/local/status' && req.method === 'GET') return send(res, 200, { ...(local.status ? local.status() : {}), version, protocol: PROTOCOL, sessions: sessions.list(), pairs: auth.pendingList().length });
     if (p === '/local/sessions' && req.method === 'GET') return send(res, 200, { sessions: sessions.list() });
+    if (p === '/local/history' && req.method === 'GET') {
+      const ws = new URL(req.url, 'http://x').searchParams.get('ws') || null;
+      return send(res, 200, { items: sessions.listWorkerHistory ? sessions.listWorkerHistory({ wsPaths: projects.list(), ws }) : [] });
+    }
+    const lhm = p.match(/^\/local\/history\/((?:mem|run):[0-9a-f]{12})$/);
+    if (lhm && req.method === 'GET') {
+      const item = sessions.readWorkerHistory ? sessions.readWorkerHistory(lhm[1]) : null;
+      return item ? send(res, 200, { item }) : send(res, 404, { error: '작업자 기록을 찾을 수 없습니다' });
+    }
     if (p === '/local/sessions' && req.method === 'POST') {
       const body = await readJson(req);
       const cwd = projects.check(body.cwd);

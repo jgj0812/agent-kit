@@ -136,6 +136,15 @@
       </div>
     </div>
   </section>
+
+  <!-- 지난 작업자 기록 -->
+  <section id="view-history" class="view" hidden>
+    <div id="history-bar">
+      <span id="history-meta" class="muted small"></span>
+      <button id="history-del" type="button" hidden>기록 삭제</button>
+    </div>
+    <pre id="history-log" aria-label="작업자 출력 기록"></pre>
+  </section>
 </main>
 <script src="/vendor/xterm.js"></script>
 <script src="/vendor/addon-fit.js"></script>

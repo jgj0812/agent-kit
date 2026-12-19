@@ -52,6 +52,7 @@ h1 { font-size: 22px; } h2 { font-size: 17px; margin: 18px 0 8px; }
 .workspace-label .detail { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .workspace-state { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: 12px; }
 .workspace-add { flex: none; min-height: 44px; font-size: 13px; }
+.workspace-add:disabled { opacity: 0.45; cursor: not-allowed; }
 .session-list { list-style: none; padding: 0; margin: 0; }
 .session-list > li { display: flex; align-items: center; gap: 6px; padding: 3px 9px; border-bottom: 1px solid var(--line); }
 .session-list > li:last-child { border-bottom: 0; }
@@ -72,6 +73,19 @@ h1 { font-size: 22px; } h2 { font-size: 17px; margin: 18px 0 8px; }
 .state.blocked, .state.error { background: #6b2f32; color: #ffb8b3; }
 .state.working { background: #493b20; color: #f2ca76; }
 .state.idle, .state.done, .state.exited { color: var(--muted); }
+.mode-badge { font-size: 11.5px; padding: 2px 6px; border-radius: 5px; font-weight: 600; border: 1px solid var(--line); }
+.mode-badge.kit { background: #3b2a24; border-color: #8c543e; color: #f4b7a3; }
+.mode-badge.plain { background: #262932; border-color: #3c414e; color: #b5bcc7; }
+.mode-badge.shell, .mode-badge.worker { background: #232830; border-color: #3a404d; color: #9aa0aa; }
+.worker-history { border-top: 1px solid var(--line); padding: 8px 12px; background: #1a1d24; }
+.worker-history summary { cursor: pointer; font-size: 13px; color: var(--muted); min-height: 30px; line-height: 30px; }
+.worker-history-list { list-style: none; padding: 4px 0 0; margin: 0; display: grid; gap: 4px; }
+.worker-history-list button { width: 100%; text-align: left; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 10px; min-height: 40px; font-size: 13px; }
+.worker-history-list .wh-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.worker-history-list .wh-meta { flex: none; font-size: 12px; color: var(--muted); }
+#view-history { display: flex; flex-direction: column; overflow: hidden; }
+#history-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#history-log { flex: 1; min-height: 0; margin: 0; padding: 14px; overflow: auto; background: #0e1014; color: #e2e6ec; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .empty-state { border: 1px dashed var(--line); border-radius: 12px; padding: 20px 12px; color: var(--muted); text-align: center; }
 #device-settings { margin-top: 20px; padding: 12px 0; border-top: 1px solid var(--line); }
 #device-settings summary { cursor: pointer; color: var(--muted); padding: 4px 0; }

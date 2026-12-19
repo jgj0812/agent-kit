@@ -4,8 +4,8 @@
 // 자기 화면에 맞는 크기는 서버에 알려만 둔다 → 여기서 치기 시작하면 서버가 이 크기로 바꾼다.
 (() => {
   const $ = (id) => document.getElementById(id);
-  const views = ['view-pair', 'view-home', 'view-term'];
-  const show = (v) => { for (const x of views) $(x).hidden = x !== v; $('back').hidden = v !== 'view-term'; $('tools').hidden = v !== 'view-term'; $('heading-context').hidden = v !== 'view-term'; };
+  const views = ['view-pair', 'view-home', 'view-term', 'view-history'];
+  const show = (v) => { for (const x of views) $(x).hidden = x !== v; $('back').hidden = v !== 'view-term' && v !== 'view-history'; $('tools').hidden = v !== 'view-term'; $('heading-context').hidden = v !== 'view-term' && v !== 'view-history'; };
 
   async function api(method, url, body, { timeoutMs = 10000 } = {}) {
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -85,7 +85,7 @@
     for (const h of heads) { out.push(h); for (const w of sessions.filter((s) => s.kind === 'worker' && s.parent === h.id).sort(byNew)) out.push(w); }
     return out;
   }
-  let homeScroll = 0, lastList = [], listRevision = 0;
+  let homeScroll = 0, lastList = [], lastHistory = [], listRevision = 0;
   function setNewSession(open, cwd) {
     const form = $('new-session'), sel = $('ns-project');
     if (open && cwd) {
@@ -104,10 +104,16 @@
   $('ns-cancel').onclick = () => setNewSession(false);
   async function loadHome() {
     const revision = listRevision;
-    const [{ sessions }, { projects }, me] = await Promise.all([api('GET', '/api/sessions'), api('GET', '/api/projects'), api('GET', '/api/me')]);
+    const [{ sessions }, { projects }, me, hist] = await Promise.all([
+      api('GET', '/api/sessions'),
+      api('GET', '/api/projects'),
+      api('GET', '/api/me'),
+      api('GET', '/api/workers/history').catch(() => ({ items: [] })),
+    ]);
     $('device-name').textContent = me.name ? `이 기기: ${me.name} · agent-kit ${me.version}` : '';
     loadPush().catch((e) => { $('push-msg').textContent = e.message; });
     loadDesktopNotify();
+    lastHistory = hist.items || [];
     if (revision === listRevision) lastList = sessions;
     renderSessions(lastList);
     const sel = $('ns-project'), existing = sel.value, editing = !$('new-session').hidden;
@@ -242,15 +248,47 @@
         if (count) states.append(statusBadge(state, `${STATES[state]} ${count}`));
       }
       label.append(title, detail, states);
+      const hasRunningKit = group.sessions.some((s) => s.kind !== 'worker' && s.run === 'kit' && s.status === 'running');
       const add = document.createElement('button'); add.className = 'workspace-add'; add.textContent = '+ 새 칸'; add.dataset.focus = `new:${group.key}`;
-      add.setAttribute('aria-label', `${group.name}에 새 키트 지휘자 열기`); add.onclick = () => setNewSession(true, group.path);
+      add.setAttribute('aria-label', hasRunningKit ? `${group.name}에 이미 키트 지휘자가 실행 중입니다` : `${group.name}에 새 키트 지휘자 열기`);
+      if (hasRunningKit) { add.disabled = true; add.title = '이미 키트 지휘자가 실행 중입니다'; }
+      add.onclick = () => setNewSession(true, group.path);
       head.append(label, add);
       const ul = document.createElement('ul'); ul.className = 'session-list';
       for (const s of ordered(group.sessions)) ul.append(renderSession(s, s.kind === 'worker' && group.sessions.some((p) => p.id === s.parent)));
-      card.append(head, ul); content.append(card);
+      card.append(head, ul);
+      const wsHist = lastHistory.filter((h) => workspaceKey(h.ws) === group.key);
+      if (wsHist.length) {
+        const det = document.createElement('details'); det.className = 'worker-history';
+        const sum = document.createElement('summary'); sum.textContent = `지난 작업자 기록 (${wsHist.length}건)`;
+        const hul = document.createElement('ul'); hul.className = 'worker-history-list';
+        for (const h of wsHist) {
+          const hli = document.createElement('li');
+          const hb = document.createElement('button'); hb.type = 'button';
+          hb.onclick = () => route('h=' + encodeURIComponent(h.id));
+          const ht = document.createElement('span'); ht.className = 'wh-title'; ht.textContent = h.title || h.engine || '작업자';
+          const hm = document.createElement('span'); hm.className = 'wh-meta';
+          const when = h.endedAt ? new Date(h.endedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
+          hm.textContent = [h.source === 'disk' ? '파일' : '닫음', h.exitCode != null ? `코드 ${h.exitCode}` : '', when].filter(Boolean).join(' · ');
+          hb.append(ht, hm); hli.append(hb); hul.append(hli);
+        }
+        det.append(sum, hul);
+        card.append(det);
+      }
+      content.append(card);
     }
     list.replaceChildren(content);
     if (focused) [...list.querySelectorAll('[data-focus]')].find((b) => b.dataset.focus === focused)?.focus({ preventScroll: true });
+  }
+  function modeOf(s) {
+    if (s.kind === 'worker') return { cls: 'worker', label: '작업자', short: '작업자' };
+    if (s.run === 'plain') return { cls: 'plain', label: '일반', short: '일반' };
+    if (s.run === 'shell') return { cls: 'shell', label: '셸', short: '셸' };
+    return { cls: 'kit', label: 'ak 키트', short: 'ak' };
+  }
+  function modeBadge(s) {
+    const m = modeOf(s), b = document.createElement('span');
+    b.className = 'mode-badge ' + m.cls; b.textContent = m.label; return b;
   }
   function renderSession(s, child) {
     const li = document.createElement('li');
@@ -259,7 +297,7 @@
     const open = document.createElement('button'); open.className = 'session-open'; open.dataset.focus = s.id; open.onclick = () => route('s=' + s.id);
     const main = document.createElement('span'); main.className = 'main';
     const t = document.createElement('span'); t.className = 't'; t.textContent = s.title || NAMES[s.engine] || s.engine;
-    const states = document.createElement('span'); states.className = 'session-status'; states.append(statusBadge(st));
+    const states = document.createElement('span'); states.className = 'session-status'; states.append(modeBadge(s), statusBadge(st));
     if (st === 'blocked' && s.agent.msg) {
       const msg = document.createElement('span'); msg.className = 'state-message'; msg.textContent = s.agent.msg; states.append(msg);
     }
@@ -288,7 +326,9 @@
   function setTermHeading(s) {
     activeSession = s;
     $('heading').textContent = s.title || NAMES[s.engine] || s.engine;
-    $('heading-context').textContent = `${s.wsName || base(workspaceOf(s)) || '작업 공간'} · ${STATES[stateOf(s)]}`;
+    const m = modeOf(s);
+    const eng = s.run === 'shell' ? '셸' : `${m.short} ${NAMES[s.engine] || s.engine}`;
+    $('heading-context').textContent = `${s.wsName || base(workspaceOf(s)) || '작업 공간'} · ${eng} · ${STATES[stateOf(s)]}`;
     $('session-modes').hidden = !canChat(s);
     updateChatControls();
   }
@@ -934,6 +974,33 @@
 
   // ---------------- 화면 전환 ----------------
   function route(h) { if (location.hash.slice(1) === h) onHash(); else location.hash = h; }
+  async function openHistory(id) {
+    closeTerm(); show('view-history');
+    $('heading').textContent = '작업자 기록 불러오는 중…';
+    $('heading-context').textContent = '';
+    $('history-meta').textContent = '';
+    $('history-log').textContent = '';
+    $('history-del').hidden = true;
+    try {
+      const { item } = await api('GET', `/api/workers/history/${encodeURIComponent(id)}`);
+      if (decodeURIComponent(location.hash.slice(3)) !== id) return;
+      $('heading').textContent = item.title || item.engine || '작업자 기록';
+      $('heading-context').textContent = `${item.wsName || base(item.ws) || '작업 공간'} · ${item.source === 'disk' ? '위임 로그 파일' : '닫은 작업자'}`;
+      const when = item.endedAt ? new Date(item.endedAt).toLocaleString('ko-KR') : '';
+      $('history-meta').textContent = [item.exitCode != null ? `종료코드 ${item.exitCode}` : '', when, item.truncated ? '(최근 일부 표시)' : ''].filter(Boolean).join(' · ');
+      $('history-log').textContent = item.text || '(출력 내용이 없습니다)';
+      $('history-del').hidden = item.source !== 'memory';
+      $('history-del').onclick = async () => {
+        if (!confirm('이 작업자 기록을 삭제할까요?')) return;
+        await api('DELETE', `/api/workers/history/${encodeURIComponent(id)}`);
+        route('');
+      };
+    } catch (e) {
+      $('heading').textContent = '작업자 기록';
+      $('history-log').textContent = e.message || '기록을 불러올 수 없습니다.';
+    }
+  }
+
   async function onHash() {
     const h = location.hash.slice(1);
     if (h === 'pair') { closeTerm(); show('view-pair'); $('heading').textContent = 'AI공방 — 기기 연결'; if (!$('pair-name').value) $('pair-name').value = guessName(); return; }
@@ -947,6 +1014,12 @@
       if (!$('view-home').hidden) homeScroll = $('view-home').scrollTop;
       if (sid !== m[1]) { closeTerm(); openTerm(m[1]); }
       else if (chatMode) refreshChat();
+      return;
+    }
+    const hm = h.match(/^h=((?:mem|run)%3A[0-9a-f]{12}|(?:mem|run):[0-9a-f]{12})$/i);
+    if (hm) {
+      if (!$('view-home').hidden) homeScroll = $('view-home').scrollTop;
+      openHistory(decodeURIComponent(hm[1]));
       return;
     }
     closeTerm(); show('view-home'); $('heading').textContent = 'AI공방';

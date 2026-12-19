@@ -72,7 +72,7 @@ async function main() {
     await cards.first().locator('.session-open').first().click();
     await page.locator('#view-term').waitFor();
     await page.waitForFunction(() => document.getElementById('heading').textContent === 'API 작업');
-    assert.match(await page.locator('#heading-context').textContent(), /api · 작업 중/);
+    assert.match(await page.locator('#heading-context').textContent(), /api · ak Codex · 작업 중/);
     await page.locator('[data-key="text"]').click();
     await page.locator('#composer-text').fill('API 답변');
     await page.locator('#back').click();
@@ -147,17 +147,27 @@ async function main() {
     sessions.setAgent(worker.id, 'done'); sessions.setAgent(b.id, 'blocked', '질문');
     await page.waitForFunction(() => document.querySelector('.workspace-card h2')?.textContent === 'web');
     assert.match(await cards.first().textContent(), /사람 필요 1/);
-    await cards.first().locator('.workspace-add').click();
+    // 이미 실행 중인 키트 지휘자가 있는 작업 공간은 카드의 '+ 새 칸' 버튼이 비활성화된다.
+    assert.equal(await cards.first().locator('.workspace-add').isDisabled(), true);
+    // 전역 '+ 새 세션'에서 이미 키트 지휘자가 실행 중인 폴더로 제출하면 409 안내가 뜨고 새 칸이 생기지 않는다.
+    await page.locator('#new-session-toggle').click();
     await page.locator('#new-session').waitFor();
-    assert.equal(await page.locator('#ns-project').inputValue(), webDir.replace(/\\/g, '/'));
-    await page.locator('#ns-cancel').click();
-    assert.equal(await page.locator('#new-session').isVisible(), false);
-    await cards.first().locator('.workspace-add').click();
+    await page.locator('#ns-project').selectOption(webDir.replace(/\\/g, '/'));
+    await page.locator('#new-session button[type=submit]').click();
+    await page.waitForFunction(() => /이미 키트 지휘자/.test(document.getElementById('ns-msg').textContent));
+    assert.equal(sessions.list().length, 3);
+    // 새 폴더로 제출하면 정상적으로 키트 지휘자 칸이 열린다.
+    const extraDir = path.join(tmp, 'extra'); fs.mkdirSync(extraDir);
+    await page.locator('#ns-project').selectOption('');
+    await page.locator('#ns-path').fill(extraDir);
     await page.locator('#new-session button[type=submit]').click();
     await page.locator('#view-term').waitFor();
     assert.equal(sessions.list().length, 4);
-    assert.equal(sessions.list().at(-1).ws, webDir.replace(/\\/g, '/'));
+    const extraSession = sessions.list().at(-1);
+    assert.equal(extraSession.ws, extraDir.replace(/\\/g, '/'));
     await page.locator('#back').click(); await cards.first().waitFor();
+    sessions.remove(extraSession.id);
+    await page.waitForFunction(() => document.querySelectorAll('.workspace-card').length === 2);
     await page.locator('#device-settings summary').click();
     assert.match(await page.locator('#push-msg').textContent(), /HTTPS/);
     assert.deepEqual(errors, []);

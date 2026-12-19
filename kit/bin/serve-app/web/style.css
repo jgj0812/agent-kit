@@ -132,6 +132,8 @@ h1 { font-size: 22px; } h2 { font-size: 17px; margin: 18px 0 8px; }
 .chat-tools summary { cursor: pointer; min-height: 24px; line-height: 24px; }
 .chat-tool-row { padding: 5px 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .chat-working { max-width: 760px; margin: 14px auto 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid #5c4b28; border-radius: 12px; background: #26221b; color: #f2ca76; font-size: 13.5px; }
+#chat-more { display: block; margin: 0 auto 12px; min-height: 36px; padding: 6px 14px; font-size: 13px; color: var(--muted); border-radius: 18px; }
+#chat-more:disabled { opacity: .55; cursor: default; }
 .typing-dots { display: inline-flex; gap: 4px; align-items: center; }
 .typing-dots span { width: 6px; height: 6px; border-radius: 50%; background: #f2ca76; opacity: .35; animation: ak-pulse 1.2s infinite ease-in-out; }
 .typing-dots span:nth-child(2) { animation-delay: .2s; }
@@ -165,6 +167,8 @@ h1 { font-size: 22px; } h2 { font-size: 17px; margin: 18px 0 8px; }
 #chat-status { margin: 0; padding: 0 12px 6px; background: var(--panel); }
 #chat-status:empty { display: none; }
 #term-wrap { flex: 1; min-height: 0; overflow: auto; background: #000; touch-action: none; }
+#term-wrap.tui-mouse .xterm-viewport { overflow-y: hidden !important; }
+#term-wrap.tui-mouse .xterm-scrollable-element > .scrollbar { display: none !important; }
 #term { height: 100%; padding: 2px 0 0 4px; }
 #ended, #status { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--line); }
 [hidden] { display: none !important; }   /* #tools·#view-term 처럼 display 를 정한 요소도 숨김이 먹게 */

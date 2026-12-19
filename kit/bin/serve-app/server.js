@@ -136,6 +136,12 @@ function createServer(o) {
           return send(res, 409, { error: '같은 대화가 여러 칸에서 열려 있습니다. 터미널을 사용해 주세요.' });
         }
         if (req.method === 'GET') {
+          const rawBefore = url.searchParams.get('before');
+          const before = rawBefore !== null && /^\d+$/.test(rawBefore) ? Number(rawBefore) : null;
+          if (before !== null && before > 0) {
+            const older = chat.read(s, null, { before });
+            return send(res, 200, { ...older, inputReady: older.available });
+          }
           const history = chat.read(s, url.searchParams.get('revision'));
           return send(res, 200, { ...history, inputReady: history.available, prompt: await sessions.readPrompt(s.id) });
         }

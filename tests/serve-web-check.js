@@ -298,7 +298,24 @@ async function main() {
     await page.locator('#prompt-card').waitFor({ state: 'hidden' });
     assert.equal(agyPty.written, agyBefore + '\x1b[B\r');
     agyPty.write = agyWrite; agySession.scr = null;
-    console.log('ok 모바일 작업 공간: 그룹·상태·실시간 정렬·세션 진입·새 칸·알림 설정·반응형·Copilot·Agy 채팅·카드');
+    // 채팅 오래된 기록 더 보기 버튼 확인 (165개 메시지 중 최근 160개 표시 → 버튼 클릭 시 최초 5개 불러옴)
+    const longDir = path.join(tmp, 'zz-long'); fs.mkdirSync(longDir);
+    const longId = '33445566-7788-99aa-bbcc-ddeeff001122';
+    const longSess = sessions.create({ engine: 'agy', cwd: longDir, args: ['--conversation', longId], baseEnv: engineEnv });
+    const longFile = path.join(engineEnv.AGY_DATA_DIR, 'brain', longId, '.system_generated', 'logs', 'transcript.jsonl');
+    fs.mkdirSync(path.dirname(longFile), { recursive: true });
+    const longRows = [];
+    for (let i = 1; i <= 165; i++) longRows.push({ type: 'USER_INPUT', source: 'USER_EXPLICIT', step_index: i, content: `<USER_REQUEST>\n오래된메시지-${i}\n</USER_REQUEST>` });
+    fs.writeFileSync(longFile, longRows.map((x) => JSON.stringify(x)).join('\n') + '\n');
+    await page.goto(`http://127.0.0.1:${server.address().port}/#s=${longSess.id}`);
+    await page.locator('#view-term').waitFor();
+    await page.locator('#mode-chat').click();
+    await page.waitForFunction(() => document.getElementById('chat-messages').textContent.includes('오래된메시지-165'));
+    assert.equal(await page.locator('#chat-more').isVisible(), true);
+    assert.equal(await page.locator('#chat-messages').evaluate((el) => el.textContent.includes('오래된메시지-1\n') || el.textContent.startsWith('나오래된메시지-1')), false);
+    await page.locator('#chat-more').click();
+    await page.waitForFunction(() => document.getElementById('chat-messages').textContent.includes('오래된메시지-1') && document.getElementById('chat-more').hidden);
+    console.log('ok 모바일 작업 공간: 그룹·상태·실시간 정렬·세션 진입·새 칸·알림 설정·반응형·Copilot·Agy 채팅·카드·더보기');
   } finally {
     if (browser) await browser.close();
     for (const ws of server.wss.clients) ws.terminate();

@@ -7,19 +7,35 @@
 function screenFactory(mods, opts = {}) {
   const { Terminal, SerializeAddon, Unicode11Addon } = mods;
   const scrollback = opts.scrollback || 3000;
+  const DEC_MODE_RE = /\x1b\[\?([0-9;]+)([hl])/g;
   return (cols, rows) => {
     const term = new Terminal({ cols: cols || 100, rows: rows || 30, scrollback, allowProposedApi: true });
     // 한글·이모지 폭을 요즘 터미널(Windows Terminal 등)과 같게
     if (Unicode11Addon) { try { term.loadAddon(new Unicode11Addon()); term.unicode.activeVersion = '11'; } catch (_) {} }
     const ser = new SerializeAddon(); term.loadAddon(ser);
+    let sgrMouse = false;
     return {
-      write(d) { term.write(d); },
+      write(d) {
+        if (typeof d === 'string' && d.indexOf('\x1b[?') >= 0) {
+          DEC_MODE_RE.lastIndex = 0;
+          let m;
+          while ((m = DEC_MODE_RE.exec(d))) {
+            if (m[1].split(';').includes('1006')) sgrMouse = m[2] === 'h';
+          }
+        }
+        term.write(d);
+      },
       resize(c, r) { try { term.resize(c, r); } catch (_) {} },
       bracketedPaste() { return !!term.modes.bracketedPasteMode; },
       applicationCursorKeys() { return !!term.modes.applicationCursorKeysMode; },
       // 지금까지 쓴 출력을 모두 반영한 화면 한 장. 요청한 뒤에 쓴 출력은 들어가지 않는다 (xterm 은 쓴 순서대로 처리)
+      // SerializeAddon 이 SGR 마우스 확장(?1006h)을 빠뜨리므로, 마우스 추적 중이면 함께 복원해 새로고침 후에도 휠이 동작하게 한다.
       snapshot(cb) {
-        term.write('', () => { let s = ''; try { s = ser.serialize({ scrollback }); } catch (_) {} cb(s); });
+        term.write('', () => {
+          let s = ''; try { s = ser.serialize({ scrollback }); } catch (_) {}
+          if (sgrMouse && term.modes.mouseTrackingMode !== 'none' && !s.includes('\x1b[?1006h')) s += '\x1b[?1006h';
+          cb(s);
+        });
       },
       // 스크롤 기록은 제외하고 지금 화면에 있는 줄만 읽는다. 출력을 모두 처리한 뒤 읽어야 재그리기가 반영된다.
       visibleLines(cb) {

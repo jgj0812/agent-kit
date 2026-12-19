@@ -388,7 +388,7 @@
   const fixTermGlyphs = (d) => isAndroid
     ? String(d).replace(/[\u23f5\u25b8]/g, '\u25b6\ufe0e').replace(/[\u23f4\u25c2]/g, '\u25c0\ufe0e').replace(/\u23f8/g, '=')
     : d;
-  const term = new Terminal({ fontSize, scrollback: 5000, cursorBlink: true, customGlyphs: true, allowProposedApi: hasU11,
+  const term = new Terminal({ fontSize, scrollback: 5000, cursorBlink: true, customGlyphs: true, allowProposedApi: hasU11, scrollOnUserInput: false,
     fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, "D2Coding", "Malgun Gothic", monospace',
     theme: { background: '#000000' } });
   const fit = new FitAddon.FitAddon();
@@ -398,6 +398,7 @@
   let opened = false, ws = null, sid = null, engine = '', retry = 0, retryTimer = null, ctrl = false, exited = false;
   const drafts = new Map();
   let activeSession = null, chatMode = false, chatRevision = '', chatAvailable = false, chatSending = false, chatTimer = null, chatGeneration = 0;
+  let chatOlder = [], chatLatest = [], chatHasMore = false, chatOldestOffset = 0, chatLoadingMore = false, chatLoadedOlder = false;
   let promptCard = null, promptSending = false;
   const chatDrafts = new Map();
   const canChat = (s) => s && s.kind === 'conductor' && s.run !== 'shell' && ['claude', 'codex', 'copilot', 'agy'].includes(s.engine);
@@ -691,14 +692,33 @@
     return frag;
   }
 
-  function renderChat(data) {
+  function updateMoreButton() {
+    const btn = $('chat-more');
+    btn.hidden = !chatHasMore || !chatOldestOffset;
+    btn.disabled = chatLoadingMore;
+    btn.textContent = chatLoadingMore ? '이전 대화 불러오는 중…' : '이전 대화 더 보기';
+  }
+
+  function renderChat(data, { preserveScroll = null } = {}) {
     const history = $('chat-history'), area = $('chat-messages');
-    const atBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 80;
+    const atBottom = !preserveScroll && (history.scrollHeight - history.scrollTop - history.clientHeight < 80);
     const top = history.scrollTop;
     const expanded = new Set([...area.querySelectorAll('details[open]')].map((d) => d.dataset.group));
+    if (data) {
+      chatLatest = data.messages || [];
+      if (!chatLoadedOlder) {
+        chatHasMore = !!data.hasMore;
+        chatOldestOffset = data.oldestOffset || 0;
+      }
+    }
+    const merged = [], seen = new Set();
+    for (const m of [...chatOlder, ...chatLatest]) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id); merged.push(m);
+    }
     const fragment = document.createDocumentFragment();
     let tools = null, count = 0;
-    for (const m of data.messages || []) {
+    for (const m of merged) {
       if (m.role === 'tool') {
         if (!tools) {
           tools = document.createElement('details'); tools.className = 'chat-tools'; tools.dataset.group = m.id;
@@ -719,10 +739,35 @@
       item.append(meta, body); fragment.append(item);
     }
     area.replaceChildren(fragment);
-    lastSuggestions = extractSuggestions(data.messages);
+    updateMoreButton();
+    lastSuggestions = extractSuggestions(merged);
     renderSuggestions();
-    $('chat-note').textContent = data.waiting ? (data.reason || '메시지를 보내면 대화 기록을 표시합니다.') : data.truncated ? '최근 대화 기록' : !data.messages?.length ? '아직 대화가 없습니다.' : '';
-    history.scrollTop = atBottom ? history.scrollHeight : top;
+    if (data) {
+      $('chat-note').textContent = data.waiting ? (data.reason || '메시지를 보내면 대화 기록을 표시합니다.') : !merged.length ? '아직 대화가 없습니다.' : '';
+    }
+    if (preserveScroll) history.scrollTop = preserveScroll.top + (history.scrollHeight - preserveScroll.height);
+    else history.scrollTop = atBottom ? history.scrollHeight : top;
+  }
+
+  async function loadMoreChat() {
+    if (!sid || chatLoadingMore || !chatHasMore || !chatOldestOffset) return;
+    const id = sid, gen = chatGeneration, history = $('chat-history');
+    const snap = { top: history.scrollTop, height: history.scrollHeight };
+    chatLoadingMore = true; updateMoreButton();
+    try {
+      const data = await api('GET', `/api/sessions/${id}/chat?before=${chatOldestOffset}`);
+      if (sid !== id || gen !== chatGeneration) return;
+      chatLoadedOlder = true;
+      chatOlder = [...(data.messages || []), ...chatOlder];
+      chatHasMore = !!data.hasMore;
+      chatOldestOffset = data.oldestOffset || 0;
+      chatLoadingMore = false;
+      renderChat(null, { preserveScroll: snap });
+    } catch (e) {
+      if (sid !== id || gen !== chatGeneration) return;
+      chatLoadingMore = false; updateMoreButton();
+      $('chat-note').textContent = e.message || '이전 대화를 불러오지 못했습니다.';
+    }
   }
 
   async function pollChat(generation) {
@@ -769,6 +814,7 @@
   }
   $('mode-chat').onclick = () => showChat(true);
   $('mode-terminal').onclick = $('chat-answer').onclick = () => showChat(false);
+  $('chat-more').onclick = loadMoreChat;
   $('chat-skill-btn').onclick = () => { skillMenuManual = !skillMenuManual; renderSkillMenu(); };
   $('chat-text').oninput = () => { if (!/^\s*[/$]/.test($('chat-text').value)) skillMenuManual = false; updateChatControls(); };
   $('chat-text').onkeydown = (ev) => {
@@ -820,6 +866,14 @@
     updateChatControls();
   }
 
+  function syncTermScrollMode() {
+    const mode = term.modes && term.modes.mouseTrackingMode;
+    const isMouse = !!(mode && mode !== 'none');
+    $('term-wrap').classList.toggle('tui-mouse', isMouse);
+    if (isMouse) term.scrollToBottom();
+  }
+  const AUTO_REPORT_RE = /^\x1b\[(?:<\d+;\d+;\d+[Mm]|M[\s\S]{3}|[IO]|\d+;\d+R|\?\d+;\d+R)$/;
+  let termKeyInputSeq = 0;
   term.onData((d) => {
     if (ctrl && d.length === 1) {
       const c = d.toLowerCase();
@@ -827,6 +881,8 @@
       else if (c === '[') d = '\x1b';
       setCtrl(false);
     }
+    // 마우스·포커스·커서 위치 보고는 제외하고, 실제 키보드 입력일 때만 맨 아래로 스크롤한다.
+    if (!AUTO_REPORT_RE.test(d)) { termKeyInputSeq++; term.scrollToBottom(); }
     sendRaw(d);
   });
   function setCtrl(on) { ctrl = on; $('ctrl').classList.toggle('on', on); }
@@ -903,7 +959,7 @@
         if (m.session.cols && m.session.rows) term.resize(m.session.cols, m.session.rows);
         $('restart').hidden = m.session.kind === 'worker' || (m.session.run && m.session.run !== 'kit');   // 작업자는 지휘자가 다시 위임, 셸·키트 없는 엔진은 PC 터미널에서만
         setEnded(m.session.status === 'exited', m.session.exitCode);
-      } else if (m.t === 'out') { if (m.snap) term.reset(); term.write(fixTermGlyphs(m.d)); }   // snap: 붙자마자 받는 지금 화면 한 장
+      } else if (m.t === 'out') { if (m.snap) term.reset(); term.write(fixTermGlyphs(m.d), syncTermScrollMode); }   // snap: 붙자마자 받는 지금 화면 한 장
       else if (m.t === 'size') { if (term.cols !== m.cols || term.rows !== m.rows) term.resize(m.cols, m.rows); }
       else if (m.t === 'exit') setEnded(true, m.code);
       else if (m.t === 'reset') { term.reset(); setEnded(false); }
@@ -929,8 +985,9 @@
     }
     if (ws) { ws.onclose = null; try { ws.close(); } catch (_) {} ws = null; }
     activeSession = null; chatMode = false; chatRevision = ''; chatAvailable = false; chatSending = false;
+    chatOlder = []; chatLatest = []; chatHasMore = false; chatOldestOffset = 0; chatLoadingMore = false; chatLoadedOlder = false;
     skillMenuManual = false; lastSuggestions = [];
-    $('chat-skills').hidden = true; $('chat-suggestions').hidden = true;
+    $('chat-skills').hidden = true; $('chat-suggestions').hidden = true; $('chat-more').hidden = true;
     chatGeneration++; clearTimeout(chatTimer); $('chat-messages').replaceChildren(); $('chat-note').textContent = '';
     sid = null;
   }

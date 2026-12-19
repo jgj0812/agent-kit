@@ -617,6 +617,16 @@ async function chatChecks() {
   check('채팅: 파일 추가 내용을 다음 요청에서 봄', chat.read(d).messages.at(-1).text === '새 답');
   check('채팅: 다른 프로젝트·임의 경로·셸·작업자 기록 불가', chat.read({ ...d, id: 'other', cwd: TMP }).waiting && chat.read({ ...d, id: 'bad', convId: '../../bad' }).waiting && !chat.read({ ...d, run: 'shell' }).available && !chat.read({ ...d, kind: 'worker' }).available);
   check('채팅: 단순히 시각과 폴더로 추정한 대화 번호는 공개하지 않음', chat.read({ ...d, id: 'guessed', args: [], chatBound: false }).waiting);
+  // 오래된 기록 더 보기 (before 커서 페이지네이션)
+  const pagedChat = createChat({ home: dir, maxMessages: 2 });
+  const pg1 = pagedChat.read(d);
+  const pg2 = pg1.hasMore ? pagedChat.read(d, null, { before: pg1.oldestOffset }) : null;
+  const pg3 = pg2?.hasMore ? pagedChat.read(d, null, { before: pg2.oldestOffset }) : null;
+  check('채팅: 오래된 기록 더 보기 커서 페이지네이션',
+    pg1.hasMore === true && pg1.messages.length === 2 && pg1.messages.map((m) => m.text).join('|') === '이전 형식 답|새 답' &&
+    pg2?.hasMore === true && pg2.messages.length === 2 && pg2.messages.map((m) => m.text).join('|') === 'Codex 답|명령 실행 · 종료코드 0' &&
+    pg3?.hasMore === false && pg3.messages.length === 1 && pg3.messages[0].text === 'Codex 질문',
+    JSON.stringify({ pg1: pg1.messages?.map((m) => m.text), pg2: pg2?.messages?.map((m) => m.text), pg3: pg3?.messages?.map((m) => m.text), more: [pg1.hasMore, pg2?.hasMore, pg3?.hasMore] }));
   const auth = new Auth({ dir: path.join(dir, 'auth') });
   const token = 'test-chat-device-'.repeat(4); auth.devices.push({ name: '시험 기기', hash: sha(token) });
   const server = createServer({ sessions: S, auth, chat, WebSocketServer: StubWss, webDir: path.join(APP, 'web'), projects: projectStore(dir, cwd) });
@@ -1138,6 +1148,12 @@ async function screenChecks() {
   const b = t.buffer.active, lines = []; for (let y = 0; y < b.length; y++) lines.push(b.getLine(y).translateToString(true));
   check('진짜 화면 상태: 스냅숏으로 지난 화면·스크롤 기록·한글이 그대로', snap && lines.some((l) => l.startsWith('줄 0 빨강 한글')) && lines.some((l) => l.startsWith('끝 커서')) && b.cursorX === 7 /* 끝(2)+공백+커(2)+서(2) */, JSON.stringify({ n: lines.length, first: lines.slice(0, 2), cx: b.cursorX, has0: lines.some((l) => l.startsWith("줄 0 ")) }));
   check('진짜 화면 상태: 출력 전체보다 작음 (화면 한 장)', snap && snap.d.length < big.length * 2);
+  p3.emit('\x1b[?1000;1006h');
+  const B2 = client('B2'); S3.attach(r3.id, B2, 50, 6);
+  for (let i = 0; i < 40 && !B2.got.some((m) => m.snap); i++) await wait(25);
+  const snapMouse = B2.got.find((m) => m.snap);
+  check('진짜 화면 상태: 스냅숏이 SGR 마우스 확장(?1006h)을 복원', snapMouse && snapMouse.d.includes('\x1b[?1000h') && snapMouse.d.includes('\x1b[?1006h'), JSON.stringify(snapMouse?.d?.slice(-40)));
+  S3.detach(r3.id, 'B2');
   // 실제 headless 화면의 현재 줄로만 판단하며 엔진 자체 신호와 중복되지 않는다.
   const c = S3.create({ engine: 'copilot', cwd: path.join(TMP, 'sc-cp'), cols: 100, rows: 30 });
   const cp = ptys[ptys.length - 1];

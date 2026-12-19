@@ -222,10 +222,50 @@ function parseAgy(row, offset) {
   return [];
 }
 
-function createChat({ home = os.homedir() } = {}) {
+function createChat({ home = os.homedir(), maxBytes = MAX_BYTES, maxMessages = MAX_MESSAGES } = {}) {
   const cache = new Map();
-  const waiting = (s) => ({ available: true, waiting: true, revision: `${s.convId || s.id}:${s.startedAt}:waiting`, messages: [] });
-  function read(s, revision) {
+  const waiting = (s) => ({ available: true, waiting: true, revision: `${s.convId || s.id}:${s.startedAt}:waiting`, messages: [], hasMore: false, oldestOffset: 0 });
+  const parseLine = (s, row, offset) => (
+    s.engine === 'claude' ? parseClaude(row, offset, s.convId)
+      : s.engine === 'copilot' ? parseCopilot(row, offset)
+      : s.engine === 'agy' ? parseAgy(row, offset)
+      : parseCodex(row, offset, s.convId)
+  );
+  function readRange(s, fd, start, end, skipIncompleteTail) {
+    const size = Math.max(0, end - start);
+    if (!size) return { messages: [], first: 0 };
+    const buf = Buffer.alloc(size);
+    const len = fs.readSync(fd, buf, 0, size, start), data = buf.subarray(0, len);
+    let first = start ? data.indexOf(10) + 1 : 0;
+    if (start && !first) first = data.length;
+    const lines = data.subarray(first).toString('utf8').split('\n');
+    if (skipIncompleteTail && (!data.length || data[data.length - 1] !== 10)) lines.pop(); // 아직 쓰는 줄은 다음 요청에서 읽음
+    const messages = [], seen = new Set(); let offset = start + first;
+    for (const line of lines) {
+      let row; try { row = JSON.parse(line); } catch (_) {}
+      if (row) {
+        for (const m of parseLine(s, row, offset)) {
+          if (seen.has(m.id)) continue;
+          seen.add(m.id); messages.push({ ...m, _offset: offset });
+        }
+      }
+      offset += Buffer.byteLength(line) + 1;
+    }
+    return { messages, first };
+  }
+  function sliceTail(messages, limit, maxChars) {
+    const kept = [];
+    let chars = 0;
+    for (let i = messages.length - 1; i >= 0 && kept.length < limit; i--) {
+      chars += messages[i].text.length;
+      if (chars > maxChars && kept.length > 0) break;
+      kept.unshift(messages[i]);
+    }
+    return { items: kept, dropped: messages.length - kept.length };
+  }
+  const stripOffset = (list) => list.map(({ _offset, ...m }) => m);
+
+  function read(s, revision, opts = {}) {
     if (!supported(s)) return { available: false, reason: '이 엔진은 터미널 화면에서 이용해 주세요.' };
     if (!s.convId || !UUID.test(s.convId)) return waiting(s);
     if (!confirmed(s)) return waiting(s);
@@ -241,7 +281,7 @@ function createChat({ home = os.homedir() } = {}) {
       // 매번 같은 번호를 다시 찾지 않되, 파일은 실제 경로·번호가 바뀌면 다시 검증한다.
       const env = s.baseEnv || process.env;
       const baseRoot = s.engine === 'copilot' ? path.join(env.COPILOT_HOME || path.join(home, '.copilot'), 'session-state') : path.dirname(file);
-      item = { convId: s.convId, file, root: path.dirname(file), baseRoot, revision: '', messages: [], truncated: false };
+      item = { convId: s.convId, file, root: path.dirname(file), baseRoot, revision: '', messages: [], truncated: false, hasMore: false, oldestOffset: 0 };
       cache.set(s.id, item);
       if (cache.size > 100) cache.delete(cache.keys().next().value);
     }
@@ -250,6 +290,33 @@ function createChat({ home = os.homedir() } = {}) {
       fd = fs.openSync(item.file, 'r'); const stat = fs.fstatSync(fd);
       if (!stat.isFile()) return waiting(s);
       const next = `${s.convId}:${s.startedAt}:${stat.size}:${stat.mtimeMs}`;
+      const before = Number.isInteger(opts?.before) && opts.before > 0 ? opts.before : null;
+      if (before !== null) {
+        if (s.engine === 'codex') {
+          const head = readHead(item.file), meta = head?.payload;
+          if (head?.type !== 'session_meta' || String(meta?.id || '').toLowerCase() !== s.convId.toLowerCase() || !meta?.cwd || wsKey(meta.cwd) !== wsKey(s.cwd)) {
+            cache.delete(s.id); return waiting(s);
+          }
+        } else if (s.engine === 'copilot' && !copilotValid(item.file, item.baseRoot, s)) {
+          cache.delete(s.id); return waiting(s);
+        }
+        let cursor = Math.min(before, stat.size);
+        const pageLimit = Math.max(1, Math.min(maxMessages, 80));
+        for (let tries = 0; tries < 4 && cursor > 0; tries++) {
+          const start = Math.max(0, cursor - maxBytes);
+          const { messages, first } = readRange(s, fd, start, cursor, false);
+          if (messages.length) {
+            const { items, dropped } = sliceTail(messages, pageLimit, 120000);
+            const oldestOffset = dropped > 0 ? items[0]._offset : (start + first);
+            const hasMore = dropped > 0 || start > 0;
+            return { available: true, revision: next, messages: stripOffset(items), hasMore, oldestOffset, truncated: hasMore };
+          }
+          if (start === 0) return { available: true, revision: next, messages: [], hasMore: false, oldestOffset: 0, truncated: false };
+          cursor = start + first;
+          if (cursor >= before) break;
+        }
+        return { available: true, revision: next, messages: [], hasMore: cursor > 0, oldestOffset: cursor, truncated: cursor > 0 };
+      }
       if (revision === next) return { available: true, revision: next, unchanged: true };
       if (item.revision !== next) {
         if (s.engine === 'codex') {
@@ -260,31 +327,16 @@ function createChat({ home = os.homedir() } = {}) {
         } else if (s.engine === 'copilot' && !copilotValid(item.file, item.baseRoot, s)) {
           cache.delete(s.id); return waiting(s);
         }
-        const start = Math.max(0, stat.size - MAX_BYTES), buf = Buffer.alloc(stat.size - start);
-        const len = fs.readSync(fd, buf, 0, buf.length, start), data = buf.subarray(0, len);
-        let first = start ? data.indexOf(10) + 1 : 0;
-        if (start && !first) first = data.length;
-        const lines = data.subarray(first).toString('utf8').split('\n');
-        if (!data.length || data[data.length - 1] !== 10) lines.pop(); // 아직 쓰는 줄은 다음 요청에서 읽음
-        const messages = [], seen = new Set(); let offset = start + first;
-        for (const line of lines) {
-          let row; try { row = JSON.parse(line); } catch (_) {}
-          if (row) for (const m of s.engine === 'claude' ? parseClaude(row, offset, s.convId) : s.engine === 'copilot' ? parseCopilot(row, offset) : s.engine === 'agy' ? parseAgy(row, offset) : parseCodex(row, offset, s.convId)) {
-            if (seen.has(m.id)) continue;
-            seen.add(m.id); messages.push(m);
-          }
-          offset += Buffer.byteLength(line) + 1;
-        }
-        item.messages = [];
-        let chars = 0;
-        for (let i = messages.length - 1; i >= 0 && item.messages.length < MAX_MESSAGES; i--) {
-          chars += messages[i].text.length;
-          if (chars > 240000) break;
-          item.messages.unshift(messages[i]);
-        }
-        item.truncated = start > 0 || messages.length > item.messages.length; item.revision = next;
+        const start = Math.max(0, stat.size - maxBytes);
+        const { messages, first } = readRange(s, fd, start, stat.size, true);
+        const { items, dropped } = sliceTail(messages, maxMessages, 240000);
+        item.messages = stripOffset(items);
+        item.oldestOffset = dropped > 0 && items.length ? items[0]._offset : (start + first);
+        item.hasMore = dropped > 0 || start > 0;
+        item.truncated = item.hasMore;
+        item.revision = next;
       }
-      return { available: true, revision: next, messages: item.messages, truncated: item.truncated };
+      return { available: true, revision: next, messages: item.messages, truncated: item.truncated, hasMore: item.hasMore, oldestOffset: item.oldestOffset };
     } catch (_) { cache.delete(s.id); return waiting(s); }
     finally { if (fd !== undefined) fs.closeSync(fd); }
   }

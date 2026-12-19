@@ -76,7 +76,30 @@
 
   <!-- 터미널 -->
   <section id="view-term" class="view" hidden>
+    <nav id="session-modes" aria-label="세션 화면" hidden>
+      <button id="mode-chat" type="button" aria-pressed="false">채팅</button>
+      <button id="mode-terminal" type="button" aria-pressed="true">터미널</button>
+    </nav>
     <div id="term-wrap"><div id="term"></div></div>
+    <div id="chat-view" hidden>
+      <div id="chat-history" aria-label="대화 기록">
+        <p id="chat-note" class="muted small" role="status"></p>
+        <div id="chat-messages"></div>
+        <section id="prompt-card" hidden aria-label="질문 및 권한 확인">
+          <h3 id="prompt-title"></h3>
+          <pre id="prompt-detail"></pre>
+          <div id="prompt-options" role="group" aria-label="선택지"></div>
+          <div class="prompt-actions"><button id="prompt-cancel" type="button">취소</button><button id="prompt-confirm" type="button" class="primary">선택 확인</button></div>
+          <p id="prompt-status" class="muted small" role="status"></p>
+        </section>
+      </div>
+      <div id="chat-blocked" hidden><span id="chat-blocked-note">사람 필요 · 터미널 화면에서 확인해 주세요.</span><button id="chat-answer" type="button">터미널 열기</button></div>
+      <form id="chat-compose">
+        <textarea id="chat-text" rows="2" maxlength="16000" aria-label="메시지 입력" placeholder="메시지 입력"></textarea>
+        <button id="chat-send" class="primary" type="submit" disabled>보내기</button>
+      </form>
+      <p id="chat-status" class="muted small" role="status"></p>
+    </div>
     <div id="ended" hidden>
       <span id="ended-msg">끝남</span>
       <button id="restart" class="primary">다시 시작</button>

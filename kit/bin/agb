@@ -36,6 +36,10 @@ case "$cmd" in
       SF="$(node "$BIN/serve-hooks.js" claude-settings plain 2>/dev/null | tr -d '\r')"
       [[ -n "$SF" && -f "$SF" ]] && exec "$X" --settings "$SF" "$@"
     fi
+    if [[ $e == codex && -n "${AK_SERVE_SPAWN:-}" && -n "${AK_SERVE_SESSION:-}" && -z "${AK_SERVE_WORKER:-}" ]]; then
+      CFG="$(node "$BIN/serve-hooks.js" codex-config plain 2>/dev/null | tr -d '\r')"
+      [[ -n "$CFG" ]] && exec "$X" -c "$CFG" "$@"
+    fi
     exec "$X" "$@";;
   serve) exec node "$BIN/serve.js" "$@";;
   attach) exec node "$BIN/serve-attach.js" --attach "$@";;

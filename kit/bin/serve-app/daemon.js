@@ -39,6 +39,17 @@ async function find(kit) {
   return { port: info.port, token, info, status: r.json };
 }
 
+// 서버 자체는 먼저 뜨지만, 세션을 확인하는 동안에는 목록이 아직 완성되지 않았다.
+async function waitForRestore(d) {
+  while (d.status.restoring > 0) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const result = await request(d.port, 'GET', '/local/status', { token: d.token, timeout: 2000 });
+    if (result.status !== 200 || !result.json) throw new Error('세션을 확인하는 중 서버 연결이 끊겼습니다.');
+    d = { ...d, status: result.json };
+  }
+  return d;
+}
+
 // 오래 살아 있을 node 경로. fnm 의 fnm_multishells\<번호>\node.exe 는 터미널 창마다 잠깐 생기는 링크라
 // 그 창을 닫거나 재부팅하면 사라진다 → fnm 기본 버전 링크(aliases\default)나 실제 설치 경로로 바꾼다.
 function stableNode(exe = process.execPath, env = process.env) {
@@ -100,4 +111,4 @@ function hintDue(kit, name, now = Date.now(), everyMs = 24 * 3600 * 1000) {
   return true;
 }
 
-module.exports = { stableNode, hintDue, findDetach, paths, request, find, start, readJson, readToken, cleanEnv, agentVars, AGENT_VARS, DROP_VARS };
+module.exports = { stableNode, hintDue, findDetach, paths, request, find, waitForRestore, start, readJson, readToken, cleanEnv, agentVars, AGENT_VARS, DROP_VARS };

@@ -13,7 +13,7 @@
 //   칸의 프로그램이 마우스를 켰으면 그 칸 좌표로 넘긴다
 // actions (모두 serve-attach.js 가 채운다): write(str) connect(id) disconnect(id) input(id, data) size(id, cols, rows) remove(id) detach()
 //   copy(text)·readClipboard() → Promise<string> (OSC 52·OS 클립보드), spawnShell(cwd) → Promise<세션 info>, switched(wsPath) (마지막 작업 공간 기록)
-const { tokenize, newModes, trackModes, kittyFlags } = require('./keys');
+const { tokenize, shortcutKey, newModes, trackModes, kittyFlags } = require('./keys');
 const { wsKey } = require('./workspace');
 
 const WHEEL = 3;        // 휠 한 칸에 움직이는 줄 수
@@ -298,14 +298,14 @@ class Mux {
       if (t.key === 'mouse') { flush(); this._mouse(t.mouse); continue; }
       if (t.up) { if (this.swallow.has(t.id)) this.swallow.delete(t.id); else fwd += t.raw; continue; }
       if (this.help) { if (t.key !== null) { this.help = false; this.swallow.add(t.id); this.prev = []; this.schedule(); } continue; }
-      if (this.scrollMode) { if (t.key !== null) { this.swallow.add(t.id); this._scrollKey(t.key); } continue; }
-      if (this.confirm) { if (t.key !== null) { this.swallow.add(t.id); this._confirmKey(t.key); } continue; }
-      if (this.pick !== null) { if (t.key !== null) { this.swallow.add(t.id); this._pickKey(t.key); } continue; }
+      if (this.scrollMode) { if (t.key !== null) { this.swallow.add(t.id); this._scrollKey(shortcutKey(t)); } continue; }
+      if (this.confirm) { if (t.key !== null) { this.swallow.add(t.id); this._confirmKey(shortcutKey(t)); } continue; }
+      if (this.pick !== null) { if (t.key !== null) { this.swallow.add(t.id); this._pickKey(shortcutKey(t)); } continue; }
       if (this.prefix) {
         if (t.key === null) continue;           // Shift 같은 수식키만 누름
         this.prefix = false; this.swallow.add(t.id);
         if (t.key === '\x1d') fwd += t.raw;      // Ctrl+] 두 번 = 그 글자를 보냄
-        else { flush(); this._command(t.key); }
+        else { flush(); this._command(shortcutKey(t)); }
         this.schedule(); continue;
       }
       if (t.key === '\x1d') { flush(); this.prefix = true; this.swallow.add(t.id); this.schedule(); continue; }
@@ -620,6 +620,7 @@ class Mux {
       '  Ctrl+]               Ctrl+] 글자를 그대로 보냄',
       '',
       ...(this.mouse ? ['마우스: 휠 = 스크롤 · 클릭 = 칸 고르기 · 끌기 = 복사 · 오른쪽 클릭 = 붙여넣기', ''] : []),
+      '한글 입력 상태에서는 Ctrl+] 뒤 Ctrl을 누른 채 단축키를 사용할 수 있습니다.',
       '위임하면 작업자 칸이, 이 폴더에서 agb claude 등을 치면 그 칸이 저절로 열립니다.',
       '셸 칸에서 exit 하면 칸이 닫힙니다. 아무 키나 누르면 이 안내가 닫힘.',
     ];

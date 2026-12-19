@@ -34,13 +34,13 @@ function createPush({ dir, webPush, subject, auth, log = () => {} }) {
   let blocked = new Set();
   return {
     publicKey: vapid.publicKey,
-    update(sessions, viewing, ready = true) {
+    update(sessions, viewing, ready = true, suppressFor = null) {
       const waiting = sessions.filter((s) => s.status === 'running' && s.agent?.state === 'blocked');
       const previous = blocked;
       blocked = new Set(waiting.map((s) => s.id));
       if (!ready) return;
       for (const s of waiting) {
-        if (previous.has(s.id)) continue;
+        if (previous.has(s.id) || s.id === suppressFor) continue;
         const payload = JSON.stringify({ id: s.id, body: `${String(s.wsName || '작업 공간').slice(0, 160)} · ${s.agent.app || s.engine}` });
         for (const dev of auth.devices) {
           if (!dev.push || viewing(dev.hash, s.id)) continue;

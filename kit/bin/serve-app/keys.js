@@ -18,6 +18,21 @@ const TILDE = { 1: 'home', 4: 'end', 5: 'pgup', 6: 'pgdn', 7: 'home', 8: 'end' }
 const VK = { 33: 'pgup', 34: 'pgdn', 35: 'end', 36: 'home', 37: 'left', 38: 'up', 39: 'right', 40: 'down', 27: 'esc', 9: '\t', 13: '\r' };
 const MODIFIER_VK = new Set([16, 17, 18, 20, 91, 92, 93, 144, 145, 160, 161, 162, 163, 164, 165]);
 
+// 두벌식 한글 자모를 같은 자리의 영문 키로 읽는다. AI공방 명령을 고를 때만 사용한다.
+const HANGUL_SHORTCUTS = new Map([...'ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣㅋㅌㅊㅍㅠㅜㅡ'].map((ch, i) => [ch.normalize('NFKC'), 'qwertyuiopasdfghjklzxcvbnm'[i]]));
+const CONTROL_SHORTCUTS = new Set('hjklzxcwbdgqufy');
+function shortcutKey(t) {
+  // Windows 한글 입력기가 글자를 조합 중이면 글자가 터미널까지 오지 않을 수 있다.
+  // Ctrl 을 계속 누른 채 영문 단축키 자리를 눌러도 같은 명령으로 읽는다.
+  const code = t.key?.length === 1 ? t.key.charCodeAt(0) : 0;
+  if (code >= 1 && code <= 26) {
+    const letter = String.fromCharCode(code + 96);
+    if (CONTROL_SHORTCUTS.has(letter)) return t.shift ? letter.toUpperCase() : letter;
+  }
+  const letter = t.key && HANGUL_SHORTCUTS.get(t.key.normalize('NFKC'));
+  return letter ? (t.shift ? letter.toUpperCase() : letter) : t.key;
+}
+
 function w32Token(raw, fields) {
   const f = fields.split(';');
   const vk = +f[0] || 0, uc = +f[2] || 0, down = (f[3] || '0') === '1', cs = +f[4] || 0;
@@ -25,10 +40,11 @@ function w32Token(raw, fields) {
   if (!down) return { raw, key: null, up: true, id };
   let key = null;
   if (uc === 29 || (vk === 221 && (cs & 0x0c))) key = '\x1d';      // Ctrl+]
+  else if (vk >= 65 && vk <= 90 && (cs & 0x0c) && !(cs & 0x03)) key = String.fromCharCode(vk - 64);
   else if (VK[vk] && !(vk === 9 && (cs & 0x10))) key = VK[vk];
   else if (MODIFIER_VK.has(vk)) key = null;
   else if (uc > 0) key = String.fromCharCode(uc);
-  return { raw, key, up: false, id };
+  return { raw, key, up: false, id, shift: !!(cs & 0x10) };
 }
 
 function csiToken(raw, params, final) {
@@ -46,7 +62,7 @@ function csiToken(raw, params, final) {
     else if (cp === 13) key = '\r';
     else if (cp >= 57441 && cp <= 57452) key = null;      // 수식키만
     else key = cp > 0 ? String.fromCodePoint(cp) : null;
-    return { raw, key, up: false, id };
+    return { raw, key, up: false, id, shift: !!(m & 1) };
   }
   const p = params.split(';');
   const ev = (p[1] || '').split(':')[1];
@@ -107,4 +123,4 @@ function trackModes(st, text) {
 const newModes = (m) => ({ win32: !!(m && m.win32), kitty: m && Array.isArray(m.kitty) ? m.kitty.slice(-16).map((x) => +x || 0) : [] });
 const kittyFlags = (st) => (st.kitty.length ? st.kitty[st.kitty.length - 1] : 0);
 
-module.exports = { tokenize, trackModes, newModes, kittyFlags };
+module.exports = { tokenize, shortcutKey, trackModes, newModes, kittyFlags };

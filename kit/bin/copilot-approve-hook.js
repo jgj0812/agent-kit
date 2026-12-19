@@ -8,11 +8,21 @@
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
 let buf = '';
 process.stdin.on('data', (d) => (buf += d));
-process.stdin.on('end', () => { try { main(); } catch (e) {} process.exit(0); });
+process.stdin.on('end', async () => {
+  let h;
+  try { h = JSON.parse(buf.replace(/^\uFEFF/, '') || '{}'); main(h); } catch (e) {}
+  // 이미 열린 AI공방 칸(--continue 등)도 사용자가 실제 입력한 훅의 대화 번호를 알 수 있다. 승인 토큰 처리와 별개다.
+  if (process.env.AK_SERVE_SPAWN && h && typeof h.prompt === 'string') {
+    try {
+      const report = require('./serve-report'), convId = report.conversationId(h);
+      if (convId) await report.postSelfState({ state: 'conversation', app: 'copilot', convId }, 400);
+    } catch (_) {}
+  }
+  process.exit(0);
+});
 setTimeout(() => process.exit(0), 5000).unref();
 
-function main() {
-  const h = JSON.parse(buf.replace(/^\uFEFF/, '') || '{}');
+function main(h) {
   const prompt = String(h.prompt || '');
   const first = prompt.trimStart().split(/\r?\n/)[0].trim();
   const m = first.match(/^(?:[/$]ak:|[/$])(approve|push|merge)(?:$|\s+(?:(\S+)(.*))?)$/);

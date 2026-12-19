@@ -16,7 +16,7 @@ function claudeStateHooks(from = 'kit') {
   const hook = (st) => ({ type: 'command', command: `"${nodeExe}" "${script('serve-state.js')}" ${st} --from ${f} --app claude`, async: true, timeout: 10 });
   return {
     // 띄우자마자 "쉼" — 셸 칸에서 띄운 claude 도 시키기 전부터 칸 제목에 보이게 (compact 는 일하는 중에도 생기니 빼고)
-    SessionStart: [{ matcher: 'startup|resume|clear', hooks: [hook('idle')] }],
+    SessionStart: [{ matcher: 'startup|resume|clear|fork', hooks: [hook('idle')] }],
     UserPromptSubmit: [{ hooks: [hook('working')] }],
     PermissionRequest: [{ matcher: '*', hooks: [hook('blocked')] }],
     Notification: [{ matcher: 'permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input', hooks: [hook('blocked')] }],
@@ -29,10 +29,19 @@ function claudeStateHooks(from = 'kit') {
   };
 }
 
-module.exports = { claudeStateHooks };
+function codexConversationConfig(from = 'kit') {
+  const f = from === 'plain' ? 'plain' : 'kit';
+  // Codex 는 훅 정의의 해시를 신뢰한다. fnm 의 터미널별 임시 실행 경로를 넣지 않는다.
+  // AI공방 서버는 자식 세션의 PATH 에 Node.js 를 제공한다 (serve.js).
+  const command = `node "${script('serve-state.js')}" conversation --from ${f} --app codex`;
+  return `hooks.SessionStart=[{matcher="startup|resume|clear|compact",hooks=[{type="command",command=${JSON.stringify(command)},async=true,timeout=5}]}]`;
+}
+
+module.exports = { claudeStateHooks, codexConversationConfig };
 
 if (require.main === module) {
   const [cmd, from] = process.argv.slice(2);
+  if (cmd === 'codex-config') { process.stdout.write(codexConversationConfig(from) + '\n'); process.exit(0); }
   if (cmd !== 'claude-settings') { process.stderr.write('쓰는 법: serve-hooks.js claude-settings <kit|plain>\n'); process.exit(2); }
   const dir = path.join(KIT, 'state'); fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, `claude-settings-serve-${from === 'kit' ? 'kit' : 'plain'}.json`);

@@ -12,6 +12,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const { isAllowedAddress, isAllowedHost } = require('./auth');
 const { PROTOCOL } = require('./sessions');
 const { subscription } = require('./push');
+const { createChat } = require('./chat');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -21,6 +22,7 @@ function createServer(o) {
   const local = o.local || null;   // { token, status(), stop() }
   const log = o.log || (() => {});
   const push = secure && o.push;
+  const chat = o.chat || createChat();
   const files = {
     '/': path.join(webDir, 'index.html'), '/index.html': path.join(webDir, 'index.html'),
     '/app.js': path.join(webDir, 'app.js'), '/style.css': path.join(webDir, 'style.css'),
@@ -119,8 +121,34 @@ function createServer(o) {
       log(`세션 시작: ${s.engine} · ${cwd} (${dev.name})`);
       return send(res, 200, { session: s });
     }
-    const sm = p.match(/^\/api\/sessions\/([0-9a-f]{12})(?:\/(restart|kill))?$/);
+    const sm = p.match(/^\/api\/sessions\/([0-9a-f]{12})(?:\/(restart|kill|chat|prompt))?$/);
     if (sm) {
+      if (sm[2] === 'prompt' && req.method === 'POST') {
+        const body = await readJson(req);
+        if (!body || typeof body.revision !== 'string' || !['select', 'confirm', 'cancel'].includes(body.action)) return send(res, 400, { error: '선택할 답변을 확인해 주세요.' });
+        await sessions.answerPrompt(sm[1], body);
+        return send(res, 200, { ok: true });
+      }
+      if (sm[2] === 'chat') {
+        const s = sessions.get(sm[1]);
+        if (!s) return send(res, 404, { error: '그런 세션이 없습니다' });
+        if (s.convId && sessions.list().some((x) => x.id !== s.id && x.status === 'running' && sessions.get(x.id)?.engine === s.engine && sessions.get(x.id)?.convId === s.convId)) {
+          return send(res, 409, { error: '같은 대화가 여러 칸에서 열려 있습니다. 터미널을 사용해 주세요.' });
+        }
+        if (req.method === 'GET') {
+          const history = chat.read(s, url.searchParams.get('revision'));
+          return send(res, 200, { ...history, inputReady: history.available, prompt: await sessions.readPrompt(s.id) });
+        }
+        if (req.method === 'POST') {
+          const body = await readJson(req);
+          if (!body || typeof body.text !== 'string' || typeof body.revision !== 'string') return send(res, 400, { error: '입력할 글을 확인해 주세요.' });
+          const history = chat.read(s);
+          if (!history.available) return send(res, 409, { error: '이 칸은 터미널에서 입력해 주세요.' });
+          if (body.revision !== history.revision) return send(res, 409, { error: '대화가 갱신되었습니다. 확인한 뒤 다시 보내 주세요.' });
+          sessions.chatInput(s.id, body.text);
+          return send(res, 200, { ok: true });
+        }
+      }
       if (req.method === 'POST' && sm[2] === 'restart') {
         // 셸·키트 없는 엔진은 이 PC 터미널에서만 띄운다 — 폰·웹에서 다시 시작하는 것도 막는다
         const t = sessions.get(sm[1]);
@@ -143,6 +171,8 @@ function createServer(o) {
     // 지휘자 자기 작업 상태 (Claude 훅): 화면 표시용. 자기 세션 것만
     if (p === '/local/self/state' && req.method === 'POST') {
       const body = await readJson(req);
+      if (body.convId && (body.state === 'idle' || body.state === 'conversation')) sessions.bindConversation(parent.id, body.app, body.convId);
+      if (body.state === 'conversation') return send(res, 200, { ok: true });
       return send(res, 200, { agent: sessions.setAgent(parent.id, String(body.state || ''), body.msg, { from: body.from, app: body.app }) });
     }
     if (p === '/local/workers' && req.method === 'POST') {
@@ -263,9 +293,9 @@ function createServer(o) {
     for (const ws of evClients) { if (ws.readyState === 1) { try { ws.send(msg); } catch (_) {} } }
   };
   // 제목은 엔진이 자주 바꾸므로 묶어서 보낸다
-  const unsubscribe = sessions.subscribe ? sessions.subscribe(() => {
+  const unsubscribe = sessions.subscribe ? sessions.subscribe((suppressPushFor) => {
     if (!evTimer && evClients.size) evTimer = setTimeout(pushList, 200);
-    if (push) push.update(sessions.list(), (hash, id) => [...wss.clients].some((ws) => ws.devHash === hash && ws.sessionId === id && ws.readyState === 1 && ws.viewUntil > Date.now()), !o.pushReady || o.pushReady());
+    if (push) push.update(sessions.list(), (hash, id) => [...wss.clients].some((ws) => ws.devHash === hash && ws.sessionId === id && ws.readyState === 1 && ws.viewUntil > Date.now()), !o.pushReady || o.pushReady(), suppressPushFor);
   }) : () => {};
   function events(ws, dev) {
     ws.isAlive = true; ws.devHash = dev && dev.hash || null;

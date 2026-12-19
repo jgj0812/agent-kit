@@ -16,7 +16,19 @@ let buf = '';
 const done = () => { try { process.stdout.write('{}'); } catch (e) {} process.exit(0); };
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => (buf += d));
-process.stdin.on('end', () => { try { main(); } catch (e) {} done(); });
+process.stdin.on('end', async () => {
+  let h;
+  try { h = JSON.parse(buf.replace(/^\uFEFF/, '') || '{}'); main(h); } catch (e) {}
+  // AI공방 칸에서 실행된 agy의 실제 대화 번호를 연결한다 (서브에이전트 제외, 승인 토큰 처리와 별개).
+  if (process.env.AK_SERVE_SPAWN && h && (!h.hookEventName || h.hookEventName === 'PreInvocation') &&
+      Number(h.invocationNum || 0) === 0 && (!h.rootConversationId || !h.conversationId || h.rootConversationId === h.conversationId)) {
+    try {
+      const report = require('./serve-report'), convId = report.conversationId(h);
+      if (convId) await report.postSelfState({ state: 'conversation', app: 'agy', convId }, 400);
+    } catch (_) {}
+  }
+  done();
+});
 setTimeout(done, 5000).unref();
 
 // agy가 --add-dir로 실은 플러그인을 cwd와 첫 워크스페이스로 보고할 수 있다.
@@ -43,8 +55,8 @@ function projectRoot(h) {
   return roots.values().next().value;
 }
 
-function main() {
-  const h = JSON.parse(buf.replace(/^﻿/, '') || '{}');
+function main(h) {
+  if (!h || typeof h !== 'object') return;
   if (h.hookEventName && h.hookEventName !== 'PreInvocation') return;
   if (Number(h.invocationNum || 0) !== 0) return;
   if (h.rootConversationId && h.conversationId && h.rootConversationId !== h.conversationId) return;

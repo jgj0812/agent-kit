@@ -7,7 +7,7 @@ const fs = require('fs'), path = require('path');
 const KIT = path.resolve(process.argv[2] || path.join(__dirname, '..', 'kit'));
 const DEPS = process.argv[3] && fs.existsSync(path.join(process.argv[3], 'node_modules')) ? process.argv[3] : null;
 const APP = path.join(KIT, 'bin', 'serve-app');
-const { tokenize, trackModes, newModes, kittyFlags } = require(path.join(APP, 'keys.js'));
+const { tokenize, shortcutKey, trackModes, newModes, kittyFlags } = require(path.join(APP, 'keys.js'));
 const { Mux, layoutPanes, textWidth, SIDE } = require(path.join(APP, 'mux.js'));
 let failed = 0;
 const check = (n, cond, d = '') => { if (cond) console.log(`ok ${n}`); else { failed++; console.log(`fail ${n} — ${d || '조건 거짓'}`); } };
@@ -18,6 +18,12 @@ const skip = (n, why) => console.log(`skip ${n} — ${why}`);
   let t = tokenize('ab\x1b[A\x1bOD\x1b[5~가');
   check('키: 글자·방향키·PgUp·한글을 하나씩', t.map((x) => x.key).join('|') === 'a|b|up|left|pgup|가', JSON.stringify(t));
   check('키: 원래 글자 그대로', t.map((x) => x.raw).join('') === 'ab\x1b[A\x1bOD\x1b[5~가');
+  check('키: 두벌식 자모를 단축키에서만 영문 키로 확인', tokenize('ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣㅋㅌㅊㅍㅠㅜㅡ').map(shortcutKey).join('') === 'qwertyuiopasdfghjklzxcvbnm' && tokenize('ㅈ')[0].key === 'ㅈ');
+  check('키: 현대 한글 자모와 완성된 한글 구별', shortcutKey(tokenize('ᄌ')[0]) === 'w' && shortcutKey(tokenize('한')[0]) === '한');
+  check('키: Win32·kitty 한글 Shift+g', shortcutKey(tokenize(`\x1b[71;34;${'ㅎ'.charCodeAt(0)};1;16;1_`)[0]) === 'G' && shortcutKey(tokenize(`\x1b[${'ㅎ'.charCodeAt(0)};2u`)[0]) === 'G');
+  check('키: Ctrl+w·Ctrl+z를 명령 키로 처리', shortcutKey(tokenize('\x17')[0]) === 'w' && shortcutKey(tokenize('\x1b[122;5u')[0]) === 'z');
+  check('키: Win32 한글 모드에서 Uc 없는 Ctrl+w도 명령 키', shortcutKey(tokenize('\x1b[87;17;0;1;8;1_')[0]) === 'w');
+  check('키: Tab·Enter·Ctrl+]는 기존 이름 유지', tokenize('\t\r\x1d').map(shortcutKey).join('') === '\t\r\x1d');
   // Win32 키 입력: Ctrl 누름, ] 누름(Uc 29), ] 뗌, Ctrl 뗌, z 누름·뗌
   const w = '\x1b[17;29;0;1;8;1_\x1b[221;27;29;1;8;1_\x1b[221;27;29;0;8;1_\x1b[17;29;0;0;0;1_\x1b[90;44;122;1;0;1_\x1b[90;44;122;0;0;1_';
   t = tokenize(w);
@@ -151,13 +157,21 @@ const clipDone = (async () => {
   check('키: 칸을 옮기면 키 방식도 그 칸 것으로 (Win32 끔)', o.includes('\x1b[?9001l'));
   mux.key('\x1b[221;27;29;1;8;1_\x1b[221;27;29;0;8;1_\x1b[72;35;104;1;0;1_\x1b[72;35;104;0;0;1_');   // Win32: Ctrl+] 누름·뗌, h 누름·뗌
   check('키(Win32): Ctrl+] h → 왼쪽, 명령 키는 칸에 안 감', mux.focus === main.id && !log.input.some((x) => /221|72;35/.test(x[1])), JSON.stringify(log.input.slice(-2)));
+  const koreanInputCount = log.input.length;
+  mux.key('\x1dㅣ'); check('키(한글): Ctrl+] l 자리로 오른쪽 칸', mux.focus === wk.id && log.input.length === koreanInputCount);
+  mux.key(`\x1b[221;27;29;1;8;1_\x1b[221;27;29;0;8;1_\x1b[72;35;${'ㅗ'.charCodeAt(0)};1;0;1_\x1b[72;35;0;0;0;1_`);
+  check('키(한글 Win32): h 자리로 왼쪽, 누름·뗌 모두 소비', mux.focus === main.id && log.input.length === koreanInputCount);
+  mux.key('한글ㅈ'); check('키(한글): 평소 입력은 원문 그대로', log.input.pop().join() === `${main.id},한글ㅈ`);
+  mux.key('\x1d\x0c'); check('키(한글 조합 없이): Ctrl+] Ctrl+l → 오른쪽', mux.focus === wk.id && log.input.length === koreanInputCount);
+  mux.key('\x1d\x08'); check('키(한글 조합 없이): Ctrl+] Ctrl+h → 왼쪽', mux.focus === main.id && log.input.length === koreanInputCount);
+  mux.key('\x17'); check('키: 평소 Ctrl+w는 칸에 그대로 전달', log.input.pop().join() === `${main.id},\x17`);
   const n0 = log.input.length;
   mux.key('\x1d\x1d'); check('키: Ctrl+] 두 번 = 글자 보냄', log.input.length === n0 + 1 && log.input[n0][1] === '\x1d');
   mux.key('\x1b[93;5u\x1b[93;5:3u'); mux.key('\x1b[122u\x1b[122;1:3u');
   check('키(kitty): Ctrl+] z → 크게 보기', mux.zoom === main.id && log.input.length === n0 + 1);
   await draw();
   check('크게 보기: 고른 칸만, 숨은 칸은 상태 줄에', /^ 1 지휘자/.test(line(0)) && !line(1).includes('│') && /숨김: 2 codex\(작업 중\)/.test(line(H - 1)), line(H - 1));
-  mux.key('\x1dz'); check('크게 보기 되돌리기', mux.zoom === null);
+  mux.key('\x1dㅋ'); check('키(한글): z 자리로 크게 보기 되돌리기', mux.zoom === null);
   mux.key('\x1d?'); await draw();
   check('도움말 상자', lines().some((l) => l.includes('작업 공간 화면 — Ctrl+] 를 누른 다음')));
   const n1 = log.input.length; mux.key('q'); await draw();
@@ -182,8 +196,8 @@ const clipDone = (async () => {
   mux.key('\x1d['); mux.key('\x1b[A\x1b[A\x1b[A'); await draw();
   check('스크롤: 위로 3줄', /스크롤 ↑3/.test(line(0)) && line(27) !== bottom && bottom.startsWith('줄 78') && line(27).startsWith('줄 75'), line(27));
   check('스크롤: 안내 줄', /스크롤: ↑↓/.test(line(H - 1)));
-  const n2 = log.input.length; mux.key('q'); await draw();
-  check('스크롤: q 로 끝 (칸에 안 감)', !mux.scrollMode && line(27) === bottom && log.input.length === n2);
+  const n2 = log.input.length; mux.key('ㅂ'); await draw();
+  check('스크롤: 한글 q 자리로 끝 (칸에 안 감)', !mux.scrollMode && line(27) === bottom && log.input.length === n2);
 
   // 끝난 작업자 → x 로 닫기 (서버 목록에서도 지움)
   mux.message(wk.id, { t: 'exit', code: 0 }); await draw();
@@ -286,10 +300,10 @@ const clipDone = (async () => {
     check('작업 공간 목록: 지금 것 ▶ · 사람 필요 · 다른 창', /^▶ alpha +1 *│/.test(gl(1)) && /^  beta +1 사람│/.test(gl(2)) && /^  gamma +1 창│/.test(gl(3)), [gl(1), gl(2), gl(3)].join(' / '));
     check('작업 공간: 다른 작업 공간이 사람을 기다리면 상태 줄에', /beta 가 사람을 기다립니다 — Ctrl\+\] w/.test(gl(29)), gl(29));
     check('작업 공간: 칸 제목은 목록 오른쪽부터', /^ 작업 공간 +│ 1 지휘자 · claude/.test(gl(0)), gl(0));
-    g.key('\x1dw'); await gdraw();
-    check('Ctrl+] w: 고르기 안내', /작업 공간 고르기/.test(gl(29)) && g.pick === 0, gl(29));
-    g.key('\x1b[B\r');
-    check('Ctrl+] w ↓ Enter: 다른 작업 공간으로 (칸 다시 연결·마지막 작업 공간 기록)', g.wsName === 'beta' && L2.disconnect.join() === a1.id && L2.connect.slice(-1)[0] === b1.id && L2.switched.join() === 'C:/p/beta' && g.pick === null, JSON.stringify([g.wsName, L2.disconnect, L2.connect, L2.switched]));
+    g.key('\x1d\x17'); await gdraw();
+    check('Ctrl+] Ctrl+w: 고르기 안내', /작업 공간 고르기/.test(gl(29)) && g.pick === 0, gl(29));
+    g.key('ㅓ\r');
+    check('한글 w·j 자리 Enter: 다른 작업 공간으로 (칸 다시 연결·마지막 작업 공간 기록)', g.wsName === 'beta' && L2.disconnect.join() === a1.id && L2.connect.slice(-1)[0] === b1.id && L2.switched.join() === 'C:/p/beta' && g.pick === null, JSON.stringify([g.wsName, L2.disconnect, L2.connect, L2.switched]));
     await gdraw();
     check('바꾼 작업 공간: 키트 없는 엔진 칸 제목 · 번호는 1부터', /^ 작업 공간 +│ 1 엔진\(키트 없음\) · codex/.test(gl(0)), gl(0));
     g.key('\x1d)');
@@ -326,8 +340,8 @@ const clipDone = (async () => {
     check('도는 셸 x: 끝낼지 묻기', g.confirm && /2번 셸 칸을 끝낼까요\? y/.test(gl(29)), gl(29));
     g.key('n');
     check('묻기: 다른 키 = 그대로 (칸에 안 감)', !g.confirm && g.panes.has(spawn2.id) && L2.remove.length === 0 && !L2.input.some((x) => x[1] === 'n'));
-    g.key('\x1dxy');
-    check('묻기: y = 끝내고 지움', L2.remove.join() === spawn2.id && !g.panes.has(spawn2.id));
+    g.key('\x1dㅌㅛ');
+    check('묻기: 한글 x·y 자리로 끝내고 지움', L2.remove.join() === spawn2.id && !g.panes.has(spawn2.id));
     spawn2 = { ...spawn2, id: 'shel00000002' };
     g.key('\x1dc'); await new Promise((r) => setTimeout(r, 5));
     g.message(spawn2.id, { t: 'exit', code: 0 });

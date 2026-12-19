@@ -1,7 +1,25 @@
 # 다음 작업 인계 — 다른 에이전트가 이어받을 때 먼저 읽기
 
-> 마지막 정리: 2026-12-19, 키트 **1.94.0** (폰·웹 작업 공간 화면 구현·키트 설치·사용자 동작 확인 완료. 1.93.0과 1.94.0을 함께 커밋하며, 알림 실기기 시험은 Tailscale 사용 시 진행). 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
+> 마지막 정리: 2026-12-19, 키트 **1.99.0** (Antigravity 웹 채팅 모드 설치·사용자 동작 확인 완료. 1.98.0~1.98.2 Copilot 웹 채팅 모드·질문/승인 카드 설치 완료, Copilot 채팅 기록 표시 확인·권한 카드는 다음 권한 창에서 확인 예정. 1.97.0 채팅 질문·승인 카드 설치·사용자 확인 완료. 1.96.6 한글 단축키 설치·사용자 확인 완료. 1.96.4 서버 시작 목록 개선 설치 완료·사용자 확인 전. 1.96.3 Codex 훅 재신뢰 요청 반복 개선 설치 완료·재부팅 확인 전. 1.96.1 Codex 메시지 전송·대화 기록 표시 사용자 확인 완료. 1.95.0 상태 감지 사용자 확인 완료, 커밋 전. 1.93.0과 1.94.0 커밋·푸시 완료 `6bae041`. Tailscale 확인과 휴대폰 알림 실기기 시험은 보류). 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
 > 개발 규칙은 [`CLAUDE.md`](../../CLAUDE.md) (Codex 도 같음). 이 문서와 다르면 CLAUDE.md 가 먼저다.
+
+## 0. 새 에이전트가 이어 할 작업
+
+- 현재 소스와 설치된 키트는 모두 **1.99.0**. 마지막 커밋은 `6bae041` (1.93.0·1.94.0)이고 1.95.0~1.99.0의 변경과 새 파일이 작업 트리에 남아 있다. 사용자에게서 별도 요청을 받으면 커밋한다. 다른 변경을 덮어쓰지 않도록 시작할 때 `git status --short`로 확인한다.
+- 다음 기능 추천은 **Android 앱**, 이후 **PC 앱** 순서. Copilot 권한/질문 카드는 실제 권한 창이 다시 뜰 때 함께 확인하고, Antigravity 권한/질문 카드는 실제 TUI 화면 확인 뒤 연결한다. 휴대폰 알림 실기기 시험은 사용자가 Tailscale을 다시 사용할 때 진행한다.
+- 1.99.0 Antigravity 웹 채팅 모드는 설치 후 사용자 동작 확인 완료. Copilot 권한 카드는 다음 권한 창에서 확인 예정, Antigravity 권한/질문 카드는 실제 TUI 화면 확인 뒤 연결. 서버 시작 목록과 Codex 재부팅 후 훅 신뢰 유지에 대한 최종 사용자 확인도 남아 있다.
+
+### Copilot 채팅 모드 인계
+
+1. Copilot CLI의 실제 대화 기록 형식과 세션 ID 연결 방식을 확인한다. `conv.js`에는 이미 Copilot의 신규 UUID 지정(`--session-id`), 이어 열기, `~/.copilot/session-state/<uuid>/workspace.yaml`의 `cwd`·`updated_at` 기반 대화 발견 동작이 있다. 채팅 메시지 기록의 실제 형식과 예외는 아직 조사하지 않았다. 공식 문서·실제 설치 버전의 기록 형식을 확인하되 사용자 대화 내용을 도구 출력에 노출하지 않는다.
+2. `serve-app/chat.js`의 `supported`, `confirmed`, `transcript`, 엔진별 메시지 읽기 부분을 검토한다. 세션이 스스로 확인한 대화 번호나 명시적으로 지정한 대화 번호로만 기록을 공개한다. 폴더·시각만으로 추정한 번호는 채팅 기록 확인에 쓰지 않는다. Copilot이 실제로 사용하는 경로와 기록의 프로젝트 일치 여부를 검증한다.
+3. 같은 칸의 채팅/터미널 전환, 사용자 메시지·에이전트 답변·도구 상태 표시, 약 1.5초 자동 갱신, 메시지 전송을 기존 흐름에 연결한다. `web/app.js`의 `canChat`, 서버의 `/api/sessions/:id/chat`, `sessions.js`의 `chatInput`이 주요 연결 지점이다. 기존 Claude·Codex 동작과 작업 중·사람 필요 상태 입력 제한도 확인한다.
+4. Copilot의 실제 사람 필요 화면과 선택 방식까지 확인되면 기존 질문·승인 카드에 연결한다. `prompt.js`, `sessions.js`의 `readPrompt`·`answerPrompt`, `/api/sessions/:id/prompt`를 참고한다. 사용자는 선택지를 보고 선택한 뒤 별도의 확인 버튼으로 제출하는 방식을 골랐다. 실제 선택 표시와 현재 화면을 재확인하고 오래된 화면·중복 응답을 거부한다. 지원할 수 없는 화면은 터미널에서 응답한다.
+5. `tests/serve-check.js`, `tests/serve-web-check.js`에서 가짜 Copilot 기록·터미널·HTTP 서버로 정확한 칸 연결, 기존 세션·이어 열기, 메시지 표시 및 전송, 인증·상태 제한, 지원하는 카드 동작과 기존 엔진 회귀를 검증한다. 사용자 실기기 확인 전에는 실제 동작 완료라고 기록하지 않는다.
+
+Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash.exe`, 사용자 폴더의 `.agent-kit\cache\serve` 및 `.agent-kit\cache\shots`에 설치된 시험 준비물이다. Chrome 화면 시험은 `node tests/serve-web-check.js "$env:USERPROFILE\.agent-kit\cache\serve" "$env:USERPROFILE\.agent-kit\cache\shots" 'C:\Program Files\Google\Chrome\Application\chrome.exe'`로 실행했다. 전체 자체 시험은 약 7~10분이 걸렸고, 직전 전체 시험에서 1987개 통과·기존 Codex 환경 제한으로 4개 실패했다. 최신 질문 카드 보완 뒤 `serve` 묶음 568개·`serve-check.js` 335개 통과, 같은 4개 실패. 실패 우회를 위해 금지 규칙을 바꾸지 않는다.
+
+설치·커밋·푸시는 사용자 요청을 기다린다. 키트 자체 소스의 개발 규칙과 보안 경계는 아래 2·3절 및 `CLAUDE.md`를 따른다.
 
 ## 1. 지금 어디까지 왔나
 
@@ -9,13 +27,18 @@
 - 작업 공간 화면 계획 [workspace.md](workspace.md) 1-A~1-C 완료 (1.88.0~1.90.1).
 - **휴대폰 알림 (1.93.0)**: 사용자가 Web Push 방식 선택. Tailscale HTTPS에서 기기별로 켜기·끄기, `blocked` 진입 시 한 번 전송, 해당 칸을 보고 있는 기기는 제외. 알림을 누르면 해당 칸을 연다. `web-push` 3.6.7 (MPL-2.0) 준비물 추가. 실제 휴대폰 수신은 설치 후 확인해야 한다.
 - **폰·웹 작업 공간 (1.94.0)**: 사용자 선택은 상태 확인·질문/승인 응답, 작업 공간별 카드 + 칸 목록, 터미널 한 칸 전체 화면. 사람이 필요한 작업 공간부터 표시하고, 뒤로 가면 목록으로 돌아온다. 카드의 `+ 새 칸`은 키트 지휘자 열기. 기기 설정에서 알림 관리.
+- **웹 채팅 모드 (1.96.0)**: 직접 열린 Claude·Codex 칸에서 같은 세션을 채팅/터미널로 바꿔 본다. `chat.js`가 해당 대화의 JSONL 최근 기록에서 사용자·에이전트 메시지와 도구 상태를 읽는다. 실제 기록은 Codex `event_msg`의 새 `item_completed`와 이전 메시지 형식, Claude `user`/`assistant` 텍스트·도구 블록. 화면에서 보낼 때 현재 대화 기록 번호·상태를 검사하고 해당 터미널에 넣는다. 권한·질문은 터미널에서 사람이 직접 선택한다. Codex 시작 훅 신뢰 확인은 사용자가 한다.
+- **Antigravity 웹 채팅 모드 (1.99.0)**: 직접 열린 Antigravity(`agy`) 칸에서도 채팅/터미널 전환, 사용자 메시지·Antigravity 답변·도구 실행/결과 상태 표시, 자동 갱신, 메시지 전송을 지원한다. `--conversation`·`--resume`으로 명시된 번호나 `agy-approve-hook.js`(`PreInvocation`, 서브에이전트 제외)가 보고한 번호로만 `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`을 읽는다. `thinking`·`SYSTEM_MESSAGE`·도구 출력 원문은 제외한다. 설치·사용자 동작 확인 완료. 권한 확인·질문은 실제 TUI 화면 확인 전까지 터미널에서 응답한다.
+- **Copilot 웹 채팅 모드·질문/승인 카드 (1.98.0~1.98.2)**: 직접 열린 Copilot 칸에서도 채팅/터미널 전환, 사용자 메시지·Copilot 답변·도구 실행/결과 상태 표시, 자동 갱신, 메시지 전송을 지원한다. `--session-id`·`--resume`으로 명시된 번호나 `copilot-approve-hook.js`(`userPromptSubmitted`)가 보고한 번호로만 `~/.copilot/session-state/<id>/events.jsonl`을 읽고 `session.start` 또는 `workspace.yaml`의 `cwd` 일치 여부를 검증한다. 서브에이전트 내부 이벤트(`parentToolCallId`)와 도구 원문은 제외한다. 실제 폰에서 채팅 기록·도구 활동 표시 확인 완료, 권한 카드는 다음 권한 창에서 확인 예정.
+- **질문·승인 카드 (1.97.0)**: 사용자 선택은 실제 질문과 선택지 표시, 선택 후 별도 확인. Claude·Codex의 엔진 사람 필요 신호와 현재 화면의 번호 선택·선택 표시·확인 안내를 함께 확인한다. 선택 이동과 제출을 따로 처리하고 현재 화면을 재확인한다. 복수 선택·자유 입력·복잡한 화면은 터미널에서 응답한다.
+- **작업 상태 보완 (1.95.0)**: Codex·Copilot의 시작 폴더 신뢰 화면, Codex 로그인 화면은 OSC가 없어도 현재 화면의 확인 문구·선택 안내가 함께 보이면 `blocked`로 표시한다. 자료는 Codex의 [공식 소스](https://github.com/openai/codex/blob/main/codex-rs/tui/src/onboarding/trust_directory.rs)와 실기기 CLI 화면. 실제 엔진 작업 신호가 우선이며 첫 작업 뒤에는 화면 추정을 하지 않는다. 셸은 엔진이 자기 이름을 알렸을 때 적용. 서버 재연결로 되살린 화면은 푸시를 중복 전송하지 않는다.
 - **작업 상태 "작업 중·사람 필요·끝냄"** 이 네 엔진 모두 칸 제목·왼쪽 목록·폰·웹 목록에 보임 (1.90~1.92):
   | 엔진 | 상태를 어떻게 받나 | 비고 |
   |---|---|---|
   | Claude | 상태 훅 (`kit/bin/serve-hooks.js` → `serve-state.js` → `POST /local/self/state`) | 키트 지휘자(`conductor-launch.js`)·키트 없는 `agb claude`(`agb __exec`, `--settings` 파일) 공용. 셸 칸에서 손으로 친 `claude` 는 상태 없음 |
   | Codex | 엔진이 스스로 내는 OSC 7501 (`state=…:app=codex[:kind=…][:id=…]`) | 훅 불필요. `id=` 는 시작 대화상자 — 끝나면 그 전 상태로 |
   | agy | 스스로 OSC 7501, 단 **터미널이 답할 때만** → 칸 환경에 `AGY_CLI_OSC7501=on` (`sessions.js`) | `app=antigravity` 로 옴 → `agy` 로 읽음 |
-  | Copilot | 스스로 OSC 7501 (1.0.128 에서 확인, 실행 파일이 압축돼 문자열 검색으로는 안 보임) | 폴더 신뢰 창에는 blocked 를 안 냄 |
+  | Copilot | 스스로 OSC 7501 (1.0.128 에서 확인, 실행 파일이 압축돼 문자열 검색으로는 안 보임) | 폴더 신뢰 창에는 blocked 를 안 냄 → 1.95.0 화면 보완 |
   - OSC 7501 해석: `kit/bin/serve-app/sessions.js` 의 `parseAgent` — 같은 엔진의 다음 알림은 `from`(키트 지휘자 표시)을 이어받는다. `ak codex|agy|copilot` 은 AI공방 칸에서 띄울 때 `serve-state.js idle --from kit --app <엔진>` 으로 "지휘자" 를 먼저 남긴다 (`kit/bin/ak`).
 
 ## 2. 사용자와 맞춘 작업 방식
@@ -26,6 +49,17 @@
 - 시험 숫자: 전체 `bash tests/selftest.sh` 약 7분 (1.92.0 기준 1910개 통과). 묶음만 `bash tests/selftest.sh session serve`. `node tests/serve-check.js kit "$(ls -d ~/.agent-kit/cache/serve)"`, `node tests/mux-check.js …` 도 같은 방식. `node tests/no-window-check.js kit/bin kit/bin/serve-app`.
 - 1.93.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 261개 통과, 실제 `web-push`로 VAPID 서명·암호화 요청 생성 확인. 전체 자체 시험은 1897개 통과, 4개 실패 (Codex의 `CODEX_SANDBOX_NETWORK_DISABLED` 때문에 일반 사용자 터미널을 가정한 기존 CLI 시험이 거부됨. 실제 서버의 거부 규칙은 그대로). 휴대폰 실제 수신은 확인 전.
 - 1.94.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 262개 통과. `tests/serve-web-check.js`를 Chrome 헤드리스에서 실행하여 작업 공간 묶기·실시간 정렬·세션 진입/복귀·세션별 답변 입력·새 칸 시작·알림 설정·320/390/1000px 화면 확인. 전체 자체 시험 1899개 통과, 4개 실패 (1.93.0과 같은 Codex CLI 환경 제한). 실제 휴대폰 확인 전.
+- 1.95.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 281개 통과. 임시 환경 실제 CLI에서 Codex 로그인·Copilot 폴더 신뢰가 `blocked`로 감지됨 (종료 시 Windows `node-pty`의 AttachConsole 오류 발생). Codex 폴더 신뢰는 공식 소스·가짜 화면으로 확인. 전체 자체 시험 1918개 통과, 4개 실패 (기존 Codex CLI 환경 제한). 실제 사용자 서버에서 확인할 것.
+- 1.96.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 306개 통과, 실제 로컬 Claude·Codex JSONL에서 메시지 유형과 개수 확인 (내용 출력 없음), Codex CLI의 훅 설정 인자 구문 검사 통과. `tests/serve-web-check.js` Chrome 헤드리스에서 채팅/터미널 전환·메시지 전송·실시간 갱신·도구 활동 묶기·사람 필요 전환 검증 통과. 전체 자체 시험 1948개 통과, 4개 실패 (기존 Codex CLI 환경 제한). 실제 엔진에 메시지를 보내는 사용자 확인은 설치 후 진행.
+- 1.96.1 시험: 문법·창 숨김 검사 통과, `serve-check.js` 310개 통과. 임시 서버에서 미연결 Codex 칸 전송, 실제 입력 훅 스크립트의 대화 번호 연결과 기록 조회 확인. Chrome 화면 시험에서 기록 연결 전 메시지 전송 통과. 전체 자체 시험 1952개 통과, 4개 실패 (이전과 같은 Codex CLI 환경 제한). 실제 사용자 칸은 설치 후 확인.
+- 1.96.2 시험: 변경 파일 문법·창 숨김 검사 통과, `serve-check.js` 310개 통과, Chrome 화면에서 새 안내 문구와 메시지 전송 확인. 관련 자체 시험 `serve` 531개 통과, 4개 실패 (기존 Codex CLI 환경 제한).
+- 1.96.3 시험: 변경 파일 문법·창 숨김 검사 통과, `serve-check.js` 311개 통과 (Node 실행 경로가 바뀌어도 동일한 시작 훅 정의 확인). `session serve` 759개 통과, 4개 실패 (기존 Codex CLI 환경 제한). 실제 재부팅 뒤 훅 신뢰 유지 여부는 설치 후 확인.
+- 1.96.4 시험: 문법·창 숨김 검사 통과, `serve-check.js` 314개 통과 (임시 HTTP 서버에서 세션 1개만 보일 때부터 3개 확인 완료까지 기다림). 관련 `serve` 535개 통과, 4개 실패 (기존 Codex CLI 환경 제한).
+- 1.96.5 시험: 문법·창 숨김 검사 통과, `mux-check.js` 129개 통과 (두벌식 자모·Win32·kitty 단축키, 일반 한글 입력, 작업 공간 선택·스크롤·셸 확인). 관련 `serve` 541개 통과, 4개 실패 (기존 Codex CLI 환경 제한). 실제 IME 입력은 설치 후 사용자 확인.
+- 1.96.6 시험: 문법·창 숨김 검사 통과, `mux-check.js` 135개 통과 (Ctrl+글자, Win32 Uc 없는 키, 일반 Ctrl 입력 보존, 작업 공간 선택). 관련 `serve` 547개 통과, 4개 실패 (기존 Codex CLI 환경 제한). 실제 Windows IME에서 Ctrl을 누른 단축키는 설치 후 사용자 확인.
+- 1.97.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 335개 통과 (Claude·Codex 화면 형식, 실제 headless 화면 읽기, 선택 이동·확인·취소, 오래된 화면·중복 입력·짝짓기 없는 요청 거부). Chrome 화면 시험에서 카드 표시·선택·확인·취소 통과. 전체 자체 시험 1987개 통과, 4개 실패 (기존 Codex CLI 환경 제한). 최종 권한 내용 누락 검사 보완 뒤 관련 `serve` 재시험 568개 통과, 동일한 4개 실패. 실제 엔진 화면은 설치 후 사용자 확인. 참고한 화면 형식: [Codex 승인 화면](https://github.com/openai/codex/blob/main/codex-rs/tui/src/bottom_pane/approval_overlay.rs), [Codex 질문 화면](https://github.com/openai/codex/blob/main/codex-rs/tui/src/bottom_pane/request_user_input/mod.rs), [Claude 화면 기록](https://tuicommander.com/docs/architecture/agents/claude-code.html).
+- 1.98.0 시험: 문법(`bash -n`·`node --check`)·창 숨김(`no-window-check.js`) 검사 통과, `serve-check.js` 통과(Copilot `events.jsonl` 파싱·`workspace.yaml` 검증·서브에이전트 제외·`--continue` 입력 훅 연결·HTTP 전송/상태 제한·Copilot 권한/질문 카드 파싱), Chrome 헤드리스 화면 시험(`serve-web-check.js`)에서 Copilot 채팅 전환·도구 묶기·전송·권한 카드 선택/확인 통과, `selftest.sh serve` 묶음 **580개 모두 통과(실패 0개)**. 1.98.1~1.98.2 보강 뒤 **582개 모두 통과**.
+- 1.99.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 통과(Antigravity `transcript.jsonl` 파싱·`thinking`/`SYSTEM_MESSAGE`/원문 제외·`PreInvocation` 훅 연결·서브에이전트 무시·추정 번호 거부·재시작 시 이전 번호 초기화), Chrome 헤드리스 화면 시험(`serve-web-check.js`)에서 Antigravity 채팅 전환·도구 묶기·전송 통과, `selftest.sh serve` 묶음 **587개 모두 통과(실패 0개)**. 실제 `agy` 세션 동작은 설치 후 사용자 확인 필요.
 - 설치: `pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File install.ps1 </dev/null`. 서버 코드가 바뀌면 사용자에게 `agb serve stop` → `agb serve` → `agb` 로 다시 열어 달라고 안내 (열린 칸은 이어짐).
 
 ## 3. 하지 말 것 (보안 — 깨면 안 됨)
@@ -40,18 +74,29 @@
 
 ## 4. 다음 작업 후보 (추천 순서)
 
-### 1) 폰 알림 — 1.93.0 구현 완료, 휴대폰에서 확인할 것
+### 1) 작은 다듬기 — 1.95.0 작업 상태 감지와 1.96.6 한글 단축키 사용자 동작 확인 완료
+- 1.96.5 두벌식 한글 입력 상태에서 Ctrl+] 단축키, 작업 공간 선택·스크롤·셸 닫기 확인 지원. 일반 입력은 그대로 엔진에 보낸다. 실제 Windows 한글 IME에서 설치 후 사용자 확인.
+- 1.96.6 Windows IME가 한글 조합을 처리하면 자모가 전달되지 않는 문제의 보완으로 Ctrl+] 다음 Ctrl+단축키를 지원. 사용자 동작 확인 완료.
+- 1.96.4 서버 시작 목록: 모든 이전 세션 확인이 끝날 때까지 상태 출력·작업 공간 선택·서버 종료가 기다린다. 화면에 세 세션이 모두 보이는 것은 사용자 확인 완료, 수정된 시작 목록은 설치 후 확인.
+- Codex·Copilot 폴더 신뢰 창 및 Codex 로그인 감지. 사용자 동작 확인 완료.
+- 칸이 없는 최근 작업 공간을 목록에 남기기 — 사용자가 "지금처럼 두자" 고 했으니 다시 묻기 전엔 하지 않는다.
+
+### 2) 웹 채팅 모드 — 1.97.0 질문·승인 카드 설치·사용자 동작 확인 완료
+- 1.96.1에서 기존 Codex 칸 메시지 전송 및 전송 뒤 대화 기록 표시 사용자 확인 완료. 1.96.2에서 안내 문구를 "메시지를 보내면 대화 기록을 표시합니다."로 변경. Claude·Codex의 최근 대화 표시·자동 갱신, 사람 필요 상태에서 터미널 응답도 확인. Codex 훅은 신뢰 창에서 사람이 직접 허용한다.
+- 1.96.3에서 Codex 시작 훅의 실행 명령을 고정. 사용자가 변경된 훅을 한 번 신뢰한 뒤 재부팅하여 같은 훅에 신뢰를 다시 요구하는지 확인.
+- 1.97.0 질문·승인 카드 사용자 동작 확인 완료 (확인한 엔진·상황의 세부는 미기록). 복잡한 화면은 터미널 전환.
+- 1.98.0~1.98.2 Copilot 채팅·질문/승인 카드 설치 완료 (채팅 기록 확인, 권한 카드는 다음 권한 창에서 확인 예정).
+- 1.99.0 Antigravity 채팅 모드 설치·사용자 동작 확인 완료. 이제 네 엔진 모두 웹 채팅 모드 지원.
+- 다음 기능은 Android 앱, 이후 PC 앱. 셸·작업자 채팅과 오래된 기록 더 보기는 이후 검토한다.
+
+### 보류: 폰 알림 — 1.93.0 구현 완료, Tailscale 재개 시 휴대폰에서 확인
 - 키트 설치 완료. 사용자 터미널에서 최신 준비물 받기 (`agb serve --setup` → `agb serve stop` → `agb serve`). Tailscale HTTPS로 연결한 폰에서 알림 켜기. iPhone은 홈 화면 웹앱으로 열기.
 - 다른 칸이 사람을 기다릴 때 알림 한 번, 눌러서 칸 열기, 보고 있는 칸에서는 알림 없음, 숨기거나 앱을 닫으면 수신, 기기별 끄기와 연결 해제 확인.
 - 파일: `push.js` (VAPID·전송·중복 방지), `server.js` (기기 인증·화면 표시), `auth.js` (구독 저장), `web/app.js`·`web/sw.js`, `docs/remote.md`, 시험 `tests/serve-check.js`.
 
-### 2) 폰 화면을 작업 공간 단위로 — 1.94.0 구현 완료, 사용자 동작 확인
+### 보류: 폰 화면 실기기 확인 — 1.94.0 구현 완료, 사용자 동작 확인
 - 사용자 인터뷰 결과대로 상태 확인에 집중한 작업 공간 카드와 한 칸 전체 화면을 구현했다. 셸·키트 없는 칸은 볼 수 있고 PC에서 만든다. 기존 알림 링크로 해당 칸을 직접 연다.
 - 실제 폰에서 카드 순서, 상태 변경, 뒤로 가기, 새 칸 만들기를 확인할 것. 1.93.0 알림은 사용자가 Tailscale을 사용할 때 시험한다.
-
-### 3) 작은 다듬기
-- 엔진이 상태를 안 내는 대기 화면 (Codex·Copilot 폴더 신뢰 창) 은 "쉼" 으로 보임.
-- 칸이 없는 최근 작업 공간을 목록에 남기기 — 사용자가 "지금처럼 두자" 고 했으니 다시 묻기 전엔 하지 않는다.
 
 ### 그 밖에 미뤄 둔 것
 - GitHub 릴리스 정리, macOS·Linux 로그인 자동 시작(launchd·systemd)과 자체 시험(GitHub Actions), 대문(AI공방) 따로 배포, 키트 이름 바꾸기, Herdr 대체 큰 계획([session-host.md](session-host.md)).
@@ -64,6 +109,9 @@
 | `kit/bin/serve.js`, `serve-app/daemon.js` | 서버 시작·지킴이 |
 | `serve-app/server.js` | HTTP·WebSocket (`/api` 웹, `/local` 이 PC 터미널, `/local/self/state` 상태 알림) |
 | `serve-app/sessions.js` | 세션(칸)·환경·OSC 제목/상태 읽기(`parseAgent`)·`PROTOCOL` |
+| `serve-app/startup-state.js`, `screen.js` | 현재 터미널 화면에서 시작 대기 상태 보충 |
+| `serve-app/chat.js`, `conv.js` | 채팅 기록 읽기·대화 번호 찾기 |
+| `serve-app/prompt.js`, `sessions.js` | 현재 화면에서 질문·승인 선택지 읽기, 선택 이동·확인 입력 |
 | `serve-app/mux.js` | 터미널 작업 공간 화면 (칸 나누기·왼쪽 목록·키) |
 | `kit/bin/serve-attach.js` | 터미널에서 서버에 붙기 (`agb`, `agb attach`, `ak claude`) |
 | `serve-app/auth.js`, `tailscale.js` | 기기 짝짓기·출처 검사·HTTPS |

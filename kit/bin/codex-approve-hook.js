@@ -9,11 +9,21 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 let buf = '';
 process.stdin.on('data', (d) => (buf += d));
-process.stdin.on('end', () => { try { main(); } catch (e) {} process.exit(0); });
+process.stdin.on('end', async () => {
+  let h;
+  try { h = JSON.parse(buf.replace(/^\uFEFF/, '') || '{}'); main(h); } catch (_) {}
+  // 이미 열린 AI공방 칸도 사용자가 실제 입력한 훅의 대화 번호를 알 수 있다. 승인 토큰 처리와 별개다.
+  if (process.env.AK_SERVE_SPAWN && h && (h.hook_event_name === 'UserPromptSubmit' || typeof h.prompt === 'string')) {
+    try {
+      const report = require('./serve-report'), convId = report.conversationId(h);
+      if (convId) await report.postSelfState({ state: 'conversation', app: 'codex', convId }, 400);
+    } catch (_) {}
+  }
+  process.exit(0);
+});
 setTimeout(() => process.exit(0), 5000).unref();
 
-function main() {
-  const h = JSON.parse(buf.replace(/^\uFEFF/, '') || '{}');
+function main(h) {
   const prompt = String(h.prompt || '');
   // 첫 줄에서만 인정 (붙여 넣은 긴 글 중간의 "$ak:approve"·"$approve"·오탐 명령 "$pushfoo" 는 무시)
   const first = prompt.trimStart().split(/\r?\n/)[0].trim();

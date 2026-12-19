@@ -22,6 +22,9 @@
 //   - 세션 기록(store)을 남겨, 서버가 다시 뜨면 살아 있는 지킴이에 다시 붙고(adopt), 지킴이가 없으면(재부팅) 같은 대화로 다시 연다(restore).
 //   - 대화 번호(conv): 시작할 때 정할 수 있으면 정하고(prepare), 아니면 시작 뒤 엔진 기록에서 찾는다(discover).
 const crypto = require('crypto');
+const { startupWait } = require('./startup-state');
+const { supported: chatSupported, UUID } = require('./chat');
+const { parsePrompt } = require('./prompt');
 
 const ENGINES = ['claude', 'codex', 'agy', 'copilot'];
 const KINDS = ['conductor', 'worker'];
@@ -80,9 +83,9 @@ class Sessions {
 
   // 바뀜 알림 받기 → 그만 받기 함수
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  _changed() {
+  _changed(suppressPushFor = null) {
     try { this.onChange(); } catch (_) {}
-    for (const fn of this.listeners) { try { fn(); } catch (_) {} }
+    for (const fn of this.listeners) { try { fn(suppressPushFor); } catch (_) {} }
   }
 
   list() {
@@ -91,7 +94,7 @@ class Sessions {
   }
   get(id) { return this.map.get(id); }
   info(s) {
-    return { id: s.id, engine: s.engine, kind: s.kind, run: s.run, ws: s.ws, wsName: s.wsName, parent: s.parent, cwd: s.cwd, title: s.title, agent: s.agent,
+    return { id: s.id, engine: s.engine, kind: s.kind, run: s.run, ws: s.ws, wsName: s.wsName, parent: s.parent, cwd: s.cwd, title: s.title, agent: this._agent(s),
       status: s.status, exitCode: s.exitCode, from: s.from,
       startedAt: s.startedAt, clients: s.clients.size, terms: [...s.clients.values()].filter((c) => c.client.local).length, cols: s.cols, rows: s.rows, restored: !!s.restored, modes: s.modes };
   }
@@ -129,13 +132,15 @@ class Sessions {
     return this.info(s);
   }
 
-  _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, cols, rows, restored = false, kind = 'conductor', parent = null, runner = null, capHash = null, run = 'kit', userArgs = null }) {
+  _new({ id, engine, cwd, args, baseEnv = null, from, convId = null, chatBound = false, cols, rows, restored = false, kind = 'conductor', parent = null, runner = null, capHash = null, run = 'kit', userArgs = null }) {
     kind = KINDS.includes(kind) ? kind : 'conductor';
     const p = kind === 'worker' && parent ? this.map.get(parent) : null;
     let ws; try { ws = p ? p.ws : this.workspace(cwd); } catch (_) { ws = norm(cwd); }
-    const s = { id, engine, cwd, args, baseEnv, from, convId, restored, kind, parent: parent || null, runner, capHash,
+    const s = { id, engine, cwd, args, baseEnv, from, convId, chatBound, restored, kind, parent: parent || null, runner, capHash,
       run: RUNS.includes(run) ? run : 'kit', userArgs: userArgs || args || [], ws, wsName: require('path').posix.basename(ws) || ws,
       title: '', agent: null, osc: '', modes: newModes(), status: 'starting', exitCode: null,
+      startupScan: true, screenWait: null, screenTimer: null, screenRevision: 0, screenFromAdopt: false,
+      promptEpoch: 0, promptInput: 0, promptPending: null,
       startedAt: Date.now(), clients: new Map(), driver: null, cols: cols || 100, rows: rows || 30, pty: null, buf: null, scr: null, timers: [] };
     this._fresh(s);
     this.map.set(s.id, s);
@@ -144,19 +149,23 @@ class Sessions {
 
   // 화면 기록을 새로 (세션 시작·다시 시작)
   _fresh(s) {
+    this._clearStartupScan(s);
+    s.startupScan = true;
+    s.promptEpoch++; s.promptInput++; s.promptPending = null;
     if (s.scr) s.scr.dispose();
     s.scr = null; s.buf = null;
     if (this.screen) { try { s.scr = this.screen(s.cols, s.rows); } catch (e) { this.log(`화면 상태를 만들지 못함: ${e.message}`); } }
     if (!s.scr) s.buf = new Ring(this.bufferChars);
   }
-  _push(s, d) { if (s.scr) s.scr.write(d); else s.buf.push(d); }
+  _push(s, d) { s.promptEpoch++; if (s.scr) s.scr.write(d); else s.buf.push(d); }
 
   _save(s) {
     if (!this.store) return;
-    try { this.store.save({ id: s.id, engine: s.engine, kind: s.kind, run: s.run, userArgs: s.userArgs, parent: s.parent, runner: s.runner, capHash: s.capHash, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
+    try { this.store.save({ id: s.id, engine: s.engine, kind: s.kind, run: s.run, userArgs: s.userArgs, parent: s.parent, runner: s.runner, capHash: s.capHash, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, chatBound: s.chatBound, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
     catch (e) { this.log(`세션 기록 실패: ${e.message}`); }
   }
   _drop(s) {
+    this._clearStartupScan(s);
     for (const t of s.timers) clearTimeout(t); s.timers = [];
     if (this.store) { try { this.store.remove(s.id); } catch (_) {} }
     this.forget(s.id);
@@ -169,8 +178,12 @@ class Sessions {
     for (const ms of this.discoverAfter) {
       s.timers.push(setTimeout(() => {
         if (s.convId || s.status !== 'running' || !this.map.has(s.id)) return;
-        let id = null; try { id = this.conv.discover(s.engine, s.cwd, since); } catch (_) {}
-        if (id) { s.convId = id; this._save(s); this.log(`대화 번호 찾음: ${s.engine} ${s.id} → ${id}`); }
+        let id = null;
+        const others = [...this.map.values()].filter((x) => x !== s && x.kind === 'conductor' && x.engine === s.engine && x.status === 'running');
+        // Codex 같은 폴더의 대화가 둘 이상 동시에 시작되면 화면 연결은 실제 훅의 대화 번호를 기다린다.
+        if (s.engine === 'codex' && others.some((x) => !x.convId && wsKey(x.cwd) === wsKey(s.cwd))) return;
+        try { id = this.conv.discover(s.engine, s.cwd, since, undefined, { exclude: others.map((x) => x.convId), unique: s.engine === 'codex' }); } catch (_) {}
+        if (id) { s.convId = id; this._save(s); this._changed(); this.log(`대화 번호 찾음: ${s.engine} ${s.id} → ${id}`); }
       }, ms));
     }
   }
@@ -182,6 +195,8 @@ class Sessions {
     if (got.buffer) { this._push(s, got.buffer); this._scan(s, got.buffer); }
     s.status = 'running';
     this._wire(s, got.handle);
+    s.screenFromAdopt = s.startupScan;   // 지난 화면에서 되살린 상태는 새 휴대폰 알림을 보내지 않는다
+    this._scheduleStartupScan(s);
     this._discover(s);
     this._changed();
     return this.info(s);
@@ -203,6 +218,7 @@ class Sessions {
     catch (e) { file = null; args = e; }
     this._fresh(s);
     s.status = 'running'; s.exitCode = null; s.startedAt = Date.now(); s.agent = null; s.osc = ''; s.modes = newModes();
+    s.chatBound = false; s.chatSentAt = 0;
     const env = this.env({ ...(s.baseEnv || process.env), AK_SERVE_SESSION: s.id });
     delete env.AK_SERVE_SPAWN; delete env.AK_SERVE_WORKER;
     if (s.kind === 'worker') env.AK_SERVE_WORKER = '1';
@@ -234,22 +250,78 @@ class Sessions {
     if (open >= 0 && !/\x07|\x1b\\/.test(text.slice(open))) {
       if (text.length - open < 4096) s.osc = text.slice(open);
       text = text.slice(0, open);
+    } else if (text.endsWith('\x1b')) {
+      s.osc = '\x1b'; text = text.slice(0, -1);
     }
-    const title = s.title, agent = JSON.stringify(s.agent);
+    const title = s.title, agent = JSON.stringify(this._agent(s)), previousApp = s.agent && s.agent.app;
     let m;
     // Windows ConPTY 가 시작할 때 보내는 실행 파일 경로 제목(C:\…\bash.exe)은 무시 (작업자에게 준 제목을 덮지 않게)
     TITLE_RE.lastIndex = 0; while ((m = TITLE_RE.exec(text))) if (!/^[A-Za-z]:\\.*\.exe$/i.test(m[1])) s.title = m[1].slice(0, 120);
-    AGENT_RE.lastIndex = 0; while ((m = AGENT_RE.exec(text))) s.agent = parseAgent(m[1], s.agent);
+    AGENT_RE.lastIndex = 0;
+    let app = previousApp;
+    while ((m = AGENT_RE.exec(text))) {
+      s.agent = parseAgent(m[1], s.agent);
+      this._nativeStateChanged(s, app);
+      app = s.agent && s.agent.app;
+    }
     trackModes(s.modes, d);   // 키 방식은 알림 대상이 아니다 (붙을 때 info 로 알려 줌)
-    return s.title !== title || JSON.stringify(s.agent) !== agent;
+    return s.title !== title || JSON.stringify(this._agent(s)) !== agent;
+  }
+
+  // 화면에서 보충한 상태와 엔진 자체의 상태는 따로 기억한다. 엔진의 실제 작업·질문 신호가 우선이다.
+  _agent(s) {
+    return s.screenWait && (!s.agent || (s.agent.state === 'idle' && s.agent.app === s.screenWait.app)) ? s.screenWait : s.agent;
+  }
+
+  _clearStartupScan(s) {
+    clearTimeout(s.screenTimer); s.screenTimer = null;
+    s.screenRevision++;
+    s.startupScan = false; s.screenWait = null; s.screenFromAdopt = false;
+  }
+
+  _nativeStateChanged(s, previousApp) {
+    if (s.agent?.state !== 'blocked') s.promptPending = null;
+    if (s.run === 'shell' && previousApp !== (s.agent && s.agent.app)) {
+      this._clearStartupScan(s); s.startupScan = true;
+    }
+    if (s.agent && ['working', 'done', 'error'].includes(s.agent.state)) this._clearStartupScan(s);
+    if (s.agent && s.agent.state === 'blocked') s.screenWait = null;
+  }
+
+  _scheduleStartupScan(s) {
+    if (s.kind !== 'conductor' || !s.startupScan || !s.scr?.visibleLines || s.status !== 'running') return;
+    const app = s.run === 'shell' ? s.agent?.app : s.engine;
+    if (app !== 'codex' && app !== 'copilot') return;
+    clearTimeout(s.screenTimer);
+    const revision = ++s.screenRevision, scr = s.scr;
+    s.screenTimer = setTimeout(() => {
+      s.screenTimer = null;
+      scr.visibleLines((lines) => {
+        if (s.screenRevision !== revision || s.scr !== scr || !s.startupScan || s.status !== 'running') return;
+        const previous = this._agent(s);
+        const suppressPushFor = s.screenFromAdopt ? s.id : null;
+        s.screenFromAdopt = false;
+        const msg = !s.agent || (s.agent.state === 'idle' && s.agent.app === app) ? startupWait(app, lines) : '';
+        if (msg) {
+          const from = s.agent?.from || (s.run === 'shell' ? undefined : s.run);
+          if (s.screenWait?.msg !== msg || s.screenWait?.app !== app || s.screenWait?.from !== from) {
+            s.screenWait = { state: 'blocked', app, msg, at: Date.now(), ...(from ? { from } : {}) };
+          }
+        } else s.screenWait = null;
+        if (JSON.stringify(this._agent(s)) !== JSON.stringify(previous)) this._changed(suppressPushFor);
+      });
+    }, 150);
+    s.screenTimer.unref();
   }
 
   _wire(s, pty) {
     s.pty = pty;
     pty.onData((d) => {
+      if (s.pty !== pty || s.status !== 'running') return;
       d = String(d);
       const changed = this._scan(s, d);
       this._push(s, d);
+      this._scheduleStartupScan(s);
       this._send(s, { t: 'out', d });
       if (changed) this._changed();
     });
@@ -269,6 +341,8 @@ class Sessions {
     const s = this._need(id);
     if (s.status === 'running') throw Object.assign(new Error('아직 실행 중입니다'), { status: 409 });
     if (s.kind === 'worker') throw Object.assign(new Error('작업자는 다시 시작할 수 없습니다 (지휘자가 다시 위임합니다)'), { status: 400 });
+    // Codex·Antigravity의 새 실행은 이전 대화의 번호로 계속 표시하지 않는다. 명시적으로 이어 연 경우만 유지한다.
+    if (this.conv && (s.engine === 'codex' || s.engine === 'agy')) s.convId = this.conv.prepare(s.engine, s.args).convId;
     this._send(s, { t: 'reset' });
     this._start(s);
     return this.info(s);
@@ -293,14 +367,83 @@ class Sessions {
   // from: kit | plain (키트 지휘자·키트 없는 엔진), app: 알린 엔진 — 셸 칸에서 띄운 claude 를 칸 제목에 보이려고. 모르는 값은 버린다
   setAgent(id, state, msg = '', { from, app } = {}) {
     const s = this._need(id);
-    const prev = JSON.stringify(s.agent);
+    const prev = JSON.stringify(this._agent(s)), previousApp = s.agent && s.agent.app;
     const a = { state, app: ENGINES.includes(app) ? app : s.engine, msg: String(msg || '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 200), at: Date.now() };
     if (from === 'kit' || from === 'plain') a.from = from;
     if (state === 'clear') s.agent = null;
     else if (STATES.includes(state)) s.agent = a;
     else throw Object.assign(new Error(`모르는 상태: ${state}`), { status: 400 });
-    if (JSON.stringify(s.agent) !== prev) this._changed();
+    this._nativeStateChanged(s, previousApp);
+    this._scheduleStartupScan(s);
+    if (JSON.stringify(this._agent(s)) !== prev) this._changed();
     return s.agent;
+  }
+
+  // 엔진 시작 훅이 알리는 자기 대화 번호. 파일 경로나 다른 칸은 지정할 수 없다.
+  bindConversation(id, app, convId) {
+    const s = this._need(id);
+    if (!chatSupported(s) || app !== s.engine || typeof convId !== 'string' || !UUID.test(convId)) return false;
+    const duplicate = [...this.map.values()].some((x) => x !== s && x.engine === app && x.convId === convId && x.status === 'running');
+    const next = duplicate ? null : convId;
+    if (s.convId !== next || s.chatBound !== !duplicate) { s.convId = next; s.chatBound = !duplicate; this._save(s); this._changed(); }
+    return !duplicate;
+  }
+
+  chatInput(id, text) {
+    const s = this._need(id), state = this._agent(s)?.state;
+    if (!chatSupported(s) || s.status !== 'running' || !s.pty || (state && !['idle', 'done'].includes(state))) {
+      throw Object.assign(new Error('지금은 터미널에서 확인해 주세요.'), { status: 409 });
+    }
+    if (s.convId && [...this.map.values()].some((x) => x !== s && x.engine === s.engine && x.convId === s.convId && x.status === 'running')) {
+      throw Object.assign(new Error('같은 대화가 여러 칸에서 열려 있습니다.'), { status: 409 });
+    }
+    if (typeof text !== 'string' || !text.trim() || text.length > 16000 || /[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]/.test(text)) {
+      throw Object.assign(new Error('입력할 글을 확인해 주세요.'), { status: 400 });
+    }
+    const body = text.replace(/\r\n?/g, '\n');
+    const paste = s.scr?.bracketedPaste?.();
+    if (/[\n\t]/.test(body) && !paste) throw Object.assign(new Error('여러 줄이나 탭은 터미널에서 입력해 주세요.'), { status: 409 });
+    if (s.chatSentAt && Date.now() - s.chatSentAt < 2000) throw Object.assign(new Error('앞선 입력이 처리되기를 기다려 주세요.'), { status: 409 });
+    s.promptInput++; s.promptPending = null;
+    s.pty.write((paste ? `\x1b[200~${body.replace(/\n/g, '\r')}\x1b[201~` : body) + '\r');
+    s.chatSentAt = Date.now();
+  }
+
+  async readPrompt(id) {
+    const s = this._need(id);
+    if (!chatSupported(s) || s.status !== 'running' || !s.pty || s.agent?.state !== 'blocked' || (s.agent.app && s.agent.app !== s.engine) || !s.scr?.visibleLines) return null;
+    const scr = s.scr, epoch = s.promptEpoch, input = s.promptInput, agent = s.agent;
+    const lines = await new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(null), 1000);
+      scr.visibleLines((value) => { clearTimeout(timer); resolve(value); });
+    });
+    // 화면을 읽는 동안 다른 기기 입력·재실행·출력·상태 변화가 있으면 다시 읽는다.
+    if (this.map.get(id) !== s || s.scr !== scr || s.promptEpoch !== epoch || s.promptInput !== input || s.agent !== agent || s.status !== 'running') return null;
+    const card = parsePrompt(s.engine, lines);
+    if (!card) return null;
+    const fingerprint = sha(JSON.stringify(card));
+    const pending = s.promptPending === fingerprint;
+    const revision = sha(JSON.stringify([s.id, s.startedAt, input, agent.at, lines]));
+    return { ...card, revision, pending };
+  }
+
+  async answerPrompt(id, { revision, option, action }) {
+    const s = this._need(id), input = s.promptInput, epoch = s.promptEpoch, agent = s.agent;
+    const card = await this.readPrompt(id);
+    if (!card || card.revision !== revision || card.pending || this.map.get(id) !== s || s.promptInput !== input || s.promptEpoch !== epoch || s.agent !== agent || s.status !== 'running') throw Object.assign(new Error('질문 화면이 바뀌었습니다. 새로 확인해 주세요.'), { status: 409 });
+    let keys;
+    if (action === 'select' && Number.isInteger(option) && card.options.some((o) => o.number === option)) {
+      const delta = option - card.selected;
+      if (!delta) return;
+      const cursor = s.scr?.applicationCursorKeys?.() ? '\x1bO' : '\x1b[';
+      keys = (cursor + (delta > 0 ? 'B' : 'A')).repeat(Math.abs(delta));
+    } else if (action === 'confirm' && option === card.selected) keys = '\r';
+    else if (action === 'cancel' && option === undefined) keys = '\x1b';
+    else throw Object.assign(new Error('선택할 답변을 확인해 주세요.'), { status: 400 });
+    // 같은 화면에 두 번 Enter를 보내지 않는다. 실제 선택 표시가 바뀌거나 터미널 입력이 있어야 다음 입력을 받는다.
+    s.promptInput++;
+    s.promptPending = sha(JSON.stringify({ type: card.type, detail: card.detail, options: card.options, selected: card.selected, footer: card.footer }));
+    s.pty.write(keys);
   }
 
   // 작업자 띄우기 열쇠 → 그 열쇠를 받은 지휘자 세션 (실행 중일 때만)
@@ -349,7 +492,11 @@ class Sessions {
   input(id, clientId, data) {
     const s = this._need(id);
     if (s.status !== 'running' || !s.pty) return;
+    if (/[\r\n]/.test(String(data))) s.screenFromAdopt = false;
+    // 첫 작업을 시키고 나면 화면 문구만으로 시작 질문을 감지하지 않는다.
+    if (s.startupScan && !s.screenWait && /[\r\n]/.test(String(data))) this._clearStartupScan(s);
     if (s.driver !== clientId) this._drive(s, clientId);
+    s.promptInput++; s.promptPending = null;
     s.pty.write(String(data));
   }
 
@@ -371,7 +518,9 @@ class Sessions {
   _apply(s, cols, rows) {
     if (s.cols === cols && s.rows === rows) return;
     s.cols = cols; s.rows = rows;
+    s.promptEpoch++;
     if (s.scr) s.scr.resize(cols, rows);
+    this._scheduleStartupScan(s);
     if (s.pty && s.status === 'running') s.pty.resize(cols, rows);
     this._send(s, { t: 'size', cols, rows });
   }
@@ -382,7 +531,7 @@ class Sessions {
 
   killAll() { for (const s of this.map.values()) if (s.pty) s.pty.kill(); }
   // 서버만 끝낼 때: 세션(지킴이)은 두고 연결만 뗀다 → 다음 서버가 다시 붙는다
-  detachAll() { for (const s of this.map.values()) { for (const t of s.timers) clearTimeout(t); if (s.pty && s.pty.detach) s.pty.detach(); } }
+  detachAll() { for (const s of this.map.values()) { this._clearStartupScan(s); for (const t of s.timers) clearTimeout(t); if (s.pty && s.pty.detach) s.pty.detach(); } }
 }
 
 // OSC 7501 본문: state=<s>:app=<app>[:msg=<base64>][:kind=permission|question|auth][:id=<대화상자>]  (clear 면 상태를 지운다)
@@ -394,7 +543,7 @@ const APP_ALIAS = { antigravity: 'agy' };   // agy 는 app=antigravity 로 알�
 function parseAgent(body, prev) {
   const f = {};
   for (const part of String(body).split(':')) { const i = part.indexOf('='); if (i > 0) f[part.slice(0, i)] = part.slice(i + 1); }
-  if (f.state === 'clear') return f.id ? (prev && prev.dialog ? prev.under || null : prev) : null;
+  if (f.state === 'clear') return f.id ? (prev && prev.dialog && prev.dialogId === f.id && prev.app === (APP_ALIAS[f.app] || f.app) ? prev.under || null : prev) : null;
   if (!STATES.includes(f.state)) return prev;
   let msg = '';
   if (f.msg) { try { msg = Buffer.from(f.msg, 'base64').toString('utf8').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 200); } catch (_) {} }
@@ -403,7 +552,7 @@ function parseAgent(body, prev) {
   const a = { state: f.state, app, msg, at: Date.now() };
   const base = prev && prev.dialog ? prev.under : prev;
   if (base && base.from && base.app === app) a.from = base.from;
-  if (f.id) { a.dialog = true; a.under = base || null; }
+  if (f.id) { a.dialog = true; a.dialogId = f.id; a.under = base || null; }
   return a;
 }
 

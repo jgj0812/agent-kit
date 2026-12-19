@@ -7,11 +7,11 @@
 // 열쇠: 지휘자 세션의 AK_SERVE_SPAWN (자기 작업 상태 알리기·자기 작업자 띄우기만 됨). 없거나 서버가 꺼져 있으면 조용히 끝.
 // 엔진을 멈추게 하지 않도록 늘 종료코드 0, 아무것도 출력하지 않는다.
 'use strict';
-const fs = require('fs'), path = require('path'), os = require('os'), http = require('http');
+const fs = require('fs'), path = require('path'), os = require('os');
+const { postSelfState, conversationId } = require('./serve-report');
 const cap = process.env.AK_SERVE_SPAWN || '', sid = process.env.AK_SERVE_SESSION || '';
 const done = () => process.exit(0);
 if (!cap || !/^[0-9a-f]{12}$/.test(sid) || process.env.AK_SERVE_WORKER) done();
-const KIT = process.env.AGENT_KIT_HOME || path.join(os.homedir(), '.agent-kit');
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) if (/^--(from|app)$/.test(args[i])) { opt[args[i].slice(2)] = String(args[i + 1] || ''); args.splice(i, 2); i--; }
 const state = String(args[0] || '');
@@ -34,6 +34,8 @@ function readStdin() {
   let j = {};
   try { j = JSON.parse(await readStdin()) || {}; } catch (_) {}
   const ev = j.hook_event_name;
+  const convId = ev === 'SessionStart' && ['claude', 'codex'].includes(opt.app) ? conversationId(j) : undefined;
+  if (state === 'conversation' && !convId) done();
   if (ev === 'Notification' && j.message) msg = String(j.message);
   else if (ev === 'PermissionRequest') msg = `권한 확인: ${j.tool_name || ''}`.trim();
   else if (ev === 'PreToolUse' && j.tool_name === 'AskUserQuestion') msg = '질문에 답해 주세요';
@@ -41,15 +43,8 @@ function readStdin() {
   const last = path.join(os.tmpdir(), `ak-serve-state-${sid}`);
   const key = `${state}\t${msg}\t${opt.from || ''}\t${opt.app || ''}`;
   try { if (state === 'working' && fs.readFileSync(last, 'utf8') === key) done(); } catch (_) {}
-  let info = null; try { info = JSON.parse(fs.readFileSync(path.join(KIT, 'state', 'serve', 'daemon.json'), 'utf8')); } catch (_) {}
-  if (!info || !info.port) done();
-  const data = Buffer.from(JSON.stringify({ state, msg, from: opt.from || undefined, app: opt.app || undefined }));
-  const req = http.request({ host: '127.0.0.1', port: info.port, method: 'POST', path: '/local/self/state', timeout: 2000,
-    headers: { Host: `127.0.0.1:${info.port}`, 'x-ak-spawn': cap, 'Content-Type': 'application/json', 'Content-Length': data.length } }, (res) => {
-    res.resume();
-    res.on('end', () => { if (res.statusCode === 200) { try { fs.writeFileSync(last, key); } catch (_) {} } done(); });
-  });
-  req.on('timeout', () => req.destroy());
-  req.on('error', done);
-  req.end(data);
+  if (await postSelfState({ state, msg, from: opt.from || undefined, app: opt.app || undefined, convId })) {
+    try { fs.writeFileSync(last, key); } catch (_) {}
+  }
+  done();
 })().catch(done);

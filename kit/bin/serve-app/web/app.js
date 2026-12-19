@@ -223,8 +223,11 @@
   }
 
   function setTermHeading(s) {
+    activeSession = s;
     $('heading').textContent = s.title || NAMES[s.engine] || s.engine;
     $('heading-context').textContent = `${s.wsName || base(workspaceOf(s)) || '작업 공간'} · ${STATES[stateOf(s)]}`;
+    $('session-modes').hidden = !canChat(s);
+    updateChatControls();
   }
   function updateList(sessions) {
     listRevision++;
@@ -282,6 +285,154 @@
   if (hasU11) { try { term.loadAddon(new Unicode11Addon.Unicode11Addon()); term.unicode.activeVersion = '11'; } catch (_) {} }
   let opened = false, ws = null, sid = null, engine = '', retry = 0, retryTimer = null, ctrl = false, exited = false;
   const drafts = new Map();
+  let activeSession = null, chatMode = false, chatRevision = '', chatAvailable = false, chatSending = false, chatTimer = null, chatGeneration = 0;
+  let promptCard = null, promptSending = false;
+  const chatDrafts = new Map();
+  const canChat = (s) => s && s.kind === 'conductor' && s.run !== 'shell' && ['claude', 'codex', 'copilot', 'agy'].includes(s.engine);
+
+  function updateChatControls() {
+    const waiting = activeSession && stateOf(activeSession) === 'blocked';
+    $('chat-blocked').hidden = !waiting;
+    $('chat-blocked-note').textContent = promptCard ? '사람 필요 · 위의 카드에서 응답할 수 있습니다.' : '사람 필요 · 터미널 화면에서 확인해 주세요.';
+    $('chat-compose').hidden = !!(waiting && promptCard);
+    $('chat-text').placeholder = waiting ? (promptCard ? '위의 질문에 응답해 주세요' : '터미널에서 질문에 답해 주세요') : activeSession && stateOf(activeSession) === 'working' ? '작업 중 · 답변을 기다려 주세요' : '메시지 입력';
+    $('chat-send').disabled = !chatMode || !chatAvailable || !chatRevision || chatSending || exited || !activeSession ||
+      !['idle', 'done', 'running'].includes(stateOf(activeSession)) || !$('chat-text').value.trim();
+    const disabled = !chatMode || !waiting || !promptCard || promptCard.pending || promptSending || exited;
+    for (const button of $('prompt-options').querySelectorAll('button')) button.disabled = disabled;
+    $('prompt-confirm').disabled = disabled; $('prompt-cancel').disabled = disabled;
+  }
+
+  function renderPrompt(card) {
+    const same = card && promptCard && card.revision === promptCard.revision && card.pending === promptCard.pending;
+    const wasVisible = !!promptCard;
+    promptCard = card || null;
+    $('prompt-card').hidden = !promptCard;
+    if (!promptCard) { $('prompt-status').textContent = ''; return; }
+    if (same) return;
+    $('prompt-title').textContent = card.type === 'approval' ? '권한 확인' : '질문에 답해 주세요';
+    $('prompt-detail').textContent = card.detail;
+    const buttons = card.options.map((option) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = `${option.number}. ${option.label}`;
+      button.setAttribute('aria-pressed', String(option.number === card.selected));
+      button.onclick = () => answerPrompt('select', option.number);
+      return button;
+    });
+    $('prompt-options').replaceChildren(...buttons);
+    $('prompt-status').textContent = card.pending ? '터미널에서 선택 결과를 확인하는 중…' : '';
+    if (!wasVisible) {
+      const history = $('chat-history');
+      history.scrollTop += $('prompt-card').getBoundingClientRect().top - history.getBoundingClientRect().top;
+    }
+  }
+
+  async function answerPrompt(action, option) {
+    if (!promptCard || promptCard.pending || promptSending || !chatMode || !sid || !activeSession || exited || stateOf(activeSession) !== 'blocked') return;
+    const id = sid, generation = ++chatGeneration, revision = promptCard.revision;
+    clearTimeout(chatTimer);
+    promptSending = true; updateChatControls(); $('prompt-status').textContent = '';
+    try {
+      await api('POST', `/api/sessions/${id}/prompt`, { action, option, revision });
+      if (generation !== chatGeneration || sid !== id) return;
+      if (action !== 'select' || option !== promptCard.selected) {
+        promptCard = { ...promptCard, pending: true };
+        $('prompt-status').textContent = '터미널에서 선택 결과를 확인하는 중…';
+      }
+    } catch (e) {
+      if (generation === chatGeneration && sid === id) $('prompt-status').textContent = e.message;
+    } finally {
+      if (generation === chatGeneration && sid === id) {
+        promptSending = false; updateChatControls(); pollChat(generation);
+      }
+    }
+  }
+
+  function renderChat(data) {
+    const history = $('chat-history'), area = $('chat-messages');
+    const atBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 80;
+    const top = history.scrollTop;
+    const expanded = new Set([...area.querySelectorAll('details[open]')].map((d) => d.dataset.group));
+    const fragment = document.createDocumentFragment();
+    let tools = null, count = 0;
+    for (const m of data.messages || []) {
+      if (m.role === 'tool') {
+        if (!tools) {
+          tools = document.createElement('details'); tools.className = 'chat-tools'; tools.dataset.group = m.id;
+          tools.open = expanded.has(m.id); tools.append(document.createElement('summary')); fragment.append(tools); count = 0;
+        }
+        const row = document.createElement('div'); row.className = 'chat-tool-row'; row.textContent = m.text;
+        tools.append(row); tools.firstChild.textContent = `도구 활동 ${++count}건`;
+        continue;
+      }
+      tools = null;
+      const item = document.createElement('article'); item.className = 'chat-message ' + m.role;
+      const meta = document.createElement('div'); meta.className = 'chat-meta';
+      meta.textContent = m.role === 'user' ? '나' : (NAMES[activeSession?.engine] || '에이전트');
+      if (m.at && !isNaN(Date.parse(m.at))) meta.textContent += ' · ' + new Date(m.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+      const body = document.createElement('div'); body.className = 'chat-body'; body.textContent = m.text;
+      item.append(meta, body); fragment.append(item);
+    }
+    area.replaceChildren(fragment);
+    $('chat-note').textContent = data.waiting ? (data.reason || '메시지를 보내면 대화 기록을 표시합니다.') : data.truncated ? '최근 대화 기록' : !data.messages?.length ? '아직 대화가 없습니다.' : '';
+    history.scrollTop = atBottom ? history.scrollHeight : top;
+  }
+
+  async function pollChat(generation) {
+    if (!chatMode || generation !== chatGeneration || !sid) return;
+    try {
+      if (document.visibilityState === 'visible') {
+        const id = sid, data = await api('GET', `/api/sessions/${id}/chat?revision=${encodeURIComponent(chatRevision)}`);
+        if (generation !== chatGeneration || sid !== id || !chatMode) return;
+        chatAvailable = data.available === true && data.inputReady === true;
+        const changed = chatRevision !== (data.revision || '');
+        chatRevision = data.revision || '';
+        if (!data.unchanged) {
+          renderChat(data);
+          if (changed && !data.waiting && $('chat-status').textContent.startsWith('입력 완료')) $('chat-status').textContent = '';
+        }
+        if (!data.available) $('chat-note').textContent = data.reason || '대화 기록을 표시할 수 없습니다.';
+        renderPrompt(data.prompt);
+        updateChatControls();
+      }
+    } catch (e) {
+      if (generation !== chatGeneration) return;
+      chatAvailable = false; renderPrompt(null); $('chat-note').textContent = e.message; updateChatControls();
+    }
+    if (generation === chatGeneration && chatMode) chatTimer = setTimeout(() => pollChat(generation), 1500);
+  }
+
+  function showChat(on) {
+    if (on && !canChat(activeSession)) return;
+    chatMode = on; chatGeneration++; clearTimeout(chatTimer); promptSending = false; renderPrompt(null);
+    $('mode-chat').setAttribute('aria-pressed', String(on)); $('mode-terminal').setAttribute('aria-pressed', String(!on));
+    $('chat-view').hidden = !on; $('term-wrap').hidden = on; $('keys').hidden = on; $('tools').hidden = on;
+    if (on) {
+      $('composer').hidden = true;
+      if (!chatRevision) $('chat-note').textContent = '대화 기록을 불러오는 중…';
+      pollChat(chatGeneration);
+    } else sendSize();
+    updateChatControls();
+  }
+  $('mode-chat').onclick = () => showChat(true);
+  $('mode-terminal').onclick = $('chat-answer').onclick = () => showChat(false);
+  $('chat-text').oninput = updateChatControls;
+  $('prompt-confirm').onclick = () => answerPrompt('confirm', promptCard?.selected);
+  $('prompt-cancel').onclick = () => answerPrompt('cancel');
+  $('chat-compose').onsubmit = async (event) => {
+    event.preventDefault();
+    if ($('chat-send').disabled || !sid) return;
+    const id = sid, text = $('chat-text').value, revision = chatRevision;
+    chatSending = true; updateChatControls(); $('chat-status').textContent = '';
+    try {
+      await api('POST', `/api/sessions/${id}/chat`, { text, revision });
+      if (chatDrafts.get(id) === text) chatDrafts.delete(id);
+      if (sid !== id) return;
+      if ($('chat-text').value === text) $('chat-text').value = '';
+      $('chat-status').textContent = '입력 완료 · 대화 기록 반영을 기다리는 중';
+    } catch (e) { if (sid === id) $('chat-status').textContent = e.message; }
+    finally { if (sid === id) { chatSending = false; updateChatControls(); } }
+  };
 
   function fitDims() {
     if (!opened) return { cols: 100, rows: 30 };
@@ -292,11 +443,12 @@
     if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ t: 'in', d })); return true; }
     status('연결이 끊겼습니다 — 다시 연결 중…'); return false;
   }
-  function sendSize() { if (ws && ws.readyState === 1) { const d = fitDims(); ws.send(JSON.stringify({ t: 'size', cols: d.cols, rows: d.rows })); } }
+  function sendSize() { if (!chatMode && ws && ws.readyState === 1) { const d = fitDims(); ws.send(JSON.stringify({ t: 'size', cols: d.cols, rows: d.rows })); } }
   function status(m) { $('status').hidden = !m; $('status').textContent = m || ''; }
   function setEnded(e, code) {
     exited = e; $('ended').hidden = !e;
     $('ended-msg').textContent = e ? `끝남 (종료코드 ${code == null ? '?' : code})` : '';
+    updateChatControls();
   }
 
   term.onData((d) => {
@@ -313,10 +465,12 @@
   function openTerm(id) {
     sid = id; setEnded(false); status('연결 중…');
     show('view-term');
+    $('session-modes').hidden = true; showChat(false);
     const current = lastList.find((s) => s.id === id);
     if (current) setTermHeading(current);
     else { $('heading').textContent = '세션 연결 중…'; $('heading-context').textContent = ''; }
     $('composer-text').value = drafts.get(id) || ''; $('composer').hidden = true;
+    $('chat-text').value = chatDrafts.get(id) || ''; $('chat-status').textContent = '';
     setCtrl(false);
     if (!opened) { term.open($('term')); opened = true; new ResizeObserver(() => sendSize()).observe($('term-wrap')); }
     term.reset();
@@ -328,7 +482,7 @@
   function connect() {
     clearTimeout(retryTimer);
     if (ws) { ws.onclose = null; try { ws.close(); } catch (_) {} }
-    const d = fitDims();
+    const d = chatMode ? { cols: term.cols, rows: term.rows } : fitDims();
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const sock = new WebSocket(`${proto}//${location.host}/ws?session=${sid}&cols=${d.cols}&rows=${d.rows}`);
     ws = sock;
@@ -364,8 +518,13 @@
 
   function closeTerm() {
     clearTimeout(retryTimer);
-    if (sid) { const text = $('composer-text').value; if (text) drafts.set(sid, text); else drafts.delete(sid); }
+    if (sid) {
+      const text = $('composer-text').value; if (text) drafts.set(sid, text); else drafts.delete(sid);
+      const chatText = $('chat-text').value; if (chatText) chatDrafts.set(sid, chatText); else chatDrafts.delete(sid);
+    }
     if (ws) { ws.onclose = null; try { ws.close(); } catch (_) {} ws = null; }
+    activeSession = null; chatMode = false; chatRevision = ''; chatAvailable = false; chatSending = false;
+    chatGeneration++; clearTimeout(chatTimer); $('chat-messages').replaceChildren(); $('chat-note').textContent = '';
     sid = null;
   }
 

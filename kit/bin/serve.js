@@ -173,6 +173,10 @@ function autostart(sub) {
 
 // ---- 상태·끝내기 ----
 async function printStatus(d) {
+  if (d.status.restoring > 0) {
+    say('  지난 세션을 확인하는 중 …');
+    d = await D.waitForRestore(d);
+  }
   const s = d.status;
   say(`agent-kit ${s.version} — agb serve 실행 중 (pid ${s.pid}, 포트 ${d.port}${s.https ? ', Tailscale HTTPS' : ''})`);
   if (s.url) say(`  주소: ${s.url}   (Tailscale HTTPS — 내 Tailscale 기기에서만)`);
@@ -191,6 +195,10 @@ async function printStatus(d) {
 }
 
 async function stopDaemon(d) {
+  if (d.status.restoring > 0) {
+    say('  지난 세션을 확인하는 중 …');
+    d = await D.waitForRestore(d);
+  }
   const running = (d.status.sessions || []).filter((x) => x.status === 'running');
   if (opt.all && running.length && tty) {
     if (!yes(await ask(`열린 세션 ${running.length}개를 모두 끝냅니다. 끌까요? [y/N] `))) stop('그대로 둡니다.', 0);
@@ -288,6 +296,8 @@ async function runDaemon() {
     env: (e) => { const x = { ...e, TERM: 'xterm-256color', COLORTERM: 'truecolor' }; for (const v of drop) delete x[v]; return x; },
   });
   const projects = projectStore(STATE, null);
+  const previousSessions = store.list();
+  let restoring = previousSessions.length;
   const token = crypto.randomBytes(32).toString('base64url');
   let tsInfo = null, closing = false, pushReady = false, push = null;
   if (wantHttps) {
@@ -316,7 +326,7 @@ async function runDaemon() {
   };
   const server = createServer({ sessions, auth, WebSocketServer: ws.WebSocketServer, webDir: path.join(APP, 'web'), vendor,
     secure: wantHttps, hosts, projects, version, log: logLine, push, pushReady: () => pushReady,
-    local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses(), needSetup: needSetup || !scr.make }), stop: (all) => shutdown(all ? 'agb serve stop --all' : 'agb serve stop', all) } });
+    local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses(), needSetup: needSetup || !scr.make, restoring }), stop: (all) => shutdown(all ? 'agb serve stop --all' : 'agb serve stop', all) } });
 
   const bind = wantHttps ? '127.0.0.1' : (conf.SERVE_BIND || '');
   await new Promise((resolve) => {
@@ -345,7 +355,7 @@ async function runDaemon() {
   fs.writeFileSync(P.info, JSON.stringify({ pid: process.pid, port, version, https: wantHttps, startedAt: Date.now() }, null, 2) + '\n');
   logLine(`시작: 포트 ${port}${tsInfo ? ' · ' + tsInfo.url : ''} (pid ${process.pid})`);
   // 지난 세션: 살아 있는 지킴이에는 다시 붙고, 없으면(재부팅) 같은 대화로 다시 연다
-  for (const m of store.list()) {
+  for (const m of previousSessions) {
     try {
       const got = await hs.attach(m.id);
       if (got && got.handle) { sessions.adopt(m, got); logLine(`세션 다시 붙음: ${m.engine} ${m.id}`); }
@@ -353,6 +363,7 @@ async function runDaemon() {
       else if (m.kind === 'worker' || m.run === 'shell') { hs.forget(m.id); store.remove(m.id); }   // 작업자(기다리던 delegate.sh 도 없음)·셸은 다시 열지 않는다
       else { hs.forget(m.id); store.remove(m.id); sessions.restore(m); logLine(`세션 이어 엶: ${m.engine} ${m.id}${m.convId ? ' 대화 ' + m.convId : ' (가장 최근 대화)'}`); }
     } catch (e) { logLine(`세션 되살리기 실패 ${m.id}: ${e.message}`); }
+    finally { restoring--; }
   }
   pushReady = true;
   process.on('SIGTERM', () => shutdown('SIGTERM')); process.on('SIGINT', () => shutdown('SIGINT')); process.on('SIGHUP', () => shutdown('SIGHUP'));

@@ -77,7 +77,7 @@ const statOf = (f) => { try { return fs.statSync(f); } catch (_) { return null; 
 function claudeSlug(cwd) { return path.resolve(cwd).replace(/[^A-Za-z0-9]/g, '-'); }
 
 // since: 세션 시작 시각(ms). 그 뒤에 생긴(바뀐) 것 중 가장 이른 것을 고른다 (같은 폴더의 위임 실행보다 지휘자가 먼저 시작하므로)
-function discover(engine, cwd, since, home = os.homedir()) {
+function discover(engine, cwd, since, home = os.homedir(), { exclude = [], unique = false } = {}) {
   const slack = 5000;
   if (engine === 'codex') {
     const found = [];
@@ -92,11 +92,11 @@ function discover(engine, cwd, since, home = os.homedir()) {
         try { const fd = fs.openSync(full, 'r'); const b = Buffer.alloc(16384); const n = fs.readSync(fd, b, 0, b.length, 0); fs.closeSync(fd); meta = JSON.parse(b.slice(0, n).toString('utf8').split('\n')[0]); } catch (_) { continue; }
         const p = meta && meta.payload; if (!p || meta.type !== 'session_meta' || !p.id) continue;
         const at = Date.parse(p.timestamp || meta.timestamp || '') || st.mtimeMs;
-        if (at >= since - slack && sameDir(p.cwd, cwd)) found.push({ id: p.id, at });
+        if (at >= since - slack && sameDir(p.cwd, cwd) && !exclude.includes(p.id)) found.push({ id: p.id, at });
       }
     }
     found.sort((a, b) => a.at - b.at);
-    return found.length ? found[0].id : null;
+    return found.length && (!unique || found.length === 1) ? found[0].id : null;
   }
   if (engine === 'agy') {
     const dir = path.join(home, '.gemini', 'antigravity-cli', 'conversations');
@@ -118,8 +118,9 @@ function discover(engine, cwd, since, home = os.homedir()) {
     for (const id of list(dir)) {
       if (!UUID.test(id)) continue;
       let y = ''; try { y = fs.readFileSync(path.join(dir, id, 'workspace.yaml'), 'utf8'); } catch (_) { continue; }
-      const c = (y.match(/^cwd:\s*(.+)$/m) || [])[1], u = Date.parse((y.match(/^updated_at:\s*(.+)$/m) || [])[1] || '');
-      if (c && sameDir(c.trim(), cwd) && u >= since - slack) found.push({ id, at: u });
+      const raw = (y.match(/^cwd:\s*(.+)$/m) || [])[1], u = Date.parse((y.match(/^updated_at:\s*(.+)$/m) || [])[1] || '');
+      const c = raw ? raw.trim().replace(/^(["'])(.*)\1$/, '$2') : '';
+      if (c && sameDir(c, cwd) && u >= since - slack) found.push({ id, at: u });
     }
     found.sort((a, b) => b.at - a.at);
     return found.length ? found[0].id : null;

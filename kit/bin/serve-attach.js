@@ -56,6 +56,10 @@ function conf(name) {
     if (!d) fallback(`실패 — 이 터미널에서 바로 시작합니다 (기록: ${P.log})`);
     say('완료');
   }
+  if (d.status.restoring > 0) {
+    say('지난 세션을 확인하는 중 …');
+    d = await D.waitForRestore(d);
+  }
   const mine = (() => { try { return fs.readFileSync(path.join(KIT, 'VERSION'), 'utf8').trim(); } catch (_) { return ''; } })();
   // 작업 공간 화면은 통신 버전 5(세션의 작업 공간 4 · 이 PC 터미널 창 수 5) 가 필요하다
   if (!(d.status.protocol >= 5)) {

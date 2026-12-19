@@ -15,9 +15,25 @@ function screenFactory(mods, opts = {}) {
     return {
       write(d) { term.write(d); },
       resize(c, r) { try { term.resize(c, r); } catch (_) {} },
+      bracketedPaste() { return !!term.modes.bracketedPasteMode; },
+      applicationCursorKeys() { return !!term.modes.applicationCursorKeysMode; },
       // 지금까지 쓴 출력을 모두 반영한 화면 한 장. 요청한 뒤에 쓴 출력은 들어가지 않는다 (xterm 은 쓴 순서대로 처리)
       snapshot(cb) {
         term.write('', () => { let s = ''; try { s = ser.serialize({ scrollback }); } catch (_) {} cb(s); });
+      },
+      // 스크롤 기록은 제외하고 지금 화면에 있는 줄만 읽는다. 출력을 모두 처리한 뒤 읽어야 재그리기가 반영된다.
+      visibleLines(cb) {
+        term.write('', () => {
+          const lines = [];
+          try {
+            const buf = term.buffer.active;
+            for (let row = 0; row < term.rows; row++) {
+              const line = buf.getLine(buf.baseY + row);
+              lines.push(line ? line.translateToString(true) : '');
+            }
+          } catch (_) {}
+          cb(lines);
+        });
       },
       dispose() { try { term.dispose(); } catch (_) {} },
     };

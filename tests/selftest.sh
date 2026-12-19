@@ -2205,7 +2205,7 @@ g_session() {
     const bad = Object.entries(want).filter(([ev, st]) => { const c = cmd(ev); return !(c.async === true && new RegExp("serve-state\\.js\" " + st + " --from " + (process.argv[2] || "kit") + " --app claude$").test(c.command || "")); });
     if (bad.length) { console.log(JSON.stringify(bad)); process.exit(1); }
     if (!/permission_prompt/.test(h.Notification[0].matcher) || h.PreToolUse[0].matcher !== "AskUserQuestion") process.exit(1);
-    if (h.SessionStart[0].matcher !== "startup|resume|clear") process.exit(1);   // 일하는 중 compact 로 "쉼" 이 되지 않게
+    if (h.SessionStart[0].matcher !== "startup|resume|clear|fork") process.exit(1);   // 일하는 중 compact 로 "쉼" 이 되지 않게
   ' "$(winp "$SF2")" && ok "작업 상태 훅: 시작하면 쉼·사람 필요(권한·질문·알림)·작업 중·끝냄·끝내면 지움, 모두 뒤에서(async)" || bad "작업 상태 훅이 이상함" "$(cat "$SF2")"
   # 1.90: 같은 훅을 키트 없는 claude(agb claude)도 쓴다 — 대문 기능 (serve-hooks.js)
   run node "$KIT/bin/serve-hooks.js" claude-settings plain; expect_rc 0 "serve-hooks.js: 키트 없는 claude 용 설정 파일"
@@ -2229,10 +2229,10 @@ g_session() {
   has "agb claude(칸 밖): 훅 없이 그대로" '^ARGS:-p hi$' -
   PATH="$AXB:$PATH" run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa AK_SERVE_WORKER=1 bash "$KIT/bin/agb" __exec claude
   hasnt "agb claude(작업자 안): 훅 없음" 'settings' -
-  # 1.91: Codex 는 상태를 스스로 알린다(OSC 7501) — ak codex 는 띄우면서 "키트 지휘자" 표시만 남긴다 (훅·신뢰 묻기 없음)
+  # Codex 는 상태를 스스로 알린다(OSC 7501). 1.96 부터 시작 훅은 채팅의 자기 대화 번호만 알린다.
   has "ak codex: AI공방 칸이면 띄우면서 키트 지휘자로 알림" 'serve-state\.js" idle --from kit --app codex' "$KIT/bin/ak"
-  run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa node "$KIT/bin/conductor-launch.js" codex
-  hasnt "Codex 지휘자에는 상태 훅을 넣지 않음" '^hooks\.' -
+  run node "$KIT/bin/serve-hooks.js" codex-config plain; expect_rc 0 "키트 없는 Codex 채팅 시작 훅 설정"
+  has "Codex 시작 훅은 자기 대화 번호만 알림" '^hooks\.SessionStart=.*conversation --from plain --app codex' -
   # 1.92: agy·Copilot 도 스스로 알린다(OSC 7501, agy 는 칸 환경 AGY_CLI_OSC7501=on) — ak 는 띄우면서 "키트 지휘자" 표시만 남긴다
   has "ak agy·copilot: AI공방 칸이면 띄우면서 키트 지휘자로 알림" 'serve-state\.js" idle --from kit --app copilot' "$KIT/bin/ak"
   has "ak agy: 키트 지휘자로 알림" 'serve-state\.js" idle --from kit --app agy' "$KIT/bin/ak"
@@ -2272,7 +2272,11 @@ g_session() {
   run node "$KIT/bin/conductor-setup.js" codex; local n1; n1="$(grep -c 'agent-kit:skills:start' "$CH/config.toml")"
   is "다시 설치해도 블록은 하나" "$n1" 1
   run node "$KIT/bin/conductor-setup.js" codex --check; has "--check: 키트 스킬은 ak codex 에서만" "ak codex 로 연 세션에서만 켜짐|ak codex 에서만 켜짐" -
+  run env AK_SERVE_SPAWN=cap-cap-cap-cap-cap-cap AK_SERVE_SESSION=aaaaaaaaaaaa node "$KIT/bin/conductor-launch.js" codex; expect_rc 0 "conductor-launch.js codex (AI공방 칸)"
+  has "Codex 지휘자: 채팅 대화 번호를 알리는 세션 시작 훅" '^hooks\.SessionStart=.*conversation --from kit --app codex' -
+  hasnt "Codex 지휘자에는 작업 상태 훅을 넣지 않음" '^hooks\.(UserPromptSubmit|PermissionRequest|Stop)' -
   run node "$KIT/bin/conductor-launch.js" codex; expect_rc 0 "conductor-launch.js codex"
+  hasnt "AI공방 밖에는 채팅 시작 훅 없음" '^hooks\.SessionStart=' -
   mapfile -t LA < "$LAST_OUT"
   is "Codex 세션 인자" "${#LA[@]} ${LA[0]} ${LA[2]}" "12 -c -c"
   is "Codex 프로젝트 지침 64 KiB" "${LA[4]} ${LA[5]}" "-c project_doc_max_bytes=65536"

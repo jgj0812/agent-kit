@@ -1226,7 +1226,7 @@ async function runChecks() {
   c = shellCommand({ platform: 'win32', env: winEnv, conf: 'bash', gitbash: () => 'C:/Git/bin/bash.exe' });
   check('셸(Windows): bash 는 Git Bash (WSL 아님), 로그인 셸', c.file === 'C:/Git/bin/bash.exe' && c.args.join() === '-l', JSON.stringify(c));
   c = shellCommand({ platform: 'win32', env: winEnv, conf: '"C:\\Program Files\\Git\\bin\\bash.exe" --login -i', exists: () => true });
-  check('셸: 경로(빈칸 따옴표)+인자 그대로', c.file === 'C:\\Program Files\\Git\\bin\\bash.exe' && c.args.join(' ') === '--login -i', JSON.stringify(c));
+  check('셸: 경로(빈칸 따옴표)+인자 그대로', c.file === 'C:\\Program Files\\Git\\bin\\bash.exe' && c.name === 'bash' && c.args.join(' ') === '--login -i', JSON.stringify(c));
   c = shellCommand({ platform: 'darwin', env: { SHELL: '/bin/zsh', PATH: '/usr/bin' }, exists: (f) => f === '/bin/zsh' });
   check('셸(macOS): 로그인 셸 $SHELL -l', c.file === '/bin/zsh' && c.args.join() === '-l', JSON.stringify(c));
   c = shellCommand({ platform: 'linux', env: { PATH: '/usr/bin' }, exists: () => false });

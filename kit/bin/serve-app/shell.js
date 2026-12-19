@@ -31,7 +31,6 @@ function which(name, { platform = process.platform, env = process.env, exists = 
 }
 
 const LOGIN = new Set(['bash', 'zsh', 'sh', 'fish', 'ksh', 'dash']);
-const base = (f) => path.basename(String(f)).replace(/\.exe$/i, '').toLowerCase();
 
 function shellCommand({ conf = '', platform = process.platform, env = process.env, exists = fs.existsSync, gitbash = () => require('../gitbash')() } = {}) {
   const o = { platform, env, exists };
@@ -53,7 +52,8 @@ function shellCommand({ conf = '', platform = process.platform, env = process.en
     file = which(want, o);
     if (!file) throw Object.assign(new Error(`셸을 찾지 못했습니다: ${want} (agents.conf 의 SERVE_SHELL)`), { status: 400 });
   }
-  const name = base(file);
+  const paths = platform === 'win32' ? path.win32 : path.posix;
+  const name = paths.basename(file).replace(/\.exe$/i, '').toLowerCase();
   if (!given) {
     if (name === 'pwsh' || name === 'powershell') args = ['-NoLogo'];
     else if (LOGIN.has(name)) args = ['-l'];

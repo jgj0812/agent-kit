@@ -134,8 +134,8 @@ function installDeps() {
 }
 async function ensureDeps() {
   if (depsReady()) return;
-  if (coreReady()) say('키트가 새 버전이라 agb serve 준비물을 다시 받아야 합니다 (서버 쪽 화면 상태 등 새 기능용, 모두 MIT).');
-  else say('agb serve 는 준비물(node-pty·ws·xterm, 모두 MIT, 약 70MB)이 필요합니다.');
+  if (coreReady()) say('키트가 새 버전이라 agb serve 준비물을 다시 받아야 합니다 (서버 쪽 화면 상태·휴대폰 알림 등 새 기능용).');
+  else say('agb serve 는 준비물(node-pty·ws·xterm·web-push 등, 약 70MB)이 필요합니다.');
   say(`  설치 위치: ${CACHE}`);
   if (!opt.setup && !yes(await ask('지금 설치할까요? [y/N] '))) stop('설치하지 않았습니다. 나중에: agb serve --setup', 3);
   installDeps();
@@ -289,7 +289,13 @@ async function runDaemon() {
   });
   const projects = projectStore(STATE, null);
   const token = crypto.randomBytes(32).toString('base64url');
-  let tsInfo = null, closing = false;
+  let tsInfo = null, closing = false, pushReady = false, push = null;
+  if (wantHttps) {
+    try {
+      const { createPush } = require(path.join(APP, 'push.js'));
+      push = createPush({ dir: STATE, webPush: req('web-push'), subject: () => tsInfo.url, auth, log: logLine });
+    } catch (_) { logLine('휴대폰 알림 준비 실패 — agb serve --setup 뒤 다시 켜세요'); }
+  }
   const addresses = () => {
     const out = [];
     if (conf.SERVE_BIND) return [{ name: 'SERVE_BIND', address: conf.SERVE_BIND }];
@@ -309,7 +315,7 @@ async function runDaemon() {
     setTimeout(() => process.exit(0), 800).unref();
   };
   const server = createServer({ sessions, auth, WebSocketServer: ws.WebSocketServer, webDir: path.join(APP, 'web'), vendor,
-    secure: wantHttps, hosts, projects, version, log: logLine,
+    secure: wantHttps, hosts, projects, version, log: logLine, push, pushReady: () => pushReady,
     local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses(), needSetup: needSetup || !scr.make }), stop: (all) => shutdown(all ? 'agb serve stop --all' : 'agb serve stop', all) } });
 
   const bind = wantHttps ? '127.0.0.1' : (conf.SERVE_BIND || '');
@@ -348,6 +354,7 @@ async function runDaemon() {
       else { hs.forget(m.id); store.remove(m.id); sessions.restore(m); logLine(`세션 이어 엶: ${m.engine} ${m.id}${m.convId ? ' 대화 ' + m.convId : ' (가장 최근 대화)'}`); }
     } catch (e) { logLine(`세션 되살리기 실패 ${m.id}: ${e.message}`); }
   }
+  pushReady = true;
   process.on('SIGTERM', () => shutdown('SIGTERM')); process.on('SIGINT', () => shutdown('SIGINT')); process.on('SIGHUP', () => shutdown('SIGHUP'));
 }
 

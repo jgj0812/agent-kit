@@ -137,6 +137,59 @@ function request(port, method, p, { headers = {}, body } = {}) {
 }
 class StubWss { constructor() { this.clients = new Set(); } handleUpgrade() {} }
 
+async function pushChecks() {
+  const { createPush, subscription } = require(path.join(APP, 'push'));
+  const dir = path.join(TMP, 'push');
+  const auth = new Auth({ dir, secure: true });
+  const token = 'test-device-'.repeat(4);
+  auth.devices.push({ name: '폰', hash: sha(token) });
+  const dev = auth.devices[0];
+  const crypto = require('crypto');
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test', keys: { p256dh: crypto.createECDH('prime256v1').generateKeys().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') } };
+  const sent = [];
+  let expired = false;
+  const webPush = { generateVAPIDKeys: () => ({ publicKey: 'public', privateKey: 'private' }), async sendNotification(s, payload, opts) {
+    sent.push({ s, payload: JSON.parse(payload), opts });
+    if (expired) throw Object.assign(new Error('gone'), { statusCode: 410 });
+  } };
+  fs.mkdirSync(dir, { recursive: true });
+  const push = createPush({ dir, webPush, auth, subject: () => 'https://pc.test.ts.net' });
+  check('푸시: 열쇠를 재사용', createPush({ dir, webPush: { generateVAPIDKeys() { throw new Error('새 열쇠'); } }, auth }).publicKey === push.publicKey);
+  const S = new Sessions({ startPty: fakeSpawner([]), command: () => ({ file: 'bash', args: [] }) });
+  const server = createServer({ sessions: S, auth, secure: true, push, WebSocketServer: StubWss, webDir: path.join(APP, 'web'), projects: projectStore(dir, TMP) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const port = server.address().port, headers = { Cookie: `ak_dev=${token}`, Origin: `https://127.0.0.1:${port}` };
+    check('푸시: 인증 없으면 조회 거부', (await request(port, 'GET', '/api/push')).status === 401);
+    check('푸시: 다른 출처 등록 거부', (await request(port, 'POST', '/api/push', { headers: { ...headers, Origin: 'https://evil.example' }, body: sub })).status === 403);
+    check('푸시: 내부 주소 등록 거부', (await request(port, 'POST', '/api/push', { headers, body: { ...sub, endpoint: 'https://127.0.0.1/test' } })).status === 400);
+    check('푸시: 잘못된 암호화 열쇠 거부', (await request(port, 'POST', '/api/push', { headers, body: { ...sub, keys: { ...sub.keys, p256dh: 'a'.repeat(87) } } })).status === 400);
+    check('푸시: 공개 열쇠만 반환', (await request(port, 'GET', '/api/push', { headers })).json.publicKey === 'public');
+    check('푸시: 구독 등록 및 저장', (await request(port, 'POST', '/api/push', { headers, body: sub })).status === 200 && new Auth({ dir }).devices[0].push.endpoint === sub.endpoint);
+    const s = S.create({ engine: 'codex', cwd: TMP });
+    const tick = () => new Promise((r) => setImmediate(r));
+    S.setAgent(s.id, 'working'); S.setAgent(s.id, 'blocked', '비밀 질문'); S.setAgent(s.id, 'blocked', '다른 질문');
+    await tick();
+    check('푸시: blocked 진입 한 번만, 질문 내용 제외', sent.length === 1 && sent[0].payload.id === s.id && !JSON.stringify(sent[0].payload).includes('비밀 질문'));
+    const visible = { devHash: dev.hash, sessionId: s.id, readyState: 1, viewUntil: Date.now() + 45000 };
+    server.wss.clients.add(visible);
+    S.setAgent(s.id, 'working'); S.setAgent(s.id, 'blocked'); await tick();
+    check('푸시: 보고 있는 기기 제외', sent.length === 1);
+    visible.viewUntil = 0;
+    S.setAgent(s.id, 'working'); S.setAgent(s.id, 'blocked'); await tick();
+    check('푸시: 다시 대기하면 알림', sent.length === 2);
+    server.wss.clients.delete(visible);
+    expired = true;
+    S.setAgent(s.id, 'working'); S.setAgent(s.id, 'blocked'); await tick();
+    check('푸시: 만료 구독 자동 제거', sent.length === 3 && !dev.push);
+    auth.setPush(dev, subscription(sub));
+    check('푸시: 기기별 끄기', (await request(port, 'DELETE', '/api/push', { headers })).status === 200 && !dev.push);
+    auth.setPush(dev, subscription(sub)); auth.revoke('폰');
+    S.setAgent(s.id, 'working'); S.setAgent(s.id, 'blocked'); await tick();
+    check('푸시: 연결 해제 뒤 전송 없음', sent.length === 3);
+  } finally { await new Promise((r) => server.close(r)); }
+}
+
 async function httpChecks() {
   const ptys = [];
   const LOCAL = 'L'.repeat(43); let stopped = false;
@@ -151,6 +204,7 @@ async function httpChecks() {
   const origin = { Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json' };
   let r = await request(port, 'GET', '/');
   check('HTTP: 웹앱은 열림·CSP', r.status === 200 && /AI공방/.test(r.body) && /default-src 'self'/.test(r.headers['content-security-policy'] || ''));
+  check('HTTP: 웹앱 작업 공간·새 세션·기기 설정 화면', ['workspace-list', 'workspace-summary', 'new-session-toggle', 'device-settings'].every((id) => r.body.includes(`id="${id}"`)));
   r = await request(port, 'GET', '/api/sessions');
   check('HTTP: 짝짓기 없으면 401', r.status === 401);
   r = await request(port, 'POST', '/api/sessions', { headers: origin, body: { engine: 'claude', cwd: TMP } });
@@ -784,7 +838,7 @@ async function runChecks() {
 }
 
 (async () => {
-  try { await runChecks(); await httpChecks(); await persistChecks(); await screenChecks(); await workerChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
+  try { await runChecks(); await httpChecks(); await pushChecks(); await persistChecks(); await screenChecks(); await workerChecks(); await ptyCheck(); await tailscaleChecks(); } catch (e) { fail('예외', e.stack); }
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}
   process.exit(failed ? 1 : 0);
 })();

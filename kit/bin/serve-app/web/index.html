@@ -17,8 +17,8 @@
 </head>
 <body>
 <header id="bar">
-  <button id="back" class="icon" hidden aria-label="세션 목록">☰</button>
-  <div id="heading">AI공방</div>
+  <button id="back" class="icon" hidden aria-label="작업 공간 목록">←</button>
+  <div id="heading-wrap"><div id="heading">AI공방</div><div id="heading-context" hidden></div></div>
   <div id="tools" hidden>
     <button id="font-down" class="icon" aria-label="글자 작게">A−</button>
     <button id="font-up" class="icon" aria-label="글자 크게">A+</button>
@@ -39,13 +39,14 @@
     </div>
   </section>
 
-  <!-- 세션 목록 -->
+  <!-- 작업 공간 목록 -->
   <section id="view-home" class="view" hidden>
-    <h2>열린 세션</h2>
-    <ul id="session-list"></ul>
-    <p id="no-sessions" class="muted" hidden>열린 세션이 없습니다.</p>
-    <h2>새 세션</h2>
-    <form id="new-session">
+    <div class="workspace-toolbar">
+      <h1>작업 공간</h1>
+      <button id="new-session-toggle" class="primary" aria-expanded="false" aria-controls="new-session">+ 새 세션</button>
+    </div>
+    <form id="new-session" hidden>
+      <h2>키트 지휘자 열기</h2>
       <label>엔진
         <select id="ns-engine">
           <option value="claude">Claude Code</option>
@@ -59,9 +60,18 @@
       </label>
       <label id="ns-path-row" hidden>폴더 경로 <input id="ns-path" placeholder="C:\Users\...\my-project" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
       <button class="primary" type="submit">시작</button>
-      <p id="ns-msg" class="error"></p>
+      <button id="ns-cancel" type="button">취소</button>
     </form>
-    <p class="muted small" id="device-name"></p>
+    <p id="ns-msg" class="error" role="status"></p>
+    <div id="workspace-summary" class="workspace-summary" aria-label="전체 작업 상태"></div>
+    <div id="workspace-list"></div>
+    <p id="no-sessions" class="empty-state" hidden>열린 세션이 없습니다. 새 세션을 시작하세요.</p>
+    <details id="device-settings">
+      <summary>기기 설정</summary>
+      <p class="muted small" id="device-name"></p>
+      <button id="push-toggle" hidden>휴대폰 알림 켜기</button>
+      <p class="muted small" id="push-msg" role="status"></p>
+    </details>
   </section>
 
   <!-- 터미널 -->

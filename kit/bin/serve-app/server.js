@@ -11,6 +11,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { isAllowedAddress, isAllowedHost } = require('./auth');
 const { PROTOCOL } = require('./sessions');
+const { subscription } = require('./push');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -19,9 +20,11 @@ function createServer(o) {
   const { sessions, auth, WebSocketServer, webDir, vendor = {}, secure = false, hosts = [], projects, version = '' } = o;
   const local = o.local || null;   // { token, status(), stop() }
   const log = o.log || (() => {});
+  const push = secure && o.push;
   const files = {
     '/': path.join(webDir, 'index.html'), '/index.html': path.join(webDir, 'index.html'),
     '/app.js': path.join(webDir, 'app.js'), '/style.css': path.join(webDir, 'style.css'),
+    '/sw.js': path.join(webDir, 'sw.js'),
     '/manifest.webmanifest': path.join(webDir, 'manifest.webmanifest'), '/icon.svg': path.join(webDir, 'icon.svg'),
     '/vendor/xterm.js': vendor.xtermJs, '/vendor/xterm.css': vendor.xtermCss, '/vendor/addon-fit.js': vendor.fitJs,
     '/vendor/addon-unicode11.js': vendor.unicode11Js,
@@ -98,6 +101,15 @@ function createServer(o) {
     }
 
     if (!dev) return send(res, 401, { error: '연결되지 않은 기기입니다' });
+    if (p === '/api/push') {
+      if (req.method === 'GET') return send(res, 200, { available: !!push, enabled: !!dev.push, publicKey: push ? push.publicKey : null });
+      if (req.method === 'DELETE') { auth.setPush(dev, null); return send(res, 200, { ok: true }); }
+      if (req.method === 'POST') {
+        if (!push) return send(res, 403, { error: 'HTTPS 와 최신 준비물이 필요합니다' });
+        auth.setPush(dev, subscription(await readJson(req)));
+        return send(res, 200, { ok: true });
+      }
+    }
     if (p === '/api/sessions' && req.method === 'GET') return send(res, 200, { sessions: sessions.list() });
     if (p === '/api/sessions' && req.method === 'POST') {
       const body = await readJson(req);
@@ -228,6 +240,7 @@ function createServer(o) {
     const clientId = crypto.randomBytes(6).toString('hex');
     const client = { id: clientId, local: !!dev.local, send: (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); }, close: () => ws.close() };
     ws.isAlive = true; ws.devHash = dev.hash || null;
+    ws.sessionId = id;
     ws.on('pong', () => { ws.isAlive = true; });
     try { sessions.attach(id, client, Number(url.searchParams.get('cols')), Number(url.searchParams.get('rows'))); } catch (_) { ws.close(); return; }
     ws.on('message', (raw) => {
@@ -235,6 +248,8 @@ function createServer(o) {
       try {
         if (m.t === 'in' && typeof m.d === 'string') sessions.input(id, clientId, m.d);
         else if (m.t === 'size') sessions.size(id, clientId, m.cols, m.rows, m.take === true);
+        // 폰 앱이 숨겨지거나 멈추면 이 표시가 사라져 다시 알림을 받을 수 있다.
+        else if (m.t === 'view' && ws.devHash) ws.viewUntil = m.visible === true ? Date.now() + 45000 : 0;
       } catch (_) {}
     });
     ws.on('close', () => sessions.detach(id, clientId));
@@ -248,7 +263,10 @@ function createServer(o) {
     for (const ws of evClients) { if (ws.readyState === 1) { try { ws.send(msg); } catch (_) {} } }
   };
   // 제목은 엔진이 자주 바꾸므로 묶어서 보낸다
-  const unsubscribe = sessions.subscribe ? sessions.subscribe(() => { if (!evTimer && evClients.size) evTimer = setTimeout(pushList, 200); }) : () => {};
+  const unsubscribe = sessions.subscribe ? sessions.subscribe(() => {
+    if (!evTimer && evClients.size) evTimer = setTimeout(pushList, 200);
+    if (push) push.update(sessions.list(), (hash, id) => [...wss.clients].some((ws) => ws.devHash === hash && ws.sessionId === id && ws.readyState === 1 && ws.viewUntil > Date.now()), !o.pushReady || o.pushReady());
+  }) : () => {};
   function events(ws, dev) {
     ws.isAlive = true; ws.devHash = dev && dev.hash || null;
     ws.on('pong', () => { ws.isAlive = true; });

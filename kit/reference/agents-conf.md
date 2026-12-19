@@ -106,7 +106,7 @@ Codex 가 지휘할 때는 `~/.agent-kit/agents.codex.conf`, Antigravity 가 지
 | `SERVE_PORT` | `7317` | 웹앱 포트. `agb serve --port N` 이 우선 |
 | `SERVE_BIND` | 비어 있음 (모든 주소) | 이 주소에서만 엽니다. 예: WireGuard 주소만 `SERVE_BIND="10.8.0.1"`. 비어 있어도 사설·루프백 주소에서 온 접속만 받습니다. `--https` 이면 늘 `127.0.0.1` |
 | `SERVE_HOSTS` | 비어 있음 | 브라우저 주소창에 IP 대신 쓸 이름 (쉼표로 구분). IP·`localhost`·이 PC 이름·`*.ts.net` 은 늘 허용 |
-| `SERVE_HTTPS` | 비어 있음 | `on` 이면 서버를 Tailscale HTTPS 로 띄웁니다 (로그인 때 자동 시작에도 적용). `agb serve --https` 와 같음 |
+| `SERVE_HTTPS` | 비어 있음 | `on` 이면 서버를 Tailscale HTTPS 로 띄웁니다 (로그인 때 자동 시작에도 적용). 휴대폰 알림에 필요합니다. `agb serve --https` 와 같음 |
 | `SERVE_MUX` | `on` | 터미널의 `agb`·`ak claude`·`agb attach` 를 작업 공간 화면으로 (작업 공간의 칸들·왼쪽 목록, `Ctrl+]` 다음 키로 칸 이동·셸 칸·작업 공간 바꾸기). `off` 면 예전 한 칸 창 (`Ctrl+]` 만으로 떼기, `agb` 만 치면 셸 칸 하나) |
 | `SERVE_SHELL` | (OS 기본) | AI공방 셸 칸에 쓸 셸. 비우면 macOS·Linux 는 로그인 셸(`$SHELL -l`), Windows 는 `pwsh` → 없으면 `powershell`. 이름(`pwsh`·`powershell`·`cmd`·`bash`·`zsh`) 또는 실행 파일 경로 + 인자 (빈칸 든 경로는 `SERVE_SHELL='"C:\Program Files\Git\bin\bash.exe" -l'`). Windows 의 `bash` 는 Git Bash. 칸을 열 때마다 읽음 |
 | `SERVE_MUX_MOUSE` | `on` | 작업 공간 화면에서 마우스 받기: 휠 = 칸 스크롤, 클릭 = 칸 고르기(왼쪽 목록 줄 = 그 작업 공간), 끌기 = 그 칸 글자만 복사, 오른쪽 클릭 = 붙여넣기 (화면 그대로 고르기는 Shift+끌기). `off` 면 마우스를 받지 않음 (끌어서 고르기 그대로, 스크롤은 `Ctrl+]` `[`) |

@@ -66,7 +66,7 @@ class Auth {
   _save() {
     fs.mkdirSync(this.dir, { recursive: true });
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ devices: this.devices }, null, 2) + '\n');
+    fs.writeFileSync(tmp, JSON.stringify({ devices: this.devices }, null, 2) + '\n', { mode: 0o600 });
     fs.renameSync(tmp, this.file);
   }
 
@@ -138,6 +138,20 @@ class Auth {
   }
 
   list() { return this.devices.map(({ name, created, lastSeen, ip }) => ({ name, created, lastSeen, ip })); }
+
+  setPush(dev, sub) {
+    if (!this.devices.includes(dev)) throw Object.assign(new Error('연결되지 않은 기기입니다'), { status: 401 });
+    const previous = this.devices.map((d) => d.push);
+    for (const d of this.devices) {
+      if (d === dev || (sub && d.push?.endpoint === sub.endpoint)) delete d.push;
+    }
+    if (sub) dev.push = sub;
+    try { this._save(); }
+    catch (e) {
+      this.devices.forEach((d, i) => { if (previous[i]) d.push = previous[i]; else delete d.push; });
+      throw e;
+    }
+  }
 
   // 연결 해제 → 끊은 기기들의 해시 (없으면 false)
   revoke(name) {

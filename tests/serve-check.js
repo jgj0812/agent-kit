@@ -192,6 +192,25 @@ async function promptChecks() {
   check('질문 카드: Codex 단일 질문', parsePrompt('codex', codexQuestion)?.type === 'question' && parsePrompt('codex', codexQuestion)?.options.length === 3);
   check('질문 카드: Claude 권한에 명령 표시', parsePrompt('claude', claudeApproval)?.detail.includes('cat sample.txt'));
   check('질문 카드: Claude 질문 및 설명', parsePrompt('claude', claudeQuestion)?.options[0].label.includes('A red color') && parsePrompt('claude', claudeQuestion)?.options.length === 4);
+  const claudeMultiQuestion = [
+    '────────────────────────────────────────',
+    'Ask 뒤집을 대상 ✔  사용 장면 ✔  동작 방식 ✔',
+    ' Submit',
+    '',
+    '│ \'입력한 글자를 뒤집는\' 대상은 무엇인가요?',
+    '  1. 텍스트 칸 내용',
+    '     예: \'가나다\' → \'다나가\'',
+    '  2. Base64 문자열',
+    '❯ 3. 둘 다 (칸별 버튼) ✔',
+    '     각 칸에 [뒤집기] 버튼을 두고 그 칸 내용만 뒤집음',
+    '  4. Type something else',
+    '',
+    '←/→ to switch · enter to select · esc to cancel',
+  ];
+  const clMulti = parsePrompt('claude', claudeMultiQuestion);
+  check('질문 카드: Claude 다중 질문(to switch · Type something else)', clMulti?.type === 'question' && clMulti?.selected === 3 && clMulti?.options.length === 4 && clMulti?.detail.includes('대상은 무엇인가요?') && !clMulti?.detail.includes('│'));
+  const clSubmit = parsePrompt('claude', ['────────', 'Ask Submit', '', 'Ready to submit your answers?', '❯ 1. Submit answers', '  2. Cancel', '←/→ to switch · enter to select · esc to cancel']);
+  check('질문 카드: Claude 다중 질문 Submit 탭', clSubmit?.type === 'question' && clSubmit?.selected === 1 && clSubmit?.options.length === 2);
   check('질문 카드: Copilot 권한에 명령 표시', parsePrompt('copilot', copilotApproval)?.type === 'approval' && parsePrompt('copilot', copilotApproval)?.selected === 1 && parsePrompt('copilot', copilotApproval)?.detail.includes('cat sample.txt') && parsePrompt('copilot', copilotApproval)?.options.length === 3);
   const cpNested = parsePrompt('copilot', copilotNestedWithStatus);
   check('질문 카드: Copilot 중첩 상자와 상태줄 포함 권한 화면', cpNested?.type === 'approval' && cpNested?.selected === 1 && cpNested?.detail.includes('전체 테스트 실행') && cpNested?.detail.includes('npm test') && cpNested?.options.length === 3);
@@ -527,6 +546,14 @@ async function chatChecks() {
   const chat = createChat({ home: dir });
   const cr = chat.read(c), dr = chat.read(d), pr = chat.read(p);
   check('채팅: Claude 사용자·답변·도구 상태', cr.messages?.map((m) => m.role).join(',') === 'user,assistant,tool,tool' && cr.messages[0].text === '한글 질문');
+  const { parseClaude } = require(path.join(APP, 'chat'));
+  const clCmd = parseClaude({ type: 'user', sessionId: c.convId, uuid: 'u-cmd', message: { content: '<command-message>ak:spec</command-message>\n<command-name>/ak:spec</command-name>\n<command-args>글자 뒤집기</command-args>' } }, 0, c.convId);
+  const clAskQ = parseClaude({ type: 'assistant', sessionId: c.convId, uuid: 'a-ask', message: { content: [{ type: 'tool_use', name: 'AskUserQuestion', input: { questions: [{ header: '대상', question: '무엇을 뒤집을까요?' }] } }] } }, 1, c.convId);
+  const clAskA = parseClaude({ type: 'user', sessionId: c.convId, uuid: 'u-ask', toolUseResult: { questions: [{ header: '대상', question: '무엇을 뒤집을까요?' }], answers: { '무엇을 뒤집을까요?': '둘 다' } }, message: { content: [{ type: 'tool_result', content: 'Your questions have been answered: ...' }] } }, 2, c.convId);
+  check('채팅: Claude 슬래시 명령 태그 정리 및 AskUserQuestion 질문·답변 말풍선 표시', clCmd[0]?.text === '/ak:spec 글자 뒤집기' && clAskQ[0]?.role === 'assistant' && clAskQ[0]?.text === '[대상] 무엇을 뒤집을까요?' && clAskA[0]?.role === 'user' && clAskA[0]?.text === '[대상] 둘 다');
+  const clUpd = parseClaude({ type: 'assistant', sessionId: c.convId, uuid: 'a-upd', thinkingDisplay: 'updates', message: { content: [{ type: 'thinking', thinking: '진행 요약 문장' }] } }, 3, c.convId);
+  const clHid = parseClaude({ type: 'assistant', sessionId: c.convId, uuid: 'a-hid', message: { content: [{ type: 'thinking', thinking: '숨긴 내부 생각' }] } }, 4, c.convId);
+  check('채팅: Claude thinkingDisplay=updates 요약은 표시하고 일반 thinking은 제외', clUpd[0]?.role === 'assistant' && clUpd[0]?.text === '진행 요약 문장' && clHid.length === 0);
   check('채팅: 내부 지침·생각·다른 대화·도구 원문 제외', !/숨긴|비밀|다른 대화/.test(JSON.stringify(cr.messages)));
   check('채팅: Codex 새·이전 event_msg 형식과 중복 모델 입력 제외', dr.messages?.map((m) => m.text).join('|') === 'Codex 질문|Codex 답|명령 실행 · 종료코드 0|이전 형식 답');
   check('채팅: Copilot 사용자·답변·도구 상태와 서브에이전트·원문 제외', pr.messages?.map((m) => m.text).join('|') === 'Copilot 질문|bash 실행|bash 완료|Copilot 답' && !/비밀|서브에이전트/.test(JSON.stringify(pr.messages)));

@@ -7,8 +7,18 @@
   const views = ['view-pair', 'view-home', 'view-term'];
   const show = (v) => { for (const x of views) $(x).hidden = x !== v; $('back').hidden = v !== 'view-term'; $('tools').hidden = v !== 'view-term'; $('heading-context').hidden = v !== 'view-term'; };
 
-  async function api(method, url, body) {
-    const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  async function api(method, url, body, { timeoutMs = 10000 } = {}) {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl && timeoutMs > 0 ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    let r;
+    try {
+      r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', signal: ctrl?.signal });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('서버 응답 시간이 초과되었습니다.');
+      throw e;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     let j = {}; try { j = await r.json(); } catch (_) {}
     if (r.status === 401) { route('pair'); throw new Error(j.error || '연결되지 않은 기기'); }
     if (!r.ok) throw new Error(j.error || `오류 ${r.status}`);
@@ -234,7 +244,11 @@
     lastList = sessions;
     if (!$('view-home').hidden) renderSessions(sessions);
     const cur = sid && sessions.find((s) => s.id === sid);
-    if (cur && !$('view-term').hidden) setTermHeading(cur);
+    if (cur && !$('view-term').hidden) {
+      const prevState = activeSession ? stateOf(activeSession) : '';
+      setTermHeading(cur);
+      if (chatMode && prevState && prevState !== stateOf(cur)) refreshChat();
+    }
   }
 
   // 이벤트 통로: 목록·제목·작업 상태가 바뀌면 서버가 알려 준다 (끊기면 다시 잇는다)
@@ -400,6 +414,12 @@
       chatAvailable = false; renderPrompt(null); $('chat-note').textContent = e.message; updateChatControls();
     }
     if (generation === chatGeneration && chatMode) chatTimer = setTimeout(() => pollChat(generation), 1500);
+  }
+
+  function refreshChat() {
+    if (!chatMode || !sid || promptSending || chatSending) return;
+    clearTimeout(chatTimer);
+    pollChat(++chatGeneration);
   }
 
   function showChat(on) {
@@ -579,6 +599,7 @@
     if (m) {
       if (!$('view-home').hidden) homeScroll = $('view-home').scrollTop;
       if (sid !== m[1]) { closeTerm(); openTerm(m[1]); }
+      else if (chatMode) refreshChat();
       return;
     }
     closeTerm(); show('view-home'); $('heading').textContent = 'AI공방';
@@ -587,10 +608,20 @@
     try { await loadHome(); if (location.hash.slice(1) === h) $('view-home').scrollTop = homeScroll; } catch (e) { $('ns-msg').textContent = e.message; }
   }
   addEventListener('hashchange', onHash);
-  document.addEventListener('visibilitychange', () => {   // 폰에서 앱으로 돌아오면 끊긴 연결을 바로 다시 잇는다
+  function onForeground() {   // 폰에서 앱으로 돌아오면 끊긴 연결·세션 상태·채팅 폴링을 바로 다시 잇는다
     sendView();
-    if (document.visibilityState === 'visible' && sid && (!ws || ws.readyState > 1)) connect();
-  });
+    if (document.visibilityState !== 'visible') return;
+    if (location.hash !== '#pair' && (!evWs || evWs.readyState > 1)) events();
+    if (sid) {
+      if (!ws || ws.readyState > 1) connect();
+      if (chatMode) refreshChat();
+      if (location.hash !== '#pair') api('GET', '/api/sessions').then(({ sessions }) => updateList(sessions)).catch(() => {});
+    } else if (!$('view-home').hidden) {
+      loadHome().catch(() => {});
+    }
+  }
+  document.addEventListener('visibilitychange', onForeground);
+  addEventListener('pageshow', (e) => { if (e.persisted) onForeground(); });
   addEventListener('pagehide', () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'view', visible: false })); });
   setInterval(sendView, 15000);
   onHash();

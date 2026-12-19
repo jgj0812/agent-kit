@@ -28,19 +28,33 @@ function parsePrompt(engine, rawLines) {
       type = 'question'; start = lines.findLastIndex((line) => /^Question \d+\/\d+\b/i.test(line.trim()));
     }
   } else if (engine === 'claude') {
-    if (/\bEsc to cancel\b/i.test(footer) && /\bEnter to select\b/i.test(footer) && /\bto navigate\b/i.test(footer)) {
-      type = 'question';
-      // 부가 선택지 앞의 경계선과 질문 앞의 경계선을 구분한다.
-      const firstOption = lines.findLastIndex((line) => NUMBERED.exec(line)?.[2] === '1');
-      if (firstOption < 1) return null;
-      start = lines.slice(0, firstOption).findLastIndex((line) => /^(?:\s*[─━═]{4,}|\s*←\s)/.test(line));
-      if (start < 0) start = Math.max(0, firstOption - 4);
-    } else if (/\bEsc to cancel\b/i.test(footer) && /\b(?:Tab to amend|Enter to confirm)\b/i.test(footer)) {
-      type = 'approval'; start = lines.findLastIndex((line) => CLAUDE_APPROVAL.test(line.trim()));
-      if (start >= 0) {
-        const detail = lines.slice(0, start).findLastIndex((line) => /^\s*(?:Bash command|Edit file|Create file|Write file|Tool use|Read file)\s*$/i.test(line));
-        if (detail >= 0) start = detail;
-        else return null; // 실행할 명령이나 변경 내용의 머리말이 화면에서 잘렸을 수 있다.
+    const isClaudeQ = (s) => /\bEsc to cancel\b/i.test(s) && /\bEnter to select\b/i.test(s) && /\bto (?:navigate|switch)\b/i.test(s);
+    const isClaudeA = (s) => /\bEsc to cancel\b/i.test(s) && /\b(?:Tab to amend|Enter to confirm)\b/i.test(s);
+    // Claude Code 하단에 커스텀 상태줄이 붙는 경우를 고려해 끝에서 6줄 이내에서 안내 줄을 찾는다.
+    let footerIdx = -1;
+    for (let i = lines.length - 1; i >= Math.max(0, lines.length - 6); i--) {
+      const f = lines[i].trim();
+      if (isClaudeQ(f) || isClaudeA(f)) { footerIdx = i; break; }
+    }
+    if (footerIdx >= 0) {
+      const tail = raw.slice(footerIdx + 1).filter((line) => line.trim());
+      if (tail.length > 4 || tail.some((line) => NUMBERED.test(line))) return null;
+      end = footerIdx;
+      footer = lines[footerIdx].trim();
+      if (isClaudeQ(footer)) {
+        type = 'question';
+        // 부가 선택지 앞의 경계선과 질문 앞의 경계선을 구분한다.
+        const firstOption = lines.slice(0, end).findLastIndex((line) => NUMBERED.exec(line)?.[2] === '1');
+        if (firstOption < 1) return null;
+        start = lines.slice(0, firstOption).findLastIndex((line) => /^(?:\s*[─━═]{4,}|\s*←\s)/.test(line));
+        if (start < 0) start = Math.max(0, firstOption - 4);
+      } else {
+        type = 'approval'; start = lines.slice(0, end).findLastIndex((line) => CLAUDE_APPROVAL.test(line.trim()));
+        if (start >= 0) {
+          const detail = lines.slice(0, start).findLastIndex((line) => /^\s*(?:Bash command|Edit file|Create file|Write file|Tool use|Read file)\s*$/i.test(line));
+          if (detail >= 0) start = detail;
+          else return null; // 실행할 명령이나 변경 내용의 머리말이 화면에서 잘렸을 수 있다.
+        }
       }
     }
   } else if (engine === 'copilot') {
@@ -111,12 +125,14 @@ function parsePrompt(engine, rawLines) {
   }
   if (options.length < 2 || selected === -1) return null;
   if (type === 'approval' && (!options.some((o) => /^Yes\b/i.test(o.label)) || !options.some((o) => /^No\b/i.test(o.label)))) return null;
-  if (engine === 'claude' && type === 'question' && !options.some((o) => /^Type something\b/i.test(o.label))) return null;
+  if (engine === 'claude' && type === 'question' && !options.some((o) => /^(?:Type something|Submit)\b/i.test(o.label))) return null;
   const detailRaw = engine === 'copilot'
     ? body.slice(0, first).map(stripCopilot).filter((line) => !/^\s*[╭╮╰╯┌┐└┘─━═]+\s*$/.test(line))
     : engine === 'agy'
       ? body.slice(0, first).filter((line) => !/^\s*[─━═]{4,}\s*$/.test(line))
-      : body.slice(0, first);
+      : engine === 'claude' && type === 'question'
+        ? body.slice(0, first).filter((line) => !/^\s*[─━═]{4,}\s*$/.test(line)).map((line) => line.replace(/^\s*[│┃]\s?/, ''))
+        : body.slice(0, first);
   const detail = detailRaw.join('\n').trim();
   if (!detail) return null;
   if (type === 'approval') {

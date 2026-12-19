@@ -104,19 +104,62 @@ function message(role, text, timestamp, key) {
   if (typeof text !== 'string' || !text.trim()) return null;
   return { id: key, role, text: text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) + '\n… (내용 일부 생략)' : text, at: typeof timestamp === 'string' ? timestamp : '' };
 }
+function formatClaudeCommand(content) {
+  const name = content.match(/<command-name>([\s\S]*?)<\/command-name>/)?.[1]?.trim();
+  if (!name) return content;
+  const args = content.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1]?.trim();
+  return args ? `${name} ${args}` : name;
+}
+function formatAskQuestion(input) {
+  const qs = Array.isArray(input?.questions) ? input.questions : [];
+  if (!qs.length) return '';
+  return qs.map((q) => {
+    const head = typeof q?.header === 'string' && q.header.trim() ? `[${q.header.trim()}] ` : '';
+    const text = typeof q?.question === 'string' ? q.question.trim() : '';
+    return head + text;
+  }).filter(Boolean).join('\n');
+}
+function formatAskAnswer(row, block) {
+  const res = row?.toolUseResult;
+  if (res && typeof res === 'object' && res.answers && typeof res.answers === 'object') {
+    const headers = new Map();
+    if (Array.isArray(res.questions)) {
+      for (const q of res.questions) {
+        if (typeof q?.question === 'string' && typeof q?.header === 'string' && q.header.trim()) headers.set(q.question, q.header.trim());
+      }
+    }
+    const lines = Object.entries(res.answers)
+      .filter(([, v]) => typeof v === 'string' && v.trim())
+      .map(([k, v]) => `${headers.has(k) ? `[${headers.get(k)}] ` : ''}${v.trim()}`);
+    if (lines.length) return lines.join('\n');
+  }
+  const raw = typeof block?.content === 'string' ? block.content.trim() : '';
+  const m = raw.match(/^(?:Your questions have been answered|User has answered your questions):\s*([\s\S]+)$/i);
+  return m ? m[1].trim() : '';
+}
 function parseClaude(row, offset, id) {
   if (!row || row.isSidechain || row.isMeta || row.sessionId !== id || !['user', 'assistant'].includes(row.type)) return [];
   const content = row.message?.content, key = row.uuid || String(offset), out = [];
   if (typeof content === 'string') {
     if (row.type === 'user' && /^\s*<local-command-(?:stdout|stderr|caveat)>/.test(content)) return [];
-    return [message(row.type, content, row.timestamp, key)].filter(Boolean);
+    const text = row.type === 'user' && content.includes('<command-name>') ? formatClaudeCommand(content) : content;
+    return [message(row.type, text, row.timestamp, key)].filter(Boolean);
   }
   if (!Array.isArray(content)) return [];
   for (const [i, block] of content.entries()) {
     const bid = `${key}:${i}`;
     if (block?.type === 'text') out.push(message(row.type, block.text, row.timestamp, bid));
-    else if (block?.type === 'tool_use' && row.type === 'assistant') out.push(message('tool', `${block.name || '도구'} 실행`, row.timestamp, bid));
-    else if (block?.type === 'tool_result' && row.type === 'user') out.push(message('tool', block.is_error ? '도구 실패' : '도구 결과 수신', row.timestamp, bid));
+    else if (block?.type === 'thinking' && row.type === 'assistant' && row.thinkingDisplay === 'updates') {
+      out.push(message('assistant', block.thinking, row.timestamp, bid));
+    } else if (block?.type === 'tool_use' && row.type === 'assistant') {
+      const q = block.name === 'AskUserQuestion' ? formatAskQuestion(block.input) : '';
+      if (q) out.push(message('assistant', q, row.timestamp, bid));
+      else out.push(message('tool', `${block.name || '도구'} 실행`, row.timestamp, bid));
+    } else if (block?.type === 'tool_result' && row.type === 'user') {
+      const a = !block.is_error ? formatAskAnswer(row, block) : '';
+      if (a) out.push(message('user', a, row.timestamp, bid));
+      else out.push(message('tool', block.is_error ? '도구 실패' : '도구 결과 수신', row.timestamp, bid));
+    }
   }
   return out.filter(Boolean);
 }

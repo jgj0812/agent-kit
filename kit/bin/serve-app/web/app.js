@@ -107,6 +107,7 @@
     const [{ sessions }, { projects }, me] = await Promise.all([api('GET', '/api/sessions'), api('GET', '/api/projects'), api('GET', '/api/me')]);
     $('device-name').textContent = me.name ? `이 기기: ${me.name} · agent-kit ${me.version}` : '';
     loadPush().catch((e) => { $('push-msg').textContent = e.message; });
+    loadDesktopNotify();
     if (revision === listRevision) lastList = sessions;
     renderSessions(lastList);
     const sel = $('ns-project'), existing = sel.value, editing = !$('new-session').hidden;
@@ -118,6 +119,58 @@
     $('ns-path-row').hidden = sel.value !== '';
     const eng = localStorage.getItem('ak-last-engine'); if (!editing && eng) $('ns-engine').value = eng;
   }
+  // 원격 PC 앱·브라우저 로컬 알림 토글 (집 PC 서버 알림과 중복되지 않도록 기본값은 꺼짐)
+  let desktopNotifyStates = new Map(), desktopNotifyInit = false;
+  const desktopNotifySupported = () => !window.AgbAndroid && typeof Notification === 'function';
+  const desktopNotifyOn = () => desktopNotifySupported() && localStorage.getItem('ak-desktop-notify') === '1' && Notification.permission === 'granted';
+  function loadDesktopNotify() {
+    const btn = $('desktop-notify-toggle'), msg = $('desktop-notify-msg');
+    if (!desktopNotifySupported()) { btn.hidden = true; msg.textContent = ''; return; }
+    btn.hidden = false;
+    const on = desktopNotifyOn();
+    btn.textContent = on ? 'PC·브라우저 알림 끄기' : 'PC·브라우저 알림 켜기';
+    msg.textContent = Notification.permission === 'denied'
+      ? '브라우저 또는 Windows 알림 권한이 차단되어 있습니다.'
+      : on ? '창이 뒤에 있을 때 사람 필요·작업 완료 알림을 띄웁니다.'
+      : '원격 PC 앱·브라우저에서 알림을 받으려면 켜 주세요 (집 PC 서버 알림은 기본 켜짐).';
+  }
+  $('desktop-notify-toggle').onclick = async () => {
+    const btn = $('desktop-notify-toggle'); btn.disabled = true;
+    try {
+      if (desktopNotifyOn()) {
+        localStorage.removeItem('ak-desktop-notify');
+      } else {
+        const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+        if (perm === 'granted') localStorage.setItem('ak-desktop-notify', '1');
+      }
+      loadDesktopNotify();
+    } catch (e) { $('desktop-notify-msg').textContent = e.message; }
+    finally { btn.disabled = false; }
+  };
+  function checkDesktopNotify(sessions) {
+    const next = new Map();
+    const alerts = [];
+    for (const s of sessions || []) {
+      if (s.status !== 'running') continue;
+      const st = stateOf(s), prev = desktopNotifyStates.get(s.id) || '';
+      next.set(s.id, st);
+      if (!desktopNotifyInit || !desktopNotifyOn()) continue;
+      if (st === 'blocked' && prev !== 'blocked') alerts.push({ s, title: 'AI공방 — 사람 필요', kind: 'blocked' });
+      else if (st === 'done' && prev === 'working') alerts.push({ s, title: 'AI공방 — 작업 완료', kind: 'done' });
+    }
+    desktopNotifyStates = next;
+    desktopNotifyInit = true;
+    for (const { s, title, kind } of alerts) {
+      const watching = document.visibilityState === 'visible' && document.hasFocus() && !$('view-term').hidden && sid === s.id;
+      if (watching) continue;
+      try {
+        const body = `${s.wsName || base(workspaceOf(s)) || '작업 공간'} · ${NAMES[s.engine] || s.engine}`;
+        const n = new Notification(title, { body, tag: `ak-local-${s.id}-${kind}` });
+        n.onclick = () => { try { window.focus(); } catch (_) {} route('s=' + s.id); n.close(); };
+      } catch (_) {}
+    }
+  }
+
   // 기기별 알림 설정. 권한 요청은 사용자가 버튼을 누를 때만 한다.
   let pushConfig = null, pushRegistration = null, pushSubscription = null;
   async function loadPush() {
@@ -242,6 +295,7 @@
   function updateList(sessions) {
     listRevision++;
     lastList = sessions;
+    checkDesktopNotify(sessions);
     if (!$('view-home').hidden) renderSessions(sessions);
     const cur = sid && sessions.find((s) => s.id === sid);
     if (cur && !$('view-term').hidden) {
@@ -309,17 +363,34 @@
   const canChat = (s) => s && s.kind === 'conductor' && s.run !== 'shell' && ['claude', 'codex', 'copilot', 'agy'].includes(s.engine);
 
   function updateChatControls() {
-    const waiting = activeSession && stateOf(activeSession) === 'blocked';
+    const state = activeSession ? stateOf(activeSession) : '';
+    const waiting = state === 'blocked';
+    const working = chatMode && !exited && state === 'working';
+    const workingEl = $('chat-working');
+    const wasWorking = !workingEl.hidden;
+    workingEl.hidden = !working;
+    if (working) {
+      $('chat-working-text').textContent = `${NAMES[activeSession?.engine] || '에이전트'} 작업 중…`;
+      if (!wasWorking) {
+        const history = $('chat-history');
+        if (history.scrollHeight - history.scrollTop - history.clientHeight < 120) history.scrollTop = history.scrollHeight;
+      }
+    }
     $('chat-blocked').hidden = !waiting;
     $('chat-blocked-note').textContent = promptCard ? '사람 필요 · 위의 카드에서 응답할 수 있습니다.' : '사람 필요 · 터미널 화면에서 확인해 주세요.';
     $('chat-compose').hidden = !!(waiting && promptCard);
-    $('chat-text').placeholder = waiting ? (promptCard ? '위의 질문에 응답해 주세요' : '터미널에서 질문에 답해 주세요') : activeSession && stateOf(activeSession) === 'working' ? '작업 중 · 답변을 기다려 주세요' : '메시지 입력';
+    const isCoarse = matchMedia('(pointer: coarse)').matches;
+    $('chat-text').placeholder = waiting ? (promptCard ? '위의 질문에 응답해 주세요' : '터미널에서 질문에 답해 주세요') : activeSession && stateOf(activeSession) === 'working' ? '작업 중 · 답변을 기다려 주세요' : isCoarse ? '메시지 입력' : '메시지 입력 (Enter 전송 · Shift+Enter 줄바꿈)';
     $('chat-send').disabled = !chatMode || !chatAvailable || !chatRevision || chatSending || exited || !activeSession ||
       !['idle', 'done', 'running'].includes(stateOf(activeSession)) || !$('chat-text').value.trim();
     const disabled = !chatMode || !waiting || !promptCard || promptCard.pending || promptSending || exited;
-    for (const button of $('prompt-options').querySelectorAll('button')) button.disabled = disabled || button.dataset.freeText === '1';
+    for (const button of $('prompt-options').querySelectorAll('button')) button.disabled = disabled || (!!promptCard?.multi && button.dataset.freeText === '1');
     const checkedCount = promptCard?.multi ? promptCard.options.filter((o) => o.checked).length : 0;
-    $('prompt-confirm').disabled = disabled || (!!promptCard?.multi && checkedCount === 0);
+    const selectedOpt = !promptCard?.multi && promptCard ? promptCard.options.find((o) => o.number === promptCard.selected) : null;
+    const needFreeText = !!selectedOpt?.freeText;
+    $('prompt-free-text').hidden = !needFreeText;
+    $('prompt-free-text').disabled = disabled;
+    $('prompt-confirm').disabled = disabled || (!!promptCard?.multi && checkedCount === 0) || (needFreeText && !$('prompt-free-text').value.trim());
     $('prompt-cancel').disabled = disabled;
     $('chat-skill-btn').textContent = skillPrefix()[0];
     renderSkillMenu();
@@ -360,14 +431,15 @@
     }
   }
 
-  async function answerPrompt(action, option) {
+  async function answerPrompt(action, option, text) {
     if (!promptCard || promptCard.pending || promptSending || !chatMode || !sid || !activeSession || exited || stateOf(activeSession) !== 'blocked') return;
     const id = sid, generation = ++chatGeneration, revision = promptCard.revision;
     clearTimeout(chatTimer);
     promptSending = true; updateChatControls(); $('prompt-status').textContent = '';
     try {
-      await api('POST', `/api/sessions/${id}/prompt`, { action, option, revision });
+      await api('POST', `/api/sessions/${id}/prompt`, { action, option, revision, ...(text !== undefined ? { text } : {}) });
       if (generation !== chatGeneration || sid !== id) return;
+      if (action === 'confirm' && text !== undefined) $('prompt-free-text').value = '';
       if (action !== 'select' || option !== promptCard.selected) {
         promptCard = { ...promptCard, pending: true };
         $('prompt-status').textContent = '터미널에서 선택 결과를 확인하는 중…';
@@ -659,7 +731,22 @@
   $('mode-terminal').onclick = $('chat-answer').onclick = () => showChat(false);
   $('chat-skill-btn').onclick = () => { skillMenuManual = !skillMenuManual; renderSkillMenu(); };
   $('chat-text').oninput = () => { if (!/^\s*[/$]/.test($('chat-text').value)) skillMenuManual = false; updateChatControls(); };
-  $('prompt-confirm').onclick = () => answerPrompt('confirm', promptCard?.multi ? undefined : promptCard?.selected);
+  $('chat-text').onkeydown = (ev) => {
+    if (ev.key !== 'Enter' || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey || ev.isComposing || ev.keyCode === 229) return;
+    if (matchMedia('(pointer: coarse)').matches) return;
+    ev.preventDefault();
+    if (!$('chat-send').disabled) $('chat-compose').requestSubmit();
+  };
+  $('prompt-free-text').oninput = updateChatControls;
+  $('prompt-free-text').onkeydown = (ev) => {
+    if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
+    ev.preventDefault();
+    if (!$('prompt-confirm').disabled) $('prompt-confirm').click();
+  };
+  $('prompt-confirm').onclick = () => {
+    const selectedOpt = !promptCard?.multi && promptCard ? promptCard.options.find((o) => o.number === promptCard.selected) : null;
+    answerPrompt('confirm', promptCard?.multi ? undefined : promptCard?.selected, selectedOpt?.freeText ? $('prompt-free-text').value : undefined);
+  };
   $('prompt-cancel').onclick = () => answerPrompt('cancel');
   $('chat-compose').onsubmit = async (event) => {
     event.preventDefault();

@@ -28,7 +28,7 @@ function parsePrompt(engine, rawLines) {
       type = 'question'; start = lines.findLastIndex((line) => /^Question \d+\/\d+\b/i.test(line.trim()));
     }
   } else if (engine === 'claude') {
-    const isClaudeQ = (s) => /\bEsc to cancel\b/i.test(s) && /\bEnter to select\b/i.test(s) && /\bto (?:navigate|switch)\b/i.test(s);
+    const isClaudeQ = (s) => /\bEsc to cancel\b/i.test(s) && /\bEnter to (?:select|submit)\b/i.test(s) && /\bto (?:navigate|switch)\b/i.test(s);
     const isClaudeMulti = (s) => /\bEsc to cancel\b/i.test(s) && /\bspace to toggle\b/i.test(s) && /\bto (?:navigate|switch)\b/i.test(s);
     const isClaudeA = (s) => /\bEsc to cancel\b/i.test(s) && /\b(?:Tab to amend|Enter to confirm)\b/i.test(s);
     // Claude Code 하단에 커스텀 상태줄이 붙는 경우를 고려해 끝에서 6줄 이내에서 안내 줄을 찾는다.
@@ -126,7 +126,9 @@ function parsePrompt(engine, rawLines) {
         options.push({ number, label, checked: box[1] !== ' ', freeText: /^Type something\b/i.test(label) });
       } else {
         if (/^\[[ xX]\]/.test(rest)) return null;
-        options.push({ number, label: rest });
+        options.push(engine === 'claude' && type === 'question' && /^Type something\b/i.test(rest)
+          ? { number, label: rest, freeText: true }
+          : { number, label: rest });
       }
     } else if (line.trim()) {
       if (multi) {

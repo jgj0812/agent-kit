@@ -1,13 +1,15 @@
 # 다음 작업 인계 — 다른 에이전트가 이어받을 때 먼저 읽기
 
-> 마지막 정리: 2026-12-19, 키트 **1.102.0** (작업 완료 `working`→`done` 알림 추가 + Claude 체크박스 복수 선택 질문 카드 지원) + **AI공방 Android 앱 (`apps/aigongbang/`, Tauri 2 · Rust, `com.aigongbang.app`)** 릴리스 APK 재빌드 완료(7.08MB, 작업 완료 알림 포함). 1.101.0~1.101.8 커밋 완료(`5f0aca0`). 로컬 미푸시 커밋 6개(`1d122f2`~`5f0aca0`). Tailscale 확인과 웹 푸시 실기기 시험은 보류. 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
+> 마지막 정리: 2026-12-19, 키트 **1.103.1** (채팅창 작업 중 표시기 추가, 1.103.0 집 PC 서버 Windows Toast 알림·원격 PC 앱/브라우저 알림 토글·Claude `Type something else` 직접 입력 카드 — 1.103.0 사용자 확인 완료) + **AI공방 Android · Windows 앱 (`apps/aigongbang/`, Tauri 2 · Rust)** Android 릴리스 APK(7.08MB, 완료 알림 실기기 확인) 및 Windows 릴리스 빌드(`aigongbang.exe` 4.30MB, NSIS `AI공방_0.1.0_x64-setup.exe` 1.67MB) 완료. 1.102.0 커밋 완료(`38f6ccd`). 로컬 미푸시 커밋 7개(`1d122f2`~`38f6ccd`). Tailscale 확인과 웹 푸시 실기기 시험은 보류. 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
 > 개발 규칙은 [`CLAUDE.md`](../../CLAUDE.md) (Codex 도 같음). 이 문서와 다르면 CLAUDE.md 가 먼저다.
 
 ## 0. 새 에이전트가 이어 할 작업
 
 - 현재 소스와 설치된 키트는 모두 **1.100.0** (마지막 커밋 `e430d7b`, 로컬 미푸시 커밋 3개: `1d122f2`, `b6ade20`, `e430d7b`).
-- **AI공방 Android · PC 앱 (`apps/aigongbang/`, Tauri 2 · Rust, `com.aigongbang.app`)**: 구현 및 갤럭시 실기기 동작 확인 완료(서버 프로필 저장·전환, Android 17 `ACCESS_LOCAL_NETWORK` 권한, 전체 화면, 뒤로 가기 2회 `moveTaskToBack`, 배터리 제한 없음 안내창, `ServiceCompat.startForeground` 잠금 상태 백그라운드 '사람 필요' 알림). **릴리스 APK 경량화 빌드 완료** (`Cargo.toml` LTO·`opt-level="s"`·`strip`, R8 `@JavascriptInterface` 보존 규칙, `~/.agent-kit/android-release.keystore` 자동 서명 — `app-universal-release.apk` **7.08 MB**, `apksigner` 검증 통과; 실기기 릴리스 APK 설치·확인 대기). 빌드 환경: Android Studio SDK(`%LOCALAPPDATA%\Android\Sdk`), NDK `30.0.16248370`, Rust `aarch64-linux-android` 타깃 준비 완료. 상세: [`docs/plans/android-app.md`](android-app.md).
-- 다음 작업 후보: (1) 릴리스 APK 실기기 설치·확인 후 커밋 및 미푸시 커밋 푸시 (사용자 요청 시), (2) 같은 `apps/aigongbang/` 코드베이스로 **PC 데스크톱 앱** 실행·확인. Copilot 권한 카드는 실제 권한 창이 다시 뜰 때 함께 확인한다.
+- **AI공방 Android · PC 앱 (`apps/aigongbang/`, Tauri 2 · Rust, `com.aigongbang.app`)**:
+  - **Android 앱**: 갤럭시 실기기 동작 확인 완료(서버 프로필 저장·전환, Android 17 `ACCESS_LOCAL_NETWORK` 권한, 전체 화면, 뒤로 가기 2회 `moveTaskToBack`, 배터리 제한 없음 안내창, `ServiceCompat.startForeground` 잠금 상태 백그라운드 '사람 필요' 및 '작업 완료' 알림). **릴리스 APK** 7.08 MB (`apksigner` 검증 통과).
+  - **Windows 데스크톱 앱**: 릴리스 빌드 완료(`aigongbang.exe`, NSIS 설치 파일 `AI공방_0.1.0_x64-setup.exe` 1.67 MiB, 상단 메뉴 `AI공방 → 서버 선택 Ctrl+Shift+L`·`새로고침 F5`·`끝내기 Ctrl+Q`, Rust 단위 테스트 3/3 통과; 사용자 직접 실행 확인 대기). 상세: [`docs/plans/android-app.md`](android-app.md).
+- 다음 작업 후보: (1) Windows 데스크톱 앱 실행 확인 후 커밋 및 로컬 미푸시 커밋 원격 푸시 (사용자 요청 시), (2) 쓰면서 확인 항목(Copilot 권한 카드, Codex 재부팅 훅 신뢰 유지, Tailscale 재개 시 웹 푸시).
 - 1.100.0 Antigravity 권한·질문 카드 설치·사용자 동작 확인 완료. 서버 시작 목록과 Codex 재부팅 후 훅 신뢰 유지에 대한 최종 사용자 확인도 남아 있다.
 
 ### Copilot 채팅 모드 인계

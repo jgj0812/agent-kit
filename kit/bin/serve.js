@@ -300,6 +300,9 @@ async function runDaemon() {
   let restoring = previousSessions.length;
   const token = crypto.randomBytes(32).toString('base64url');
   let tsInfo = null, closing = false, pushReady = false, push = null;
+  const { createDesktopNotify } = require(path.join(APP, 'desktop-notify.js'));
+  const desktopNotifyEnabled = !/^(?:0|false|off|no)$/i.test(String(conf.SERVE_DESKTOP_NOTIFY ?? process.env.SERVE_DESKTOP_NOTIFY ?? '1').trim());
+  const desktopNotify = createDesktopNotify({ enabled: desktopNotifyEnabled, log: logLine });
   if (wantHttps) {
     try {
       const { createPush } = require(path.join(APP, 'push.js'));
@@ -325,7 +328,7 @@ async function runDaemon() {
     setTimeout(() => process.exit(0), 800).unref();
   };
   const server = createServer({ sessions, auth, WebSocketServer: ws.WebSocketServer, webDir: path.join(APP, 'web'), vendor,
-    secure: wantHttps, hosts, projects, version, log: logLine, push, pushReady: () => pushReady,
+    secure: wantHttps, hosts, projects, version, log: logLine, push, desktopNotify, pushReady: () => pushReady,
     local: { token, status: () => ({ pid: process.pid, https: wantHttps, url: tsInfo && tsInfo.url, addresses: tsInfo ? [] : addresses(), needSetup: needSetup || !scr.make, restoring }), stop: (all) => shutdown(all ? 'agb serve stop --all' : 'agb serve stop', all) } });
 
   const bind = wantHttps ? '127.0.0.1' : (conf.SERVE_BIND || '');

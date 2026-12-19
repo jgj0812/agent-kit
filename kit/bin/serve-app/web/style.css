@@ -117,6 +117,12 @@ h1 { font-size: 22px; } h2 { font-size: 17px; margin: 18px 0 8px; }
 .chat-tools { color: var(--muted); font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .chat-tools summary { cursor: pointer; min-height: 24px; line-height: 24px; }
 .chat-tool-row { padding: 5px 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.chat-working { max-width: 760px; margin: 14px auto 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid #5c4b28; border-radius: 12px; background: #26221b; color: #f2ca76; font-size: 13.5px; }
+.typing-dots { display: inline-flex; gap: 4px; align-items: center; }
+.typing-dots span { width: 6px; height: 6px; border-radius: 50%; background: #f2ca76; opacity: .35; animation: ak-pulse 1.2s infinite ease-in-out; }
+.typing-dots span:nth-child(2) { animation-delay: .2s; }
+.typing-dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes ak-pulse { 0%, 80%, 100% { opacity: .3; transform: scale(.85); } 40% { opacity: 1; transform: scale(1.1); } }
 #prompt-card { max-width: 760px; margin: 18px auto 0; border: 1px solid #9e6760; border-radius: 12px; padding: 14px; background: var(--panel); }
 #prompt-title { margin: 0 0 10px; font-size: 16px; color: #ffd1cd; }
 #prompt-detail { font: inherit; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; }

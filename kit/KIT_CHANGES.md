@@ -2,6 +2,17 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.103.1 (2026-12-19)
+- **채팅창 작업 중 표시기 및 PC Enter 전송 추가**:
+  - 에이전트가 `작업 중(working)`일 때 채팅 대화 맨 아래에 깜빡이는 점 3개와 `<엔진> 작업 중…` 말풍선을 표시합니다.
+  - PC(키보드 환경) 채팅 입력창에서 `Enter`로 바로 전송하고 `Shift+Enter`로 줄바꿈합니다 (한글 IME 조합 중 오작동 방지, 모바일 터치 화면은 기존 `Enter` 줄바꿈 유지). `Type something else` 직접 입력 칸도 `Enter` 제출을 지원합니다.
+
+## 1.103.0 (2026-12-19)
+- **Windows · PC 데스크톱 알림 추가 (터미널 · Windows 앱 · 브라우저)**:
+  - **집 PC 서버(`agb serve`) Windows Toast 알림** (`desktop-notify.js`): 터미널(`agb`)을 쓰거나 창을 최소화해 둔 상태에서도 `사람 필요(blocked)` 및 `작업 완료(working → done)` 시 Windows 알림 센터에 알림을 띄웁니다 (끄기: `SERVE_DESKTOP_NOTIFY=0`).
+  - **원격 PC 앱(`aigongbang.exe`) · 브라우저 알림 토글**: 작업 공간 화면의 `기기 설정`에서 `PC·브라우저 알림 켜기/끄기`를 지원합니다 (기본 꺼짐, 집 PC 서버 알림과 중복 방지). 창이 뒤에 있을 때 알림이 뜨고 클릭하면 해당 칸으로 바로 열립니다.
+- **Claude 질문 카드 직접 입력(`Type something else`) 지원**: 단일 선택에서 `Type something else`를 눌러 `enter to submit` 모드로 바뀌어도 카드가 사라지지 않고, 카드 안의 직접 입력 칸에 답변을 적어 바로 제출할 수 있습니다.
+
 ## 1.102.0 (2026-12-19)
 - **작업 완료(`working` → `done`) 알림 추가**: Android 앱(`AlertService`)과 웹 푸시(`push.js`·`sw.js`) 모두 사람 필요(`blocked`)뿐 아니라 에이전트가 작업을 마쳤을 때(`working` → `done`)도 알림을 보냅니다. 이미 끝나 있던 과거 세션에는 중복 알림을 보내지 않습니다.
 - **Claude 체크박스 복수 선택 질문 카드 지원**: `[ ]`/`[x]` 체크박스와 `Submit` 줄이 있는 Claude 복수 선택 화면(`space to toggle`)을 채팅 카드로 표시합니다. 항목을 눌러 체크를 토글하고 `[선택 확인]`으로 `Submit` 제출까지 채팅창에서 처리합니다 (`Type something else` 자유 입력은 터미널에서 입력).

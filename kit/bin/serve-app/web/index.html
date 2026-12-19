@@ -69,6 +69,8 @@
     <details id="device-settings">
       <summary>기기 설정</summary>
       <p class="muted small" id="device-name"></p>
+      <button id="desktop-notify-toggle" hidden>PC·브라우저 알림 켜기</button>
+      <p class="muted small" id="desktop-notify-msg" role="status"></p>
       <button id="push-toggle" hidden>휴대폰 알림 켜기</button>
       <p class="muted small" id="push-msg" role="status"></p>
     </details>
@@ -85,10 +87,15 @@
       <div id="chat-history" aria-label="대화 기록">
         <p id="chat-note" class="muted small" role="status"></p>
         <div id="chat-messages"></div>
+        <div id="chat-working" class="chat-working" hidden aria-live="polite">
+          <span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span id="chat-working-text">작업 중…</span>
+        </div>
         <section id="prompt-card" hidden aria-label="질문 및 권한 확인">
           <h3 id="prompt-title"></h3>
           <pre id="prompt-detail"></pre>
           <div id="prompt-options" role="group" aria-label="선택지"></div>
+          <input id="prompt-free-text" type="text" hidden maxlength="4000" aria-label="직접 답변 입력" placeholder="여기에 직접 답변을 입력한 뒤 선택 확인을 누르세요" style="margin-top:10px">
           <div class="prompt-actions"><button id="prompt-cancel" type="button">취소</button><button id="prompt-confirm" type="button" class="primary">선택 확인</button></div>
           <p id="prompt-status" class="muted small" role="status"></p>
         </section>

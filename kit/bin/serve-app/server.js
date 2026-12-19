@@ -295,7 +295,10 @@ function createServer(o) {
   // 제목은 엔진이 자주 바꾸므로 묶어서 보낸다
   const unsubscribe = sessions.subscribe ? sessions.subscribe((suppressPushFor) => {
     if (!evTimer && evClients.size) evTimer = setTimeout(pushList, 200);
-    if (push) push.update(sessions.list(), (hash, id) => [...wss.clients].some((ws) => ws.devHash === hash && ws.sessionId === id && ws.readyState === 1 && ws.viewUntil > Date.now()), !o.pushReady || o.pushReady(), suppressPushFor);
+    const list = sessions.list();
+    const ready = !o.pushReady || o.pushReady();
+    if (push) push.update(list, (hash, id) => [...wss.clients].some((ws) => ws.devHash === hash && ws.sessionId === id && ws.readyState === 1 && ws.viewUntil > Date.now()), ready, suppressPushFor);
+    if (o.desktopNotify) o.desktopNotify.update(list, ready, suppressPushFor);
   }) : () => {};
   function events(ws, dev) {
     ws.isAlive = true; ws.devHash = dev && dev.hash || null;

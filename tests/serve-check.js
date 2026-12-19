@@ -236,6 +236,18 @@ async function promptChecks() {
   ];
   const clBox = parsePrompt('claude', clMultiBox);
   check('질문 카드: Claude 체크박스 복수 선택(space to toggle · Submit)', clBox?.multi === true && clBox?.selected === 1 && clBox?.options.length === 3 && clBox?.options[0].checked === false && clBox?.options[1].checked === true && clBox?.options[2].freeText === true);
+  const clFree = parsePrompt('claude', [
+    '────────',
+    'Ask 기대 동작',
+    '',
+    '기대한 동작은 무엇인가요?',
+    '  1. 끝 줄바꿈은 제자리',
+    '  2. 줄마다 따로 뒤집기',
+    '> 3. Type something else',
+    '',
+    '↑/↓ to navigate · enter to submit · ctrl+g to edit in Notepad · esc to cancel',
+  ]);
+  check('질문 카드: Claude 직접 입력(enter to submit) 선택 유지 및 freeText 표시', clFree?.type === 'question' && clFree?.selected === 3 && clFree?.options[2]?.freeText === true);
   check('질문 카드: Copilot 권한에 명령 표시', parsePrompt('copilot', copilotApproval)?.type === 'approval' && parsePrompt('copilot', copilotApproval)?.selected === 1 && parsePrompt('copilot', copilotApproval)?.detail.includes('cat sample.txt') && parsePrompt('copilot', copilotApproval)?.options.length === 3);
   const cpNested = parsePrompt('copilot', copilotNestedWithStatus);
   check('질문 카드: Copilot 중첩 상자와 상태줄 포함 권한 화면', cpNested?.type === 'approval' && cpNested?.selected === 1 && cpNested?.detail.includes('전체 테스트 실행') && cpNested?.detail.includes('npm test') && cpNested?.options.length === 3);
@@ -366,6 +378,19 @@ async function pushChecks() {
     auth.setPush(dev, subscription(sub)); auth.revoke('폰');
     S.setAgent(s.id, 'working'); S.setAgent(s.id, 'blocked'); await tick();
     check('푸시: 연결 해제 뒤 전송 없음', sent.length === 4);
+    const { createDesktopNotify } = require(path.join(APP, 'desktop-notify'));
+    const dSent = [];
+    const dn = createDesktopNotify({ send: (title, body, meta) => dSent.push({ title, body, meta }) });
+    dn.update([{ id: 'a1', status: 'running', wsName: 'base64', engine: 'claude', agent: { state: 'blocked' } }], false);
+    check('데스크톱 알림: 서버 시작 복구 중에는 미전송', dSent.length === 0);
+    dn.update([{ id: 'a1', status: 'running', wsName: 'base64', engine: 'claude', agent: { state: 'working' } }], true);
+    dn.update([{ id: 'a1', status: 'running', wsName: 'base64', engine: 'claude', agent: { state: 'blocked', msg: '비밀' } }], true);
+    dn.update([{ id: 'a1', status: 'running', wsName: 'base64', engine: 'claude', agent: { state: 'blocked' } }], true);
+    dn.update([{ id: 'a1', status: 'running', wsName: 'base64', engine: 'claude', agent: { state: 'working' } }], true);
+    dn.update([{ id: 'a1', status: 'running', wsName: 'base64', engine: 'claude', agent: { state: 'done' } }], true);
+    dn.update([{ id: 'a1', status: 'running', wsName: 'base64', engine: 'claude', agent: { state: 'done' } }], true);
+    check('데스크톱 알림: blocked·완료(working→done) 각 1회, 비밀 원문 제외',
+      dSent.length === 2 && dSent[0].meta.kind === 'blocked' && !dSent[0].body.includes('비밀') && dSent[1].meta.kind === 'done' && /작업 완료/.test(dSent[1].title));
   } finally { await new Promise((r) => server.close(r)); }
 }
 

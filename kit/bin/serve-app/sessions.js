@@ -428,7 +428,7 @@ class Sessions {
     return { ...card, revision, pending };
   }
 
-  async answerPrompt(id, { revision, option, action }) {
+  async answerPrompt(id, { revision, option, action, text }) {
     const s = this._need(id), input = s.promptInput, epoch = s.promptEpoch, agent = s.agent;
     const card = await this.readPrompt(id);
     if (!card || card.revision !== revision || card.pending || this.map.get(id) !== s || s.promptInput !== input || s.promptEpoch !== epoch || s.agent !== agent || s.status !== 'running') throw Object.assign(new Error('질문 화면이 바뀌었습니다. 새로 확인해 주세요.'), { status: 409 });
@@ -448,8 +448,17 @@ class Sessions {
       const delta = option - card.selected;
       if (!delta) return;
       keys = move(delta);
-    } else if (action === 'confirm' && option === card.selected) keys = '\r';
-    else if (action === 'cancel' && option === undefined) keys = '\x1b';
+    } else if (action === 'confirm' && option === card.selected) {
+      const cur = card.options.find((o) => o.number === option);
+      if (cur?.freeText) {
+        if (typeof text !== 'string' || !text.trim() || text.length > 4000 || /[\x00-\x1f\x7f]/.test(text)) {
+          throw Object.assign(new Error('직접 입력할 답변을 적어 주세요.'), { status: 400 });
+        }
+        keys = text.trim() + '\r';
+      } else {
+        keys = '\r';
+      }
+    } else if (action === 'cancel' && option === undefined) keys = '\x1b';
     else throw Object.assign(new Error('선택할 답변을 확인해 주세요.'), { status: 400 });
     // 같은 화면에 두 번 Enter를 보내지 않는다. 실제 선택 표시가 바뀌거나 터미널 입력이 있어야 다음 입력을 받는다.
     s.promptInput++;

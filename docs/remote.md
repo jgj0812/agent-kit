@@ -31,7 +31,7 @@
 
 ```powershell
 agb serve                     # 준비물 설치 → 서버를 뒤에서 띄우고 접속 주소를 보여 줌
-agb serve autostart on        # (권장) Windows 로그인 때 서버를 뒤에서 자동으로 띄우기
+agb serve autostart on        # 선택 사항. 다음 로그인부터 서버 자동 시작
 ```
 
 1. 준비물(node-pty·ws·xterm, 약 70MB)을 설치할지 묻습니다. `y` → `~/.agent-kit/cache/serve` 에 설치됩니다 (키트를 다시 설치해도 남음).
@@ -40,6 +40,22 @@ agb serve autostart on        # (권장) Windows 로그인 때 서버를 뒤에�
 4. `agb serve` 창은 기기 연결 요청을 묻는 창입니다. 닫거나 `Ctrl+C` 해도 서버는 뒤에서 계속 돕니다.
 
 준비물을 설치한 뒤에는 `agb`·`agb claude`·터미널에서 친 `ak claude` 등이 저절로 서버 아래에서 뜹니다 (서버가 꺼져 있으면 띄움).
+
+## 로그인 자동 시작
+
+먼저 `agb serve`로 준비물을 설치하고 접속을 확인하세요. 자동 시작은 사용자 계정별로 설정합니다. 관리자 권한 없이 일반 터미널에서 실행하세요.
+
+| 명령 | 동작 |
+|---|---|
+| `agb serve autostart on` | 다음 로그인부터 자동 시작합니다. Node나 키트 위치가 바뀌면 다시 실행하세요. |
+| `agb serve autostart status` | 자동 시작 등록 여부를 보여 줍니다. 현재 서버 실행 여부는 `agb serve status`로 확인하세요. |
+| `agb serve autostart off` | 자동 시작 등록을 해제합니다. 실행 중인 서버도 끄려면 `agb serve stop`을 따로 실행하세요. |
+
+- Windows는 기존처럼 사용자 레지스트리의 로그인 시작 항목을 사용합니다.
+- macOS는 `~/Library/LaunchAgents/com.aigongbang.serve.plist`를 등록합니다. 그래픽 화면에 다시 로그인할 때 적용됩니다. 시스템 설정에서 백그라운드 실행을 차단했다면 등록 파일이 있어도 시작되지 않을 수 있습니다.
+- Linux는 `systemctl --user`가 동작하는 환경에서 `agent-kit-serve.service`를 사용합니다. 파일은 `~/.config/systemd/user/`에 두며, 절대 경로인 `XDG_CONFIG_HOME`이 있으면 그 아래에 둡니다. 사용자 서비스 관리자가 시작될 때 실행되므로 다른 로그인 세션이 남아 있다면 모두 로그아웃하거나 재부팅한 뒤 확인하세요.
+
+macOS와 Linux에서 자동 시작한 서버는 터미널의 셸 초기화 파일을 읽지 않습니다. 서버가 엔진을 찾지 못하면 Node 실행 파일 폴더, 키트의 `bin`, `~/.local/bin`, `/usr/local/bin` 또는 macOS의 `/opt/homebrew/bin`에서 엔진을 실행할 수 있는지 확인하세요.
 
 ## 작업 공간 화면
 

@@ -1,12 +1,13 @@
 # 다음 작업 인계 — 다른 에이전트가 이어받을 때 먼저 읽기
 
-> 마지막 정리: 2026-12-20, 소스·설치 **1.108.0** (GitHub Actions 자동 시험·앱 배포 준비), 이전 **1.107.4** (xterm 6.0 TUI 잔상 스크롤바 숨김 + 1.107.2 새로고침 후 SGR 마우스 휠 복원 + 1.107.0 채팅 오래된 기록 더 보기) + **AI공방 Android · Windows 앱 (`apps/aigongbang/`, Tauri 2 · Rust)** Android 릴리스 APK(7.08MB) 및 Windows 릴리스 빌드(`aigongbang.exe` 4.30MB, NSIS 1.67MB, `f651bbe`) 완료. Tailscale 확인과 웹 푸시 실기기 시험은 보류. 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
+> 마지막 정리: 2026-12-20, **1.109.0 로그인 자동 시작 확장 구현** (설치 전), **1.108.0 정식 공개 완료** (GitHub Actions 통과, Android·Windows 앱 실기기 확인 완료), 이전 **1.107.4** (xterm 6.0 TUI 잔상 스크롤바 숨김 + 1.107.2 새로고침 후 SGR 마우스 휠 복원 + 1.107.0 채팅 오래된 기록 더 보기) + **AI공방 Android · Windows 앱 (`apps/aigongbang/`, Tauri 2 · Rust)** Android 릴리스 APK(7.08MB) 및 Windows 릴리스 빌드(`aigongbang.exe` 4.30MB, NSIS 1.67MB, `f651bbe`) 완료. Tailscale 확인과 웹 푸시 실기기 시험은 보류. 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
 > 개발 규칙은 [`CLAUDE.md`](../../CLAUDE.md) (Codex 도 같음). 이 문서와 다르면 CLAUDE.md 가 먼저다.
 
 ## 0. 새 에이전트가 이어 할 작업
 
-- **현재 소스·설치 키트 1.108.0** (`ak version` 확인 완료, 이전 배포 준비 기준 커밋 `5caa471`)
-  - **1.108.0** PR·master 푸시·수동 실행에 자체 시험과 Windows 환경 점검 추가. 태그 푸시만 초안 생성. 기존 앱 빌드로 `scripts/prepare-app-release.ps1` 검증 완료. `dist/aigongbang-0.1.0/`은 시험 결과이며 배포 때는 태그 소스에서 다시 빌드한다. [배포 절차](../releases.md) 참고. `rules` 37개·`update` 15개 통과, PowerShell 5.1·7 체크섬 일치 및 덮어쓰기 거부 확인. 전체 시험과 실제 GitHub 실행은 미확인.
+- **현재 소스 1.109.0, 설치 키트 1.108.0** (`v1.108.0`은 `9efe266`). 로컬 설치본은 같은 버전이지만 Linux에서 Windows 경로를 시험할 때의 셸 이름 판별 수정 전이다.
+  - **1.109.0** macOS LaunchAgent와 Linux systemd 사용자 서비스 등록·해제·상태 조회 구현. `kit/bin/serve-app/autostart.js`, [사용 안내](../remote.md#로그인-자동-시작). Windows에서 임시 홈과 모의 systemctl로 등록·해제·오류 복구 검증. `rules serve` 647개 통과, 기존 일반 터미널 CLI 시험 4개는 CODEX_SANDBOX_NETWORK_DISABLED 감지로 실패. 실제 macOS·Linux 로그인과 전체 시험은 미확인.
+  - **1.108.0** [정식 릴리스](https://github.com/jgj0812/agent-kit/releases/tag/v1.108.0) 공개 완료. [태그 CI](https://github.com/jgj0812/agent-kit/actions/runs/50506361194) Ubuntu 자체 시험 1,877개와 Windows 환경 점검 통과. 키트 ZIP·AI공방 0.1.0 Android ARM64 APK·Windows x64 설치 파일과 체크섬 2개 첨부, 재다운로드 검증 완료. 사용자가 두 앱 실기기 확인 및 정식 공개 완료. [다음 배포 절차](../releases.md) 참고.
   - `1.107.0 ~ 1.107.4` (`5caa471`): 채팅 오래된 기록 더 보기(`chat.js` 바이트 오프셋 커서, `server.js` `?before=`, 웹/앱 `이전 대화 더 보기` + 스크롤 유지), 터미널 스크롤바 튀김 수정(`scrollOnUserInput: false`), 새로고침 시 스냅샷 SGR 마우스 모드(`\x1b[?1006h`) 복원(`screen.js`), 마우스 추적 TUI에서 xterm 6.0 잔상 스크롤바(`.xterm-scrollable-element > .scrollbar`) 숨김(`app.js`, `style.css`).
   - `1.105.1 ~ 1.106.0` (`ed72a11`): 작업자 기록 URL 인코딩 `%3A` ID 조회 404 수정(`server.js`), 터미널 `Ctrl+] Ctrl+r` 단축키(`keys.js`), 지난 작업자 기록 삭제(터미널 `x`→`y`, 앱 `삭제` 버튼, 메모리·`.agents/runs` 파일 모두 지원).
   - `1.103.2 ~ 1.105.0` (`f315d47`): `ak 키트`/`일반` 뱃지, 작업자 칸 유지(`WORKER_KEEP_MS=0`) 및 지난 작업자 기록 보기, 작업 공간당 키트 지휘자 1개 제한(앱 `409`·`+ 새 칸` 비활성화, 터미널 기존 지휘자 안내/연결).
@@ -16,11 +17,10 @@
   - **AI공방 Windows 데스크톱 앱** (`f651bbe`): 릴리스 빌드 완료(`aigongbang.exe` **4.30 MB**, NSIS `AI공방_0.1.0_x64-setup.exe` **1.67 MB**), 상단 메뉴(`서버 선택 Ctrl+Shift+L`, `새로고침 F5`, `끝내기 Ctrl+Q`), Rust 단위 테스트 3/3 통과, 실행 확인 완료.
   - **키트 `1.100.1 ~ 1.103.1`** (`61177c2`, `5f0aca0`, `38f6ccd`, `491cb51`): Claude 다중 질문·체크박스 복수 선택·`Type something else` 직접 입력 카드, 백그라운드 복귀 갱신, `AskUserQuestion` 말풍선·진행 요약(`· summary`), 터미널 터치 스크롤, 채팅 마크다운·표 렌더링, 스킬 팝업·빠른 채우기 칩, 서버 재시작 시 작업 상태 유지, Android `▶︎` 기호 치환, 집 PC Windows Toast 알림 + 원격 PC/브라우저 알림 토글, 채팅창 `작업 중` 표시기, PC `Enter` 전송 모두 실기기·PC 확인 완료.
 - **다음 작업 후보**:
-  1. **1.108.0 푸시 후** GitHub Actions의 CI and Release 실행 결과 확인. 실제 릴리스는 사용자가 요청할 때만 진행.
-  2. **macOS · Linux 로그인 자동 시작**: `agb serve autostart`를 Windows 외에 macOS(`launchd`)·Linux(`systemd`)까지 확장.
-  3. **앱에서 일반 에이전트(`plain`) 열기** (보류 중 — 현재 보안 정책상 앱은 키트 지휘자만, 일반 엔진·셸은 PC 터미널 전용).
-  4. **쓰면서 확인 항목 (구현·설치 완료)**: Copilot 권한 카드(`1.98.2`), Codex 재부팅 후 훅 신뢰 유지(`1.96.3`), Tailscale 재개 시 웹 푸시(`1.93.0`).
-  5. **기타 장기 후보**: 대문(AI공방) 단독 배포, 키트 이름 바꾸기, Herdr 대체 큰 계획([session-host.md](session-host.md)).
+  1. **1.109.0 확인**: macOS·Linux에서 `agb serve autostart on` → 재로그인 후 `agb serve status` → `agb serve autostart off` 후 기존 서버 유지와 다음 로그인 때 자동 시작 해제 확인.
+  2. **앱에서 일반 에이전트(`plain`) 열기** (보류 중 — 현재 보안 정책상 앱은 키트 지휘자만, 일반 엔진·셸은 PC 터미널 전용).
+  3. **쓰면서 확인 항목 (구현·설치 완료)**: Copilot 권한 카드(`1.98.2`), Codex 재부팅 후 훅 신뢰 유지(`1.96.3`), Tailscale 재개 시 웹 푸시(`1.93.0`).
+  4. **기타 장기 후보**: 대문(AI공방) 단독 배포, 키트 이름 바꾸기, Herdr 대체 큰 계획([session-host.md](session-host.md)).
 
 Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash.exe`, 사용자 폴더의 `.agent-kit\cache\serve` 및 `.agent-kit\cache\shots`에 설치된 시험 준비물이다. Chrome 화면 시험은 `node tests/serve-web-check.js "$env:USERPROFILE\.agent-kit\cache\serve" "$env:USERPROFILE\.agent-kit\cache\shots" 'C:\Program Files\Google\Chrome\Application\chrome.exe'`로 실행한다.
 
@@ -94,7 +94,7 @@ Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash
 - 1.97.0 질문·승인 카드 사용자 동작 확인 완료 (확인한 엔진·상황의 세부는 미기록). 복잡한 화면은 터미널 전환.
 - 1.98.0~1.98.2 Copilot 채팅·질문/승인 카드 설치 완료 (채팅 기록 확인, 권한 카드는 다음 권한 창에서 확인 예정).
 - 1.99.0 Antigravity 채팅 모드 설치·사용자 동작 확인 완료. 이제 네 엔진 모두 웹 채팅 모드 지원.
-- 다음 기능은 Android 앱, 이후 PC 앱. 셸·작업자 채팅과 오래된 기록 더 보기는 이후 검토한다.
+- Android·Windows 앱과 오래된 기록 더 보기는 배포 완료. 셸·작업자 채팅은 이후 검토한다.
 
 ### 보류: 폰 알림 — 1.93.0 구현 완료, Tailscale 재개 시 휴대폰에서 확인
 - 키트 설치 완료. 사용자 터미널에서 최신 준비물 받기 (`agb serve --setup` → `agb serve stop` → `agb serve`). Tailscale HTTPS로 연결한 폰에서 알림 켜기. iPhone은 홈 화면 웹앱으로 열기.
@@ -106,7 +106,7 @@ Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash
 - 실제 폰에서 카드 순서, 상태 변경, 뒤로 가기, 새 칸 만들기를 확인할 것. 1.93.0 알림은 사용자가 Tailscale을 사용할 때 시험한다.
 
 ### 그 밖에 미뤄 둔 것
-- macOS·Linux 로그인 자동 시작(launchd·systemd), 대문(AI공방) 따로 배포, 키트 이름 바꾸기, Herdr 대체 큰 계획([session-host.md](session-host.md)).
+- 대문(AI공방) 따로 배포, 키트 이름 바꾸기, Herdr 대체 큰 계획([session-host.md](session-host.md)).
 
 ## 5. 코드 지도 (대문)
 

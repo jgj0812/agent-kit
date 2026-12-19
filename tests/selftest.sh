@@ -3342,6 +3342,8 @@ g_serve() {
   has "도움말: stop 은 서버만" "stop \[--all\]" "$KIT/bin/serve.js"
   run bash "$KIT/bin/ak" serve autostart bogus; expect_rc 2 "autostart 잘못된 값 거부"
   run env AK_CONDUCTOR=codex bash "$KIT/bin/ak" serve autostart on; expect_rc 3 "에이전트는 자동 시작 등록 불가"
+  run node "$SRC/tests/autostart-check.js" "$KIT" "$T"
+  expect_rc 0 "macOS·Linux 자동 시작 등록·조회·해제, 경로 처리와 실패 복구"
   mkdir -p "$KIT.fnm/fnm/aliases/default"; : > "$KIT.fnm/fnm/aliases/default/node.exe"
   run node -e "const f=require(process.argv[1]).stableNode;process.stdout.write(f('C:/x/fnm_multishells/1_2/node.exe',{APPDATA:process.argv[2]})+'|'+f('C:/nodejs/node.exe',{}))" "$KIT/bin/serve-app/daemon.js" "$KIT.fnm"
   has "자동 시작: fnm 창마다 생기는 임시 경로 대신 기본 버전 경로" 'aliases.default.node\.exe[|]C:/nodejs/node\.exe' -

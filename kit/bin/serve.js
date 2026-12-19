@@ -5,7 +5,7 @@
 //   agb serve status                  서버 상태·열린 세션
 //   agb serve stop [--all]            서버만 끄기 (세션은 계속 돌고 다음 서버가 다시 붙음). --all: 열린 세션도 모두 끝냄
 // 세션은 세션마다 지킴이(serve-app/host.js)가 쥐고 있어 서버를 다시 켜도 계속 돈다. 재부팅 뒤에는 같은 대화로 다시 연다.
-//   agb serve autostart on|off|status Windows 로그인 때 서버를 뒤에서 자동으로 띄우기
+//   agb serve autostart on|off|status Windows·macOS·Linux(systemd) 로그인 때 서버 자동 시작
 //   agb serve devices                 연결된 기기 목록
 //   agb serve revoke <이름>           기기 연결 해제
 //   agb serve --setup                 준비물만 설치 (~/.agent-kit/cache/serve)
@@ -141,11 +141,15 @@ async function ensureDeps() {
   installDeps();
 }
 
-// ---- Windows 로그인 때 자동 시작 ----
+// ---- 로그인 때 자동 시작 ----
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', RUN_NAME = 'agent-kit-serve';
 const reg = (args) => cp.spawnSync('reg.exe', args, { encoding: 'utf8', windowsHide: true });
 function autostart(sub) {
-  if (process.platform !== 'win32') stop('자동 시작 등록은 Windows 만 지원합니다. 로그인 때 `node ~/.agent-kit/bin/serve.js --daemon` 을 실행하도록 직접 등록하세요.', 2);
+  if (process.platform !== 'win32') {
+    const { register } = require(path.join(APP, 'autostart.js'));
+    console.log(register(sub, { kit: path.resolve(KIT), node: D.stableNode() }));
+    return;
+  }
   const vbs = path.join(STATE, 'autostart.vbs');
   const q = reg(['query', RUN_KEY, '/v', RUN_NAME]);
   const on = q.status === 0;

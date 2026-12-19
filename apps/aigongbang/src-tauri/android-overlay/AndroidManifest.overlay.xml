@@ -1,0 +1,20 @@
+<!--
+  `cargo tauri android init` 으로 생성된 gen/android/app/src/main/AndroidManifest.xml 에
+  아래 권한·속성·서비스를 반영합니다.
+-->
+<!-- <manifest> 아래 권한 추가 -->
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+<uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+<uses-permission android:name="android.permission.WAKE_LOCK" />
+<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+<!-- <application> 속성 추가: android:networkSecurityConfig="@xml/network_security_config" -->
+<!-- <application> 내부에 서비스 추가: -->
+<service
+    android:name=".AlertService"
+    android:exported="false"
+    android:foregroundServiceType="dataSync" />

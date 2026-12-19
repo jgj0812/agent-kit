@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "default",
+  "description": "AI공방 기본 권한",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

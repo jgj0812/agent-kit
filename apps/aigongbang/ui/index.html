@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AI공방</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="head">
+      <h1>AI공방</h1>
+      <p class="sub">집 PC의 <code>agb serve</code> 서버를 골라 연결합니다.</p>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>저장된 서버</h2>
+      </div>
+      <p id="status" class="status" hidden></p>
+      <ul id="profile-list" class="profiles"></ul>
+      <p id="empty" class="empty" hidden>아직 저장된 서버가 없습니다. 아래에서 집 Wi-Fi IP나 Tailscale 주소를 추가해 주세요.</p>
+    </section>
+
+    <section class="card">
+      <h2>서버 추가</h2>
+      <form id="add-form" class="form">
+        <label>
+          <span>이름</span>
+          <input id="f-name" type="text" placeholder="예: 집 Wi-Fi, Tailscale" maxlength="40" autocomplete="off">
+        </label>
+        <label>
+          <span>서버 주소</span>
+          <input id="f-url" type="url" placeholder="예: http://192.168.0.15:7317" required autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <button type="submit" class="btn primary">저장</button>
+      </form>
+    </section>
+
+    <section class="card prefs">
+      <h2>연결 · 알림</h2>
+      <label class="toggle">
+        <input id="p-auto" type="checkbox">
+        <span>앱을 열면 마지막 서버로 자동 연결</span>
+      </label>
+      <label class="toggle">
+        <input id="p-alerts" type="checkbox">
+        <span>잠금 화면 백그라운드 '사람 필요' 알림 (외부 중계 없음)</span>
+      </label>
+      <div id="battery-row" class="profile-actions" hidden style="margin-top:8px">
+        <button id="battery-btn" type="button" class="btn">배터리 '제한 없음' 설정 열기</button>
+      </div>
+      <p id="alert-hint" class="hint">Android 백그라운드 서비스가 서버에 직접 연결해 알림을 띄웁니다. 폰 설정에서 배터리 사용을 '제한 없음'으로 두면 잠금 상태에서도 끊기지 않습니다.</p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

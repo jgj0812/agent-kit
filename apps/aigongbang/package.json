@@ -1,0 +1,13 @@
+{
+  "name": "aigongbang-app",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri",
+    "android:overlay": "node scripts/apply-android-overlay.js",
+    "android:apk": "tauri android build --apk --target aarch64 --debug"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

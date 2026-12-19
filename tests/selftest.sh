@@ -382,6 +382,12 @@ g_update() {
     has "Windows 환경" '"platform":"win32"' -
   fi
   section "정식 릴리스와 자체 업데이트"
+  local workflow="$SRC/.github/workflows/release.yml"
+  has "PR 자체 시험" '^  pull_request:' "$workflow"
+  has "수동 자체 시험" '^  workflow_dispatch:' "$workflow"
+  has "master 푸시 자체 시험" '^    branches: \[master\]' "$workflow"
+  has "태그 푸시만 초안 생성" "^    if: github\.event_name == 'push' && github\.ref_type == 'tag' && !github\.event\.deleted$" "$workflow"
+  has "두 시험 통과 뒤 초안 생성" '^    needs: \[verify, windows\]' "$workflow"
   run node "$SRC/tests/update-check.js" "$T"
   expect_rc 0 "패키지 생성·gh 없이 공개 주소로 받기·gh 대체·버전 비교·체크섬·실패 복구·설정 보존·롤백"
 }

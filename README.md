@@ -60,7 +60,7 @@ Claude Code, Codex, Antigravity, GitHub Copilot 중 하나로 개발을 지휘�
 |---|---|
 | [작업별 명령](docs/commands.md) | 기능·버그·문서·GitHub 작업, 예산과 현황 예시 |
 | [설치와 프로젝트 관리](docs/setup.md) | 설치 옵션, 프로젝트 갱신, 보호 훅, 제거, 폴더 구조 |
-| [업데이트와 복구](docs/releases.md) | 다운로드 검증, `ak update`, 롤백 |
+| [업데이트와 배포](docs/releases.md) | 다운로드 검증, `ak update`, 롤백, 자동 시험과 AI공방 앱 배포 |
 | [평가](docs/evaluation.md) | 스킬·프리셋 비교와 리뷰 품질 |
 | [docs/workflow.md](docs/workflow.md) | 승인 잠금, 의도 확인·되읽기 검사, 설계 문서, 설계 변경, 품질 기준, 문서화·스크린샷, 버그, 사소한 변경, GitHub 연동, 회고 |
 | [docs/engines.md](docs/engines.md) | `/team` 과 프리셋, 못 쓰는 엔진, 설정 파일, 사용량, Codex·Antigravity·Copilot 지휘자, agy 주의, 의존 서비스(DB), MCP |

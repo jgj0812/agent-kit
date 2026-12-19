@@ -1,6 +1,9 @@
-name: Release
+name: CI and Release
 on:
+  pull_request:
+  workflow_dispatch:
   push:
+    branches: [master]
     tags: ['v*.*.*']
 
 permissions:
@@ -33,6 +36,7 @@ jobs:
           }
 
   draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     needs: [verify, windows]
     runs-on: ubuntu-latest
     permissions:

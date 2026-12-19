@@ -8,6 +8,8 @@ Tauri 2 (Rust) + 소량 Android Kotlin 백그라운드 알림 서비스로 만�
 - **잠금 상태 백그라운드 '사람 필요' 알림** (`AlertService`, 외부 중계 서버 없이 `/ws/events` 직접 감시, 알림을 누르면 해당 칸으로 바로 열림)
 - 기존 AI공방 웹앱 100% 재사용 (작업 공간 카드, 4개 엔진 채팅 모드, 질문·승인 카드, xterm 터미널)
 
+두 플랫폼의 릴리스 빌드를 마친 뒤에는 [앱 배포 준비 절차](../../docs/releases.md#ai공방-앱을-함께-배포할-때)에 따라 서명과 버전을 확인하고 첨부 파일을 만드세요.
+
 ## 1. Rust 단위 테스트 (Android SDK 없이 실행 가능)
 ```powershell
 cd apps/aigongbang/src-tauri

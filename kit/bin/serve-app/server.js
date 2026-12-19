@@ -125,7 +125,7 @@ function createServer(o) {
     if (sm) {
       if (sm[2] === 'prompt' && req.method === 'POST') {
         const body = await readJson(req);
-        if (!body || typeof body.revision !== 'string' || !['select', 'confirm', 'cancel'].includes(body.action)) return send(res, 400, { error: '선택할 답변을 확인해 주세요.' });
+        if (!body || typeof body.revision !== 'string' || !['select', 'toggle', 'confirm', 'cancel'].includes(body.action)) return send(res, 400, { error: '선택할 답변을 확인해 주세요.' });
         await sessions.answerPrompt(sm[1], body);
         return send(res, 200, { ok: true });
       }

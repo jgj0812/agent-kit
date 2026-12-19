@@ -433,17 +433,30 @@ class Sessions {
     const card = await this.readPrompt(id);
     if (!card || card.revision !== revision || card.pending || this.map.get(id) !== s || s.promptInput !== input || s.promptEpoch !== epoch || s.agent !== agent || s.status !== 'running') throw Object.assign(new Error('질문 화면이 바뀌었습니다. 새로 확인해 주세요.'), { status: 409 });
     let keys;
-    if (action === 'select' && Number.isInteger(option) && card.options.some((o) => o.number === option)) {
+    const cursor = s.scr?.applicationCursorKeys?.() ? '\x1bO' : '\x1b[';
+    const move = (delta) => delta ? (cursor + (delta > 0 ? 'B' : 'A')).repeat(Math.abs(delta)) : '';
+    if (card.multi) {
+      if (action === 'toggle' && Number.isInteger(option)) {
+        const target = card.options.find((o) => o.number === option);
+        if (!target || target.freeText) throw Object.assign(new Error('터미널에서 직접 입력해 주세요.'), { status: 400 });
+        keys = move(option - card.selected) + ' ';
+      } else if (action === 'confirm' && (option === undefined || option === card.options.length + 1)) {
+        keys = move((card.options.length + 1) - card.selected) + '\r';
+      } else if (action === 'cancel' && option === undefined) keys = '\x1b';
+      else throw Object.assign(new Error('선택할 답변을 확인해 주세요.'), { status: 400 });
+    } else if (action === 'select' && Number.isInteger(option) && card.options.some((o) => o.number === option)) {
       const delta = option - card.selected;
       if (!delta) return;
-      const cursor = s.scr?.applicationCursorKeys?.() ? '\x1bO' : '\x1b[';
-      keys = (cursor + (delta > 0 ? 'B' : 'A')).repeat(Math.abs(delta));
+      keys = move(delta);
     } else if (action === 'confirm' && option === card.selected) keys = '\r';
     else if (action === 'cancel' && option === undefined) keys = '\x1b';
     else throw Object.assign(new Error('선택할 답변을 확인해 주세요.'), { status: 400 });
     // 같은 화면에 두 번 Enter를 보내지 않는다. 실제 선택 표시가 바뀌거나 터미널 입력이 있어야 다음 입력을 받는다.
     s.promptInput++;
-    s.promptPending = sha(JSON.stringify({ type: card.type, detail: card.detail, options: card.options, selected: card.selected, footer: card.footer }));
+    const fpObj = card.multi
+      ? { type: card.type, multi: true, detail: card.detail, options: card.options, selected: card.selected, footer: card.footer }
+      : { type: card.type, detail: card.detail, options: card.options, selected: card.selected, footer: card.footer };
+    s.promptPending = sha(JSON.stringify(fpObj));
     s.pty.write(keys);
   }
 

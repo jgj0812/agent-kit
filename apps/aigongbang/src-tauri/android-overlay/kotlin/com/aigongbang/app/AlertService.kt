@@ -65,7 +65,10 @@ class AlertService : Service() {
     private var retrySec = 2L
     private var initialized = false
     private val blockedKeys = mutableSetOf<String>()
-    private val activeNotifIds = mutableMapOf<String, Int>()
+    private val doneKeys = mutableSetOf<String>()
+    private val sessionStates = mutableMapOf<String, String>()
+    private val activeBlockedNotifIds = mutableMapOf<String, Int>()
+    private val activeDoneNotifIds = mutableMapOf<String, Int>()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private val reconnectRunnable = Runnable { connect() }
@@ -88,13 +91,15 @@ class AlertService : Service() {
         val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         } else 0
-        val initText = if (alreadyConnected) "서버에 연결됨 · 사람 필요 알림 대기 중" else "AI공방 서버 연결 중…"
+        val initText = if (alreadyConnected) "서버에 연결됨 · 알림 대기 중" else "AI공방 서버 연결 중…"
         ServiceCompat.startForeground(this, NOTIF_CONN_ID, buildConnectionNotification(initText), fgType)
         Log.i("AgbAlert", "onStartCommand url=$nextUrl connected=$alreadyConnected")
         if (!alreadyConnected) {
             serverUrl = nextUrl
             initialized = false
             blockedKeys.clear()
+            doneKeys.clear()
+            sessionStates.clear()
             retrySec = 2L
             connect()
         }
@@ -143,8 +148,8 @@ class AlertService : Service() {
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ALERT, "사람 필요 알림", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "에이전트가 권한 확인이나 질문을 기다릴 때 알립니다."
+            NotificationChannel(CHANNEL_ALERT, "작업 알림 (사람 필요 · 완료)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "에이전트가 확인을 기다리거나 작업을 완료했을 때 알립니다."
                 enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
@@ -197,7 +202,7 @@ class AlertService : Service() {
                 handler.removeCallbacks(reconnectRunnable)
                 retrySec = 2L
                 Log.i("AgbAlert", "ws open")
-                updateConnectionText("서버에 연결됨 · 사람 필요 알림 대기 중")
+                updateConnectionText("서버에 연결됨 · 알림 대기 중")
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -240,40 +245,74 @@ class AlertService : Service() {
         val arr = root.optJSONArray("sessions") ?: return
 
         val currentBlocked = mutableSetOf<String>()
+        val currentDone = mutableSetOf<String>()
         val blockedSessionIds = mutableSetOf<String>()
+        val nextStates = mutableMapOf<String, String>()
+        val nm = getSystemService(NotificationManager::class.java)
+
         for (i in 0 until arr.length()) {
             val s = arr.optJSONObject(i) ?: continue
             if (s.optString("status") == "exited") continue
-            val agent = s.optJSONObject("agent") ?: continue
-            if (agent.optString("state") != "blocked") continue
-
             val id = s.optString("id")
-            val at = agent.optLong("at", 0L)
-            val key = "$id:$at"
-            currentBlocked.add(key)
-            blockedSessionIds.add(id)
+            if (id.isEmpty()) continue
+            val agent = s.optJSONObject("agent")
+            val state = agent?.optString("state") ?: ""
+            val prevState = sessionStates[id] ?: ""
+            nextStates[id] = state
 
-            if (initialized && !blockedKeys.contains(key)) {
-                val wsName = s.optString("wsName").ifEmpty { "작업 공간" }
-                val title = s.optString("title").ifEmpty { s.optString("engine") }
-                val msg = agent.optString("msg").ifEmpty { "확인이 필요합니다." }
-                Log.i("AgbAlert", "notify sid=$id")
-                notifyNeedsYou(id, key, "$wsName · 사람 필요", "$title — $msg")
+            val at = agent?.optLong("at", 0L) ?: 0L
+            val wsName = s.optString("wsName").ifEmpty { "작업 공간" }
+            val title = s.optString("title").ifEmpty { s.optString("engine") }
+
+            if (state == "blocked") {
+                val key = "b:$id:$at"
+                currentBlocked.add(key)
+                blockedSessionIds.add(id)
+                if (initialized && !blockedKeys.contains(key)) {
+                    val msg = agent?.optString("msg")?.ifEmpty { "확인이 필요합니다." } ?: "확인이 필요합니다."
+                    Log.i("AgbAlert", "notify blocked sid=$id")
+                    notifySession(id, key, "$wsName · 사람 필요", "$title — $msg", activeBlockedNotifIds)
+                }
+            } else if (state == "done") {
+                val key = "d:$id:$at"
+                currentDone.add(key)
+                if (initialized && prevState == "working" && !doneKeys.contains(key)) {
+                    val msg = agent?.optString("msg")?.ifEmpty { "작업이 완료되었습니다." } ?: "작업이 완료되었습니다."
+                    Log.i("AgbAlert", "notify done sid=$id")
+                    notifySession(id, key, "$wsName · 작업 완료", "$title — $msg", activeDoneNotifIds)
+                }
+            } else if (state == "working") {
+                // 새 작업을 시작하면 이전 완료 알림 정리
+                activeDoneNotifIds.remove(id)?.let { nm.cancel(it) }
             }
         }
-        Log.i("AgbAlert", "sessions total=${arr.length()} blocked=${blockedSessionIds.size} init=$initialized")
+        Log.i("AgbAlert", "sessions total=${arr.length()} blocked=${blockedSessionIds.size} done=${currentDone.size} init=$initialized")
         // 사람 필요 상태가 끝난 칸의 이전 알림은 정리해 다음 알림이 억제되지 않게 한다.
-        val nm = getSystemService(NotificationManager::class.java)
-        val cleared = activeNotifIds.keys.filter { !blockedSessionIds.contains(it) }
-        for (sid in cleared) {
-            activeNotifIds.remove(sid)?.let { nm.cancel(it) }
+        val clearedBlocked = activeBlockedNotifIds.keys.filter { !blockedSessionIds.contains(it) }
+        for (sid in clearedBlocked) {
+            activeBlockedNotifIds.remove(sid)?.let { nm.cancel(it) }
+        }
+        // 사라진 세션의 완료 알림도 정리
+        val clearedDone = activeDoneNotifIds.keys.filter { !nextStates.containsKey(it) }
+        for (sid in clearedDone) {
+            activeDoneNotifIds.remove(sid)?.let { nm.cancel(it) }
         }
         blockedKeys.clear()
         blockedKeys.addAll(currentBlocked)
+        doneKeys.clear()
+        doneKeys.addAll(currentDone)
+        sessionStates.clear()
+        sessionStates.putAll(nextStates)
         initialized = true
     }
 
-    private fun notifyNeedsYou(sessionId: String, key: String, title: String, body: String) {
+    private fun notifySession(
+        sessionId: String,
+        key: String,
+        title: String,
+        body: String,
+        store: MutableMap<String, Int>,
+    ) {
         val wl = try {
             getSystemService(PowerManager::class.java)
                 ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aigongbang:alert")
@@ -283,8 +322,8 @@ class AlertService : Service() {
             val target = "$serverUrl/#s=$sessionId"
             val notifId = key.hashCode()
             val nm = getSystemService(NotificationManager::class.java)
-            activeNotifIds[sessionId]?.let { prevId -> if (prevId != notifId) nm.cancel(prevId) }
-            activeNotifIds[sessionId] = notifId
+            store[sessionId]?.let { prevId -> if (prevId != notifId) nm.cancel(prevId) }
+            store[sessionId] = notifId
 
             val openIntent = Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

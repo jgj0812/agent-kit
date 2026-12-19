@@ -31,24 +31,36 @@ function createPush({ dir, webPush, subject, auth, log = () => {} }) {
     vapid = webPush.generateVAPIDKeys();
     fs.writeFileSync(file, JSON.stringify(vapid) + '\n', { mode: 0o600, flag: 'wx' });
   }
-  let blocked = new Set();
+  let prevStates = new Map();
   return {
     publicKey: vapid.publicKey,
     update(sessions, viewing, ready = true, suppressFor = null) {
-      const waiting = sessions.filter((s) => s.status === 'running' && s.agent?.state === 'blocked');
-      const previous = blocked;
-      blocked = new Set(waiting.map((s) => s.id));
+      const previous = prevStates;
+      const next = new Map();
+      const events = [];
+      for (const s of sessions) {
+        if (s.status !== 'running') continue;
+        const st = s.agent?.state || '';
+        const prev = previous.get(s.id) || '';
+        next.set(s.id, st);
+        if (!ready || s.id === suppressFor) continue;
+        if (st === 'blocked' && prev !== 'blocked') {
+          events.push({ s, title: 'AI공방 — 사람 필요', kind: 'blocked' });
+        } else if (st === 'done' && prev === 'working') {
+          events.push({ s, title: 'AI공방 — 작업 완료', kind: 'done' });
+        }
+      }
+      prevStates = next;
       if (!ready) return;
-      for (const s of waiting) {
-        if (previous.has(s.id) || s.id === suppressFor) continue;
-        const payload = JSON.stringify({ id: s.id, body: `${String(s.wsName || '작업 공간').slice(0, 160)} · ${s.agent.app || s.engine}` });
+      for (const { s, title, kind } of events) {
+        const payload = JSON.stringify({ id: s.id, kind, title, body: `${String(s.wsName || '작업 공간').slice(0, 160)} · ${s.agent.app || s.engine}` });
         for (const dev of auth.devices) {
           if (!dev.push || viewing(dev.hash, s.id)) continue;
           const sub = dev.push;
-          // 짧은 유효 기간: 오래된 질문 알림이 뒤늦게 쌓이지 않게 한다.
+          // 짧은 유효 기간: 오래된 질문·완료 알림이 뒤늦게 쌓이지 않게 한다.
           Promise.resolve().then(() => {
             if (!auth.devices.includes(dev) || dev.push !== sub) return;
-            return webPush.sendNotification(sub, payload, { vapidDetails: { ...vapid, subject: subject() }, TTL: 120, urgency: 'high', topic: s.id, timeout: 10000 });
+            return webPush.sendNotification(sub, payload, { vapidDetails: { ...vapid, subject: subject() }, TTL: 120, urgency: 'high', topic: `${s.id}-${kind}`, timeout: 10000 });
           }).catch((e) => {
             if ((e.statusCode === 404 || e.statusCode === 410) && dev.push === sub && auth.devices.includes(dev)) {
               try { auth.setPush(dev, null); } catch (_) { log('만료된 알림 구독을 지우지 못했습니다'); }

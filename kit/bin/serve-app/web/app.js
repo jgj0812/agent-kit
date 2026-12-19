@@ -317,8 +317,10 @@
     $('chat-send').disabled = !chatMode || !chatAvailable || !chatRevision || chatSending || exited || !activeSession ||
       !['idle', 'done', 'running'].includes(stateOf(activeSession)) || !$('chat-text').value.trim();
     const disabled = !chatMode || !waiting || !promptCard || promptCard.pending || promptSending || exited;
-    for (const button of $('prompt-options').querySelectorAll('button')) button.disabled = disabled;
-    $('prompt-confirm').disabled = disabled; $('prompt-cancel').disabled = disabled;
+    for (const button of $('prompt-options').querySelectorAll('button')) button.disabled = disabled || button.dataset.freeText === '1';
+    const checkedCount = promptCard?.multi ? promptCard.options.filter((o) => o.checked).length : 0;
+    $('prompt-confirm').disabled = disabled || (!!promptCard?.multi && checkedCount === 0);
+    $('prompt-cancel').disabled = disabled;
     $('chat-skill-btn').textContent = skillPrefix()[0];
     renderSkillMenu();
     renderSuggestions();
@@ -331,15 +333,25 @@
     $('prompt-card').hidden = !promptCard;
     if (!promptCard) { $('prompt-status').textContent = ''; return; }
     if (same) return;
-    $('prompt-title').textContent = card.type === 'approval' ? '권한 확인' : '질문에 답해 주세요';
+    $('prompt-title').textContent = card.type === 'approval' ? '권한 확인' : card.multi ? '여러 항목을 선택해 주세요' : '질문에 답해 주세요';
     $('prompt-detail').textContent = card.detail;
     const buttons = card.options.map((option) => {
       const button = document.createElement('button');
-      button.type = 'button'; button.textContent = `${option.number}. ${option.label}`;
-      button.setAttribute('aria-pressed', String(option.number === card.selected));
-      button.onclick = () => answerPrompt('select', option.number);
+      button.type = 'button';
+      if (card.multi) {
+        button.textContent = `${option.checked ? '☑' : '☐'} ${option.number}. ${option.label}${option.freeText ? ' (터미널에서 입력)' : ''}`;
+        button.setAttribute('aria-pressed', String(!!option.checked));
+        button.dataset.freeText = option.freeText ? '1' : '';
+        button.onclick = () => answerPrompt('toggle', option.number);
+      } else {
+        button.textContent = `${option.number}. ${option.label}`;
+        button.setAttribute('aria-pressed', String(option.number === card.selected));
+        button.onclick = () => answerPrompt('select', option.number);
+      }
       return button;
     });
+    const checkedCount = card.multi ? card.options.filter((o) => o.checked).length : 0;
+    $('prompt-confirm').textContent = card.multi ? `선택 확인${checkedCount ? ` (${checkedCount}개)` : ''}` : '선택 확인';
     $('prompt-options').replaceChildren(...buttons);
     $('prompt-status').textContent = card.pending ? '터미널에서 선택 결과를 확인하는 중…' : '';
     if (!wasVisible) {
@@ -647,7 +659,7 @@
   $('mode-terminal').onclick = $('chat-answer').onclick = () => showChat(false);
   $('chat-skill-btn').onclick = () => { skillMenuManual = !skillMenuManual; renderSkillMenu(); };
   $('chat-text').oninput = () => { if (!/^\s*[/$]/.test($('chat-text').value)) skillMenuManual = false; updateChatControls(); };
-  $('prompt-confirm').onclick = () => answerPrompt('confirm', promptCard?.selected);
+  $('prompt-confirm').onclick = () => answerPrompt('confirm', promptCard?.multi ? undefined : promptCard?.selected);
   $('prompt-cancel').onclick = () => answerPrompt('cancel');
   $('chat-compose').onsubmit = async (event) => {
     event.preventDefault();

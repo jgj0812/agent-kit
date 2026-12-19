@@ -4,8 +4,8 @@ self.addEventListener('push', (event) => {
   let data;
   try { data = event.data.json(); } catch (_) { return; }
   if (!/^[0-9a-f]{12}$/.test(data.id)) return;
-  event.waitUntil(self.registration.showNotification('AI공방 — 사람 필요', {
-    body: data.body, icon: '/icon.svg', tag: `ak-${data.id}`, data: { id: data.id },
+  event.waitUntil(self.registration.showNotification(data.title || 'AI공방 — 사람 필요', {
+    body: data.body, icon: '/icon.svg', tag: `ak-${data.id}-${data.kind || 'blocked'}`, data: { id: data.id },
   }));
 });
 

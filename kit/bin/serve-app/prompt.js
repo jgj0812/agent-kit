@@ -20,7 +20,7 @@ function parsePrompt(engine, rawLines) {
   while (lines.length && (!lines.at(-1).trim() || /^[\s─━═╰╯└┘]+$/.test(lines.at(-1)))) { lines.pop(); raw.pop(); }
   let end = lines.length - 1;
   let footer = lines.at(-1)?.trim() || '';
-  let type, start = -1;
+  let type, start = -1, multi = false;
   if (engine === 'codex') {
     if (/^(?:Press )?enter to confirm (?:or|\|) esc to cancel$/i.test(footer)) {
       type = 'approval'; start = lines.findLastIndex((line) => CODEX_APPROVAL.test(line.trim()));
@@ -29,20 +29,22 @@ function parsePrompt(engine, rawLines) {
     }
   } else if (engine === 'claude') {
     const isClaudeQ = (s) => /\bEsc to cancel\b/i.test(s) && /\bEnter to select\b/i.test(s) && /\bto (?:navigate|switch)\b/i.test(s);
+    const isClaudeMulti = (s) => /\bEsc to cancel\b/i.test(s) && /\bspace to toggle\b/i.test(s) && /\bto (?:navigate|switch)\b/i.test(s);
     const isClaudeA = (s) => /\bEsc to cancel\b/i.test(s) && /\b(?:Tab to amend|Enter to confirm)\b/i.test(s);
     // Claude Code 하단에 커스텀 상태줄이 붙는 경우를 고려해 끝에서 6줄 이내에서 안내 줄을 찾는다.
     let footerIdx = -1;
     for (let i = lines.length - 1; i >= Math.max(0, lines.length - 6); i--) {
       const f = lines[i].trim();
-      if (isClaudeQ(f) || isClaudeA(f)) { footerIdx = i; break; }
+      if (isClaudeQ(f) || isClaudeMulti(f) || isClaudeA(f)) { footerIdx = i; break; }
     }
     if (footerIdx >= 0) {
       const tail = raw.slice(footerIdx + 1).filter((line) => line.trim());
       if (tail.length > 4 || tail.some((line) => NUMBERED.test(line))) return null;
       end = footerIdx;
       footer = lines[footerIdx].trim();
-      if (isClaudeQ(footer)) {
+      if (isClaudeQ(footer) || isClaudeMulti(footer)) {
         type = 'question';
+        multi = isClaudeMulti(footer);
         // 부가 선택지 앞의 경계선과 질문 앞의 경계선을 구분한다.
         const firstOption = lines.slice(0, end).findLastIndex((line) => NUMBERED.exec(line)?.[2] === '1');
         if (firstOption < 1) return null;
@@ -105,25 +107,45 @@ function parsePrompt(engine, rawLines) {
   const body = lines.slice(start, end);
   const first = body.findIndex((line) => NUMBERED.test(line));
   if (first < 1) return null;
-  // 복수 선택, 숨겨진 목록, 자유 입력 상태는 터미널에서 처리한다.
-  if (body.some((line) => /^\s*[›❯]?\s*\[[ xX]\]/.test(line) || /(?:^|\s)(?:\d+ more (?:options|choices)|(?:scroll|page) to see more)(?:\s|$)/i.test(line))) return null;
+  // 숨겨진 목록·단일 선택 화면에 섞인 체크박스는 터미널에서 처리한다.
+  if (body.some((line) => (!multi && /^\s*[›❯]?\s*\[[ xX]\]/.test(line)) || /(?:^|\s)(?:\d+ more (?:options|choices)|(?:scroll|page) to see more)(?:\s|$)/i.test(line))) return null;
   const options = [];
-  let selected = -1;
+  let selected = -1, hasSubmit = false;
   for (const line of body.slice(first)) {
     const match = NUMBERED.exec(line);
     if (match) {
+      if (hasSubmit) return null;
       const number = Number(match[2]);
       if (number !== options.length + 1 || number > 12) return null;
       if (match[1]) { if (selected !== -1) return null; selected = number; }
-      if (/^\[[ xX]\]/.test(match[3].trim())) return null;
-      options.push({ number, label: match[3].trim() });
+      const rest = match[3].trim();
+      if (multi) {
+        const box = /^\[([ xX✓✔])\]\s*(.+)$/.exec(rest);
+        if (!box) return null;
+        const label = box[2].trim();
+        options.push({ number, label, checked: box[1] !== ' ', freeText: /^Type something\b/i.test(label) });
+      } else {
+        if (/^\[[ xX]\]/.test(rest)) return null;
+        options.push({ number, label: rest });
+      }
     } else if (line.trim()) {
+      if (multi) {
+        const sub = /^\s*([›❯❱⟩>▸▶►»‣→➜➤\uE0B0])?\s*Submit\s*$/i.exec(line);
+        if (sub) {
+          if (hasSubmit) return null;
+          hasSubmit = true;
+          if (sub[1]) { if (selected !== -1) return null; selected = options.length + 1; }
+          continue;
+        }
+      }
       if (/^\s*[›❯❱⟩>▸▶►»‣→➜➤\uE0B0]/.test(line)) return null;
       if (/^[\s─━═]+$/.test(line)) continue;
+      if (hasSubmit) return null;
       options.at(-1).label += '\n' + line.trim();
     }
   }
   if (options.length < 2 || selected === -1) return null;
+  if (multi && !hasSubmit) return null;
   if (type === 'approval' && (!options.some((o) => /^Yes\b/i.test(o.label)) || !options.some((o) => /^No\b/i.test(o.label)))) return null;
   if (engine === 'claude' && type === 'question' && !options.some((o) => /^(?:Type something|Submit)\b/i.test(o.label))) return null;
   const detailRaw = engine === 'copilot'
@@ -144,7 +166,7 @@ function parsePrompt(engine, rawLines) {
     if (engine === 'codex' && /^Would you like to run the following command\?/i.test(detail) && !detailLines.some((line) => /^\s*\$\s*\S/.test(line))) return null;
     if (engine === 'codex' && /^Would you like to grant these permissions\?/i.test(detail) && !detailLines.some((line) => /^\s*Permission rule:\s*\S/i.test(line))) return null;
   }
-  return { type, detail, options, selected, footer };
+  return multi ? { type, multi: true, detail, options, selected, footer } : { type, detail, options, selected, footer };
 }
 
 module.exports = { parsePrompt };

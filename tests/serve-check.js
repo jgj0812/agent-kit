@@ -221,6 +221,21 @@ async function promptChecks() {
   check('질문 카드: Claude 다중 질문(to switch · Type something else)', clMulti?.type === 'question' && clMulti?.selected === 3 && clMulti?.options.length === 4 && clMulti?.detail.includes('대상은 무엇인가요?') && !clMulti?.detail.includes('│'));
   const clSubmit = parsePrompt('claude', ['────────', 'Ask Submit', '', 'Ready to submit your answers?', '❯ 1. Submit answers', '  2. Cancel', '←/→ to switch · enter to select · esc to cancel']);
   check('질문 카드: Claude 다중 질문 Submit 탭', clSubmit?.type === 'question' && clSubmit?.selected === 1 && clSubmit?.options.length === 2);
+  const clMultiBox = [
+    '────────────────────────────────────────',
+    'Ask · Retro',
+    '',
+    '│ Which proposals should I apply?',
+    '❯ 1. [ ] 1. Strengthen L-G04',
+    '     Global rule',
+    '  2. [x] 2. AGENTS.md rule',
+    '  3. [ ] Type something else',
+    '  Submit',
+    '',
+    '↑/↓ to navigate · space to toggle · esc to cancel',
+  ];
+  const clBox = parsePrompt('claude', clMultiBox);
+  check('질문 카드: Claude 체크박스 복수 선택(space to toggle · Submit)', clBox?.multi === true && clBox?.selected === 1 && clBox?.options.length === 3 && clBox?.options[0].checked === false && clBox?.options[1].checked === true && clBox?.options[2].freeText === true);
   check('질문 카드: Copilot 권한에 명령 표시', parsePrompt('copilot', copilotApproval)?.type === 'approval' && parsePrompt('copilot', copilotApproval)?.selected === 1 && parsePrompt('copilot', copilotApproval)?.detail.includes('cat sample.txt') && parsePrompt('copilot', copilotApproval)?.options.length === 3);
   const cpNested = parsePrompt('copilot', copilotNestedWithStatus);
   check('질문 카드: Copilot 중첩 상자와 상태줄 포함 권한 화면', cpNested?.type === 'approval' && cpNested?.selected === 1 && cpNested?.detail.includes('전체 테스트 실행') && cpNested?.detail.includes('npm test') && cpNested?.options.length === 3);
@@ -340,15 +355,17 @@ async function pushChecks() {
     visible.viewUntil = 0;
     S.setAgent(s.id, 'working'); S.setAgent(s.id, 'blocked'); await tick();
     check('푸시: 다시 대기하면 알림', sent.length === 2);
+    S.setAgent(s.id, 'working'); S.setAgent(s.id, 'done'); S.setAgent(s.id, 'done'); await tick();
+    check('푸시: working → done 작업 완료 알림 한 번만', sent.length === 3 && sent[2].payload.kind === 'done' && /작업 완료/.test(sent[2].payload.title));
     server.wss.clients.delete(visible);
     expired = true;
     S.setAgent(s.id, 'working'); S.setAgent(s.id, 'blocked'); await tick();
-    check('푸시: 만료 구독 자동 제거', sent.length === 3 && !dev.push);
+    check('푸시: 만료 구독 자동 제거', sent.length === 4 && !dev.push);
     auth.setPush(dev, subscription(sub));
     check('푸시: 기기별 끄기', (await request(port, 'DELETE', '/api/push', { headers })).status === 200 && !dev.push);
     auth.setPush(dev, subscription(sub)); auth.revoke('폰');
     S.setAgent(s.id, 'working'); S.setAgent(s.id, 'blocked'); await tick();
-    check('푸시: 연결 해제 뒤 전송 없음', sent.length === 3);
+    check('푸시: 연결 해제 뒤 전송 없음', sent.length === 4);
   } finally { await new Promise((r) => server.close(r)); }
 }
 

@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
     "android:overlay": "node scripts/apply-android-overlay.js",
     "android:apk": "tauri android build --apk --target aarch64",
     "android:apk:debug": "tauri android build --apk --target aarch64 --debug"

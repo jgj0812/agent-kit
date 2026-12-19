@@ -14,7 +14,22 @@ cd apps/aigongbang/src-tauri
 cargo test --lib profiles
 ```
 
-## 2. Android APK 빌드 준비 (최초 1회)
+## 2. PC 데스크톱 앱 (Windows) 실행 · 빌드
+```powershell
+cd apps/aigongbang
+npm.cmd install
+
+# 개발 실행
+npm.cmd run dev
+
+# 릴리스 빌드 (.exe 및 NSIS 설치 파일, ~1.7MB)
+npm.cmd run build
+```
+- 단일 실행 파일: `src-tauri/target/release/aigongbang.exe`
+- Windows 설치 파일: `src-tauri/target/release/bundle/nsis/AI공방_0.1.0_x64-setup.exe`
+- 상단 메뉴 **`AI공방 → 서버 선택 (Ctrl+Shift+L)`** 로 언제든 다른 서버로 전환할 수 있습니다.
+
+## 3. Android APK 빌드 준비 (최초 1회)
 1. **Tauri 2 CLI** 설치:
    ```powershell
    cargo install tauri-cli --version "^2"

@@ -148,15 +148,61 @@ async fn probe_server(url: String) -> ProbeResult {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![
-            list_profiles,
-            save_profile,
-            delete_profile,
-            set_active_profile,
-            set_preferences,
-            probe_server,
-        ])
+    let builder = tauri::Builder::default().invoke_handler(tauri::generate_handler![
+        list_profiles,
+        save_profile,
+        delete_profile,
+        set_active_profile,
+        set_preferences,
+        probe_server,
+    ]);
+
+    #[cfg(desktop)]
+    let builder = {
+        let launcher_url = if cfg!(windows) {
+            "http://tauri.localhost/#launcher"
+        } else {
+            "tauri://localhost/#launcher"
+        };
+        builder
+            .setup(move |app| {
+                use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+                let launcher = MenuItem::with_id(app, "launcher", "서버 선택", true, Some("CmdOrCtrl+Shift+L"))?;
+                let reload = MenuItem::with_id(app, "reload", "새로고침", true, Some("F5"))?;
+                let sep = PredefinedMenuItem::separator(app)?;
+                let quit = MenuItem::with_id(app, "quit", "끝내기", true, Some("CmdOrCtrl+Q"))?;
+                let sub = Submenu::with_items(app, "AI공방", true, &[&launcher, &reload, &sep, &quit])?;
+                let menu = Menu::with_items(app, &[&sub])?;
+                app.set_menu(menu)?;
+                Ok(())
+            })
+            .on_page_load(move |webview, payload| {
+                if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                    let js = format!(
+                        "if(!window.__agbKeyBound){{window.__agbKeyBound=true;window.addEventListener('keydown',function(e){{if((e.ctrlKey||e.metaKey)&&e.shiftKey&&(e.code==='KeyL'||(e.key&&e.key.toLowerCase()==='l'))){{e.preventDefault();e.stopImmediatePropagation();location.href='{launcher_url}';}}}},true);}}"
+                    );
+                    let _ = webview.eval(&js);
+                }
+            })
+            .on_menu_event(move |app, event| match event.id().as_ref() {
+                "launcher" => {
+                    if let Some(win) = app.get_webview_window("main") {
+                        if let Ok(url) = launcher_url.parse() {
+                            let _ = win.navigate(url);
+                        }
+                    }
+                }
+                "reload" => {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.eval("location.reload()");
+                    }
+                }
+                "quit" => app.exit(0),
+                _ => {}
+            })
+    };
+
+    builder
         .run(tauri::generate_context!())
         .expect("AI공방 앱 실행 중 오류가 발생했습니다");
 }

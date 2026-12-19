@@ -133,9 +133,12 @@
   function refreshBatteryNotice() {
     const bridge = android();
     if (!bridge || typeof bridge.isBatteryUnrestricted !== 'function') {
+      $('alerts-row').hidden = true;
       $('battery-row').hidden = true;
+      $('alert-hint').textContent = "PC 앱에서는 상단 메뉴 'AI공방 → 서버 선택(Ctrl+Shift+L)'으로 언제든 서버를 바꿀 수 있습니다.";
       return;
     }
+    $('alerts-row').hidden = false;
     const ok = !!bridge.isBatteryUnrestricted();
     $('battery-row').hidden = ok;
     $('alert-hint').textContent = ok

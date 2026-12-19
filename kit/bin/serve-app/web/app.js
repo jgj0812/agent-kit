@@ -290,7 +290,11 @@
   // ---------------- 터미널 ----------------
   let fontSize = Number(localStorage.getItem('ak-font')) || (innerWidth < 600 ? 12 : 14);
   const hasU11 = typeof Unicode11Addon !== 'undefined';
-  const term = new Terminal({ fontSize, scrollback: 5000, cursorBlink: true, allowProposedApi: hasU11,
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const fixTermGlyphs = (d) => isAndroid
+    ? String(d).replace(/[\u23f5\u25b8]/g, '\u25b6\ufe0e').replace(/[\u23f4\u25c2]/g, '\u25c0\ufe0e').replace(/\u23f8/g, '=')
+    : d;
+  const term = new Terminal({ fontSize, scrollback: 5000, cursorBlink: true, customGlyphs: true, allowProposedApi: hasU11,
     fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, "D2Coding", "Malgun Gothic", monospace',
     theme: { background: '#000000' } });
   const fit = new FitAddon.FitAddon();
@@ -315,6 +319,9 @@
     const disabled = !chatMode || !waiting || !promptCard || promptCard.pending || promptSending || exited;
     for (const button of $('prompt-options').querySelectorAll('button')) button.disabled = disabled;
     $('prompt-confirm').disabled = disabled; $('prompt-cancel').disabled = disabled;
+    $('chat-skill-btn').textContent = skillPrefix()[0];
+    renderSkillMenu();
+    renderSuggestions();
   }
 
   function renderPrompt(card) {
@@ -362,6 +369,204 @@
     }
   }
 
+  const KIT_SKILLS = [
+    ['spec', '새 기능 스펙 작성'],
+    ['approve', '스펙·테스트 승인'],
+    ['implement', '승인된 스펙 구현'],
+    ['review', '코드·스펙 검토'],
+    ['verify', '검증·테스트 실행'],
+    ['push', '원격 저장소에 올리기'],
+    ['merge', '브랜치 합치기'],
+    ['status', '현재 진행 상태 보기'],
+    ['next', '다음 할 일 안내'],
+    ['doctor', '키트·환경 점검'],
+    ['fix', '버그 원인 분석·수정'],
+    ['plan', '작업 계획 세우기'],
+    ['retro', '작업 회고 정리'],
+    ['upgrade-project', '프로젝트 키트 업그레이드'],
+  ];
+  let skillMenuManual = false, lastSuggestions = [];
+  const skillPrefix = () => (activeSession?.engine || engine) === 'codex' ? '$ak:' : '/ak:';
+
+  function fillChatInput(text) {
+    const el = $('chat-text');
+    el.value = text;
+    skillMenuManual = false;
+    $('chat-skills').hidden = true;
+    $('chat-skill-btn').setAttribute('aria-expanded', 'false');
+    updateChatControls();
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }
+
+  function renderSkillMenu() {
+    const box = $('chat-skills'), btn = $('chat-skill-btn');
+    const waiting = !!(activeSession && stateOf(activeSession) === 'blocked');
+    if (!chatMode || exited || (waiting && promptCard)) {
+      box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return;
+    }
+    const val = $('chat-text').value;
+    const prefix = skillPrefix();
+    let query = null;
+    if (!val.includes('\n')) {
+      const m = val.match(/^\s*([/$])(?:ak:)?([a-z0-9-]*)$/i);
+      if (m) query = m[2].toLowerCase();
+    }
+    const open = skillMenuManual || query !== null;
+    if (!open) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+    const q = query || '';
+    const items = KIT_SKILLS.filter(([name, desc]) => !q || name.includes(q) || desc.includes(q));
+    if (!items.length) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+    const buttons = items.map(([name, desc]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('role', 'option');
+      const cmd = document.createElement('span'); cmd.className = 'skill-cmd'; cmd.textContent = prefix + name;
+      const d = document.createElement('span'); d.className = 'skill-desc'; d.textContent = desc;
+      b.append(cmd, d);
+      b.onclick = () => fillChatInput(`${prefix}${name} `);
+      return b;
+    });
+    box.replaceChildren(...buttons);
+    box.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+  }
+
+  function extractSuggestions(messages) {
+    const last = [...(messages || [])].reverse().find((m) => m.role === 'assistant' && typeof m.text === 'string');
+    if (!last) return [];
+    const found = [], seen = new Set();
+    const re = /(?:`|다음:\s*)([/$]ak:[a-z0-9-]+(?:[ \t]+[a-z0-9._/-]+)?)(?=`|\s*\(|\s*$|\s*\n)/gi;
+    let m;
+    while ((m = re.exec(last.text)) && found.length < 3) {
+      const cmd = m[1].trim();
+      const key = cmd.toLowerCase();
+      if (!seen.has(key)) { seen.add(key); found.push(cmd); }
+    }
+    return found;
+  }
+
+  function renderSuggestions() {
+    const box = $('chat-suggestions');
+    const waiting = !!(activeSession && stateOf(activeSession) === 'blocked');
+    if (!chatMode || exited || (waiting && promptCard) || !lastSuggestions.length) {
+      box.hidden = true; return;
+    }
+    const buttons = lastSuggestions.map((cmd) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = cmd;
+      b.onclick = () => fillChatInput(cmd);
+      return b;
+    });
+    box.replaceChildren(...buttons);
+    box.hidden = false;
+  }
+
+  function parseInline(text) {
+    const frag = document.createDocumentFragment();
+    const re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) frag.append(text.slice(last, m.index));
+      if (m[1] !== undefined) { const c = document.createElement('code'); c.textContent = m[1]; frag.append(c); }
+      else if (m[2] !== undefined) { const s = document.createElement('strong'); s.textContent = m[2]; frag.append(s); }
+      else if (m[3] !== undefined) { const e = document.createElement('em'); e.textContent = m[3]; frag.append(e); }
+      else if (m[4] !== undefined && m[5] !== undefined) {
+        const a = document.createElement('a'); a.textContent = m[4]; a.href = m[5]; a.target = '_blank'; a.rel = 'noopener noreferrer'; frag.append(a);
+      }
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) frag.append(text.slice(last));
+    return frag;
+  }
+
+  function splitTableRow(line) {
+    const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+    return trimmed.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim());
+  }
+  const isTableSep = (line) => /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(line) || /^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(line);
+
+  function renderMarkdown(text) {
+    const frag = document.createDocumentFragment();
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    let i = 0;
+    const isBlockStart = (idx) => {
+      const l = lines[idx];
+      if (l === undefined || !l.trim()) return true;
+      if (/^```/.test(l.trim())) return true;
+      if (/^#{1,4}\s+/.test(l)) return true;
+      if (/^\s*(?:---+|\*\*\*+)\s*$/.test(l)) return true;
+      if (/^\s*>\s?/.test(l)) return true;
+      if (/^\s*(?:[-*•]|\d+\.)\s+/.test(l)) return true;
+      if (l.includes('|') && idx + 1 < lines.length && isTableSep(lines[idx + 1])) return true;
+      return false;
+    };
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      if (/^```/.test(line.trim())) {
+        const code = []; i++;
+        while (i < lines.length && !/^```/.test(lines[i].trim())) code.push(lines[i++]);
+        if (i < lines.length) i++;
+        const pre = document.createElement('pre'); pre.className = 'md-pre';
+        const c = document.createElement('code'); c.textContent = code.join('\n');
+        pre.append(c); frag.append(pre); continue;
+      }
+      if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+        const headers = splitTableRow(line); i += 2;
+        const wrap = document.createElement('div'); wrap.className = 'md-table-wrap';
+        const table = document.createElement('table'); table.className = 'md-table';
+        const thead = document.createElement('thead'), tr = document.createElement('tr');
+        for (const h of headers) { const th = document.createElement('th'); th.append(parseInline(h)); tr.append(th); }
+        thead.append(tr); table.append(thead);
+        const tbody = document.createElement('tbody');
+        while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+          const cells = splitTableRow(lines[i++]), row = document.createElement('tr');
+          for (let c = 0; c < Math.max(headers.length, cells.length); c++) {
+            const td = document.createElement('td'); td.append(parseInline(cells[c] || '')); row.append(td);
+          }
+          tbody.append(row);
+        }
+        table.append(tbody); wrap.append(table); frag.append(wrap); continue;
+      }
+      const hm = line.match(/^(#{1,4})\s+(.+)$/);
+      if (hm) {
+        const h = document.createElement('div'); h.className = `md-h md-h${hm[1].length}`;
+        h.append(parseInline(hm[2].trim())); frag.append(h); i++; continue;
+      }
+      if (/^\s*(?:---+|\*\*\*+)\s*$/.test(line)) {
+        const hr = document.createElement('hr'); hr.className = 'md-hr'; frag.append(hr); i++; continue;
+      }
+      if (/^\s*>\s?/.test(line)) {
+        const q = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ''));
+        const bq = document.createElement('blockquote'); bq.className = 'md-quote';
+        q.forEach((ql, idx) => { if (idx) bq.append(document.createElement('br')); bq.append(parseInline(ql)); });
+        frag.append(bq); continue;
+      }
+      if (/^\s*[-*•]\s+/.test(line)) {
+        const ul = document.createElement('ul');
+        while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+          const li = document.createElement('li'); li.append(parseInline(lines[i++].replace(/^\s*[-*•]\s+/, ''))); ul.append(li);
+        }
+        frag.append(ul); continue;
+      }
+      if (/^\s*\d+\.\s+/.test(line)) {
+        const ol = document.createElement('ol');
+        while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+          const li = document.createElement('li'); li.append(parseInline(lines[i++].replace(/^\s*\d+\.\s+/, ''))); ol.append(li);
+        }
+        frag.append(ol); continue;
+      }
+      const para = [];
+      while (i < lines.length && !isBlockStart(i)) para.push(lines[i++]);
+      if (!para.length) para.push(lines[i++]);
+      const p = document.createElement('p');
+      para.forEach((pl, idx) => { if (idx) p.append(document.createElement('br')); p.append(parseInline(pl)); });
+      frag.append(p);
+    }
+    return frag;
+  }
+
   function renderChat(data) {
     const history = $('chat-history'), area = $('chat-messages');
     const atBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 80;
@@ -384,10 +589,14 @@
       const meta = document.createElement('div'); meta.className = 'chat-meta';
       meta.textContent = m.role === 'user' ? '나' : (NAMES[activeSession?.engine] || '에이전트');
       if (m.at && !isNaN(Date.parse(m.at))) meta.textContent += ' · ' + new Date(m.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-      const body = document.createElement('div'); body.className = 'chat-body'; body.textContent = m.text;
+      const body = document.createElement('div'); body.className = 'chat-body';
+      if (m.role === 'assistant') { body.classList.add('md'); body.append(renderMarkdown(m.text)); }
+      else body.textContent = m.text;
       item.append(meta, body); fragment.append(item);
     }
     area.replaceChildren(fragment);
+    lastSuggestions = extractSuggestions(data.messages);
+    renderSuggestions();
     $('chat-note').textContent = data.waiting ? (data.reason || '메시지를 보내면 대화 기록을 표시합니다.') : data.truncated ? '최근 대화 기록' : !data.messages?.length ? '아직 대화가 없습니다.' : '';
     history.scrollTop = atBottom ? history.scrollHeight : top;
   }
@@ -436,7 +645,8 @@
   }
   $('mode-chat').onclick = () => showChat(true);
   $('mode-terminal').onclick = $('chat-answer').onclick = () => showChat(false);
-  $('chat-text').oninput = updateChatControls;
+  $('chat-skill-btn').onclick = () => { skillMenuManual = !skillMenuManual; renderSkillMenu(); };
+  $('chat-text').oninput = () => { if (!/^\s*[/$]/.test($('chat-text').value)) skillMenuManual = false; updateChatControls(); };
   $('prompt-confirm').onclick = () => answerPrompt('confirm', promptCard?.selected);
   $('prompt-cancel').onclick = () => answerPrompt('cancel');
   $('chat-compose').onsubmit = async (event) => {
@@ -482,6 +692,42 @@
   });
   function setCtrl(on) { ctrl = on; $('ctrl').classList.toggle('on', on); }
 
+  function setupTermTouchScroll() {
+    const wrap = $('term-wrap');
+    let touchY = null, accY = 0, moved = false;
+    wrap.addEventListener('touchstart', (ev) => {
+      if (ev.touches.length !== 1) { touchY = null; return; }
+      touchY = ev.touches[0].clientY; accY = 0; moved = false;
+    }, { passive: true });
+    wrap.addEventListener('touchmove', (ev) => {
+      if (touchY === null || ev.touches.length !== 1) return;
+      const y = ev.touches[0].clientY, dy = touchY - y;
+      touchY = y; accY += dy;
+      if (!moved && Math.abs(accY) >= 6) moved = true;
+      if (moved) ev.preventDefault();
+      const mouseMode = term.modes && term.modes.mouseTrackingMode;
+      const isMouse = !!(mouseMode && mouseMode !== 'none');
+      const baseH = Math.max(18, (term.options.fontSize || 14) * 1.5);
+      // TUI는 휠 1틱에 여러 줄(보통 3~5줄)씩 움직이므로 감도를 적절히 맞춘다.
+      const stepPx = isMouse ? baseH * 1.8 : baseH * 1.1;
+      const steps = Math.trunc(accY / stepPx);
+      if (!steps) return;
+      accY -= steps * stepPx;
+      if (isMouse) {
+        const clamped = Math.max(-3, Math.min(3, steps));
+        const col = Math.max(1, Math.floor((term.cols || 80) / 2));
+        const row = Math.max(1, Math.floor((term.rows || 24) / 2));
+        const code = clamped < 0 ? 64 : 65;
+        sendRaw(`\x1b[<${code};${col};${row}M`.repeat(Math.abs(clamped)));
+      } else if (!term.buffer || term.buffer.active.type === 'normal') {
+        term.scrollLines(steps);
+      }
+    }, { passive: false });
+    const resetTouch = () => { touchY = null; accY = 0; moved = false; };
+    wrap.addEventListener('touchend', resetTouch, { passive: true });
+    wrap.addEventListener('touchcancel', resetTouch, { passive: true });
+  }
+
   function openTerm(id) {
     sid = id; setEnded(false); status('연결 중…');
     show('view-term');
@@ -492,7 +738,7 @@
     $('composer-text').value = drafts.get(id) || ''; $('composer').hidden = true;
     $('chat-text').value = chatDrafts.get(id) || ''; $('chat-status').textContent = '';
     setCtrl(false);
-    if (!opened) { term.open($('term')); opened = true; new ResizeObserver(() => sendSize()).observe($('term-wrap')); }
+    if (!opened) { term.open($('term')); opened = true; setupTermTouchScroll(); new ResizeObserver(() => sendSize()).observe($('term-wrap')); }
     term.reset();
     connect();
     // 상태를 보러 들어왔을 때 휴대폰 키보드가 화면을 가리지 않게 한다.
@@ -518,7 +764,7 @@
         if (m.session.cols && m.session.rows) term.resize(m.session.cols, m.session.rows);
         $('restart').hidden = m.session.kind === 'worker' || (m.session.run && m.session.run !== 'kit');   // 작업자는 지휘자가 다시 위임, 셸·키트 없는 엔진은 PC 터미널에서만
         setEnded(m.session.status === 'exited', m.session.exitCode);
-      } else if (m.t === 'out') { if (m.snap) term.reset(); term.write(m.d); }   // snap: 붙자마자 받는 지금 화면 한 장
+      } else if (m.t === 'out') { if (m.snap) term.reset(); term.write(fixTermGlyphs(m.d)); }   // snap: 붙자마자 받는 지금 화면 한 장
       else if (m.t === 'size') { if (term.cols !== m.cols || term.rows !== m.rows) term.resize(m.cols, m.rows); }
       else if (m.t === 'exit') setEnded(true, m.code);
       else if (m.t === 'reset') { term.reset(); setEnded(false); }
@@ -544,6 +790,8 @@
     }
     if (ws) { ws.onclose = null; try { ws.close(); } catch (_) {} ws = null; }
     activeSession = null; chatMode = false; chatRevision = ''; chatAvailable = false; chatSending = false;
+    skillMenuManual = false; lastSuggestions = [];
+    $('chat-skills').hidden = true; $('chat-suggestions').hidden = true;
     chatGeneration++; clearTimeout(chatTimer); $('chat-messages').replaceChildren(); $('chat-note').textContent = '';
     sid = null;
   }

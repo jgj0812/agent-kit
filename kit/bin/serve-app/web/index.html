@@ -94,7 +94,10 @@
         </section>
       </div>
       <div id="chat-blocked" hidden><span id="chat-blocked-note">사람 필요 · 터미널 화면에서 확인해 주세요.</span><button id="chat-answer" type="button">터미널 열기</button></div>
+      <div id="chat-skills" hidden role="listbox" aria-label="스킬 빠른 입력"></div>
+      <div id="chat-suggestions" hidden aria-label="추천 명령"></div>
       <form id="chat-compose">
+        <button id="chat-skill-btn" type="button" aria-label="스킬 목록" aria-expanded="false" aria-controls="chat-skills">/</button>
         <textarea id="chat-text" rows="2" maxlength="16000" aria-label="메시지 입력" placeholder="메시지 입력"></textarea>
         <button id="chat-send" class="primary" type="submit" disabled>보내기</button>
       </form>

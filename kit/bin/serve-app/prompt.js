@@ -51,7 +51,7 @@ function parsePrompt(engine, rawLines) {
       } else {
         type = 'approval'; start = lines.slice(0, end).findLastIndex((line) => CLAUDE_APPROVAL.test(line.trim()));
         if (start >= 0) {
-          const detail = lines.slice(0, start).findLastIndex((line) => /^\s*(?:Bash command|Edit file|Create file|Write file|Tool use|Read file)\s*$/i.test(line));
+          const detail = lines.slice(0, start).findLastIndex((line) => /^\s*(?:Bash command|Edit file|Create file|Write file|Tool use|Read file)(?:\s*·.*|\s*)$/i.test(line));
           if (detail >= 0) start = detail;
           else return null; // 실행할 명령이나 변경 내용의 머리말이 화면에서 잘렸을 수 있다.
         }

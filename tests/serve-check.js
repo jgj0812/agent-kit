@@ -191,6 +191,16 @@ async function promptChecks() {
   check('질문 카드: Codex 명령과 실제 선택 표시', parsePrompt('codex', codexApproval)?.type === 'approval' && parsePrompt('codex', codexApproval)?.selected === 1 && parsePrompt('codex', codexApproval)?.detail.includes('cat sample.txt'));
   check('질문 카드: Codex 단일 질문', parsePrompt('codex', codexQuestion)?.type === 'question' && parsePrompt('codex', codexQuestion)?.options.length === 3);
   check('질문 카드: Claude 권한에 명령 표시', parsePrompt('claude', claudeApproval)?.detail.includes('cat sample.txt'));
+  const clSubApproval = [
+    'Bash command · from the implementer agent',
+    'Check line ending state',
+    '  git config core.autocrlf',
+    'Do you want to proceed?',
+    '❯ 1. Yes',
+    '  2. No',
+    'tab to amend · ctrl+x ctrl+k twice t... · esc to cancel',
+  ];
+  check('질문 카드: Claude 서브에이전트 권한 머리말 인식', parsePrompt('claude', clSubApproval)?.type === 'approval' && parsePrompt('claude', clSubApproval)?.detail.includes('git config core.autocrlf'));
   check('질문 카드: Claude 질문 및 설명', parsePrompt('claude', claudeQuestion)?.options[0].label.includes('A red color') && parsePrompt('claude', claudeQuestion)?.options.length === 4);
   const claudeMultiQuestion = [
     '────────────────────────────────────────',

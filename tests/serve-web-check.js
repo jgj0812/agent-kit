@@ -244,14 +244,26 @@ async function main() {
       { type: 'USER_INPUT', source: 'USER_EXPLICIT', step_index: 1, content: '<USER_REQUEST>\nAgy 화면 질문\n</USER_REQUEST>' },
       { type: 'PLANNER_RESPONSE', source: 'MODEL', step_index: 2, tool_calls: [{ name: 'read_file', args: {} }] },
       { type: 'GENERIC', source: 'MODEL', step_index: 3, content: '원문' },
-      { type: 'PLANNER_RESPONSE', source: 'MODEL', step_index: 4, content: 'Agy 화면 답변' },
+      { type: 'PLANNER_RESPONSE', source: 'MODEL', step_index: 4, content: '## 요약\n\n| 항목 | 결과 |\n| --- | --- |\n| AC-1 | **통과** `ok` |\n\n다음: `/ak:approve 002-reverse-text` (직접 입력)' },
     ].map((x) => JSON.stringify(x)).join('\n') + '\n');
     await page.goto(`http://127.0.0.1:${server.address().port}/#s=${agy.id}`);
     await page.locator('#view-term').waitFor();
     await page.locator('#mode-chat').waitFor();
     await page.locator('#mode-chat').click();
-    await page.waitForFunction(() => document.getElementById('chat-messages').textContent.includes('Agy 화면 답변'));
+    await page.waitForFunction(() => document.getElementById('chat-messages').textContent.includes('AC-1'));
     assert.equal(await page.locator('.chat-tools summary').textContent(), '도구 활동 2건');
+    // 마크다운 표·강조 렌더링 및 스킬 팝업·빠른 채우기 칩 확인
+    assert.equal(await page.locator('.chat-body.md table.md-table tbody tr').count(), 1);
+    assert.equal(await page.locator('.chat-body.md table.md-table strong').textContent(), '통과');
+    await page.locator('#chat-suggestions button').first().waitFor();
+    assert.equal(await page.locator('#chat-suggestions button').first().textContent(), '/ak:approve 002-reverse-text');
+    await page.locator('#chat-suggestions button').first().click();
+    assert.equal(await page.locator('#chat-text').inputValue(), '/ak:approve 002-reverse-text');
+    assert.equal(agyPty.written, ''); // 칩 클릭은 입력창 채우기만, 자동 전송 안 함
+    await page.locator('#chat-skill-btn').click();
+    await page.locator('#chat-skills button').first().waitFor();
+    await page.locator('#chat-skills button').first().click();
+    assert.equal(await page.locator('#chat-text').inputValue(), '/ak:spec ');
     await page.locator('#chat-text').fill('Agy 추가 입력');
     await page.waitForFunction(() => !document.getElementById('chat-send').disabled);
     await page.locator('#chat-send').click();

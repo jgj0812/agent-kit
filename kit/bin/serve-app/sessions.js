@@ -161,7 +161,7 @@ class Sessions {
 
   _save(s) {
     if (!this.store) return;
-    try { this.store.save({ id: s.id, engine: s.engine, kind: s.kind, run: s.run, userArgs: s.userArgs, parent: s.parent, runner: s.runner, capHash: s.capHash, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, chatBound: s.chatBound, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
+    try { this.store.save({ id: s.id, engine: s.engine, kind: s.kind, run: s.run, userArgs: s.userArgs, parent: s.parent, runner: s.runner, capHash: s.capHash, cwd: s.cwd, args: s.args, from: s.from, convId: s.convId, chatBound: s.chatBound, agent: s.agent, startedAt: s.startedAt, cols: s.cols, rows: s.rows }); }
     catch (e) { this.log(`세션 기록 실패: ${e.message}`); }
   }
   _drop(s) {
@@ -192,6 +192,7 @@ class Sessions {
   adopt(meta, got) {
     const s = this._new(meta);
     s.startedAt = meta.startedAt || Date.now();
+    if (meta.agent && typeof meta.agent === 'object' && STATES.includes(meta.agent.state)) s.agent = { ...meta.agent };
     if (got.buffer) { this._push(s, got.buffer); this._scan(s, got.buffer); }
     s.status = 'running';
     this._wire(s, got.handle);
@@ -375,7 +376,7 @@ class Sessions {
     else throw Object.assign(new Error(`모르는 상태: ${state}`), { status: 400 });
     this._nativeStateChanged(s, previousApp);
     this._scheduleStartupScan(s);
-    if (JSON.stringify(this._agent(s)) !== prev) this._changed();
+    if (JSON.stringify(this._agent(s)) !== prev) { this._save(s); this._changed(); }
     return s.agent;
   }
 

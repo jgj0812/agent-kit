@@ -1,12 +1,13 @@
 # 다음 작업 인계 — 다른 에이전트가 이어받을 때 먼저 읽기
 
-> 마지막 정리: 2026-12-19, 키트 **1.105.0** (작업 공간당 키트 지휘자 1개 제한 + 1.104.0 작업자 칸 유지 및 닫은 작업자·`.agents/runs` 기록 보기 + 1.103.2 `ak 키트`/`일반` 뱃지) + **AI공방 Android · Windows 앱 (`apps/aigongbang/`, Tauri 2 · Rust)** Android 릴리스 APK(7.08MB) 및 Windows 릴리스 빌드(`aigongbang.exe` 4.30MB, NSIS 1.67MB, `f651bbe`) 완료. Tailscale 확인과 웹 푸시 실기기 시험은 보류. 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
+> 마지막 정리: 2026-12-19, 키트 **1.106.0** (지난 작업자 기록 삭제: 터미널 `x`→`y` · 앱 `삭제` 버튼, 메모리·`.agents/runs` 파일 모두 지원 + 1.105.2 `Ctrl+] Ctrl+r` + 1.105.1 `%3A` 조회 수정) + **AI공방 Android · Windows 앱 (`apps/aigongbang/`, Tauri 2 · Rust)** Android 릴리스 APK(7.08MB) 및 Windows 릴리스 빌드(`aigongbang.exe` 4.30MB, NSIS 1.67MB, `f651bbe`) 완료. Tailscale 확인과 웹 푸시 실기기 시험은 보류. 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
 > 개발 규칙은 [`CLAUDE.md`](../../CLAUDE.md) (Codex 도 같음). 이 문서와 다르면 CLAUDE.md 가 먼저다.
 
 ## 0. 새 에이전트가 이어 할 작업
 
-- **현재 소스·설치 키트 버전**: 모두 **1.105.0**
-  - **최근 완료·설치·커밋 항목 (`1.103.2` ~ `1.105.0`)**:
+- **현재 소스·설치 키트 버전**: 모두 **1.106.0**
+  - `1.105.1 ~ 1.106.0` (설치·실사용 확인 완료): 작업자 기록 URL 인코딩 `%3A` ID 조회 404 수정(`server.js`) + 터미널 `Ctrl+] Ctrl+r` 단축키 지원(`keys.js`) + 지난 작업자 기록 삭제(터미널 `x`→`y`, 앱 `삭제` 버튼, 메모리·`.agents/runs` 파일 모두 지원).
+  - **최근 커밋·푸시 완료 (`1.103.2` ~ `1.105.0`, `f315d47`)**:
     - `1.103.2`: 작업 공간 목록·세션 상단 `ak 키트` / `일반` 구분 뱃지 (`app.js`, `style.css`, `serve-web-check.js`)
     - `1.104.0`: 끝난 위임 작업자 자동 삭제 제거(`WORKER_KEEP_MS=0`) + 닫은 작업자 메모리 스냅샷 및 `.agents/runs/` 위임 로그 조회 API(`/api/workers/history`, `/local/history`), 앱 작업 공간 카드 하단 `지난 작업자 기록` 목록, 터미널 `agb` `Ctrl+] r` 기록 열람 (`screen.js`, `sessions.js`, `server.js`, `mux.js`, `serve-attach.js`, `web/`, `serve-check.js`).
     - `1.105.0`: 작업 공간당 실행 중인 키트 지휘자(`run === 'kit'`) 1개 제한 — 중복 생성·다시 시작 `409` 차단, 터미널(`ak <엔진>`·`agb ak <엔진>`)은 기존 지휘자 칸으로 안내/바로 연결, 앱 작업 공간 카드 `+ 새 칸` 비활성화 (`sessions.js`, `serve-attach.js`, `web/app.js`, `web/style.css`, `serve-check.js`, `serve-web-check.js`).

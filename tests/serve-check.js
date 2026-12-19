@@ -783,6 +783,17 @@ async function workerChecks() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   const J = { 'Content-Type': 'application/json' };
+  const lh = await request(port, 'GET', `/local/history/${encodeURIComponent(diskItem.id)}`, { headers: { 'x-ak-local': LOCAL } });
+  check('작업자 기록 HTTP: /local/history URL 인코딩(%3A) ID 조회 성공', lh.status === 200 && lh.json?.item?.text === '리뷰 통과', JSON.stringify(lh));
+  const whToken = 'worker-hist-dev-'.repeat(4);
+  auth.devices.push({ name: '기록기기', hash: sha(whToken) });
+  const wh = await request(port, 'GET', `/api/workers/history/${encodeURIComponent(diskItem.id)}`, { headers: { Cookie: `ak_dev=${whToken}` } });
+  check('작업자 기록 HTTP: /api/workers/history URL 인코딩(%3A) ID 조회 성공', wh.status === 200 && wh.json?.item?.text === '리뷰 통과', JSON.stringify(wh));
+  const whDel = await request(port, 'DELETE', `/local/history/${encodeURIComponent(diskItem.id)}`, { headers: { 'x-ak-local': LOCAL } });
+  check('작업자 기록 HTTP: /local/history DELETE 로 위임 로그 파일 삭제', whDel.status === 200 && whDel.json?.ok === true && !fs.existsSync(path.join(runsDir, '001-demo-reviewer.out.md.screen')));
+  const memItem = memHist.find((h) => h.id === `mem:${wk.id}`);
+  const memDel = await request(port, 'DELETE', `/api/workers/history/${encodeURIComponent(memItem.id)}`, { headers: { Cookie: `ak_dev=${whToken}`, Origin: `http://127.0.0.1:${port}` } });
+  check('작업자 기록 HTTP: /api/workers/history DELETE 로 메모리 기록 삭제', memDel.status === 200 && memDel.json?.ok === true && !S.readWorkerHistory(memItem.id));
   const body = { runner: '/p/r.sh', cwd: TMP, engine: 'codex', title: '002 · 시험 · codex', env: { PATH: 'x' } };
   const n0 = ptys.length;
   let r = await request(port, 'POST', '/local/workers', { headers: J, body });

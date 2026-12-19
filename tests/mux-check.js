@@ -21,7 +21,7 @@ const skip = (n, why) => console.log(`skip ${n} — ${why}`);
   check('키: 두벌식 자모를 단축키에서만 영문 키로 확인', tokenize('ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣㅋㅌㅊㅍㅠㅜㅡ').map(shortcutKey).join('') === 'qwertyuiopasdfghjklzxcvbnm' && tokenize('ㅈ')[0].key === 'ㅈ');
   check('키: 현대 한글 자모와 완성된 한글 구별', shortcutKey(tokenize('ᄌ')[0]) === 'w' && shortcutKey(tokenize('한')[0]) === '한');
   check('키: Win32·kitty 한글 Shift+g', shortcutKey(tokenize(`\x1b[71;34;${'ㅎ'.charCodeAt(0)};1;16;1_`)[0]) === 'G' && shortcutKey(tokenize(`\x1b[${'ㅎ'.charCodeAt(0)};2u`)[0]) === 'G');
-  check('키: Ctrl+w·Ctrl+z를 명령 키로 처리', shortcutKey(tokenize('\x17')[0]) === 'w' && shortcutKey(tokenize('\x1b[122;5u')[0]) === 'z');
+  check('키: Ctrl+w·Ctrl+z·Ctrl+r을 명령 키로 처리', shortcutKey(tokenize('\x17')[0]) === 'w' && shortcutKey(tokenize('\x1b[122;5u')[0]) === 'z' && shortcutKey(tokenize('\x12')[0]) === 'r');
   check('키: Win32 한글 모드에서 Uc 없는 Ctrl+w도 명령 키', shortcutKey(tokenize('\x1b[87;17;0;1;8;1_')[0]) === 'w');
   check('키: Tab·Enter·Ctrl+]는 기존 이름 유지', tokenize('\t\r\x1d').map(shortcutKey).join('') === '\t\r\x1d');
   // Win32 키 입력: Ctrl 누름, ] 누름(Uc 29), ] 뗌, Ctrl 뗌, z 누름·뗌

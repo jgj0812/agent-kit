@@ -989,9 +989,10 @@
       const when = item.endedAt ? new Date(item.endedAt).toLocaleString('ko-KR') : '';
       $('history-meta').textContent = [item.exitCode != null ? `종료코드 ${item.exitCode}` : '', when, item.truncated ? '(최근 일부 표시)' : ''].filter(Boolean).join(' · ');
       $('history-log').textContent = item.text || '(출력 내용이 없습니다)';
-      $('history-del').hidden = item.source !== 'memory';
+      $('history-del').hidden = false;
       $('history-del').onclick = async () => {
-        if (!confirm('이 작업자 기록을 삭제할까요?')) return;
+        const msg = item.source === 'disk' ? '이 위임 로그 파일(.agents/runs)을 삭제할까요?' : '이 작업자 기록을 삭제할까요?';
+        if (!confirm(msg)) return;
         await api('DELETE', `/api/workers/history/${encodeURIComponent(id)}`);
         route('');
       };

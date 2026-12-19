@@ -225,6 +225,7 @@ function runMux(WS, d, target, M) {
     remove: (id) => D.request(d.port, 'DELETE', `/local/sessions/${id}`, { token: d.token }),
     listHistory: (ws) => D.request(d.port, 'GET', `/local/history?ws=${encodeURIComponent(ws || '')}`, { token: d.token }).then((r) => (r.status === 200 && r.json && r.json.items) || []).catch(() => []),
     readHistory: (id) => D.request(d.port, 'GET', `/local/history/${encodeURIComponent(id)}`, { token: d.token }).then((r) => (r.status === 200 && r.json && r.json.item) || null).catch(() => null),
+    deleteHistory: (id) => D.request(d.port, 'DELETE', `/local/history/${encodeURIComponent(id)}`, { token: d.token }).then((r) => r.status === 200 && !!(r.json && r.json.ok)).catch(() => false),
     spawnShell: (cwd) => shellSession(d, cwd),
     switched: (ws) => writeLast(ws),
     detach: () => {

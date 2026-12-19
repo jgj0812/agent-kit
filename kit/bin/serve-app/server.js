@@ -162,14 +162,15 @@ function createServer(o) {
     if (p === '/api/workers/history' && req.method === 'GET') {
       return send(res, 200, { items: sessions.listWorkerHistory ? sessions.listWorkerHistory({ wsPaths: projects.list(), ws: url.searchParams.get('ws') || null }) : [] });
     }
-    const hm = p.match(/^\/api\/workers\/history\/((?:mem|run):[0-9a-f]{12})$/);
+    const hm = p.match(/^\/api\/workers\/history\/((?:mem|run)(?::|%3a)[0-9a-f]{12})$/i);
     if (hm) {
+      const hid = hm[1].replace(/%3a/i, ':');
       if (req.method === 'GET') {
-        const item = sessions.readWorkerHistory ? sessions.readWorkerHistory(hm[1]) : null;
+        const item = sessions.readWorkerHistory ? sessions.readWorkerHistory(hid) : null;
         return item ? send(res, 200, { item }) : send(res, 404, { error: '작업자 기록을 찾을 수 없습니다' });
       }
-      if (req.method === 'DELETE' && hm[1].startsWith('mem:')) {
-        return send(res, 200, { ok: !!(sessions.deleteWorkerHistory && sessions.deleteWorkerHistory(hm[1])) });
+      if (req.method === 'DELETE') {
+        return send(res, 200, { ok: !!(sessions.deleteWorkerHistory && sessions.deleteWorkerHistory(hid)) });
       }
     }
     return send(res, 404, { error: '없는 요청' });
@@ -214,10 +215,16 @@ function createServer(o) {
       const ws = new URL(req.url, 'http://x').searchParams.get('ws') || null;
       return send(res, 200, { items: sessions.listWorkerHistory ? sessions.listWorkerHistory({ wsPaths: projects.list(), ws }) : [] });
     }
-    const lhm = p.match(/^\/local\/history\/((?:mem|run):[0-9a-f]{12})$/);
-    if (lhm && req.method === 'GET') {
-      const item = sessions.readWorkerHistory ? sessions.readWorkerHistory(lhm[1]) : null;
-      return item ? send(res, 200, { item }) : send(res, 404, { error: '작업자 기록을 찾을 수 없습니다' });
+    const lhm = p.match(/^\/local\/history\/((?:mem|run)(?::|%3a)[0-9a-f]{12})$/i);
+    if (lhm) {
+      const hid = lhm[1].replace(/%3a/i, ':');
+      if (req.method === 'GET') {
+        const item = sessions.readWorkerHistory ? sessions.readWorkerHistory(hid) : null;
+        return item ? send(res, 200, { item }) : send(res, 404, { error: '작업자 기록을 찾을 수 없습니다' });
+      }
+      if (req.method === 'DELETE') {
+        return send(res, 200, { ok: !!(sessions.deleteWorkerHistory && sessions.deleteWorkerHistory(hid)) });
+      }
     }
     if (p === '/local/sessions' && req.method === 'POST') {
       const body = await readJson(req);

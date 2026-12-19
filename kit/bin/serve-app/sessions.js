@@ -506,9 +506,26 @@ class Sessions {
   }
 
   deleteWorkerHistory(id) {
-    const before = this.workerHistory.length;
-    this.workerHistory = this.workerHistory.filter((x) => x.id !== id);
-    return this.workerHistory.length !== before;
+    if (typeof id !== 'string') return false;
+    if (id.startsWith('mem:')) {
+      const before = this.workerHistory.length;
+      this.workerHistory = this.workerHistory.filter((x) => x.id !== id);
+      return this.workerHistory.length !== before;
+    }
+    if (id.startsWith('run:')) {
+      const disk = this._diskRuns.get(id);
+      if (!disk || !disk.ws || !disk.title || /[\\/]/.test(disk.title) || disk.title === '.' || disk.title === '..') return false;
+      const fs = require('fs'), path = require('path');
+      const runsDir = path.join(disk.ws, '.agents', 'runs');
+      let removed = false;
+      for (const suffix of ['.out.md.screen', '.out.md.log', '.out.md', '.out.md.run.sh']) {
+        const f = path.join(runsDir, disk.title + suffix);
+        try { fs.unlinkSync(f); removed = true; } catch (_) {}
+      }
+      this._diskRuns.delete(id);
+      return removed;
+    }
+    return false;
   }
 
   // 지휘자 자기 작업 상태 (엔진 훅 → serve-state.js → /local/self/state). 화면 표시용 — 입력과는 상관없다

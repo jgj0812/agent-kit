@@ -388,6 +388,28 @@ class Mux {
   _historyKey(k) {
     const hv = this.historyView;
     if (!hv) return;
+    if (hv.confirmDel) {
+      hv.confirmDel = false;
+      if (k === 'y' || k === 'Y') {
+        const it = hv.items[hv.idx];
+        if (!it || !this.a.deleteHistory) { this.flash('삭제할 수 없습니다'); this.prev = []; this.schedule(); return; }
+        Promise.resolve(this.a.deleteHistory(it.id)).then((ok) => {
+          if (this.closed || !this.historyView) return;
+          if (!ok) { this.flash('작업자 기록을 삭제하지 못했습니다'); this.prev = []; this.schedule(); return; }
+          const next = this.historyView.items.filter((x) => x.id !== it.id);
+          if (!next.length) { this.historyView = null; this.flash('작업자 기록을 삭제했습니다'); }
+          else { this.historyView = { mode: 'list', items: next, idx: Math.min(this.historyView.idx, next.length - 1) }; this.flash('작업자 기록을 삭제했습니다'); }
+          this.prev = []; this.schedule();
+        }).catch(() => { if (!this.closed) { this.flash('작업자 기록을 삭제하지 못했습니다'); this.prev = []; this.schedule(); } });
+        return;
+      }
+      this.prev = []; this.schedule(); return;
+    }
+    if (k === 'x') {
+      if (hv.items[hv.idx] && this.a.deleteHistory) hv.confirmDel = true;
+      else this.flash('이 서버에서는 기록 삭제를 지원하지 않습니다');
+      this.prev = []; this.schedule(); return;
+    }
     if (hv.mode === 'list') {
       if (k === 'up' || k === 'k') hv.idx = (hv.idx + hv.items.length - 1) % hv.items.length;
       else if (k === 'down' || k === 'j' || k === '\t') hv.idx = (hv.idx + 1) % hv.items.length;
@@ -631,7 +653,17 @@ class Mux {
     const W = this.W;
     let s, hot = true;
     if (this.prefix) s = ' Ctrl+] → ←↑↓→ 칸 이동 · Tab 다음 · 1-9 칸 · c 셸 · r 기록 · w 작업 공간 · ( ) 이전·다음 · z 크게 · x 닫기 · b 목록 · [ 스크롤 · d 떼기 · ? 도움말';
-    else if (this.historyView) s = this.historyView.mode === 'list' ? ' 지난 작업자 기록: ↑↓ 고르기 · Enter 열기 · Esc/q 닫기' : ' 기록 보기: ↑↓/PgUp/PgDn 스크롤 · g/G 맨 위·아래 · b 목록 · Esc/q 닫기';
+    else if (this.historyView) {
+      const hv = this.historyView;
+      if (hv.confirmDel) {
+        const it = hv.items[hv.idx];
+        s = ` "${it ? (it.title || it.engine) : ''}" 기록을 삭제할까요?${it && it.source === 'disk' ? ' (.agents/runs 파일 포함)' : ''} y = 삭제 · 다른 키 = 취소`;
+      } else {
+        s = hv.mode === 'list'
+          ? ' 지난 작업자 기록: ↑↓ 고르기 · Enter 열기 · x 삭제 · Esc/q 닫기'
+          : ' 기록 보기: ↑↓/PgUp/PgDn 스크롤 · g/G 맨 위·아래 · b 목록 · x 삭제 · Esc/q 닫기';
+      }
+    }
     else if (this.scrollMode) s = ' 스크롤: ↑↓ 한 줄 · PgUp/PgDn 한 쪽 · g 맨 위 · G 맨 아래 · q 끝';
     else if (this.confirm) { const p = this.panes.get(this.confirm.id); s = ` ${p ? p.num : '?'}번 셸 칸을 끝낼까요? y = 끝내기 · 다른 키 = 그대로`; }
     else if (this.pick !== null) s = ' 작업 공간 고르기: ↑↓ 고르기 · Enter 바꾸기 · Esc 그만 ("창" = 다른 터미널 창에 떠 있음)';

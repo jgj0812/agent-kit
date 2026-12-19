@@ -20,7 +20,7 @@ const MODIFIER_VK = new Set([16, 17, 18, 20, 91, 92, 93, 144, 145, 160, 161, 162
 
 // 두벌식 한글 자모를 같은 자리의 영문 키로 읽는다. AI공방 명령을 고를 때만 사용한다.
 const HANGUL_SHORTCUTS = new Map([...'ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣㅋㅌㅊㅍㅠㅜㅡ'].map((ch, i) => [ch.normalize('NFKC'), 'qwertyuiopasdfghjklzxcvbnm'[i]]));
-const CONTROL_SHORTCUTS = new Set('hjklzxcwbdgqufy');
+const CONTROL_SHORTCUTS = new Set('hjklzxcwbdrgqufy');
 function shortcutKey(t) {
   // Windows 한글 입력기가 글자를 조합 중이면 글자가 터미널까지 오지 않을 수 있다.
   // Ctrl 을 계속 누른 채 영문 단축키 자리를 눌러도 같은 명령으로 읽는다.

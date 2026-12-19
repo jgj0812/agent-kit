@@ -197,6 +197,27 @@ async function promptChecks() {
   check('질문 카드: Copilot 중첩 상자와 상태줄 포함 권한 화면', cpNested?.type === 'approval' && cpNested?.selected === 1 && cpNested?.detail.includes('전체 테스트 실행') && cpNested?.detail.includes('npm test') && cpNested?.options.length === 3);
   const cpScroll = parsePrompt('copilot', copilotNestedWithStatus.map((l) => l.replace('> 1.', '\uE0B0 1.') + ' █'));
   check('질문 카드: Copilot 오른쪽 스크롤바·특수 선택 기호 포함 화면', cpScroll?.type === 'approval' && cpScroll?.selected === 1 && cpScroll?.detail.includes('npm test'));
+  const agyApproval = [
+    'Command',
+    '────────────────────────────────────────',
+    '',
+    'Requesting permission for:',
+    '  npm.cmd test -- src/codec/base64.test.ts',
+    '',
+    'Run this command?',
+    '> 1. Yes, run command',
+    '  2. Yes, and always allow in this conversation',
+    '  3. No, cancel',
+    '',
+    '  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command',
+    'esc to cancel          accept-edits · Gemini Neon · medium · ⚑ 1 needs you',
+    'base64 │ main │ ctx 4% ░░░░░░░░ │ Agy 5h 24% (3h47m) · 7d 26% (11h36m)',
+  ];
+  const agyQuestion = ['Which option?', '> 1. First', '  2. Second', '↑/↓ Navigate · Enter select', 'esc to cancel'];
+  const agyParsed = parsePrompt('agy', agyApproval);
+  check('질문 카드: Antigravity 명령 권한과 아래 상태줄 처리', agyParsed?.type === 'approval' && agyParsed?.selected === 1 && agyParsed?.detail.includes('npm.cmd test') && agyParsed?.options.length === 3);
+  check('질문 카드: Antigravity 단일 질문 및 내용 없는 승인 거부', parsePrompt('agy', agyQuestion)?.type === 'question' && parsePrompt('agy', agyQuestion)?.options.length === 2 &&
+    !parsePrompt('agy', ['Run this command?', '> 1. Yes', '  2. No', '↑/↓ Navigate · tab Amend']));
   check('질문 카드: Copilot 단일 질문', parsePrompt('copilot', copilotQuestion)?.type === 'question' && parsePrompt('copilot', copilotQuestion)?.options.length === 2);
   check('질문 카드: 지나간 출력·누락된 선택·복수 선택·생략된 권한은 터미널', !parsePrompt('codex', [...codexApproval, '새 메시지 입력']) && !parsePrompt('codex', codexApproval.filter((l) => !l.includes('›'))) && !parsePrompt('claude', claudeQuestion.map((l) => l.replace('1. Red', '1. [ ] Red'))) && !parsePrompt('codex', codexApproval.map((l) => l.replace('cat sample.txt', '…'))) && !parsePrompt('copilot', copilotApproval.map((l) => l.replace('cat sample.txt', '…'))));
   check('질문 카드: 승인할 명령·권한 내용이 없으면 터미널', !parsePrompt('codex', codexApproval.filter((l) => !l.startsWith('$'))) && !parsePrompt('claude', claudeApproval.filter((l) => !l.includes('cat sample.txt'))) && !parsePrompt('codex', codexApproval.map((l) => l.replace('run the following command', 'grant these permissions'))) && !parsePrompt('copilot', ['Do you want to run this command?', '❯ 1. Yes', '  2. No', 'Confirm with number keys or ↑↓ keys and Enter, Cancel with Esc']));

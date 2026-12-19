@@ -257,7 +257,26 @@ async function main() {
     await page.locator('#chat-send').click();
     await page.waitForFunction(() => document.getElementById('chat-text').value === '');
     assert.equal(agyPty.written, 'Agy 추가 입력\r');
-    console.log('ok 모바일 작업 공간: 그룹·상태·실시간 정렬·세션 진입·새 칸·알림 설정·반응형·Copilot·Agy 채팅');
+    const agySession = sessions.get(agy.id);
+    let agyLines = ['Command', '────────────────────', 'Requesting permission for:', '  npm.cmd test', 'Run this command?', '> 1. Yes, run command', '  2. No, cancel', '  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command', 'esc to cancel    Gemini Neon'];
+    agySession.scr = { visibleLines: (cb) => cb(agyLines), write() {}, resize() {}, dispose() {}, snapshot: (cb) => cb('') };
+    const agyWrite = agyPty.write.bind(agyPty);
+    agyPty.write = (text) => {
+      agyWrite(text);
+      if (text === '\x1b[B') agyLines = agyLines.map((l) => l.replace('> 1.', '  1.').replace('  2.', '> 2.'));
+      if (text === '\r') sessions.setAgent(agy.id, 'working');
+    };
+    sessions.setAgent(agy.id, 'blocked', '권한 확인');
+    await page.locator('#prompt-card').waitFor();
+    assert.match(await page.locator('#prompt-detail').textContent(), /npm\.cmd test/);
+    const agyBefore = agyPty.written;
+    await page.locator('#prompt-options button').nth(1).click();
+    await page.waitForFunction(() => document.querySelectorAll('#prompt-options button')[1]?.getAttribute('aria-pressed') === 'true' && !document.getElementById('prompt-confirm').disabled);
+    await page.locator('#prompt-confirm').click();
+    await page.locator('#prompt-card').waitFor({ state: 'hidden' });
+    assert.equal(agyPty.written, agyBefore + '\x1b[B\r');
+    agyPty.write = agyWrite; agySession.scr = null;
+    console.log('ok 모바일 작업 공간: 그룹·상태·실시간 정렬·세션 진입·새 칸·알림 설정·반응형·Copilot·Agy 채팅·카드');
   } finally {
     if (browser) await browser.close();
     for (const ws of server.wss.clients) ws.terminate();

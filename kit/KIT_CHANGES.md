@@ -2,6 +2,9 @@
 
 `/upgrade-project` 가 프로젝트를 올릴 때 이 목록에서 해당 구간을 보여 준다. 형식: `## <버전> (<날짜>)`, 프로젝트 파일에 영향이 있는 항목은 `[프로젝트]` 표시.
 
+## 1.100.0 (2026-12-19)
+- **AI공방 Antigravity(agy) 질문·승인 카드**: Antigravity의 확인 가능한 번호 선택형 권한 요청·질문 화면을 채팅 카드에 연결했습니다. 안내 줄 아래에 기본 상태줄과 커스텀 상태줄이 함께 표시되어도 명령 내용과 선택지를 정확히 읽고, 선택 이동 뒤 별도 확인 버튼으로 제출합니다. 이제 네 엔진(Claude·Codex·Copilot·Antigravity) 모두 채팅 모드와 질문·승인 카드를 지원합니다.
+
 ## 1.99.0 (2026-12-19)
 - **AI공방 Antigravity(agy) 웹 채팅 모드**: 직접 열린 Antigravity 칸에서도 채팅/터미널 전환, 사용자 메시지·Antigravity 답변·도구 실행/결과 상태 표시, 자동 갱신, 메시지 전송을 지원합니다.
   - `--conversation`·`--resume`으로 명시된 번호나 `agy-approve-hook.js`(`PreInvocation`, 서브에이전트 제외)가 보고한 대화 번호로만 `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`을 읽습니다. 내부 생각(`thinking`)·시스템 메시지·도구 출력 원문은 제외합니다.

@@ -5,8 +5,10 @@ const NUMBERED = /^\s*([›❯❱⟩>▸▶►»‣→➜➤\uE0B0])?\s*(\d{1,2}
 const CODEX_APPROVAL = /^(?:Would you like to (?:run the following command|make the following edits|grant these permissions|send input to (?:the existing terminal|terminal \d+))\?|Do you want to approve network access to .+\?)$/i;
 const CLAUDE_APPROVAL = /^(?:Do you want to .+\?|Would you like to proceed\?)$/i;
 const COPILOT_APPROVAL = /^(?:Do you want to .+\?|Allow .+\?|Confirm .+\?)$/i;
+const AGY_APPROVAL = /^(?:Requesting permission for:|Run this command\?|Do you want to .+\?|Allow .+\?|Proceed\?)$/i;
 const COPILOT_FOOTER_NUM = /^Confirm with number keys or ↑\/?↓ keys and Enter,\s*Cancel with Esc$/i;
 const isCopilotFooter = (s) => COPILOT_FOOTER_NUM.test(s) || (/\benter to select\b/i.test(s) && /\besc to cancel\b/i.test(s) && /\bto navigate\b/i.test(s));
+const isAgyFooter = (s, below) => /↑\/?↓\s+Navigate/i.test(s) && (/\b(?:tab\s+Amend|ctrl\+g|enter|select|submit)\b/i.test(s) || below.some((line) => /^\s*esc to cancel\b/i.test(line)));
 const stripBox = (line) => String(line).replace(/^\s*[│┃]\s?(.*)[│┃]\s*$/, '$1').trimEnd();
 const stripCopilot = (line) => String(line).replace(/\s*[█▓▒░]\s*$/, '').replace(/^\s*[│┃]\s?(.*?)(?:\s*[│┃])?\s*$/, '$1').trimEnd();
 
@@ -63,6 +65,27 @@ function parsePrompt(engine, rawLines) {
       const isApproval = lines.slice(start, firstOption).some((line) => COPILOT_APPROVAL.test(line.trim()));
       type = isApproval ? 'approval' : 'question';
     }
+  } else if (engine === 'agy') {
+    // Antigravity는 안내 줄 아래에 기본 상태줄(esc to cancel · 모델)과 커스텀 상태줄이 붙을 수 있다.
+    let footerIdx = -1;
+    for (let i = lines.length - 1; i >= Math.max(0, lines.length - 10); i--) {
+      if (isAgyFooter(lines[i].trim(), lines.slice(i + 1))) { footerIdx = i; break; }
+    }
+    if (footerIdx >= 0) {
+      const tail = raw.slice(footerIdx + 1).filter((line) => line.trim());
+      if (tail.length > 6 || tail.some((line) => NUMBERED.test(line))) return null;
+      end = footerIdx;
+      footer = lines[footerIdx].trim();
+      const firstOption = lines.slice(0, end).findLastIndex((line) => NUMBERED.exec(line)?.[2] === '1');
+      if (firstOption < 1) return null;
+      const sepTop = lines.slice(0, firstOption).findLastIndex((line) => /^\s*[─━═]{4,}\s*$/.test(line));
+      const reqTop = lines.slice(0, firstOption).findLastIndex((line) => /^Requesting permission for:/i.test(line.trim()));
+      if (sepTop >= 0) start = sepTop > 0 && /^\s*(?:Command|Edit file|Write file|Create file|Read file|Tool|MCP)\b/i.test(lines[sepTop - 1]) ? sepTop - 1 : sepTop + 1;
+      else if (reqTop >= 0) start = reqTop;
+      else start = Math.max(0, firstOption - 6);
+      const isApproval = /\btab\s+Amend\b/i.test(footer) || lines.slice(start, firstOption).some((line) => AGY_APPROVAL.test(line.trim()));
+      type = isApproval ? 'approval' : 'question';
+    }
   }
   if (start < 0 || start >= end) return null;
   const body = lines.slice(start, end);
@@ -91,14 +114,17 @@ function parsePrompt(engine, rawLines) {
   if (engine === 'claude' && type === 'question' && !options.some((o) => /^Type something\b/i.test(o.label))) return null;
   const detailRaw = engine === 'copilot'
     ? body.slice(0, first).map(stripCopilot).filter((line) => !/^\s*[╭╮╰╯┌┐└┘─━═]+\s*$/.test(line))
-    : body.slice(0, first);
+    : engine === 'agy'
+      ? body.slice(0, first).filter((line) => !/^\s*[─━═]{4,}\s*$/.test(line))
+      : body.slice(0, first);
   const detail = detailRaw.join('\n').trim();
   if (!detail) return null;
   if (type === 'approval') {
     if (/(?:\b\d+ lines? (?:hidden|omitted)\b|\b(?:truncated|show more)\b|…|^\s*\.{3}\s*$)/im.test(detail)) return null;
     const detailLines = detail.split('\n').filter((line) => line.trim());
     if (engine === 'claude' && detailLines.length < 3) return null;
-    if (engine === 'copilot' && detailLines.length < 2) return null;
+    if ((engine === 'copilot' || engine === 'agy') && detailLines.length < 2) return null;
+    if (engine === 'agy' && /^Requesting permission for:$/i.test(detailLines.at(-1).trim())) return null;
     if (engine === 'codex' && /^Would you like to run the following command\?/i.test(detail) && !detailLines.some((line) => /^\s*\$\s*\S/.test(line))) return null;
     if (engine === 'codex' && /^Would you like to grant these permissions\?/i.test(detail) && !detailLines.some((line) => /^\s*Permission rule:\s*\S/i.test(line))) return null;
   }

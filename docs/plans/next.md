@@ -1,13 +1,13 @@
 # 다음 작업 인계 — 다른 에이전트가 이어받을 때 먼저 읽기
 
-> 마지막 정리: 2026-12-19, 키트 **1.99.0** (Antigravity 웹 채팅 모드 설치·사용자 동작 확인 완료. 1.98.0~1.98.2 Copilot 웹 채팅 모드·질문/승인 카드 설치 완료, Copilot 채팅 기록 표시 확인·권한 카드는 다음 권한 창에서 확인 예정. 1.97.0 채팅 질문·승인 카드 설치·사용자 확인 완료. 1.96.6 한글 단축키 설치·사용자 확인 완료. 1.96.4 서버 시작 목록 개선 설치 완료·사용자 확인 전. 1.96.3 Codex 훅 재신뢰 요청 반복 개선 설치 완료·재부팅 확인 전. 1.96.1 Codex 메시지 전송·대화 기록 표시 사용자 확인 완료. 1.95.0 상태 감지 사용자 확인 완료, 커밋 전. 1.93.0과 1.94.0 커밋·푸시 완료 `6bae041`. Tailscale 확인과 휴대폰 알림 실기기 시험은 보류). 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
+> 마지막 정리: 2026-12-19, 키트 **1.100.0** (Antigravity 질문·승인 카드 설치·사용자 동작 확인 완료. 1.95.0~1.99.0 커밋 완료 `1d122f2`. 1.99.0 Antigravity 웹 채팅 모드 설치·사용자 동작 확인 완료. 1.98.0~1.98.2 Copilot 웹 채팅 모드·질문/승인 카드 설치 완료, Copilot 채팅 기록 표시 확인·권한 카드는 다음 권한 창에서 확인 예정. 1.97.0 채팅 질문·승인 카드 설치·사용자 확인 완료. 1.96.6 한글 단축키 설치·사용자 확인 완료. 1.96.4 서버 시작 목록 개선 설치 완료·사용자 확인 전. 1.96.3 Codex 훅 재신뢰 요청 반복 개선 설치 완료·재부팅 확인 전. Tailscale 확인과 휴대폰 알림 실기기 시험은 보류). 이 문서는 대화 없이도 다음 작업을 시작할 수 있게 지금 상태·사용자와 맞춘 작업 방식·다음 후보를 모은다.
 > 개발 규칙은 [`CLAUDE.md`](../../CLAUDE.md) (Codex 도 같음). 이 문서와 다르면 CLAUDE.md 가 먼저다.
 
 ## 0. 새 에이전트가 이어 할 작업
 
-- 현재 소스와 설치된 키트는 모두 **1.99.0**. 마지막 커밋은 `6bae041` (1.93.0·1.94.0)이고 1.95.0~1.99.0의 변경과 새 파일이 작업 트리에 남아 있다. 사용자에게서 별도 요청을 받으면 커밋한다. 다른 변경을 덮어쓰지 않도록 시작할 때 `git status --short`로 확인한다.
-- 다음 기능 추천은 **Android 앱**, 이후 **PC 앱** 순서. Copilot 권한/질문 카드는 실제 권한 창이 다시 뜰 때 함께 확인하고, Antigravity 권한/질문 카드는 실제 TUI 화면 확인 뒤 연결한다. 휴대폰 알림 실기기 시험은 사용자가 Tailscale을 다시 사용할 때 진행한다.
-- 1.99.0 Antigravity 웹 채팅 모드는 설치 후 사용자 동작 확인 완료. Copilot 권한 카드는 다음 권한 창에서 확인 예정, Antigravity 권한/질문 카드는 실제 TUI 화면 확인 뒤 연결. 서버 시작 목록과 Codex 재부팅 후 훅 신뢰 유지에 대한 최종 사용자 확인도 남아 있다.
+- 현재 소스와 설치된 키트는 모두 **1.100.0**. 마지막 커밋은 `1d122f2` (1.95.0~1.99.0). 사용자에게서 별도 요청을 받으면 커밋·푸시한다. 다른 변경을 덮어쓰지 않도록 시작할 때 `git status --short`로 확인한다.
+- 다음 기능 추천은 **Android 앱**, 이후 **PC 앱** 순서. Copilot 권한 카드는 실제 권한 창이 다시 뜰 때 함께 확인한다. 휴대폰 알림 실기기 시험은 사용자가 Tailscale을 다시 사용할 때 진행한다.
+- 1.100.0 Antigravity 권한·질문 카드 설치·사용자 동작 확인 완료. 서버 시작 목록과 Codex 재부팅 후 훅 신뢰 유지에 대한 최종 사용자 확인도 남아 있다.
 
 ### Copilot 채팅 모드 인계
 
@@ -28,7 +28,8 @@ Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash
 - **휴대폰 알림 (1.93.0)**: 사용자가 Web Push 방식 선택. Tailscale HTTPS에서 기기별로 켜기·끄기, `blocked` 진입 시 한 번 전송, 해당 칸을 보고 있는 기기는 제외. 알림을 누르면 해당 칸을 연다. `web-push` 3.6.7 (MPL-2.0) 준비물 추가. 실제 휴대폰 수신은 설치 후 확인해야 한다.
 - **폰·웹 작업 공간 (1.94.0)**: 사용자 선택은 상태 확인·질문/승인 응답, 작업 공간별 카드 + 칸 목록, 터미널 한 칸 전체 화면. 사람이 필요한 작업 공간부터 표시하고, 뒤로 가면 목록으로 돌아온다. 카드의 `+ 새 칸`은 키트 지휘자 열기. 기기 설정에서 알림 관리.
 - **웹 채팅 모드 (1.96.0)**: 직접 열린 Claude·Codex 칸에서 같은 세션을 채팅/터미널로 바꿔 본다. `chat.js`가 해당 대화의 JSONL 최근 기록에서 사용자·에이전트 메시지와 도구 상태를 읽는다. 실제 기록은 Codex `event_msg`의 새 `item_completed`와 이전 메시지 형식, Claude `user`/`assistant` 텍스트·도구 블록. 화면에서 보낼 때 현재 대화 기록 번호·상태를 검사하고 해당 터미널에 넣는다. 권한·질문은 터미널에서 사람이 직접 선택한다. Codex 시작 훅 신뢰 확인은 사용자가 한다.
-- **Antigravity 웹 채팅 모드 (1.99.0)**: 직접 열린 Antigravity(`agy`) 칸에서도 채팅/터미널 전환, 사용자 메시지·Antigravity 답변·도구 실행/결과 상태 표시, 자동 갱신, 메시지 전송을 지원한다. `--conversation`·`--resume`으로 명시된 번호나 `agy-approve-hook.js`(`PreInvocation`, 서브에이전트 제외)가 보고한 번호로만 `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`을 읽는다. `thinking`·`SYSTEM_MESSAGE`·도구 출력 원문은 제외한다. 설치·사용자 동작 확인 완료. 권한 확인·질문은 실제 TUI 화면 확인 전까지 터미널에서 응답한다.
+- **Antigravity 질문·승인 카드 (1.100.0)**: `agy`의 명령 권한 확인(`Requesting permission for:` / `Run this command?` / `↑/↓ Navigate · tab Amend`)과 선택형 질문을 채팅 카드에 연결했다. 안내 줄 아래 기본·커스텀 상태줄이 있어도 명령·선택지를 정확히 읽는다. 설치·사용자 동작 확인 완료.
+- **Antigravity 웹 채팅 모드 (1.99.0)**: 직접 열린 Antigravity(`agy`) 칸에서도 채팅/터미널 전환, 사용자 메시지·Antigravity 답변·도구 실행/결과 상태 표시, 자동 갱신, 메시지 전송을 지원한다. `--conversation`·`--resume`으로 명시된 번호나 `agy-approve-hook.js`(`PreInvocation`, 서브에이전트 제외)가 보고한 번호로만 `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`을 읽는다. `thinking`·`SYSTEM_MESSAGE`·도구 출력 원문은 제외한다. 설치·사용자 동작 확인 완료.
 - **Copilot 웹 채팅 모드·질문/승인 카드 (1.98.0~1.98.2)**: 직접 열린 Copilot 칸에서도 채팅/터미널 전환, 사용자 메시지·Copilot 답변·도구 실행/결과 상태 표시, 자동 갱신, 메시지 전송을 지원한다. `--session-id`·`--resume`으로 명시된 번호나 `copilot-approve-hook.js`(`userPromptSubmitted`)가 보고한 번호로만 `~/.copilot/session-state/<id>/events.jsonl`을 읽고 `session.start` 또는 `workspace.yaml`의 `cwd` 일치 여부를 검증한다. 서브에이전트 내부 이벤트(`parentToolCallId`)와 도구 원문은 제외한다. 실제 폰에서 채팅 기록·도구 활동 표시 확인 완료, 권한 카드는 다음 권한 창에서 확인 예정.
 - **질문·승인 카드 (1.97.0)**: 사용자 선택은 실제 질문과 선택지 표시, 선택 후 별도 확인. Claude·Codex의 엔진 사람 필요 신호와 현재 화면의 번호 선택·선택 표시·확인 안내를 함께 확인한다. 선택 이동과 제출을 따로 처리하고 현재 화면을 재확인한다. 복수 선택·자유 입력·복잡한 화면은 터미널에서 응답한다.
 - **작업 상태 보완 (1.95.0)**: Codex·Copilot의 시작 폴더 신뢰 화면, Codex 로그인 화면은 OSC가 없어도 현재 화면의 확인 문구·선택 안내가 함께 보이면 `blocked`로 표시한다. 자료는 Codex의 [공식 소스](https://github.com/openai/codex/blob/main/codex-rs/tui/src/onboarding/trust_directory.rs)와 실기기 CLI 화면. 실제 엔진 작업 신호가 우선이며 첫 작업 뒤에는 화면 추정을 하지 않는다. 셸은 엔진이 자기 이름을 알렸을 때 적용. 서버 재연결로 되살린 화면은 푸시를 중복 전송하지 않는다.
@@ -59,7 +60,8 @@ Windows 시험 환경은 PowerShell, Git Bash `C:\Program Files\Git\usr\bin\bash
 - 1.96.6 시험: 문법·창 숨김 검사 통과, `mux-check.js` 135개 통과 (Ctrl+글자, Win32 Uc 없는 키, 일반 Ctrl 입력 보존, 작업 공간 선택). 관련 `serve` 547개 통과, 4개 실패 (기존 Codex CLI 환경 제한). 실제 Windows IME에서 Ctrl을 누른 단축키는 설치 후 사용자 확인.
 - 1.97.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 335개 통과 (Claude·Codex 화면 형식, 실제 headless 화면 읽기, 선택 이동·확인·취소, 오래된 화면·중복 입력·짝짓기 없는 요청 거부). Chrome 화면 시험에서 카드 표시·선택·확인·취소 통과. 전체 자체 시험 1987개 통과, 4개 실패 (기존 Codex CLI 환경 제한). 최종 권한 내용 누락 검사 보완 뒤 관련 `serve` 재시험 568개 통과, 동일한 4개 실패. 실제 엔진 화면은 설치 후 사용자 확인. 참고한 화면 형식: [Codex 승인 화면](https://github.com/openai/codex/blob/main/codex-rs/tui/src/bottom_pane/approval_overlay.rs), [Codex 질문 화면](https://github.com/openai/codex/blob/main/codex-rs/tui/src/bottom_pane/request_user_input/mod.rs), [Claude 화면 기록](https://tuicommander.com/docs/architecture/agents/claude-code.html).
 - 1.98.0 시험: 문법(`bash -n`·`node --check`)·창 숨김(`no-window-check.js`) 검사 통과, `serve-check.js` 통과(Copilot `events.jsonl` 파싱·`workspace.yaml` 검증·서브에이전트 제외·`--continue` 입력 훅 연결·HTTP 전송/상태 제한·Copilot 권한/질문 카드 파싱), Chrome 헤드리스 화면 시험(`serve-web-check.js`)에서 Copilot 채팅 전환·도구 묶기·전송·권한 카드 선택/확인 통과, `selftest.sh serve` 묶음 **580개 모두 통과(실패 0개)**. 1.98.1~1.98.2 보강 뒤 **582개 모두 통과**.
-- 1.99.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 통과(Antigravity `transcript.jsonl` 파싱·`thinking`/`SYSTEM_MESSAGE`/원문 제외·`PreInvocation` 훅 연결·서브에이전트 무시·추정 번호 거부·재시작 시 이전 번호 초기화), Chrome 헤드리스 화면 시험(`serve-web-check.js`)에서 Antigravity 채팅 전환·도구 묶기·전송 통과, `selftest.sh serve` 묶음 **587개 모두 통과(실패 0개)**. 실제 `agy` 세션 동작은 설치 후 사용자 확인 필요.
+- 1.99.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 통과(Antigravity `transcript.jsonl` 파싱·`thinking`/`SYSTEM_MESSAGE`/원문 제외·`PreInvocation` 훅 연결·서브에이전트 무시·추정 번호 거부·재시작 시 이전 번호 초기화), Chrome 헤드리스 화면 시험(`serve-web-check.js`)에서 Antigravity 채팅 전환·도구 묶기·전송 통과, `selftest.sh serve` 묶음 **587개 모두 통과(실패 0개)**. 설치·사용자 동작 확인 완료.
+- 1.100.0 시험: 문법·창 숨김 검사 통과, `serve-check.js` 통과(Antigravity 명령 권한·상태줄·단일 질문·내용 없는 승인 거부), Chrome 헤드리스 화면 시험(`serve-web-check.js`)에서 Antigravity 권한 카드 표시·선택·확인 통과, `selftest.sh serve` 묶음 **589개 모두 통과(실패 0개)**. 설치·사용자 동작 확인 완료.
 - 설치: `pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File install.ps1 </dev/null`. 서버 코드가 바뀌면 사용자에게 `agb serve stop` → `agb serve` → `agb` 로 다시 열어 달라고 안내 (열린 칸은 이어짐).
 
 ## 3. 하지 말 것 (보안 — 깨면 안 됨)

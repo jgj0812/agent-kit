@@ -5,7 +5,8 @@
   "scripts": {
     "tauri": "tauri",
     "android:overlay": "node scripts/apply-android-overlay.js",
-    "android:apk": "tauri android build --apk --target aarch64 --debug"
+    "android:apk": "tauri android build --apk --target aarch64",
+    "android:apk:debug": "tauri android build --apk --target aarch64 --debug"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

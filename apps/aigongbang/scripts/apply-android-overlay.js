@@ -21,10 +21,14 @@ for (const file of ['AlertService.kt', 'MainActivity.kt']) {
   fs.copyFileSync(path.join(overlay, 'kotlin', 'com', 'aigongbang', 'app', file), path.join(ktDst, file));
 }
 
-// 2. network_security_config.xml 복사
+// 2. network_security_config.xml 및 proguard-rules.pro 복사
 const xmlDst = path.join(mainDir, 'res', 'xml');
 fs.mkdirSync(xmlDst, { recursive: true });
 fs.copyFileSync(path.join(overlay, 'network_security_config.xml'), path.join(xmlDst, 'network_security_config.xml'));
+const proguardSrc = path.join(overlay, 'proguard-rules.pro');
+if (fs.existsSync(proguardSrc)) {
+  fs.copyFileSync(proguardSrc, path.join(android, 'proguard-rules.pro'));
+}
 
 // 3. AndroidManifest.xml 패치
 const manifestPath = path.join(mainDir, 'AndroidManifest.xml');
@@ -58,13 +62,42 @@ if (!manifest.includes('android:name=".AlertService"')) {
 }
 fs.writeFileSync(manifestPath, manifest);
 
-// 4. build.gradle.kts 에 OkHttp 의존성 추가 및 rootDirRel(apps/aigongbang) 맞춤
+// 4. build.gradle.kts 에 OkHttp 의존성, rootDirRel(apps/aigongbang), 릴리스 서명 설정 추가
 const gradlePath = path.join(android, 'build.gradle.kts');
 let gradle = fs.readFileSync(gradlePath, 'utf8');
 if (!gradle.includes('com.squareup.okhttp3:okhttp:')) {
   gradle = gradle.replace(/dependencies\s*\{/, 'dependencies {\n    implementation("com.squareup.okhttp3:okhttp:4.12.0")');
 }
 gradle = gradle.replace(/rootDirRel\s*=\s*"\.\.\/\.\.\/\.\.\/"/, 'rootDirRel = "../../../../"');
+if (!gradle.includes('keystorePropsFile')) {
+  const signingBlock = [
+    '    val keystorePropsFile = listOf(',
+    '        file("keystore.properties"),',
+    '        file(System.getProperty("user.home") + "/.agent-kit/android-keystore.properties")',
+    '    ).firstOrNull { it.exists() }',
+    '    if (keystorePropsFile != null) {',
+    '        val keystoreProps = Properties().apply {',
+    '            keystorePropsFile.inputStream().use { load(it) }',
+    '        }',
+    '        signingConfigs {',
+    '            create("release") {',
+    '                storeFile = file(keystoreProps.getProperty("storeFile"))',
+    '                storePassword = keystoreProps.getProperty("storePassword")',
+    '                keyAlias = keystoreProps.getProperty("keyAlias")',
+    '                keyPassword = keystoreProps.getProperty("keyPassword")',
+    '            }',
+    '        }',
+    '    }',
+    '    buildTypes {',
+  ].join('\n');
+  gradle = gradle.replace(/    buildTypes \{/, signingBlock);
+}
+if (!gradle.includes('signingConfigs.findByName("release")')) {
+  gradle = gradle.replace(
+    /        getByName\("release"\) \{/,
+    '        getByName("release") {\n            signingConfigs.findByName("release")?.let { signingConfig = it }'
+  );
+}
 fs.writeFileSync(gradlePath, gradle);
 
 console.log('ok: Android 오버레이 적용 완료');

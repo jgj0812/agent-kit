@@ -27,15 +27,29 @@ cargo test --lib profiles
    - 환경변수 설정: `ANDROID_HOME` (`%LOCALAPPDATA%\Android\Sdk`), `NDK_HOME` (`%ANDROID_HOME%\ndk\<버전>`)
 4. **Android 프로젝트 초기화 및 오버레이 적용**:
    ```powershell
-   cd apps/aigongbang/src-tauri
-   cargo tauri android init
+   cd apps/aigongbang
+   npm.cmd install
+   npx.cmd tauri android init
+   npm.cmd run android:overlay
    ```
-   - `android-overlay/kotlin/com/aigongbang/app/*.kt` 를 `gen/android/app/src/main/java/com/aigongbang/app/` 에 복사
-   - `android-overlay/network_security_config.xml` 를 `gen/android/app/src/main/res/xml/` 에 복사
-   - `android-overlay/AndroidManifest.overlay.xml` 의 권한·`<service>` 를 `gen/android/app/src/main/AndroidManifest.xml` 에 반영
-   - `gen/android/app/build.gradle.kts` 의 `dependencies` 에 `implementation("com.squareup.okhttp3:okhttp:4.12.0")` 추가
-5. **APK 빌드**:
+   `android:overlay` 스크립트가 `MainActivity.kt`·`AlertService.kt`·`network_security_config.xml`·`proguard-rules.pro` 복사, `AndroidManifest.xml` 권한/서비스 추가, `build.gradle.kts` OkHttp·릴리스 서명 설정을 자동으로 반영합니다.
+5. **릴리스 서명 키 설정 (최초 1회, 저장소 밖 보관)**:
+   - 키스토어(`%USERPROFILE%\.agent-kit\android-release.keystore`)와 설정 파일(`%USERPROFILE%\.agent-kit\android-keystore.properties`)을 두면 릴리스 빌드 시 자동 서명됩니다.
+   - `android-keystore.properties` 형식 (`storeFile` 은 슬래시 `/` 사용):
+     ```properties
+     storeFile=C:/Users/<사용자>/.agent-kit/android-release.keystore
+     storePassword=<비밀번호>
+     keyAlias=aigongbang
+     keyPassword=<비밀번호>
+     ```
+6. **APK 빌드 및 설치**:
    ```powershell
-   cargo tauri android build --apk
+   # 릴리스 APK (권장, ~7MB대 — LTO + strip + R8 최적화)
+   npm.cmd run android:apk
+
+   # 디버그 APK (개발·디버깅용)
+   npm.cmd run android:apk:debug
    ```
-   생성된 APK를 폰에 설치한 뒤, 폰 설정 → 앱 → AI공방 → 배터리에서 **제한 없음**으로 두면 잠금 상태에서도 알림이 끊기지 않습니다.
+   - 출력 위치: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`
+   - 기존에 **디버그 APK**가 설치돼 있다면 서명이 다르므로 최초 1회 기존 앱을 삭제(`adb uninstall com.aigongbang.app`)한 뒤 릴리스 APK를 설치하세요. 이후부터는 `adb install -r`로 덮어쓰기 업데이트가 됩니다.
+   - 설치 뒤 폰 설정 → 앱 → AI공방 → 배터리에서 **제한 없음**으로 두면 잠금 상태에서도 알림이 끊기지 않습니다.

@@ -1,3 +1,6 @@
 node_modules/
 src-tauri/target/
 src-tauri/gen/
+*.keystore
+*.jks
+keystore.properties
